@@ -2,6 +2,17 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-18 — replay-seed
+
+Moved from `review-inbox.md` (gitignored):
+
+- [x] **41. (nit) A replay that starts mid-capture shows no mission until the game resends the contract details.** — fixed in 5c95154.
+  `apply_start_offset()` seeds the first replayed frame with the last
+  `tracked_contract.details` seen before the offset (same revision), so a
+  mid-capture replay behaves like a client connected all along; a frame
+  that keeps its own details is never overwritten. Tests in
+  tests/test_capture_roundtrip.py.
+
 ## 2026-12-18 — review-40
 
 Moved from `review-inbox.md` (gitignored):
