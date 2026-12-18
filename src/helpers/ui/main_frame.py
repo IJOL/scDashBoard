@@ -38,8 +38,15 @@ VALUE_FIELDS = (
 )
 
 
+# The game fills some float fields with FLT_MAX when it has no value (seen
+# live on altitude); treat anything that large as missing.
+NO_DATA_FLOAT = 1e38
+
+
 def _fmt(value, suffix=""):
     if value is None:
+        return "-"
+    if isinstance(value, (int, float)) and abs(value) >= NO_DATA_FLOAT:
         return "-"
     if isinstance(value, float):
         return f"{value:.2f}{suffix}"
@@ -147,8 +154,7 @@ class MainFrame(wx.Frame):
         # boost belongs to VehicleFlightInstruments, not to VehicleFlight
         boost = instruments.get("boost") or {}
         self._labels["speed"].SetLabel(_fmt(instruments.get("speed"), " m/s"))
-        altitude = instruments.get("altitude")
-        self._labels["altitude"].SetLabel(_fmt(altitude, " m") if altitude is not None else "-")
+        self._labels["altitude"].SetLabel(_fmt(instruments.get("altitude"), " m"))
         if boost:
             engaged = "ON" if boost.get("engaged") else "off"
             self._labels["boost"].SetLabel(f"{engaged} (reserves {_fmt(boost.get('reserves'))})")
