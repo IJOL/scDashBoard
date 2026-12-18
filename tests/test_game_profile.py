@@ -14,7 +14,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "tools"))
 
+import record_telemetry  # noqa: E402
 from helpers.core.game_profile import read_passphrase  # noqa: E402
 from helpers.core.message_bus import MessageBus  # noqa: E402
 from helpers.core.telemetry_client import TelemetryClient  # noqa: E402
@@ -81,6 +83,17 @@ with tempfile.TemporaryDirectory() as tmp:
     check("UNAUTHENTICATED re-read replaces the passphrase", client.passphrase == "test-pass")
     service._refresh_passphrase()
     check("re-read is idempotent", client.passphrase == "test-pass")
+
+    # Review item 39: the recorder resolves the same chain.
+    os.environ.pop("SCDASH_TEST_PASS", None)
+    check("recorder falls back to the profile",
+          record_telemetry.resolve_passphrase(None, "SCDASH_TEST_PASS", str(profile)) == "test-pass")
+    os.environ["SCDASH_TEST_PASS"] = "env-pass"
+    check("recorder prefers the env var over the profile",
+          record_telemetry.resolve_passphrase(None, "SCDASH_TEST_PASS", str(profile)) == "env-pass")
+    check("recorder prefers --passphrase over everything",
+          record_telemetry.resolve_passphrase("cli-pass", "SCDASH_TEST_PASS", str(profile)) == "cli-pass")
+    del os.environ["SCDASH_TEST_PASS"]
 
 print()
 if failures:
