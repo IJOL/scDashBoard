@@ -142,7 +142,8 @@ class Tracker:
         self._external = []       # (kind, text, at), Game.log events
         self._mission_cache = MissionCache()
         self._participants = []
-        self._session_key = None  # (game state, player name): shard cache scope
+        self._session_state = None  # game state: shard cache scope
+        self._session_name = None   # last non-empty player name
         self._shard = ""
         self._last_t = None
         self._last_faces = None
@@ -175,12 +176,16 @@ class Tracker:
         game = get("game") or {}
         debug = game.get("debug") or {}
         shard = (debug.get("shard_name") or "").strip() or (debug.get("shard_id") or "").strip()
-        session_key = (
-            game.get("state"),
-            ((get("actor") or {}).get("state") or {}).get("player_name"),
-        )
-        if session_key != self._session_key:
-            self._session_key = session_key
+        state = game.get("state")
+        name = (((get("actor") or {}).get("state") or {}).get("player_name") or "").strip()
+        # A frame without player_name must not change the session: proto3
+        # omits empty strings and the actor sub-frame is present only while
+        # it applies, so a missing name would clear the cache and bring back
+        # the flicker (review item 27).
+        if state != self._session_state or (name and name != self._session_name):
+            self._session_state = state
+            if name:
+                self._session_name = name
             self._shard = ""
         if shard:
             self._shard = shard

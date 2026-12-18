@@ -249,6 +249,8 @@ S_a = shard_tracker.update(
 check("shard read from debug", S_a.shard == "Cato")
 S_b = shard_tracker.update(frame(game={"state": "GAME_STATE_IN_GAME"}), 1.1)
 check("shard survives frames without debug", S_b.shard == "Cato")
+S_d = shard_tracker.update(frame(game={"state": "GAME_STATE_IN_GAME"}, actor=None), 1.15)
+check("missing player name does not clear the shard", S_d.shard == "Cato")
 S_c = shard_tracker.update(
     frame(game={"state": "GAME_STATE_IN_GAME"},
           actor={"vitals": {"health": {"current": 100.0}},
