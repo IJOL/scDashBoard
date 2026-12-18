@@ -148,29 +148,32 @@ class MainFrame(wx.Frame):
         self._status_text = wx.StaticText(panel, label="not connected")
         sizer.Add(self._status_text, 0, wx.ALL, 8)
 
-        values = wx.StaticBoxSizer(wx.VERTICAL, panel, "Live values")
+        values_box = wx.StaticBox(panel, label="Live values")
+        values = wx.StaticBoxSizer(values_box, wx.VERTICAL)
         grid = wx.FlexGridSizer(cols=2, vgap=4, hgap=12)
         self._labels: dict[str, wx.StaticText] = {}
         for key, label in VALUE_FIELDS:
-            grid.Add(wx.StaticText(panel, label=label + ":"), 0, wx.ALIGN_CENTER_VERTICAL)
-            self._labels[key] = wx.StaticText(panel, label="-")
+            grid.Add(wx.StaticText(values_box, label=label + ":"), 0, wx.ALIGN_CENTER_VERTICAL)
+            self._labels[key] = wx.StaticText(values_box, label="-")
             grid.Add(self._labels[key], 0)
         values.Add(grid, 0, wx.ALL, 8)
         sizer.Add(values, 0, wx.EXPAND | wx.ALL, 4)
 
-        mission_box = wx.StaticBoxSizer(wx.VERTICAL, panel, "Mission")
+        mission_box_widget = wx.StaticBox(panel, label="Mission")
+        mission_box = wx.StaticBoxSizer(mission_box_widget, wx.VERTICAL)
         mission_head = wx.BoxSizer(wx.HORIZONTAL)
-        self._mission_title = wx.StaticText(panel, label="No mission")
+        self._mission_title = wx.StaticText(mission_box_widget, label="No mission")
         mission_head.Add(self._mission_title, 1, wx.RIGHT, 8)
-        self._mission_progress = wx.StaticText(panel, label="")
+        self._mission_progress = wx.StaticText(mission_box_widget, label="")
         mission_head.Add(self._mission_progress, 0)
         mission_box.Add(mission_head, 0, wx.ALL, 6)
-        self._mission_objectives = wx.StaticText(panel, label="")
+        self._mission_objectives = wx.StaticText(mission_box_widget, label="")
         mission_box.Add(self._mission_objectives, 0, wx.LEFT | wx.BOTTOM, 6)
         sizer.Add(mission_box, 0, wx.EXPAND | wx.ALL, 4)
 
-        participants_box = wx.StaticBoxSizer(wx.VERTICAL, panel, "Participants")
-        self._participants_list = wx.ListCtrl(panel, style=wx.LC_REPORT)
+        participants_box_widget = wx.StaticBox(panel, label="Participants")
+        participants_box = wx.StaticBoxSizer(participants_box_widget, wx.VERTICAL)
+        self._participants_list = wx.ListCtrl(participants_box_widget, style=wx.LC_REPORT)
         for column, (title, width) in enumerate(
             [("Handle", 110), ("Ship", 90), ("Status", 80),
              ("Hull %", 50), ("Health %", 50), ("Mission", 260)]
