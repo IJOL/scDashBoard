@@ -39,6 +39,8 @@ class GameLogService:
         self._thread = None
         self._parser = LogParser()
         self._pos = 0
+        self._primed = False   # first poll parses without publishing (item 18)
+        self._head = None      # first line of the file: session signature
 
     def start(self):
         if self._thread is not None:
@@ -65,15 +67,31 @@ class GameLogService:
             self._stop.wait(self._interval)
 
     def poll(self):
-        """Read and publish everything new since the last poll."""
+        """Read and publish everything appended since the last poll.
+
+        The very first poll parses the existing content without publishing
+        it: it still learns the own GEID and the seen markers, but replaying
+        the whole old log as fresh events would show stale kills and wrecks
+        whenever the app starts mid-session (review item 18). A rotation or
+        a restart is a new game session, and its lines are published.
+        """
         try:
             size = self._path.stat().st_size
         except OSError:
             return  # the game is not installed here, or the log is gone
-        if size < self._pos:
+
+        head = self._read_head()
+        if self._head is not None and head is not None and head != self._head:
+            # The game restarted: a new log even when it already grew past
+            # the old offset (review item 20).
+            self._pos = 0
+            self._parser.reset()
+        elif size < self._pos:
             # The game started again and rotated the log: start over.
             self._pos = 0
             self._parser.reset()
+        self._head = head
+
         if size == self._pos:
             return
         with open(self._path, "rb") as handle:
@@ -83,6 +101,37 @@ class GameLogService:
         if cut <= 0:
             return  # no complete line yet
         self._pos += cut
-        for raw in data[:cut].decode("utf-8", "replace").splitlines():
-            for kind, text in self._parser.feed(raw):
-                self._bus.publish(GAMELOG_CHANNEL, {"kind": kind, "text": text})
+
+        publish = self._primed
+        self._primed = True
+        for raw in data[:cut].split(b"\n"):
+            if not raw:
+                continue
+            try:
+                events = self._parser.feed(self._decode(raw))
+            except Exception:
+                # One bad line must not lose the rest of the chunk
+                # (review item 20).
+                log.exception("gamelog line failed to parse; skipped")
+                continue
+            if publish:
+                for kind, text in events:
+                    self._bus.publish(GAMELOG_CHANNEL, {"kind": kind, "text": text})
+
+    def _read_head(self):
+        """The first line of the file: build and start time change per session."""
+        try:
+            with open(self._path, "rb") as handle:
+                chunk = handle.read(512)
+        except OSError:
+            return None
+        end = chunk.find(b"\n")
+        return chunk[:end] if end != -1 else chunk
+
+    @staticmethod
+    def _decode(raw: bytes) -> str:
+        """The log is not valid UTF-8 (cp1252 bytes appear in names)."""
+        try:
+            return raw.decode("utf-8")
+        except UnicodeDecodeError:
+            return raw.decode("cp1252", "replace")
