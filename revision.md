@@ -2,6 +2,38 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-18 — overlay-review-fixes
+
+Moved from `review-inbox.md` (now gitignored):
+
+- [x] **10. (important) The app never exits after the main window is closed.** — fixed in cea7271.
+  The hidden host `wx.Frame` counted as a top-level window, so `MainLoop`
+  never ended and `overlay.stop()` (after the loop) never ran. The overlay
+  now owns an ownerless `_Tick(wx.Timer)` (Notify override); verified with a
+  throwaway probe on the project venv: the timer fires and `MainLoop` exits
+  as soon as the last top-level window is destroyed.
+
+- [x] **11. (important) Events are lost or repeated, because the tracker runs per redraw tick and not per frame** — fixed in cea7271.
+  `Tracker.update` now runs for **every** frame in `_on_frame` (main thread,
+  dict reads only), skipping a frame whose `header.sequence` repeats the
+  previous one (duplicate delivery). `_on_tick` only checks `Changes.visible`
+  and draws, stamping the state with the tick's own time so blink and pulse
+  keep running between frames. Test added: three frames between two ticks,
+  the event in the middle one, plus a duplicate frame.
+
+- [x] **12. Stale data is shown forever.** — fixed in cea7271.
+  Frames older than `STALE_AFTER_S` (4 s) hide the window (`SW_HIDE`) until a
+  new frame arrives, which re-shows it. Showing the reason (e.g.
+  `UNAUTHENTICATED`) via `telemetry.status` is not wired yet.
+
+- [x] **13. (minor) `layered_window.py` and placement details.** — fixed in cea7271 (primary display) and 90fb354 (the rest).
+  `argtypes` for `ShowWindow`, `DestroyWindow`, `DeleteDC`, `GdiFlush` and
+  `RegisterClassExW`; `destroy()` deselects the DIB before `DeleteObject`
+  (the original bitmap is kept from the first `SelectObject`);
+  `CreateDIBSection` failure raises instead of crashing in `from_address`;
+  placement picks the display where `IsPrimary()`; the ship name prefers
+  `VehicleState.name` and falls back to the class-name derivation.
+
 ## 2026-12-18 — handover-inbox-housekeeping
 
 Moved from `review-inbox.md` (now gitignored):
