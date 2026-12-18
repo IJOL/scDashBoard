@@ -25,10 +25,14 @@ game (HANDOVER §10.1, revision.md item 8).
 1. Prepare: read HANDOVER.md (§2, §7), REVIEW-PROTOCOL.md and
    revision.md item 8. Confirm the repo tree is clean and no other
    session holds worktrees.
-2. Stop the local LLM stack BEFORE launching the PTU: `ollama`,
-   `ollama app`, `basalt`, and the python process owning
-   127.0.0.1:8088 (find it with `Get-NetTCPConnection -LocalPort 8088`
-   and verify the PID and name before stopping it). Nothing else.
+2. Stop ONLY the basalt stack BEFORE launching the PTU (user narrowing
+   of the first window, 2026-12-18): the `serve.sh qwen4` bash wrappers,
+   `basalt.exe serve`, `python -m serve.server` (the 127.0.0.1:8088
+   listener, part of the basalt tree), the `basalt.exe` engine and the
+   `tee` writing `llm-local/logs/llm-local.log`. Verify each PID and
+   name before stopping. Do NOT touch `ollama` / `ollama app`, the
+   `node` process of `llm-local.cordis.patch.yml`, or any Claude
+   session.
 3. Keep the window free of local LLMs: the reviewer session itself must
    run on a non-local model for the duration.
 4. Launch Star Citizen PTU (RSI Launcher, usual route) and wait until
@@ -64,9 +68,10 @@ game (HANDOVER §10.1, revision.md item 8).
    - re-run the repo's `LogParser` / `MissionTracker` over the NEW
      Game.log lines of this session and check the patterns still match
      (README caveat: the log evidence must be re-verified).
-10. Restore: after the window, bring the local LLM stack back up (at
-    minimum, record in `review-inbox.md` what was stopped; the coding
-    agent resumes when it is).
+10. Restore: after the window, bring the basalt stack back with
+    `~/git/llm-local/serve.sh qwen4` (the command that started it); the
+    coding agent resumes once port 8088 answers again. Record in
+    `review-inbox.md` what was stopped and what was restored.
 
 ## Forbidden
 
