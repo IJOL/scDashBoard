@@ -99,6 +99,7 @@ proto/                         official telemetry schemas + regeneration docs
 tools/record_telemetry.py      record the live game stream to a JSONL capture
 tools/replay_server.py         serve a capture as a fake GameTelemetryService
 tests/test_capture_roundtrip.py  dependency-free regression test (no pytest by design)
+REVIEW-PROTOCOL.md             how review findings travel between agents (see §9)
 revision.md                    the review log (see §9)
 _archive/                      archived research + spikes (gitignored, never commit)
 captures/                      recorded sessions (gitignored, never commit)
@@ -245,6 +246,8 @@ Dependencies: `requirements.txt` (wxPython 4.4.0, grpcio 1.86.1, protobuf
 
 ## 9. Review workflow (revision.md)
 
+- The full protocol — roles, file ownership, finding format, escalation —
+  is in `REVIEW-PROTOCOL.md`.
 - A reviewer reads the repository and never edits it. New findings land
   first in `review-inbox.md` (untracked, gitignored, so it can never block
   a merge); when you take one, move it into `revision.md` under the next
@@ -252,8 +255,7 @@ Dependencies: `requirements.txt` (wxPython 4.4.0, grpcio 1.86.1, protobuf
   prepended at the top of `revision.md`.
 - **Your job when fixing one:** mark the item `[x]` and give the commit hash
   (inline in the item's header line, as items 1–6 were marked in `f1a033d`).
-- Current: items 1–6 fixed (cd6beaf, c82cfa6, 70514cd, 59c58fa, f70318e,
-  143af1b).
+- Current: items 1–6 and 9–13 fixed; 7–8 open (in `review-inbox.md`).
 - Open "for later" notes: overlay coalescing (§3); keep the `UNAVAILABLE`
   hint aligned with the official SDK docs (`grpc.client.server.enabled` is
   NOT in the official CVar table — it was a workaround for the broken PTU
