@@ -2,9 +2,11 @@ r"""Regression tests for the overlay state model, coalescing and drawing.
 
 Run from the project root:  .venv\Scripts\python.exe tests\test_overlay.py
 
-Headless by design: no wx and no window is created. The GDI+ smoke test
-renders the panel into a plain memory buffer (gdiplus.dll is part of
-Windows), which is exactly how the overlay draws.
+Headless by design: no window is created. The GDI+ smoke test renders
+the panel into a plain memory buffer (gdiplus.dll is part of Windows),
+which is exactly how the overlay draws. One wx.App instance is created
+for the timer test of review item 40 (wx.Timer needs an app, not a
+window).
 
 Frame dicts are shaped like what helpers.core.telemetry_client publishes:
 MessageToDict with proto field names preserved, enums as their names,
@@ -13,6 +15,7 @@ proto3 defaults omitted.
 
 import ctypes
 import sys
+import wx
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -310,7 +313,7 @@ check("tracker keeps the mission across a frame without actor",
 #    between two ticks; an event in the middle frame is not lost, and a
 #    frame repeated with the same header.sequence is skipped.
 from helpers.core.message_bus import MessageBus  # noqa: E402
-from helpers.overlay.overlay import Overlay  # noqa: E402
+from helpers.overlay.overlay import Overlay, _Tick  # noqa: E402
 
 bus = MessageBus()
 overlay = Overlay(bus)
@@ -339,6 +342,18 @@ try:
     check("tick callable without an event argument", True)
 except TypeError as exc:
     check("tick callable without an event argument", False, str(exc))
+
+# 8b. the timer through its real call path (review item 40): test the
+# invoker, not the callee. _Tick.Notify() calls the callback with no
+# arguments and needs no wx loop; wx.Timer does need an app instance,
+# which is created here without any window.
+wx_app = wx.App(False)
+timer = _Tick(overlay._on_tick)
+try:
+    timer.Notify()
+    check("Notify invokes the tick callback with no arguments", True)
+except TypeError as exc:
+    check("Notify invokes the tick callback with no arguments", False, str(exc))
 
 print()
 if failures:
