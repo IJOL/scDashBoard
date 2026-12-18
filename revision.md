@@ -2,6 +2,56 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-18 — window-followups
+
+Moved from `review-inbox.md` (gitignored):
+
+- [x] **31. (note) Answer to item 24: `game.debug` is in every frame.** — recorded in d5489ff.
+  Measured on the first live capture (build 13461600, 2026-12-18): debug
+  present in 25,263 of 25,263 frames, menus included, so the shard cache
+  is harmless but not needed against flicker; it stays anyway. On that
+  build `shard_name` never arrived and only `shard_id` did, so the
+  overlay and the broadcast show the shard id. Both facts are in the code
+  comment item 24 points at.
+- [x] **32. (note) Answer to item 21: the kill path fired on a real log.** — recorded in d5489ff.
+  The window's Game.log (13461600) gives kill: 1 and ship_destroyed: 1,
+  attributed by GEID. The synthetic fixtures were replaced with
+  anonymized copies of the real lines.
+- [x] **33. (note) Item 30 was a real case.** — no code change.
+  26 of the 22,475 in-game frames had no `actor`; without the fix each
+  of them would have wiped the mission.
+- [x] **34. (note) Revision gating confirmed.** — no code change.
+  `tracked_contract` present in 17,225 frames but `details` in only 8;
+  MissionCache keeping the last details is what makes the mission work.
+- [x] **35. (minor, feature) Read the passphrase from the game profile instead of `SCDASH_PASSPHRASE`.** — fixed in 8dba7df.
+  `helpers/core/game_profile.py` reads `GameTelemetryPassphrase` from the
+  PTU profile; the env var stays an override; on `UNAUTHENTICATED` the
+  service re-reads it silently (Regenerate changes it); config
+  `telemetry.profile_path`; the value is never logged nor broadcast.
+  Tests in tests/test_game_profile.py.
+- [x] **36. (note, config) `user.cfg` against the official CVar table.** — no change; the user's call (item 8 rule).
+  Recorded: official are `server.game.telemetry.enabled`,
+  `.trigger.actions.enabled`, `.debug.displayinfo` and
+  `grpc.client.server.port`; `grpc.client.server.enabled = 1` is not in
+  the table; `grpc.server.enabled.services` is still dropped by the
+  client; the `GRPC_CLIENT_SERVER_ENABLED` env var is still ignored;
+  telemetry is also switched on in the profile (`GameTelemetryEnabled = 1`),
+  so the `user.cfg` lines may be redundant — untested, needs a restart.
+  Nothing was changed.
+- [x] **37. (minor) `record_telemetry.py` can lose up to 99 frames when stopped by a kill.** — fixed in 39a72a8.
+  The recorder flushes at least every second, so a stop without Ctrl+C
+  drops no tail.
+
+Evidence from the first live window (REVIEWER-TASK.md executed by the
+reviewer): the local API works again on build 13461600 (5.0.205.26720);
+capture `captures/session-02.jsonl` (gitignored): 25,263 frames over
+21.8 min at 19.3 fps, no corrupt lines; Game.log patterns on the new
+build all still match (contract_accepted 1, objective_new 2,
+objective_complete 2, marker 9, hangar_granted 1, kill 1,
+ship_destroyed 1). Process note: the window was narrowed by the user —
+stop only the basalt stack, never ollama — and REVIEWER-TASK.md was
+updated to match.
+
 ## 2026-12-18 — missions-30
 
 Moved from `review-inbox.md` (gitignored):
