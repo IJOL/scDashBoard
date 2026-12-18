@@ -2,6 +2,34 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-18 — inbox-item-8
+
+Moved from `review-inbox.md` (now gitignored):
+
+- [x] **8. HANDOVER §7 "Machine setup" leaves out live configuration that the next agent will run into when it first tests against the game:** — resolved by user decision (item outdated), fixed in bb5d198.
+  User decision: telemetry configuration is done through the game's UI, and
+  the passphrase key can be read in `user.cfg`. Verified against the official
+  SDK docs on 2026-12-18
+  (https://github.com/cig-oss/starcitizen-sdk, docs/telemetry-service.md):
+  the options menu and the `user.cfg` console variables set the same CVars
+  (`server.game.telemetry.enabled`, `server.game.telemetry.passphrase`,
+  `server.game.telemetry.trigger.actions.enabled`,
+  `server.game.telemetry.debug.displayinfo`, `grpc.client.server.port`,
+  `grpc.client.server.external`, `server.game.telemetry.stream.interval.ms`);
+  a passphrase set in `user.cfg` is readable back from
+  `server.game.telemetry.passphrase`, a generated one lives in the profile;
+  `grpc.client.server.enabled` is indeed NOT in the official table; the
+  official `UNAVAILABLE` cause is "the game doesn't have a passphrase yet".
+  No machine changes were made: removing the `GRPC_CLIENT_SERVER_ENABLED`
+  user env var and the legacy `user.cfg` lines stays a user decision.
+  Follow-up not implemented: the app could read the passphrase from
+  `user.cfg` instead of requiring `SCDASH_PASSPHRASE`.
+  Original finding text kept below for the record.
+  - The **Windows user environment variable `GRPC_CLIENT_SERVER_ENABLED=true`** has been set since 2026-11-26 (a workaround attempt). The game logs it as ignored ("already set via User CFG"). To remove it: `reg delete HKCU\Environment /F /V GRPC_CLIENT_SERVER_ENABLED`.
+  - The PTU `user.cfg` contains an experimental line, `grpc.server.enabled.services = sc.game.telemetry.v1.GameTelemetryService`, added 2026-12-04. The client drops it silently: it never appears in the startup settings table. `user.cfg.bak-2026-12-04` is the file as it was just before that line was added.
+  - `grpc.client.server.enabled = 1` and `grpc.client.server.port = 2942` in that `user.cfg` are also workarounds from the broken builds. §9 already says the first is not in the official CVar table. Before the first live test, align `user.cfg` with the official SDK's CVar table and ask the user before changing it.
+  - The passphrase may not need the environment variable. On build 13381898, the PTU profile `USER\Client\0\Profiles\default\attributes.xml` already held `GameTelemetryEnabled`, `GameTelemetryDebugInfo` and `GameTelemetryTriggerActions` (no passphrase yet, because the service never started). If the generated passphrase is saved there, the app could read it from the profile.
+
 ## 2026-12-18 — inbox-item-7
 
 Moved from `review-inbox.md` (now gitignored):
