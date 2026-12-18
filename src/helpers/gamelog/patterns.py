@@ -22,6 +22,14 @@ Every pattern below was verified against Star Citizen Alpha 5.0 PTU logs
 (builds 13359551 of 2026-12-05 and 13371922/13381898 of 2026-12-08/09),
 per the evidence scope rule. SCLogAnalyzer's regexes are deliberately not
 reused: none of them match current builds.
+
+User decision of 2026-12-18: the logs that exist on this machine are not
+to be used as a basis for decisions — the final patch's log will differ.
+Re-verify every pattern against the final patch's log (and re-check the
+absence of payments) before relying on the analyzer. The kill path in
+particular has never been seen on a real log (review item 21): verify it
+on the first real kill; the anonymized capture kept as a test fixture is
+KILL_LINE in tests/test_gamelog.py.
 """
 
 import re
@@ -97,10 +105,12 @@ class LogParser:
         wreck = WRECK.search(line)
         if wreck and self.geid:
             victim = pretty_ship(wreck[1])
-            if wreck[4] == self.geid:
-                events.append(("kill", victim))
-            elif wreck[2] == self.geid:
+            # Ownership first: a crash where the killer GEID is also the
+            # owner GEID must not count as a kill (review item 19).
+            if wreck[2] == self.geid:
                 events.append(("ship_destroyed", f"{victim} by {wreck[3]}"))
+            elif wreck[4] == self.geid:
+                events.append(("kill", victim))
 
         marker = MARKER.search(line)
         if marker:
