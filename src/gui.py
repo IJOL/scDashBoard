@@ -56,14 +56,23 @@ def main():
     bus.start()
     config = ConfigManager.get_instance()
 
+    overlay = None
+    if config.get("overlay.enabled", True):
+        from helpers.overlay.overlay import Overlay
+        overlay = Overlay(bus, config)
+        overlay.show()
+
     service = TelemetryService(bus, config)
     if config.get("telemetry.auto_connect", True):
         service.start()
 
     frame = MainFrame(bus, config, service)
     frame.Show()
+
     app.MainLoop()
 
+    if overlay is not None:
+        overlay.stop()
     service.stop()
     bus.stop()
 

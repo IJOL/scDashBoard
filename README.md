@@ -17,7 +17,17 @@ one core in combat, 0 % own GPU). Not built yet.
 
 Scaffold (December 2026): telemetry client, message bus, configuration and
 a main window showing live values and a raw frame log, plus the record and
-replay tools below for development without the game. Not yet: overlays,
+replay tools below for development without the game.
+
+The in-game overlay is built (December 2026): the approved compact panel —
+own ship plus every participant with their mission, no 3D — in a native
+Win32 layered window (per-pixel alpha, click-through, never takes focus),
+drawn with GDI+ called directly inside the wx main loop, with the
+coalescing required by revision.md (fixed-rate redraw, only when the drawn
+values change). Own-ship data comes from telemetry; participants and
+Game.log-derived events arrive with the realtime layer and the log
+analyzer, which are not built yet. Live verification against the game is
+pending (the game cannot run alongside a local AI session). Not yet:
 participants view, Game.log parsing.
 
 Roadmap: the Supabase realtime layer will be ported from SCLogAnalyzer
@@ -53,6 +63,8 @@ src/version.py                VERSION
 src/config.json.template      default configuration (config.json is gitignored)
 src/helpers/core/             message bus, configuration, telemetry gRPC client
 src/helpers/services/         telemetry service (client ↔ bus)
+src/helpers/overlay/          in-game overlay: layered window, GDI+ canvas,
+                              panel design, state model, wx controller
 src/helpers/ui/               main window
 src/sc/                       generated protobuf stubs (committed; see proto/)
 proto/                        official telemetry schemas + regeneration docs
@@ -72,6 +84,12 @@ _archive/                     archived research and spikes (never committed)
 
 Without a passphrase the client connects and reports `UNAUTHENTICATED` with
 a hint; the game's service requires one on every call.
+
+The overlay shows by default, bottom-right of the primary display.
+Configure it in `src/config.json` (falls back to the template):
+`overlay.enabled`, `overlay.position` (`"auto"` or `"x,y"` in physical
+pixels) and `overlay.refresh_hz` (redraw cap, default 10). The window is
+click-through and never takes focus; it does not appear in the taskbar.
 
 ## Data and schemas
 
