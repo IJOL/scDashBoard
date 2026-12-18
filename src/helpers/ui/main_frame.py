@@ -25,6 +25,27 @@ LOCOMOTION = {
     "ACTOR_LOCOMOTION_STATE_SEATED": "seated",
 }
 
+def mission_lines(mission, detailed=False):
+    """The mission box lines, as plain strings.
+
+    Telemetry encodes completed objectives as placeholder entries (the
+    overlay only counts them); as text they would render as one identical
+    "[x] done" line per completed objective, so without the detailed list
+    they collapse to a single count line (review item 22). With the
+    Game.log objective list (detailed) every objective keeps its real
+    text and its done mark.
+    """
+    if not mission:
+        return []
+    objectives = mission.get("objectives") or []
+    if detailed:
+        return [("[x] " if done else "[ ] ") + text for text, done in objectives]
+    done = [text for text, flag in objectives if flag]
+    lines = [f"{len(done)} done"] if done else []
+    lines.extend("[ ] " + text for text, flag in objectives if not flag)
+    return lines
+
+
 VALUE_FIELDS = (
     ("game_state", "Game state"),
     ("game_mode", "Game mode"),
@@ -151,19 +172,17 @@ class MainFrame(wx.Frame):
         self._participants = list(participants)
         self._refresh_participants()
 
-    def _refresh_mission(self, mission):
+    def _refresh_mission(self, mission, detailed=False):
         title = mission["title"] if mission else "No mission"
         if self._mission_title.GetLabel() != title:
             self._mission_title.SetLabel(title)
+        objectives = "\n".join(mission_lines(mission, detailed=detailed))
         if not mission:
-            objectives, progress = "", ""
+            progress = ""
         else:
-            objectives = "\n".join(
-                ("[x] " if done else "[ ] ") + text
-                for text, done in mission["objectives"]
-            )
-            done = sum(1 for _text, flag in mission["objectives"] if flag)
-            progress = f"{done}/{mission.get('total') or len(mission['objectives'])}"
+            entries = mission.get("objectives") or []
+            done = sum(1 for _text, flag in entries if flag)
+            progress = f"{done}/{len(entries)}"
         if self._mission_objectives.GetLabel() != objectives:
             self._mission_objectives.SetLabel(objectives)
         if self._mission_progress.GetLabel() != progress:
