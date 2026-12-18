@@ -1,0 +1,158 @@
+r"""Regression tests for the Supabase realtime port.
+
+Run from the project root:  .venv\Scripts\python.exe tests\test_realtime.py
+
+Pure functions only (helpers.realtime.payload): no network, no wx, no
+supabase import. Covers the URL derivation from the anon key, the own-state
+broadcast payload, the participant row rebuilt from a received envelope,
+the status vocabulary and the stale/offline/self filtering of the
+participant merge.
+"""
+
+import base64
+import json
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from helpers.overlay.state import Tracker  # noqa: E402
+from helpers.realtime.payload import (  # noqa: E402
+    merge_participants,
+    participant_from_envelope,
+    participant_status,
+    player_state_payload,
+    supabase_url_from_key,
+)
+
+failures = []
+
+
+def check(name, cond, detail=""):
+    print(("OK   " if cond else "FAIL ") + name + (f"  [{detail}]" if detail else ""))
+    if not cond:
+        failures.append(name)
+
+
+# 1. the anon key carries the project URL ------------------------------------
+
+payload = base64.urlsafe_b64encode(
+    json.dumps({"iss": "supabase", "ref": "xmqwkpmyatitzvtvtfqbv", "role": "anon"}).encode()
+).decode().rstrip("=")
+key = f"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.{payload}.M0Q_xmXwwSnQ8walRV0epTh3P0lSBzLxCZQDliZ64N4"
+check("url derived from the key ref claim",
+      supabase_url_from_key(key) == "https://xmqwkpmyatitzvtvtfqbv.supabase.co")
+check("non-jwt key gives no url", supabase_url_from_key("not-a-jwt") is None)
+check("key without ref gives no url",
+      supabase_url_from_key(f"a.{base64.urlsafe_b64encode(b'{}').decode().rstrip('=')}.b") is None)
+check("empty key gives no url", supabase_url_from_key("") is None)
+
+
+# 2. own-state payload and participant rows -----------------------------------
+
+def frame(**overrides):
+    base = {
+        "header": {"sequence": "1"},
+        "game": {"state": "GAME_STATE_IN_GAME"},
+        "actor": {
+            "vitals": {"health": {"current": 100.0}},
+            "state": {
+                "locomotion": "ACTOR_LOCOMOTION_STATE_SEATED",
+                "player_name": "Nachito",
+                "tracked_contract": {
+                    "revision": 1,
+                    "details": {
+                        "title": "A Chance to Impress",
+                        "current_objective": {"text": "Go to Glaciem Ring"},
+                        "objectives_completed": 1,
+                        "objectives_total": 3,
+                    },
+                },
+            },
+        },
+        "vehicle": {
+            "state": {
+                "name": "RSI Constellation Taurus GS",
+                "class_name": "RSI_Constellation_Taurus_GS",
+                "health": 0.85,
+                "shields": {"level": 0.9, "faces": [0.9, 0.8, 1.0, 0.7]},
+                "power": {"powerplants": True, "shield_generators": True},
+                "annunciators": {"pwr": "ANNUNCIATOR_STATE_NOMINAL"},
+                "master_mode": {"mode": "VEHICLE_MASTER_MODE_SCM"},
+                "flight": {
+                    "state": {"is_landed": False},
+                    "instruments": {"speed": 120.0, "hydrogen_fuel": 0.8},
+                },
+            },
+        },
+    }
+    for key, value in overrides.items():
+        base[key] = value
+    return base
+
+
+state = Tracker().update(frame(), 1.0)
+payload_out = player_state_payload(state, "Nachito")
+check("payload status and shape",
+      payload_out["type"] == "player_state" and payload_out["handle"] == "Nachito"
+      and payload_out["status"] == "FLYING" and payload_out["cls"] == "RSI_Constellation_Taurus_GS")
+check("payload mission pair is title > last open objective",
+      payload_out["mission"] == ["A Chance to Impress", "Go to Glaciem Ring"])
+check("payload faces rounded", payload_out["faces"] == [0.9, 0.8, 1.0, 0.7])
+
+row = participant_from_envelope("IronMike", payload_out)
+check("envelope rebuilds the panel row",
+      row["handle"] == "IronMike" and row["ship"] == "CONSTELLATION TAURUS"
+      and row["status"] == "FLYING" and row["hull"] == 0.85
+      and row["mission"] == ("A Chance to Impress", "Go to Glaciem Ring"))
+
+check("no mission broadcasts None",
+      player_state_payload(Tracker().update(frame(actor={"vitals": {"health": {"current": 100.0}},
+                                                        "state": {"player_name": "X"}}), 1.0), "X")["mission"] is None)
+
+
+# 3. status vocabulary ---------------------------------------------------------
+
+def status_of(**frame_overrides):
+    return participant_status(Tracker().update(frame(**frame_overrides), 1.0))
+
+
+check("dead is DOWN", status_of(actor={"vitals": {"health": {"current": 0.0}}, "state": frame()["actor"]["state"]}) == "DOWN")
+check("no ship is ON FOOT",
+      status_of(vehicle=None) == "ON FOOT")
+check("plant off is DISABLED",
+      status_of(vehicle={"state": dict(frame()["vehicle"]["state"], power={"powerplants": False})}) == "DISABLED")
+check("hit annunciator major is UNDER FIRE",
+      status_of(vehicle={"state": dict(frame()["vehicle"]["state"],
+                                       annunciators={"hit": "ANNUNCIATOR_STATE_MAJOR_FLASHING"})}) == "UNDER FIRE")
+check("quantum travel is QUANTUM",
+      status_of(vehicle={"state": dict(frame()["vehicle"]["state"],
+                                       quantum_travel={"state": "QUANTUM_TRAVEL_STATE_TRAVELING"})}) == "QUANTUM")
+check("landed is LANDED",
+      status_of(vehicle={"state": dict(frame()["vehicle"]["state"],
+                                       flight={"state": {"is_landed": True},
+                                               "instruments": frame()["vehicle"]["state"]["flight"]["instruments"]})}) == "LANDED")
+
+
+# 4. the merge drops self, offline and stale rows ------------------------------
+
+now = 1000.0
+states = {
+    "Nachito": (now - 1.0, {"handle": "Nachito"}),
+    "IronMike": (now - 2.0, {"handle": "IronMike"}),
+    "Vega": (now - 200.0, {"handle": "Vega"}),
+}
+rows = merge_participants(states, {"Nachito", "IronMike"}, now, 120.0, "Nachito")
+check("merge keeps online fresh peers only", [r["handle"] for r in rows] == ["IronMike"])
+rows = merge_participants(states, {"Vega"}, now, 120.0, "Nachito")
+check("merge drops stale rows even when online", [r["handle"] for r in rows] == [])
+rows = merge_participants(states, {"IronMike", "Vega"}, now, 250.0, "Nachito")
+check("merge keeps rows within the window", [r["handle"] for r in rows] == ["IronMike", "Vega"])
+
+print()
+if failures:
+    print(f"FAILURES: {len(failures)}: " + ", ".join(failures))
+    sys.exit(1)
+print("FAILURES: none")
