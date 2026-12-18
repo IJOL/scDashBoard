@@ -124,8 +124,14 @@ _archive/                     archived research and spikes (never committed)
 3. `$env:SCDASH_PASSPHRASE = "<passphrase>"`
 4. `.venv\Scripts\python.exe src\gui.py`
 
-Without a passphrase the client connects and reports `UNAUTHENTICATED` with
-a hint; the game's service requires one on every call.
+The passphrase comes from `SCDASH_PASSPHRASE` (or `telemetry.passphrase_env`)
+first; when unset it is read from the game profile
+(`telemetry.profile_path`, the `GameTelemetryPassphrase` attribute), which
+is what the game stores when Options left the field empty. Regenerate
+changes it and the client re-reads it on `UNAUTHENTICATED`. The value is a
+secret: it is never logged and never broadcast. Without any passphrase the
+client connects and reports `UNAUTHENTICATED` with a hint; the game's
+service requires one on every call.
 
 The overlay shows by default, bottom-right of the primary display.
 Configure it in `src/config.json` (falls back to the template):

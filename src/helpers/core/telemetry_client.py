@@ -65,6 +65,10 @@ class TelemetryClient:
         self._thread: threading.Thread | None = None
         self._call = None
 
+    def set_passphrase(self, passphrase):
+        """Replace the passphrase (Regenerate changes it). Never log the value."""
+        self.passphrase = passphrase
+
     @property
     def metadata(self):
         """gRPC metadata required on every call ("Bearer " is case-sensitive)."""
