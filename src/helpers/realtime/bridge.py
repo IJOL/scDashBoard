@@ -128,11 +128,15 @@ class RealtimeBridge:
         backoff = 1.0
         while not self._stop.is_set():
             try:
-                reconnect = asyncio.run(self._session())
+                reconnect, was_connected = asyncio.run(self._session())
             except Exception:
                 log.exception("realtime session failed")
                 self._status("error", detail="session failed, retrying")
-                reconnect = True
+                reconnect, was_connected = True, False
+            if was_connected:
+                # A session that connected and worked resets the backoff:
+                # the next failure starts from a short wait again.
+                backoff = 1.0
             if self._stop.is_set():
                 break
             if not reconnect:
@@ -140,67 +144,80 @@ class RealtimeBridge:
             self._stop.wait(backoff)
             backoff = min(backoff * 2, MAX_BACKOFF_S)
 
-    async def _session(self) -> bool:
-        """One connect-send-listen session. Returns True to reconnect later."""
+    async def _session(self):
+        """One connect-send-listen session.
+
+        Returns (reconnect_later, was_connected). The whole session, from
+        client creation to the end, is wrapped in one try/finally so the
+        channel and the realtime client are always closed cleanly: the
+        server then sees presence leave on time instead of a timeout.
+        """
         url = self._url_override or supabase_url_from_key(self._key)
         if not self._key or not url:
             log.warning("realtime: missing supabase_key (or url); not connecting")
             self._status("disabled", detail="no supabase_key configured")
-            return False
+            return False, False
 
         handle = await self._wait_for_handle()
         if handle is None:
-            return True  # stopped while waiting
+            return False, False  # stopped while waiting
 
         # Lazy import: the supabase package is heavy and must not run at
         # import time of the app.
         from supabase import AsyncClientOptions, create_async_client
 
         client = await create_async_client(url, self._key, options=AsyncClientOptions(schema="public"))
+        channel = None
         try:
-            await client.realtime.connect()
-        except Exception as exc:
-            log.warning("realtime: connect failed: %s", exc)
-            self._status("error", code=type(exc).__name__, details=str(exc))
-            await self._close_client(client)
-            return True
+            try:
+                await client.realtime.connect()
+            except Exception as exc:
+                log.warning("realtime: connect failed: %s", exc)
+                self._status("error", code=type(exc).__name__, details=str(exc))
+                return True, False
 
-        channel = client.realtime.channel(
-            self._channel_name,
-            {"config": {"presence": {"key": handle}, "broadcast": {"self": True}}},
-        )
-        self._channel = channel
-        channel.on_presence_sync(lambda: self._on_presence())
-        channel.on_presence_join(lambda key, current, new: self._on_presence())
-        channel.on_presence_leave(lambda key, current, left: self._on_presence())
-        channel.on_broadcast(event=self._event, callback=self._on_broadcast)
+            channel = client.realtime.channel(
+                self._channel_name,
+                {"config": {"presence": {"key": handle}, "broadcast": {"self": True}}},
+            )
+            self._channel = channel
+            channel.on_presence_sync(lambda: self._on_presence())
+            channel.on_presence_join(lambda key, current, new: self._on_presence())
+            channel.on_presence_leave(lambda key, current, left: self._on_presence())
+            channel.on_broadcast(event=self._event, callback=self._on_broadcast)
 
-        subscribed = asyncio.Event()
-        subscribe_failed = []
+            subscribed = asyncio.Event()
+            subscribe_failed = []
 
-        def on_subscribe(status, err=None):
-            if status != "SUBSCRIBED":
-                subscribe_failed.append((status, err))
-            subscribed.set()
+            def on_subscribe(status, err=None):
+                if status != "SUBSCRIBED":
+                    subscribe_failed.append((status, err))
+                subscribed.set()
 
-        await channel.subscribe(on_subscribe)
-        await asyncio.wait_for(subscribed.wait(), timeout=15)
-        if subscribe_failed:
-            status, err = subscribe_failed[0]
-            log.warning("realtime: subscribe failed: %s %s", status, err)
-            self._status("error", code=str(status), details=str(err))
-            await self._close_channel(channel)
-            await self._close_client(client)
-            return True
+            await channel.subscribe(on_subscribe)
+            try:
+                await asyncio.wait_for(subscribed.wait(), timeout=15)
+            except asyncio.TimeoutError:
+                log.warning("realtime: subscribe timed out")
+                self._status("error", code="SUBSCRIBE_TIMEOUT")
+                return True, False
+            if subscribe_failed:
+                status, err = subscribe_failed[0]
+                log.warning("realtime: subscribe failed: %s %s", status, err)
+                self._status("error", code=str(status), details=str(err))
+                return True, False
 
-        self._handle = handle
-        self._status("connected", channel=self._channel_name, handle=handle)
-        log.info("realtime: connected to %s as %s", self._channel_name, handle)
+            self._handle = handle
+            # A fresh session sees a fresh channel: stale pings and presence
+            # of the previous one must not leak into the new one.
+            self._last_ping.clear()
+            self._online.clear()
+            self._status("connected", channel=self._channel_name, handle=handle)
+            log.info("realtime: connected to %s as %s", self._channel_name, handle)
 
-        last_broadcast = 0.0
-        last_heartbeat = 0.0
-        last_check = 0.0
-        try:
+            last_broadcast = 0.0
+            last_heartbeat = 0.0
+            last_check = 0.0
             while not self._stop.is_set():
                 now = time.monotonic()
 
@@ -229,14 +246,10 @@ class RealtimeBridge:
 
                 if now - last_check >= 5.0:
                     last_check = now
-                    peers = [t for h, t in self._last_ping.items() if h != self._handle]
-                    if peers and now - max(peers) > self._stale_after:
-                        log.warning("realtime: no peer ping for %.0f s; reconnecting",
-                                    now - max(peers))
+                    if self._silence_exceeded(now):
+                        log.warning("realtime: peer ping silence exceeded; reconnecting")
                         self._status("stale", detail="no peer ping; reconnecting")
-                        await self._close_channel(channel)
-                        await self._close_client(client)
-                        return True
+                        return True, True
 
                 if self._dirty:
                     self._dirty = False
@@ -244,10 +257,29 @@ class RealtimeBridge:
 
                 await asyncio.sleep(0.1)
         finally:
-            await self._close_channel(channel)
-            await self._close_client(client)
+            if channel is not None:
+                try:
+                    await channel.unsubscribe()
+                except Exception:
+                    pass
+            try:
+                await client.realtime.close()  # coroutine in realtime 2.4.3
+            except Exception:
+                pass
             self._channel = None
-        return True
+        return False, True
+
+    def _silence_exceeded(self, now) -> bool:
+        """True when every peer that is in presence right now has been
+        silent for more than `stale_after_s`.
+
+        Peers that left presence are pruned from `_last_ping` by
+        `_on_presence`, and a new session clears the table, so handles that
+        are gone can never trigger the reconnect again (review item 14).
+        """
+        peers = [t for h, t in self._last_ping.items()
+                 if h in self._online and h != self._handle]
+        return bool(peers) and now - max(peers) > self._stale_after
 
     async def _wait_for_handle(self):
         """Stabilise the presence key: first telemetry handle, else fallback."""
@@ -294,6 +326,11 @@ class RealtimeBridge:
         except Exception:
             log.exception("realtime: presence state read failed")
             return
+        # Pings of handles that left presence are dropped: a peer that is
+        # gone must never trigger the stale reconnect (review item 14).
+        for handle in list(self._last_ping):
+            if handle not in self._online:
+                del self._last_ping[handle]
         self._dirty = True
 
     def _publish_participants(self, now):
@@ -307,21 +344,3 @@ class RealtimeBridge:
     def _status(self, state, **details):
         self._bus.publish(STATUS_CHANNEL, {"state": state, **details})
 
-    async def _close_channel(self, channel):
-        try:
-            await channel.unsubscribe()
-        except Exception:
-            pass
-
-    async def _close_client(self, client):
-        try:
-            await client.aclose()
-        except AttributeError:
-            close = getattr(client, "close", None)
-            if callable(close):
-                try:
-                    close()
-                except Exception:
-                    pass
-        except Exception:
-            pass
