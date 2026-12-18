@@ -72,7 +72,8 @@ def main():
     realtime_bridge = None
     realtime_subscription = None
     if config.get("realtime.enabled", False):
-        from helpers.realtime.bridge import PARTICIPANTS_CHANNEL, RealtimeBridge
+        from helpers.core.channels import PARTICIPANTS_CHANNEL
+        from helpers.realtime.bridge import RealtimeBridge
         realtime_bridge = RealtimeBridge(bus, config)
         realtime_bridge.start()
         if overlay is not None:
@@ -83,7 +84,8 @@ def main():
     gamelog_service = None
     gamelog_subscription = None
     if config.get("gamelog.enabled", False):
-        from helpers.gamelog.service import GAMELOG_CHANNEL, GameLogService
+        from helpers.core.channels import GAMELOG_CHANNEL
+        from helpers.gamelog.service import GameLogService
         gamelog_service = GameLogService(bus, config)
         gamelog_service.start()
         if overlay is not None:

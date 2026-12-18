@@ -17,12 +17,11 @@ import threading
 import time
 from pathlib import Path
 
+from ..core.channels import GAMELOG_CHANNEL
 from ..core.config_utils import ConfigManager
 from .patterns import LogParser
 
 log = logging.getLogger(__name__)
-
-GAMELOG_CHANNEL = "gamelog.event"
 
 DEFAULT_PATH = r"E:\Roberts Space Industries\StarCitizen\PTU\Game.log"
 

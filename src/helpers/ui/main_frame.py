@@ -8,10 +8,9 @@ import json
 
 import wx
 
+from ..core.channels import FRAME_CHANNEL, PARTICIPANTS_CHANNEL, STATUS_CHANNEL
 from ..core.config_utils import ConfigManager
 from ..overlay.state import MissionCache
-from ..realtime.bridge import PARTICIPANTS_CHANNEL
-from ..services.telemetry_service import FRAME_CHANNEL, STATUS_CHANNEL
 
 # MessageToDict renders enums as their names, and proto3 omits the zero
 # value, so UNSPECIFIED arrives as a missing key, never as a value.

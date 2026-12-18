@@ -9,13 +9,13 @@ error or stopped.
 import logging
 import os
 
+from ..core.channels import FRAME_CHANNEL, STATUS_CHANNEL
 from ..core.config_utils import ConfigManager
 from ..core.telemetry_client import TelemetryClient
 
 log = logging.getLogger(__name__)
 
-FRAME_CHANNEL = "telemetry.frame"
-STATUS_CHANNEL = "telemetry.status"
+
 
 
 class TelemetryService:

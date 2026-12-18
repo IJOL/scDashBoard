@@ -16,7 +16,7 @@ _archive/research/sclog-code-map.md §3) in this project's style:
 - No singletons, no import-time side effects (the ``supabase`` package
   is imported lazily inside the worker thread), and no wx calls from the
   worker thread: everything reaches the UI through the message bus
-  (PARTICIPANTS_CHANNEL rows and STATUS_CHANNEL lifecycle).
+  (PARTICIPANTS_CHANNEL rows and REALTIME_STATUS_CHANNEL lifecycle).
 - Heartbeat (presence track + ping broadcast) and a peer-silence check
   that reconnects, as in the original design. Solo sessions (no peer has
   ever pinged) never trigger the reconnect: there is no one to miss.
@@ -40,8 +40,8 @@ import logging
 import threading
 import time
 
+from ..core.channels import FRAME_CHANNEL, PARTICIPANTS_CHANNEL, REALTIME_STATUS_CHANNEL
 from ..core.config_utils import ConfigManager
-from ..services.telemetry_service import FRAME_CHANNEL
 from ..overlay.state import Tracker
 from .payload import (
     merge_participants,
@@ -52,9 +52,6 @@ from .payload import (
 )
 
 log = logging.getLogger(__name__)
-
-PARTICIPANTS_CHANNEL = "realtime.participants"
-STATUS_CHANNEL = "realtime.status"
 
 PING_TYPE = "ping"
 PLAYER_STATE_TYPE = "player_state"
@@ -342,5 +339,5 @@ class RealtimeBridge:
     # -- helpers -----------------------------------------------------------------
 
     def _status(self, state, **details):
-        self._bus.publish(STATUS_CHANNEL, {"state": state, **details})
+        self._bus.publish(REALTIME_STATUS_CHANNEL, {"state": state, **details})
 

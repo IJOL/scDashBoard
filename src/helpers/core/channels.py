@@ -1,0 +1,18 @@
+"""Message bus channel names.
+
+One module so producers and consumers do not import each other's module
+just for a constant (review item 23): the main window used to import the
+realtime bridge only to learn the participants channel name.
+"""
+
+# Telemetry service: frames and connection lifecycle.
+FRAME_CHANNEL = "telemetry.frame"
+STATUS_CHANNEL = "telemetry.status"
+
+# Realtime bridge: participant rows and connection lifecycle.
+PARTICIPANTS_CHANNEL = "realtime.participants"
+REALTIME_STATUS_CHANNEL = "realtime.status"
+
+# Game.log residual analyzer: events and the mission snapshot.
+GAMELOG_CHANNEL = "gamelog.event"
+GAMELOG_MISSION_CHANNEL = "gamelog.mission"

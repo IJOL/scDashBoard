@@ -35,8 +35,8 @@ import time
 
 import wx
 
+from ..core.channels import FRAME_CHANNEL
 from ..core.config_utils import ConfigManager
-from ..services.telemetry_service import FRAME_CHANNEL
 from .canvas import GdipCanvas
 from .layered_window import LayeredWindow
 from .panel import HMAX, W, Changes, height, panel
