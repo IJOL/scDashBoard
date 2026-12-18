@@ -2,6 +2,19 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-18 — review-40
+
+Moved from `review-inbox.md` (gitignored):
+
+- [x] **40. (minor, tests) Test the timer through its real call path.** — fixed in acbd6b5.
+  The test now builds `_Tick(overlay._on_tick)` and calls `.Notify()`
+  (no wx loop needed; one windowless `wx.App` instance for `wx.Timer`),
+  which is the exact invocation that raised `TypeError` when the tick
+  required an event argument. Rule recorded with it: when a fix changes
+  how a callback is invoked, test the invoker, not the callee. The
+  reviewer also confirmed f15b891 and a5f0a6c correct, and noted the
+  miss on cea7271/item 10 that f15b891 fixed.
+
 ## 2026-12-18 — window-followups
 
 Moved from `review-inbox.md` (gitignored):
