@@ -51,9 +51,13 @@ analyzer, which are not built yet. Live verification against the game is
 pending (the game cannot run alongside a local AI session). Not yet:
 participants view, Game.log parsing.
 
-Roadmap: the Supabase realtime layer will be ported from SCLogAnalyzer
-(solved there); the rest of SCLogAnalyzer's functionality will be imported
-into the new UI later.
+The main window also carries the other half of the panel design: a mission
+tracker (title, objectives with done marks, progress) fed by the tracked
+contract, and a participants list (handle, ship, status, hull/health,
+mission) fed by the realtime layer — empty until other players connect.
+
+Roadmap: the rest of SCLogAnalyzer's functionality will be imported into
+the new UI later.
 
 ## Developing without the game
 

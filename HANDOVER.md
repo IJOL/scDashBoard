@@ -287,7 +287,10 @@ Dependencies: `requirements.txt` (wxPython 4.4.0, grpcio 1.86.1, protobuf
    hangar queue/completed, mission markers with coordinates), each
    verified against 5.0 PTU logs. Payments do not appear in any 5.0 log
    available on this machine, so no pattern was written for them.
-5. **Participants view** and mission tracking (the panel's other half).
+5. **Participants view** and mission tracking (the panel's other half) —
+   implemented (December 2026) in the main window: mission tracker from
+   the tracked contract (shared `MissionCache` with the overlay tracker)
+   and a participants list fed by the realtime layer.
 
 ## 11. Pointers
 
