@@ -11,8 +11,18 @@ import wx
 from ..core.config_utils import ConfigManager
 from ..services.telemetry_service import FRAME_CHANNEL, STATUS_CHANNEL
 
-GAME_STATES = {0: "unspecified", 1: "front end", 2: "loading", 3: "in game"}
-LOCOMOTION = {0: "unspecified", 1: "on foot", 2: "EVA", 3: "seated"}
+# MessageToDict renders enums as their names, and proto3 omits the zero
+# value, so UNSPECIFIED arrives as a missing key, never as a value.
+GAME_STATES = {
+    "GAME_STATE_FRONT_END": "front end",
+    "GAME_STATE_LOADING": "loading",
+    "GAME_STATE_IN_GAME": "in game",
+}
+LOCOMOTION = {
+    "ACTOR_LOCOMOTION_STATE_ON_FOOT": "on foot",
+    "ACTOR_LOCOMOTION_STATE_EVA": "EVA",
+    "ACTOR_LOCOMOTION_STATE_SEATED": "seated",
+}
 
 VALUE_FIELDS = (
     ("game_state", "Game state"),
