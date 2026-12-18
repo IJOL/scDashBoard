@@ -179,11 +179,12 @@ class Tracker:
         S.t = t
         get = frame.get
 
-        # The shard rides on GameDebugInfo, which the game refreshes about
-        # once per second: it may be absent from the frames in between, so
-        # cache the last non-empty value within a session (review item 24).
-        # Unverified whether debug is in every frame: check on the first
-        # real capture and record the answer here.
+        # The shard rides on GameDebugInfo. Measured on the first live
+        # capture (build 13461600, 2026-12-18; review item 31): debug is
+        # present in EVERY frame (25,263 of 25,263, menus included), so
+        # the cache below is harmless but not needed against flicker; it
+        # stays anyway. On that build shard_name never arrived and only
+        # shard_id did, so the overlay and the broadcast show the shard id.
         game = get("game") or {}
         debug = game.get("debug") or {}
         shard = (debug.get("shard_name") or "").strip() or (debug.get("shard_id") or "").strip()

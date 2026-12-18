@@ -33,15 +33,19 @@ def check(name, cond, detail=""):
 GEID_LINE = ('<2026-12-05T08:00:00.000Z> [Notice] <Expect Incoming Connection> '
              'session=abc node_id=00 nickname="TestPilot" playerGEID=999 '
              '[Team_Network][Network][Gateway]')
-KILL_LINE = ('<2026-12-09T19:19:07.168Z> [Notice] <Vehicle Destroyed> '
-             "Vehicle 'DRAK_Corsair_111' [111] class 'DRAK_Corsair' "
-             "(owner player [222], driver [0]) destroyed: reason [Collision] "
-             "level [0] -> [2] flags [4066] killer 'TestPilot' [999] "
-             "authority [0] [Team_CGP4][Vehicle]")
-LOST_LINE = ('<2026-12-09T19:19:07.168Z> [Notice] <Vehicle Destroyed> '
-             "Vehicle 'DRAK_Corsair_111' [111] class 'DRAK_Corsair' "
+# Anonymized copies of the real lines of the first live window (build
+# 13461600, 2026-12-18; review item 32): a kill by the local player and
+# the own ship destroyed by debris. Names and GEIDs are fake; the shape
+# is the real one.
+KILL_LINE = ('<2026-12-18T20:48:34.339Z> [Notice] <Vehicle Destroyed> '
+             "Vehicle 'AEGS_Retaliator_PU_AI_CRIM_111' [111] "
+             "class 'AEGS_Retaliator_PU_AI_CRIM' (owner player [0], driver [0]) "
+             "destroyed: reason [Combat] level [0] -> [2] flags [4066] "
+             "killer 'TestPilot' [999] authority [0] [Team_CGP4][Vehicle]")
+LOST_LINE = ('<2026-12-18T20:48:36.708Z> [Notice] <Vehicle Destroyed> '
+             "Vehicle 'MRAI_Guardian_112' [112] class 'MRAI_Guardian' "
              "(owner player [999], driver [0]) destroyed: reason [Collision] "
-             "level [0] -> [2] flags [4066] killer 'Enemy' [333] "
+             "level [0] -> [2] flags [4066] killer 'SCItem_Debris_112' [333] "
              "authority [0] [Team_CGP4][Vehicle]")
 QUEUE_LINE = ('<2026-12-05T08:01:11.762Z> [Notice] <SHUDEvent_OnNotification> '
               'Added notification "Joined hangar queue.')
@@ -66,8 +70,9 @@ OTHER_LINE = OWNED_LINE.replace("TestPilot[999]", "Other[333]")
 
 parser = LogParser()
 check("geid line yields nothing", parser.feed(GEID_LINE) == [])
-check("kill when own GEID is the killer", parser.feed(KILL_LINE) == [("kill", "Corsair")])
-check("own ship destroyed names the killer", parser.feed(LOST_LINE) == [("ship_destroyed", "Corsair by Enemy")])
+check("kill when own GEID is the killer", parser.feed(KILL_LINE) == [("kill", "Retaliator")])
+check("own ship destroyed names the killer",
+      parser.feed(LOST_LINE) == [("ship_destroyed", "Guardian by SCItem_Debris_112")])
 check("hangar queue", parser.feed(QUEUE_LINE) == [("hangar_queue", "Hangar queue")])
 check("notification continuation line yields nothing", parser.feed(QUEUE_CONT) == [])
 check("hangar request completed", parser.feed(GRANTED_LINE) == [("hangar_granted", "Hangar assigned")])
@@ -182,9 +187,9 @@ with tempfile.TemporaryDirectory() as tmp:
 
 parser = LogParser()
 parser.feed(GEID_LINE)
-self_line = KILL_LINE.replace("(owner player [222]", "(owner player [999]")
+self_line = KILL_LINE.replace("(owner player [0]", "(owner player [999]")
 check("own ship destroyed by crash is not a kill",
-      parser.feed(self_line) == [("ship_destroyed", "Corsair by TestPilot")])
+      parser.feed(self_line) == [("ship_destroyed", "Retaliator by TestPilot")])
 
 # 2d. mission notifications: accurate objective list with dedup -----------------
 # Shapes verified against 5.0 PTU logs; the game re-notifies the contract and
