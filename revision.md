@@ -41,6 +41,16 @@ Moved from `review-inbox.md` (gitignored):
 - [x] **37. (minor) `record_telemetry.py` can lose up to 99 frames when stopped by a kill.** — fixed in 39a72a8.
   The recorder flushes at least every second, so a stop without Ctrl+C
   drops no tail.
+- [x] **38. (nit) A wreck caused by debris reads "Guardian by SCItem_Debris_112".** — fixed in c321d04.
+  `readable_killer()` collapses `SCItem_Debris*` to "debris" and drops
+  trailing entity digits; a `Collision` against debris reads
+  "<victim> crashed"; internal entity names never reach the event line.
+  Tests cover debris, non-debris entity and player-name killers.
+
+Window closed: the basalt stack was restored (`serve.sh qwen4`, port
+8088 answering again), the game was closed, the recorder stopped, and
+the reviewer is read-only again. REVIEWER-TASK.md is marked DONE and
+kept as the procedure for future windows.
 
 Evidence from the first live window (REVIEWER-TASK.md executed by the
 reviewer): the local API works again on build 13461600 (5.0.205.26720);

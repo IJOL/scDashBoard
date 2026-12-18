@@ -1,5 +1,12 @@
 # Reviewer task: the first live window
 
+**Status: DONE.** Executed 2026-12-18 by the reviewer under the user's
+authorization; results in revision.md (window-followups) and the capture
+in `captures/session-02.jsonl` (gitignored). Kept as the procedure for
+future live windows. The window's exceptions ended with it: the reviewer
+is read-only again, and the basalt stack was restored with
+`~/git/llm-local/serve.sh qwen4`.
+
 Delegated by the user on 2026-12-18. This file is the task handoff the
 review protocol has no channel for; the reviewer's monitor picks it up
 from the commit that adds it.
