@@ -2,6 +2,43 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-18 — review-missions
+
+Moved from `review-inbox.md` (gitignored):
+
+- [x] **22. (nit) The main window lists every completed objective as its own "[x] done" line** — fixed in e98a557.
+  `mission_lines()` collapses the telemetry placeholder entries into one
+  "N done" count line followed by the open objective; the detailed
+  Game.log list keeps every real text with its done mark. Tests in
+  tests/test_main_window.py.
+- [x] **23. (nit) `main_frame.py` imports `helpers.realtime.bridge` just for a channel name** — fixed in b7771a6.
+  Channel names moved to `helpers/core/channels.py`; producers and
+  consumers import them from there.
+- [x] **24. (minor) The shard may flicker to empty between debug refreshes** — fixed in 152f0e8.
+  The tracker caches the last non-empty shard within a session and clears
+  it on a session change; the code comment marks the check for the first
+  real capture (whether `game.debug` is in every frame).
+- [x] **25. (minor, process) Editing the inbox by rewriting the whole file loses findings** — rule added in 4e9aa57.
+  REVIEW-PROTOCOL.md step 2 now requires deleting only the moved items
+  with a targeted edit, reading the inbox right before editing, and never
+  rewriting it from an older read. Items 22–23 were lost this way and
+  were re-filed by the reviewer; this session's inbox edits follow the
+  new rule.
+- [x] **26. (minor) The mission progress lost the game's objective total** — fixed in a2becda.
+  `mission_progress()` uses the game's `objectives_total` for telemetry
+  missions and the list length for the detailed Game.log list.
+- [x] **27. (minor) The shard cache's session key changes whenever `player_name` is missing from a frame** — fixed in 2efa1f7.
+  The session changes only when `game.state` changes or a non-empty
+  player name differs from the last non-empty one; a frame without the
+  name keeps the cached shard.
+
+Feature note (not a review item): the main window's mission box now shows
+the Game.log objective list — every real text with its done mark, deduped
+against the game's re-notification dumps — with the telemetry contract as
+fallback; mission end is detected by telemetry (the contract
+disappearing), since no verifiable mission-end line exists in the
+available 5.0 logs.
+
 ## 2026-12-18 — gamelog-review-fixes
 
 Moved from `review-inbox.md` (gitignored):
