@@ -1,0 +1,244 @@
+r"""Regression tests for the overlay state model, coalescing and drawing.
+
+Run from the project root:  .venv\Scripts\python.exe tests\test_overlay.py
+
+Headless by design: no wx and no window is created. The GDI+ smoke test
+renders the panel into a plain memory buffer (gdiplus.dll is part of
+Windows), which is exactly how the overlay draws.
+
+Frame dicts are shaped like what helpers.core.telemetry_client publishes:
+MessageToDict with proto field names preserved, enums as their names,
+proto3 defaults omitted.
+"""
+
+import ctypes
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from helpers.overlay.panel import (  # noqa: E402
+    EVENT_H,
+    MISSION_H,
+    OWN_H,
+    ROW_H,
+    W,
+    Changes,
+    alarms,
+    event_line,
+    height,
+    panel,
+    status_line,
+)
+from helpers.overlay.state import Tracker, real  # noqa: E402
+
+failures = []
+
+
+def check(name, cond, detail=""):
+    print(("OK   " if cond else "FAIL ") + name + (f"  [{detail}]" if detail else ""))
+    if not cond:
+        failures.append(name)
+
+
+def frame(**overrides):
+    """A calm SCM ship in game, in MessageToDict shape."""
+    base = {
+        "header": {"sequence": "1"},
+        "game": {"state": "GAME_STATE_IN_GAME", "game_mode": "SC_Default"},
+        "actor": {
+            "vitals": {"health": {"current": 100.0, "max": 100.0}},
+            "state": {"locomotion": "ACTOR_LOCOMOTION_STATE_SEATED", "player_name": "Nachito"},
+        },
+        "vehicle": {
+            "state": {
+                "name": "RSI Constellation Taurus GS",
+                "class_name": "RSI_Constellation_Taurus_GS",
+                "health": 0.9,
+                "shields": {"level": 0.9, "faces": [0.95, 0.9, 1.0, 0.85]},
+                "power": {
+                    "powerplants": True, "engines": True, "weapons": True,
+                    "coolers": True, "life_support": True, "sensors": True,
+                    "shield_generators": True,
+                },
+                "annunciators": {"pwr": "ANNUNCIATOR_STATE_NOMINAL"},
+                "master_mode": {"mode": "VEHICLE_MASTER_MODE_SCM", "spooled": True},
+                "flight": {
+                    "state": {"is_landed": False},
+                    "instruments": {
+                        "speed": 120.0, "hydrogen_fuel": 0.8,
+                        "boost": {"engaged": False, "reserves": 0.7},
+                        "g_meter": {"current": 1.1},
+                    },
+                },
+            },
+        },
+        "weapons": {
+            "countermeasures": [
+                {"type": "COUNTERMEASURE_TYPE_DECOY", "amount": 4},
+                {"type": "COUNTERMEASURE_TYPE_NOISE", "amount": 2},
+            ],
+        },
+    }
+    for key, value in overrides.items():
+        base[key] = value
+    return base
+
+
+def participant(handle="Pilot_2", ship="TAURUS", status="FLYING", mission=None):
+    return {
+        "handle": handle, "ship": ship,
+        "faces": [0.9, 0.8, 1.0, 0.7], "hull": 0.85, "health": 100.0,
+        "status": status, "mission": mission,
+    }
+
+
+# 1. the mapper reads what the game sends --------------------------------------
+
+tracker = Tracker()
+S = tracker.update(frame(), 1.0)
+check("ship recognized", S.ship and S.name == "CONSTELLATION TAURUS")
+check("mode SCM", S.mode == "SCM")
+check("hull and faces", abs(S.hull - 0.9) < 1e-9 and S.n == 4 and len(S.faces) == 4)
+check("boost reserves read from instruments", abs(S.boost - 0.7) < 1e-9 and not S.boost_on)
+check("countermeasures counted", (S.decoy, S.noise) == (4, 2))
+check("calm status is nominal", status_line(S) == ("NOMINAL", (126, 152, 166)))
+
+under_fire = frame(vehicle={"state": dict(
+    frame()["vehicle"]["state"],
+    annunciators={"hit": "ANNUNCIATOR_STATE_MAJOR_FLASHING"},
+)})
+S2 = Tracker().update(under_fire, 1.0)
+check("under fire from the hit annunciator", S2.under_fire)
+check("alarms list the hit", any(a[0] == "hit" for a in alarms(S2)))
+
+nav = frame(vehicle={"state": dict(
+    frame()["vehicle"]["state"],
+    master_mode={"mode": "VEHICLE_MASTER_MODE_NAVIGATION"},
+    power=dict(frame()["vehicle"]["state"]["power"], shield_generators=False),
+)})
+S3 = Tracker().update(nav, 1.0)
+check("shields off in NAV", S3.nav_shields_off and status_line(S3) == ("SHIELDS OFF (NAV)", (255, 176, 0)))
+
+quantum = frame(vehicle={"state": dict(
+    frame()["vehicle"]["state"],
+    quantum_travel={
+        "state": "QUANTUM_TRAVEL_STATE_TRAVELING",
+        "destination": {"display_name": "Lorville"},
+        "eta_seconds": 95.0,
+        "remaining_distance_m": 2.5e9,
+    },
+)})
+S4 = Tracker().update(quantum, 1.0)
+text, color = status_line(S4)
+check("quantum travel detected", S4.in_quantum and "Lorville" in text and "2.5 Gm" in text and "1:35" in text)
+
+# 2. the tracked contract is revision-gated: keep the last details received ----
+
+contract = {
+    "tracked_contract": {
+        "revision": 1,
+        "details": {
+            "title": "A Chance to Impress",
+            "current_objective": {"text": "Go to Glaciem Ring"},
+            "objectives_completed": 1,
+            "objectives_total": 3,
+        },
+    },
+}
+with_contract = frame(actor={"vitals": {"health": {"current": 100.0}},
+                             "state": dict(frame()["actor"]["state"], **contract)})
+t2 = Tracker()
+S5 = t2.update(with_contract, 1.0)
+check("mission read from contract details",
+      S5.mission and S5.mission["title"] == "A Chance to Impress"
+      and S5.mission["objectives"] == [("done", True), ("Go to Glaciem Ring", False)]
+      and S5.mission["total"] == 3)
+
+same_revision = frame(actor={"vitals": {"health": {"current": 100.0}},
+                             "state": dict(frame()["actor"]["state"],
+                                           tracked_contract={"revision": 2})})
+S6 = t2.update(same_revision, 1.1)
+check("mission cached while details are absent", S6.mission == S5.mission)
+
+no_contract = frame(actor={"vitals": {"health": {"current": 100.0}}, "state": frame()["actor"]["state"]})
+S7 = t2.update(no_contract, 1.2)
+check("mission cleared when the contract ends", S7.mission is None)
+
+# 3. events ---------------------------------------------------------------------
+
+with_events = frame(events={"events": [
+    {"type": "GAME_EVENT_TYPE_ACTOR_DOWNED"},
+    {"type": "GAME_EVENT_TYPE_ACTOR_RESPAWN"},
+]})
+S8 = Tracker().update(with_events, 5.0)
+line = event_line(S8)
+check("events become event lines", line is not None and line[0] == "RESPAWNED")
+
+# 4. coalescing: redraw only when the drawn values change -----------------------
+
+changes = Changes()
+t3 = Tracker()
+base_state = t3.update(frame(), 10.0)
+check("first draw always visible", changes.visible(base_state))
+check("identical frame just after is not visible",
+      not changes.visible(t3.update(frame(), 10.05)))
+
+faster = frame(vehicle={"state": dict(
+    frame()["vehicle"]["state"],
+    flight=dict(frame()["vehicle"]["state"]["flight"],
+                instruments=dict(frame()["vehicle"]["state"]["flight"]["instruments"],
+                                 speed=100.6)),
+)})
+# Speed 100.0 -> 100.6 rounds differently, but the held tuple (speed, g,
+# boost, H2) only refreshes every 0.2 s: inside the hold window the change
+# must not trigger a redraw.
+check("speed-only change inside the hold window is not visible",
+      not changes.visible(t3.update(faster, 10.1)))
+check("the held values refresh after 0.2 s",
+      changes.visible(t3.update(faster, 10.3)))
+
+damaged = frame(vehicle={"state": dict(frame()["vehicle"]["state"], health=0.5)})
+S9 = t3.update(damaged, 11.0)
+check("hull change is visible", changes.visible(S9))
+
+# 5. geometry --------------------------------------------------------------------
+
+S10 = t3.update(frame(), 30.0)
+S10.participants = [participant(), participant("Pilot_3", "TITAN"),
+                    participant("Pilot_4", status="UNDER FIRE"),
+                    participant("Pilot_5", status="DOWN")]
+check("approved panel is 372 wide", W == 372)
+check("height with four participants, no event line", height(S10) == OWN_H + MISSION_H + 4 * ROW_H + 3 == 226)
+S10.events = [(1.0, "kill", "Enemy Taurus")]
+check("approved 372x241 panel is four participants plus an event line",
+      height(S10) == OWN_H + MISSION_H + 4 * ROW_H + EVENT_H == 241)
+S10.participants = []
+S10.events = []
+check("height without participants or events", height(S10) == OWN_H + MISSION_H + 3)
+
+# 6. the game's no-data float is missing, not a number ---------------------------
+
+check("FLT_MAX reads as missing", real(3.4028235e38) is None and real(0.5) == 0.5)
+
+# 7. GDI+ smoke test: the panel draws into memory, deterministically -------------
+
+from helpers.overlay.canvas import GdipCanvas  # noqa: E402  (loads gdiplus.dll)
+
+S11 = t3.update(frame(), 40.0)
+S11.participants = [participant(), participant("Pilot_3", "TITAN", mission=("Support Ship Under Attack", "Protect the Ship"))]
+canvas = GdipCanvas(W, 241)
+canvas.begin()
+panel(canvas, S11)
+first = bytes(canvas.buffer)
+check("panel draws non-transparent pixels", any(first[i] for i in range(0, len(first), 61)))
+canvas.begin()
+panel(canvas, S11)
+check("same state draws the same bytes", bytes(canvas.buffer) == first)
+
+print()
+if failures:
+    print(f"FAILURES: {len(failures)}: " + ", ".join(failures))
+    sys.exit(1)
+print("FAILURES: none")
