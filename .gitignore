@@ -23,3 +23,7 @@ _archive/
 
 # Logs
 *.log
+
+# Reviewer inbox: new findings land here first; untracked by design so it
+# can never block a merge. Items move into the tracked revision.md.
+review-inbox.md

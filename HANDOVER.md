@@ -112,8 +112,8 @@ beyond `ConfigManager.get_instance()`.
 
 ## 5. Current state (2026-12-18)
 
-- Branch `main`, 8 commits, `3c1d1c5` (scaffold) → `f1a033d` (review
-  handover). Clean tree, no remote.
+- Branch `main`, history from `3c1d1c5` (scaffold); `5379a60` added this
+  handover document. Clean tree, no remote.
 - **Works and verified:** telemetry client (passphrase metadata, backoff
   reconnects, stream cancel on stop), message bus, config with template
   fallback, main window (live values + raw frame log), record/replay tools,
@@ -245,7 +245,10 @@ Dependencies: `requirements.txt` (wxPython 4.4.0, grpcio 1.86.1, protobuf
 
 ## 9. Review workflow (revision.md)
 
-- A reviewer reads the repository and never edits it. New findings are
+- A reviewer reads the repository and never edits it. New findings land
+  first in `review-inbox.md` (untracked, gitignored, so it can never block
+  a merge); when you take one, move it into `revision.md` under the next
+  free number and delete it from the inbox. Otherwise new findings are
   prepended at the top of `revision.md`.
 - **Your job when fixing one:** mark the item `[x]` and give the commit hash
   (inline in the item's header line, as items 1–6 were marked in `f1a033d`).
