@@ -2,6 +2,34 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-18 — gamelog-review-fixes
+
+Moved from `review-inbox.md` (gitignored):
+
+- [x] **18. (important) At startup the service replays the whole existing log as if it were happening now** — fixed in 29567d3.
+  The first poll parses the existing content without publishing (it still
+  learns the own GEID and the seen markers); only lines appended after
+  startup are published. A rotation or a restart publishes, because that
+  is a new game session. Test: an event written before the first poll is
+  not published; one appended after it is.
+- [x] **19. (minor) Destroying your own ship counts as a kill** — fixed in 11f3270.
+  Ownership is checked first: owner GEID == own yields ship_destroyed even
+  when the killer GEID is also own (crash); kill requires killer == own and
+  owner != own. Test with a crash line.
+- [x] **20. (minor) A bad line loses the rest of its chunk, and decoding mangles non-ASCII names** — fixed in 29567d3.
+  `feed()` errors are caught per line; decoding tries strict UTF-8 and falls
+  back to cp1252 (the log is not valid UTF-8); rotation is also detected by
+  a changed first line (build and start time), which catches a restart even
+  when the new log grew past the old offset. One test per behaviour.
+- [x] **21. (note) The `kill` path has never been seen on a real log.** — recorded in 11f3270; the decision note lives in the patterns.py docstring and the README.
+  Kept, and marked here as "verify on the first real kill"; the anonymized
+  capture kept as a test fixture is `KILL_LINE` in tests/test_gamelog.py.
+  Per user decision (2026-12-18) the logs that exist on this machine are
+  not to be used as a basis for decisions and the final patch's log will
+  differ: re-verify every pattern against it — and re-check the absence of
+  payments — before relying on the analyzer. Noted in patterns.py and the
+  README.
+
 ## 2026-12-18 — realtime-review-fixes
 
 Moved from `review-inbox.md` (gitignored):

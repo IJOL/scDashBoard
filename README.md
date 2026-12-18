@@ -36,7 +36,10 @@ request completed, and mission objective markers (contract and position,
 attributed to the local player). Every pattern was verified against 5.0
 PTU logs (builds 13359551 and 13371922/13381898); payments do not appear
 in any 5.0 log available on this machine, so no pattern was written for
-them. Events reach the panel's event line over the bus; marker events are
+them. Per user decision (2026-12-18) those logs are not to be used as a
+basis for decisions: the final patch's log will differ, so re-verify every
+pattern — and re-check the absence of payments — against it before relying
+on the analyzer; the kill path has never been seen on a real log. Events reach the panel's event line over the bus; marker events are
 published for future UI. Off by default (`gamelog.enabled`,
 `gamelog.path`, `gamelog.poll_interval_s`).
 
