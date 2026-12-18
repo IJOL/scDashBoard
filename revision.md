@@ -2,6 +2,24 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-18 — missions-28-29
+
+Moved from `review-inbox.md` (gitignored):
+
+- [x] **28. (important) The main window throws away the Game.log mission whenever telemetry has no contract, including when telemetry is not running at all** — fixed in d0ffc47.
+  `select_mission()` decides what to *display* without destroying stored
+  state; `_log_mission` is dropped only on positive evidence that the
+  tracked contract ended (telemetry frames present, `GAME_STATE_IN_GAME`,
+  `tracked_contract` absent after having been seen). With no telemetry
+  frames at all the log mission shows, which is exactly the PTU situation
+  today. Test: `select_mission(snapshot, None)` returns the snapshot.
+- [x] **29. (minor) The log mission and the tracked contract can be different missions** — fixed in d0ffc47.
+  The log follows the last accepted contract and telemetry the tracked
+  one; when both exist and their titles disagree, the tracked contract
+  wins (`select_mission`). Keeping one log mission per title was the
+  alternative; the completion lines carry no mission id, so matching by
+  title is the honest choice until a 5.0 mission-end line is known.
+
 ## 2026-12-18 — review-missions
 
 Moved from `review-inbox.md` (gitignored):
