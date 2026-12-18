@@ -51,6 +51,25 @@ def mission_lines(mission, detailed=False):
     return lines
 
 
+def select_mission(log_mission, telemetry_mission):
+    """(mission, detailed) for the mission box (review items 28-29).
+
+    The Game.log tracker follows the last accepted contract and telemetry
+    the tracked one; when both exist and their titles disagree, the
+    tracked contract wins. Without telemetry the log mission is what
+    there is, so it shows (item 28): the box must not wipe it just
+    because telemetry is off, and the wipe itself happens only on
+    positive evidence that the tracked contract ended.
+    """
+    if log_mission is None:
+        return telemetry_mission, False
+    if telemetry_mission is not None:
+        if log_mission.get("title") != telemetry_mission.get("title"):
+            return telemetry_mission, False
+        return log_mission, True
+    return log_mission, True
+
+
 def mission_progress(mission, detailed=False):
     """`done/total` for the mission box.
 
@@ -109,6 +128,7 @@ class MainFrame(wx.Frame):
         self._max_lines = int(self._config.get("ui.frame_log_max_lines", 200))
         self._mission_cache = MissionCache()
         self._log_mission = None  # Game.log objective list, when available
+        self._saw_contract = False  # a tracked contract was seen this session
         self._participants: list[dict] = []
         self._create_ui()
         self._subs = [
@@ -206,13 +226,8 @@ class MainFrame(wx.Frame):
         self._refresh_mission_view()
 
     def _refresh_mission_view(self):
-        """Render the best mission available: the log list when present,
-        the telemetry contract as fallback."""
-        telemetry_mission = self._mission_cache.mission
-        if telemetry_mission is None:
-            self._log_mission = None  # telemetry says the contract ended
-        mission = self._log_mission or telemetry_mission
-        detailed = self._log_mission is not None
+        """Render the best mission available without destroying stored state."""
+        mission, detailed = select_mission(self._log_mission, self._mission_cache.mission)
         title = mission["title"] if mission else "No mission"
         if self._mission_title.GetLabel() != title:
             self._mission_title.SetLabel(title)
@@ -297,6 +312,14 @@ class MainFrame(wx.Frame):
         )
 
         self._mission_cache.update(actor_state)
+        if self._mission_cache.mission is not None:
+            self._saw_contract = True
+        elif game.get("state") == "GAME_STATE_IN_GAME" and self._saw_contract:
+            # Positive evidence the tracked contract ended (review item 28):
+            # only now is the stored log mission dropped. Without frames
+            # (telemetry off, menus, startup) nothing is wiped.
+            self._log_mission = None
+            self._saw_contract = False
         self._refresh_mission_view()
 
         sequence = (frame.get("header") or {}).get("sequence", "?")
