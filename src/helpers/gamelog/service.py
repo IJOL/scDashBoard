@@ -17,9 +17,9 @@ import threading
 import time
 from pathlib import Path
 
-from ..core.channels import GAMELOG_CHANNEL
+from ..core.channels import GAMELOG_CHANNEL, GAMELOG_MISSION_CHANNEL
 from ..core.config_utils import ConfigManager
-from .patterns import LogParser
+from .patterns import LogParser, MissionTracker
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +37,8 @@ class GameLogService:
         self._stop = threading.Event()
         self._thread = None
         self._parser = LogParser()
+        self._mission = MissionTracker()
+        self._last_mission = None
         self._pos = 0
         self._primed = False   # first poll parses without publishing (item 18)
         self._head = None      # first line of the file: session signature
@@ -85,10 +87,12 @@ class GameLogService:
             # the old offset (review item 20).
             self._pos = 0
             self._parser.reset()
+            self._mission.reset()
         elif size < self._pos:
             # The game started again and rotated the log: start over.
             self._pos = 0
             self._parser.reset()
+            self._mission.reset()
         self._head = head
 
         if size == self._pos:
@@ -106,8 +110,9 @@ class GameLogService:
         for raw in data[:cut].split(b"\n"):
             if not raw:
                 continue
+            line = self._decode(raw)
             try:
-                events = self._parser.feed(self._decode(raw))
+                events = self._parser.feed(line) + self._mission.feed(line)
             except Exception:
                 # One bad line must not lose the rest of the chunk
                 # (review item 20).
@@ -116,6 +121,14 @@ class GameLogService:
             if publish:
                 for kind, text in events:
                     self._bus.publish(GAMELOG_CHANNEL, {"kind": kind, "text": text})
+
+        # The mission snapshot is state, not an event: publish it even on
+        # the priming poll, so the mission box knows the current mission
+        # at startup instead of waiting for the next notification.
+        snapshot = self._mission.snapshot()
+        if snapshot != self._last_mission:
+            self._last_mission = snapshot
+            self._bus.publish(GAMELOG_MISSION_CHANNEL, snapshot)
 
     def _read_head(self):
         """The first line of the file: build and start time change per session."""

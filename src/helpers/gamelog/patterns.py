@@ -69,11 +69,96 @@ MARKER_OWNED = re.compile(
 HANGAR_QUEUE = "Joined hangar queue"
 HANGAR_GRANTED = "Hangar Request Completed"
 
+# Mission notifications, verified against 5.0 PTU logs (builds 13359551 and
+# 13371922). The game RE-NOTIFIES the contract and its objectives when
+# progress changes (a queue dump repeats contract accepted and objectives
+# with the same or new ObjectiveIds), so dedup is by objective text within
+# the current mission and by mission id for the contract.
+CONTRACT = re.compile(r'Added notification "Contract Accepted:\s*(.+?)\s*:\s*"')
+CONTRACT_MISSION = re.compile(r"MissionId: \[([0-9a-fA-F-]+)\]")
+OBJECTIVE = re.compile(r'Added notification "New Objective:\s*(.+?)\s*:\s*"')
+OBJECTIVE_COMPLETE = re.compile(r'Added notification "Objective Complete:\s*(.+?)\s*$')
+
 
 def pretty_ship(class_name: str) -> str:
     """DRAK_Corsair -> Corsair; AVENGER TITAN stays as the schema spells it."""
     cls = re.sub(r"_PU_AI_.*$|_GS$|_\d+$", "", class_name or "")
     return " ".join(cls.split("_")[1:]) if "_" in cls else cls
+
+
+class MissionTracker:
+    """Mission state from the log notifications: the accurate objective list.
+
+    Telemetry only exposes the tracked contract's title, its current
+    objective and counts; the log notifications carry every objective text
+    and its completion, which is what the main window's mission box shows.
+    Mission end is NOT taken from the log (no MissionEnded line exists in
+    the available 5.0 logs): the caller clears the snapshot when telemetry
+    says the contract is gone.
+    """
+
+    def __init__(self):
+        self.mission = None  # {"title": str, "objectives": [[text, done], ...]}
+        self._mission_id = None
+        self._seen_texts = set()
+        self._seen_completed = set()
+
+    def reset(self):
+        self.mission = None
+        self._mission_id = None
+        self._seen_texts = set()
+        self._seen_completed = set()
+
+    def feed(self, line: str):
+        """Return the list of (kind, text) events this line produces."""
+        contract = CONTRACT.search(line)
+        if contract:
+            mission_id = CONTRACT_MISSION.search(line)
+            mission_id = mission_id[1] if mission_id else None
+            if mission_id == self._mission_id:
+                return []  # re-notification of the contract already tracked
+            self._mission_id = mission_id
+            self.mission = {"title": contract[1], "objectives": []}
+            self._seen_texts = set()
+            self._seen_completed = set()
+            return [("contract_accepted", contract[1])]
+
+        objective = OBJECTIVE.search(line)
+        if objective:
+            text = objective[1]
+            if text in self._seen_texts:
+                return []  # re-notification dump
+            self._seen_texts.add(text)
+            if self.mission is not None:
+                self.mission["objectives"].append([text, False])
+            return [("objective_new", text)]
+
+        complete = OBJECTIVE_COMPLETE.search(line)
+        if complete:
+            text = complete[1]
+            key = (self._mission_id, text)
+            if key in self._seen_completed:
+                return []
+            self._seen_completed.add(key)
+            if self.mission is not None:
+                for entry in self.mission["objectives"]:
+                    if entry[0] == text:
+                        entry[1] = True
+                        break
+                else:
+                    self.mission["objectives"].append([text, True])
+            return [("objective_complete", text)]
+
+        return []
+
+    def snapshot(self):
+        """A plain dict for the bus, or None when no mission is tracked."""
+        if self.mission is None:
+            return None
+        return {
+            "title": self.mission["title"],
+            "objectives": [list(entry) for entry in self.mission["objectives"]],
+        }
 
 
 class LogParser:

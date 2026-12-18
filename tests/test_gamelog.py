@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from helpers.gamelog.patterns import LogParser, pretty_ship  # noqa: E402
+from helpers.gamelog.patterns import LogParser, MissionTracker, pretty_ship  # noqa: E402
 from helpers.gamelog.service import GameLogService  # noqa: E402
 from helpers.overlay.state import Tracker  # noqa: E402
 
@@ -185,6 +185,51 @@ parser.feed(GEID_LINE)
 self_line = KILL_LINE.replace("(owner player [222]", "(owner player [999]")
 check("own ship destroyed by crash is not a kill",
       parser.feed(self_line) == [("ship_destroyed", "Corsair by TestPilot")])
+
+# 2d. mission notifications: accurate objective list with dedup -----------------
+# Shapes verified against 5.0 PTU logs; the game re-notifies the contract and
+# its objectives when progress changes, so dedup must swallow those dumps.
+
+CONTRACT_LINE = ('<t> [Notice] <SHUDEvent_OnNotification> Added notification "Contract Accepted:  Cease and Desist - (Test Giver): " [40] '
+                 'to queue. New queue size: 1, MissionId: [aaaa-1111], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]')
+OBJECTIVE_LINE = ('<t> [Notice] <SHUDEvent_OnNotification> Added notification "New Objective: Go to Campsite: " [41] '
+                  'to queue. New queue size: 2, MissionId: [aaaa-1111], ObjectiveId: [obj-1] [Team_CoreGameplayFeatures][Missions][Comms]')
+OBJECTIVE_LINE_2 = ('<t> [Notice] <SHUDEvent_OnNotification> Added notification "New Objective: Locate and Destroy Supplies: " [45] '
+                    'to queue. New queue size: 7, MissionId: [aaaa-1111], ObjectiveId: [obj-2] [Team_CoreGameplayFeatures][Missions][Comms]')
+COMPLETE_LINE = '<t> [Notice] <SHUDEvent_OnNotification> Added notification "Objective Complete: Go to Campsite'
+
+missions = MissionTracker()
+check("contract accepted sets the mission",
+      missions.feed(CONTRACT_LINE) == [("contract_accepted", "Cease and Desist - (Test Giver)")])
+check("objective announced", missions.feed(OBJECTIVE_LINE) == [("objective_new", "Go to Campsite")])
+check("re-notified objective is ignored", missions.feed(OBJECTIVE_LINE) == [])
+check("second objective", missions.feed(OBJECTIVE_LINE_2) == [("objective_new", "Locate and Destroy Supplies")])
+check("objective complete marks it", missions.feed(COMPLETE_LINE) == [("objective_complete", "Go to Campsite")])
+check("re-notified completion is ignored", missions.feed(COMPLETE_LINE) == [])
+check("re-notified contract keeps the mission",
+      missions.feed(CONTRACT_LINE) == []
+      and missions.snapshot()["objectives"] == [["Go to Campsite", True], ["Locate and Destroy Supplies", False]])
+
+with tempfile.TemporaryDirectory() as tmp:
+    mission_path = Path(tmp) / "Mission.log"
+    bus = FakeBus()
+    mission_path.write_text(CONTRACT_LINE + "\n" + OBJECTIVE_LINE + "\n", encoding="utf-8")
+    mission_service = GameLogService(bus, FakeConfig(mission_path))
+    mission_service.poll()  # prime: no events, but the snapshot is state
+    check("prime publishes no events",
+          [k for c, k in bus.published if c == "gamelog.event"] == [])
+    snapshots = [k for c, k in bus.published if c == "gamelog.mission"]
+    check("prime publishes the mission snapshot",
+          len(snapshots) == 1 and snapshots[0]["title"] == "Cease and Desist - (Test Giver)")
+    bus.published.clear()
+    with open(mission_path, "a", encoding="utf-8") as handle:
+        handle.write(COMPLETE_LINE + "\n")
+    mission_service.poll()
+    check("completion publishes its event",
+          [k["kind"] for c, k in bus.published if c == "gamelog.event"] == ["objective_complete"])
+    snapshots = [k for c, k in bus.published if c == "gamelog.mission"]
+    check("completion republishes the snapshot",
+          len(snapshots) == 1 and snapshots[0]["objectives"][0] == ["Go to Campsite", True])
 
 # 3. the tracker merges external events -------------------------------------------
 
