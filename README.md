@@ -57,6 +57,7 @@ src/helpers/ui/               main window
 src/sc/                       generated protobuf stubs (committed; see proto/)
 proto/                        official telemetry schemas + regeneration docs
 tools/                        record + replay dev tools (develop without the game)
+tests/                        dependency-free regression tests (see file docstrings)
 captures/                     recorded sessions (gitignored; never commit)
 _archive/                     archived research and spikes (never committed)
 ```

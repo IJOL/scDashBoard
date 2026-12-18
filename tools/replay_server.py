@@ -22,6 +22,7 @@ usage:
 
 import argparse
 import json
+import math
 import sys
 import time
 from concurrent import futures
@@ -38,6 +39,29 @@ from google.protobuf.json_format import ParseDict  # noqa: E402
 from sc.game.telemetry.v1 import api_pb2, api_pb2_grpc  # noqa: E402
 
 DEFAULT_GAP_S = 0.05  # used when two records carry the same timestamp
+
+# float32 maximum. MessageToDict writes float32 values with the shortest text
+# that round-trips to float32, so the game's no-data FLT_MAX is recorded as
+# "3.4028235e+38"; read back as a double that is slightly larger than float32
+# max and ParseDict rejects it ("Float value too large"). Clamp before parsing.
+FLOAT32_MAX = 3.4028234663852886e38
+
+
+def clamp_floats(node):
+    if isinstance(node, dict):
+        return {k: clamp_floats(v) for k, v in node.items()}
+    if isinstance(node, list):
+        return [clamp_floats(v) for v in node]
+    if isinstance(node, float) and abs(node) > FLOAT32_MAX:
+        return math.copysign(FLOAT32_MAX, node)
+    return node
+
+
+def frame_to_response(frame: dict) -> api_pb2.TelemetryStreamResponse:
+    """Rebuild a TelemetryStreamResponse from a recorded frame dict."""
+    response = api_pb2.TelemetryStreamResponse()
+    ParseDict(clamp_floats(frame), response, ignore_unknown_fields=True)
+    return response
 
 
 def load_capture(path: Path):
@@ -71,9 +95,7 @@ class ReplayServicer(api_pb2_grpc.GameTelemetryServiceServicer):
                 if previous_t is not None:
                     time.sleep(max(0.0, t - previous_t) / self._speed)
                 previous_t = t
-                response = api_pb2.TelemetryStreamResponse()
-                ParseDict(frame, response, ignore_unknown_fields=True)
-                yield response
+                yield frame_to_response(frame)
             if not self._loop:
                 break
 
