@@ -1,0 +1,85 @@
+# Code review notes
+
+The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
+
+## 2026-12-18 (later) — branch review-fixes
+
+Items 1–4 below are done and correct (cd6beaf, c82cfa6, 70514cd, 59c58fa). One new finding, more important than the earlier ones:
+
+- [x] **6. `tools/replay_server.py` will break on real captures: `ParseDict` rejects the game's no-data float.** — fixed in 143af1b.
+  When `MessageToDict` writes a `float` field it uses the shortest text that round-trips to float32, so the game's `FLT_MAX` (no-data value) is recorded as `3.4028235e+38`. Read back as a Python double, that is slightly larger than float32's maximum (`3.4028234663852886e+38`), and `ParseDict` raises `ParseError: Float value too large` for any float field. Real frames carry this value (e.g. `altitude`, usually no-data), so `TelemetryStream` dies on the first such frame and the client sees the stream end with an error. Synthetic test frames do not contain `FLT_MAX`, which is why the round-trip test passed. Reproduced with protobuf 7.37.0 from this repo's `.venv`: `MessageToDict(FloatValue(value=FLT_MAX))` gives `3.4028235e+38`, and `ParseDict` of that raises `ParseError: Float value too large`. This was also hit in `_archive/spike/overlays/check_live.py`. Fix it in the replay server by clamping before parsing:
+  ```python
+  FLT_MAX = 3.4028234663852886e38
+
+  def clamp_floats(node):
+      if isinstance(node, dict):
+          return {k: clamp_floats(v) for k, v in node.items()}
+      if isinstance(node, list):
+          return [clamp_floats(v) for v in node]
+      if isinstance(node, float) and abs(node) > FLT_MAX:
+          return math.copysign(FLT_MAX, node)
+      return node
+
+  ParseDict(clamp_floats(frame), response, ignore_unknown_fields=True)
+  ```
+  A lossless alternative is to also store each frame's raw bytes in the capture (`base64(frame.SerializeToString())`) and replay them with `TelemetryStreamResponse.FromString(...)`. The JSON can stay for reading by eye.
+  Add a test that round-trips a frame with `instruments.altitude = FLT_MAX`.
+
+## 2026-12-18 — commits 3c1d1c5 (scaffold) and db10e3f (record/replay tools)
+
+The structure is sound: the official SDK schemas, the `Bearer` passphrase on every call, reconnects with backoff, and a replay server for working without the game. Five small defects:
+
+- [x] **1. Boost always shows "-"** in `src/helpers/ui/main_frame.py:137` — fixed in cd6beaf.
+  The code reads `flight.get("boost")`, but `boost` belongs to `VehicleFlightInstruments` (`proto/sc/game/telemetry/v1/types.proto:161`), not to `VehicleFlight`. Fix:
+  ```python
+  instruments = flight.get("instruments") or {}
+  boost = instruments.get("boost") or {}
+  ```
+
+- [x] **2. Per-monitor DPI awareness is never applied** in `src/gui.py:22` — fixed in c82cfa6.
+  `SetProcessDpiAwarenessContext` lives in `user32`, not `shcore`. The lookup raises `AttributeError`, and the fallback `SetProcessDPIAware()` leaves the process merely system-aware. The argument is also a `HANDLE`: on 64-bit it must be passed as a pointer, because `c_int(-4)` does not become `(HANDLE)-4`. The overlay needs per-monitor V2 to place and size itself correctly on monitors with different scaling. Fix:
+  ```python
+  user32 = ctypes.windll.user32
+  user32.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+  user32.SetProcessDpiAwarenessContext.restype = ctypes.c_bool
+  if not user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)):  # PER_MONITOR_AWARE_V2
+      try:
+          ctypes.windll.shcore.SetProcessDpiAwareness(2)  # PROCESS_PER_MONITOR_DPI_AWARE, Windows 8.1
+      except Exception:
+          user32.SetProcessDPIAware()
+  ```
+  A `False` return can also mean the awareness was already set (`ERROR_ACCESS_DENIED`), which is fine.
+
+- [x] **3. `GAME_STATES` and `LOCOMOTION` never match** in `src/helpers/ui/main_frame.py:14-15` — fixed in 70514cd.
+  `MessageToDict` turns enums into their names (`"GAME_STATE_IN_GAME"`, `"ACTOR_LOCOMOTION_STATE_SEATED"`), not integers, so the int-keyed maps are dead code and the window shows the raw names. Keep names in the frames, since captures stay readable and `ParseDict` accepts them, and key the maps by name:
+  ```python
+  GAME_STATES = {"GAME_STATE_FRONT_END": "front end", "GAME_STATE_LOADING": "loading", "GAME_STATE_IN_GAME": "in game"}
+  LOCOMOTION = {"ACTOR_LOCOMOTION_STATE_ON_FOOT": "on foot", "ACTOR_LOCOMOTION_STATE_EVA": "EVA", "ACTOR_LOCOMOTION_STATE_SEATED": "seated"}
+  ```
+  proto3 omits the zero value, so `UNSPECIFIED` arrives as a missing key, never as a value.
+
+- [x] **4. The game's "no data" float is shown as a number.** — fixed in 59c58fa.
+  The game fills some float fields with `FLT_MAX` (3.4028235e38) when it has no value; this was seen live on `altitude`. `instruments.altitude` (`main_frame.py:139`) will then display `340282346638528859811704183484516925440.00 m`. Treat it as missing in one shared helper:
+  ```python
+  def real(value):
+      return None if value is None or abs(value) >= 1e38 else value
+  ```
+
+- [x] **5. `TelemetryClient.stop()` does not cancel the open stream** in `src/helpers/core/telemetry_client.py:84` — fixed in f70318e.
+  `stop()` only sets an event. The thread notices it at the next frame, and in menus and loading screens no frames arrive, so the thread and its connection stay alive until the 5 s join gives up. Keep the call and cancel it:
+  ```python
+  # in _run
+  call = stub.TelemetryStream(request, metadata=self.metadata)
+  self._call = call
+  for frame in call:
+      ...
+  # in stop(), before join
+  call = getattr(self, "_call", None)
+  if call is not None:
+      call.cancel()  # thread-safe; the loop then gets RpcError CANCELLED and exits
+  ```
+
+### For later, not defects
+
+- One `MessageToDict` call, one `json.dumps` call and one `wx.CallAfter` per frame at about 20 Hz is fine for this debug window. The overlay should coalesce instead (redraw from the latest frame at a fixed rate, and only when the drawn values change), as measured in `spike/overlays` (`panel.Changes`, lazy redraw).
+- The `STATUS_HINTS["UNAVAILABLE"]` text says to set `server.game.telemetry.enabled = 1`. On PTU build 13284307 and later, `grpc.client.server.enabled = 1` was also needed in `user.cfg` for the server even to try to start. Check the official SDK docs for the current required setting before shipping that hint.
