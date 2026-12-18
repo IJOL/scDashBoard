@@ -31,7 +31,7 @@ from helpers.overlay.panel import (  # noqa: E402
     panel,
     status_line,
 )
-from helpers.overlay.state import Tracker, real  # noqa: E402
+from helpers.overlay.state import MissionCache, Tracker, real  # noqa: E402
 
 failures = []
 
@@ -240,6 +240,27 @@ check("panel draws non-transparent pixels", any(first[i] for i in range(0, len(f
 canvas.begin()
 panel(canvas, S11)
 check("same state draws the same bytes", bytes(canvas.buffer) == first)
+
+# 7b. the mission cache is revision-gated (main window and overlay share it)
+
+cache = MissionCache()
+contract_state = {"tracked_contract": {
+    "revision": 1,
+    "details": {
+        "title": "A Chance to Impress",
+        "current_objective": {"text": "Go to Glaciem Ring"},
+        "objectives_completed": 1,
+        "objectives_total": 3,
+    },
+}}
+mission = cache.update(contract_state)
+check("mission cache reads the contract",
+      mission == {"title": "A Chance to Impress",
+                  "objectives": [("done", True), ("Go to Glaciem Ring", False)],
+                  "total": 3})
+check("details absent keeps the cached mission",
+      cache.update({"tracked_contract": {"revision": 2}}) == mission)
+check("contract gone clears the mission", cache.update({}) is None)
 
 # 8. per-frame processing (review item 11): the tracker sees every frame
 #    between two ticks; an event in the middle frame is not lost, and a
