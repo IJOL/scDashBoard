@@ -9,6 +9,8 @@ import json
 import wx
 
 from ..core.config_utils import ConfigManager
+from ..overlay.state import MissionCache
+from ..realtime.bridge import PARTICIPANTS_CHANNEL
 from ..services.telemetry_service import FRAME_CHANNEL, STATUS_CHANNEL
 
 # MessageToDict renders enums as their names, and proto3 omits the zero
@@ -64,10 +66,13 @@ class MainFrame(wx.Frame):
         self._running = bool(service.is_running) if service is not None else False
         self._lines: list[str] = []
         self._max_lines = int(self._config.get("ui.frame_log_max_lines", 200))
+        self._mission_cache = MissionCache()
+        self._participants: list[dict] = []
         self._create_ui()
         self._subs = [
             self._bus.subscribe(FRAME_CHANNEL, self._on_frame_message),
             self._bus.subscribe(STATUS_CHANNEL, self._on_status_message),
+            self._bus.subscribe(PARTICIPANTS_CHANNEL, self._on_participants_message),
         ]
         self.Bind(wx.EVT_CLOSE, self._on_close)
 
@@ -89,6 +94,28 @@ class MainFrame(wx.Frame):
             grid.Add(self._labels[key], 0)
         values.Add(grid, 0, wx.ALL, 8)
         sizer.Add(values, 0, wx.EXPAND | wx.ALL, 4)
+
+        mission_box = wx.StaticBoxSizer(wx.VERTICAL, panel, "Mission")
+        mission_head = wx.BoxSizer(wx.HORIZONTAL)
+        self._mission_title = wx.StaticText(panel, label="No mission")
+        mission_head.Add(self._mission_title, 1, wx.RIGHT, 8)
+        self._mission_progress = wx.StaticText(panel, label="")
+        mission_head.Add(self._mission_progress, 0)
+        mission_box.Add(mission_head, 0, wx.ALL, 6)
+        self._mission_objectives = wx.StaticText(panel, label="")
+        mission_box.Add(self._mission_objectives, 0, wx.LEFT | wx.BOTTOM, 6)
+        sizer.Add(mission_box, 0, wx.EXPAND | wx.ALL, 4)
+
+        participants_box = wx.StaticBoxSizer(wx.VERTICAL, panel, "Participants")
+        self._participants_list = wx.ListCtrl(panel, style=wx.LC_REPORT)
+        for column, (title, width) in enumerate(
+            [("Handle", 110), ("Ship", 90), ("Status", 80),
+             ("Hull %", 50), ("Health %", 50), ("Mission", 260)]
+        ):
+            self._participants_list.InsertColumn(column, title, width=width)
+        self._participants_list.SetMinSize((-1, 120))
+        participants_box.Add(self._participants_list, 0, wx.EXPAND | wx.ALL, 6)
+        sizer.Add(participants_box, 0, wx.EXPAND | wx.ALL, 4)
 
         self._log = wx.TextCtrl(
             panel,
@@ -114,6 +141,50 @@ class MainFrame(wx.Frame):
 
     def _on_status_message(self, message):
         wx.CallAfter(self._handle_status, message.content)
+
+    def _on_participants_message(self, message):
+        wx.CallAfter(self.set_participants, message.content)
+
+    # -- mission and participants ---------------------------------------------
+
+    def set_participants(self, participants):
+        """Replace the participant rows (realtime layer feeds this)."""
+        self._participants = list(participants)
+        self._refresh_participants()
+
+    def _refresh_mission(self, mission):
+        title = mission["title"] if mission else "No mission"
+        if self._mission_title.GetLabel() != title:
+            self._mission_title.SetLabel(title)
+        if not mission:
+            objectives, progress = "", ""
+        else:
+            objectives = "\n".join(
+                ("[x] " if done else "[ ] ") + text
+                for text, done in mission["objectives"]
+            )
+            done = sum(1 for _text, flag in mission["objectives"] if flag)
+            progress = f"{done}/{mission.get('total') or len(mission['objectives'])}"
+        if self._mission_objectives.GetLabel() != objectives:
+            self._mission_objectives.SetLabel(objectives)
+        if self._mission_progress.GetLabel() != progress:
+            self._mission_progress.SetLabel(progress)
+
+    def _refresh_participants(self):
+        ctrl = self._participants_list
+        ctrl.DeleteAllItems()
+        for row in self._participants:
+            index = ctrl.InsertItem(ctrl.GetItemCount(), row.get("handle", "?"))
+            ctrl.SetItem(index, 1, row.get("ship") or "-")
+            ctrl.SetItem(index, 2, row.get("status", "?"))
+            if row.get("ship"):
+                ctrl.SetItem(index, 3, f"{(row.get('hull') or 0) * 100:.0f}")
+                ctrl.SetItem(index, 4, "-")
+            else:
+                ctrl.SetItem(index, 3, "-")
+                ctrl.SetItem(index, 4, f"{row.get('health') or 0:.0f}")
+            mission = row.get("mission")
+            ctrl.SetItem(index, 5, f"{mission[0]} > {mission[1]}" if mission else "-")
 
     def _handle_status(self, status: dict):
         state = status.get("state", "?")
@@ -166,6 +237,8 @@ class MainFrame(wx.Frame):
         self._labels["locomotion"].SetLabel(
             LOCOMOTION.get(locomotion, str(locomotion) if locomotion is not None else "-")
         )
+
+        self._refresh_mission(self._mission_cache.update(actor_state))
 
         sequence = (frame.get("header") or {}).get("sequence", "?")
         raw = json.dumps(frame, separators=(",", ":"), default=str)

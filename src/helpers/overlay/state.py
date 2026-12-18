@@ -89,6 +89,44 @@ class PanelState:
     """What the panel may draw. Plain attributes; None means "no data"."""
 
 
+class MissionCache:
+    """Revision-gated cache of the tracked contract mission.
+
+    ActorContract.details is sent only when the revision changes, so the
+    last details received are kept while the contract is tracked; a
+    missing tracked_contract ends the mission. Shared by the overlay
+    tracker and the main window's mission view.
+    """
+
+    def __init__(self):
+        self.mission = None
+
+    def update(self, actor_state: dict):
+        tracked = actor_state.get("tracked_contract")
+        if tracked is None:
+            self.mission = None  # contract ended
+            return self.mission
+        details = tracked.get("details")
+        if details is None:
+            return self.mission  # revision-gated: keep the last details
+        title = details.get("title") or ""
+        if not title:
+            self.mission = None
+            return self.mission
+        completed = int(details.get("objectives_completed") or 0)
+        current = details.get("current_objective") or {}
+        objective = current.get("text") or ""
+        objectives = [("done", True)] * completed
+        if objective:
+            objectives.append((objective, False))
+        self.mission = {
+            "title": title,
+            "objectives": objectives,
+            "total": int(details.get("objectives_total") or 0) or len(objectives),
+        }
+        return self.mission
+
+
 class Tracker:
     """Turns consecutive frame dicts into PanelState objects.
 
@@ -102,7 +140,7 @@ class Tracker:
         self._hit_at = -1e9
         self._events = deque()    # (kind, text, at), telemetry events
         self._external = []       # (kind, text, at), Game.log events
-        self._mission = None      # cached tracked-contract mission dict
+        self._mission_cache = MissionCache()
         self._participants = []
         self._last_t = None
         self._last_faces = None
@@ -229,8 +267,7 @@ class Tracker:
             + [(t - at, kind, text) for kind, text, at in reversed(self._external)],
             key=lambda event: event[0],
         )
-        self._track_mission(actor_state)
-        S.mission = self._mission
+        S.mission = self._mission_cache.update(actor_state)
         S.participants = self._participants
         self._last_t = t
         self._last_faces = S.faces
@@ -299,26 +336,3 @@ class Tracker:
         while self._events and t - self._events[0][2] > EVENT_MAX_AGE_S:
             self._events.popleft()
 
-    def _track_mission(self, actor_state):
-        tracked = actor_state.get("tracked_contract")
-        if tracked is None:
-            self._mission = None  # contract ended
-            return
-        details = tracked.get("details")
-        if details is None:
-            return  # revision-gated: keep the last details received
-        title = details.get("title") or ""
-        if not title:
-            self._mission = None
-            return
-        completed = int(details.get("objectives_completed") or 0)
-        current = details.get("current_objective") or {}
-        objective = current.get("text") or ""
-        objectives = [("done", True)] * completed
-        if objective:
-            objectives.append((objective, False))
-        self._mission = {
-            "title": title,
-            "objectives": objectives,
-            "total": int(details.get("objectives_total") or 0) or len(objectives),
-        }
