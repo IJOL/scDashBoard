@@ -332,6 +332,13 @@ check("event in the middle frame is not lost",
 check("duplicate frame (same sequence) is skipped", len(overlay._state.events) == 1)
 overlay._on_tick(None)  # no window yet: must be a no-op, not a crash
 check("tick without window is a no-op", overlay._state is not None)
+# The ownerless _Tick calls the callback with no arguments (wx does the
+# same), so the tick must also accept being called without one.
+try:
+    overlay._on_tick()
+    check("tick callable without an event argument", True)
+except TypeError as exc:
+    check("tick callable without an event argument", False, str(exc))
 
 print()
 if failures:

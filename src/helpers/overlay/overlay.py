@@ -187,7 +187,10 @@ class Overlay:
 
     # -- redraw loop ------------------------------------------------------------
 
-    def _on_tick(self, _evt):
+    def _on_tick(self, _evt=None):
+        """Redraw loop tick. The event argument is optional: the ownerless
+        _Tick calls the callback with no arguments (wx calls Notify with
+        none too), so requiring it would raise on every tick."""
         if self._window is None or self._state is None:
             return
         now = time.perf_counter()
