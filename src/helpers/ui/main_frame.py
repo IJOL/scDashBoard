@@ -134,7 +134,8 @@ class MainFrame(wx.Frame):
 
         flight = vehicle.get("flight") or {}
         instruments = flight.get("instruments") or {}
-        boost = flight.get("boost") or {}
+        # boost belongs to VehicleFlightInstruments, not to VehicleFlight
+        boost = instruments.get("boost") or {}
         self._labels["speed"].SetLabel(_fmt(instruments.get("speed"), " m/s"))
         altitude = instruments.get("altitude")
         self._labels["altitude"].SetLabel(_fmt(altitude, " m") if altitude is not None else "-")
