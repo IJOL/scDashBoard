@@ -18,6 +18,7 @@ usage:
     python tools\replay_server.py --capture captures\session-02.jsonl
     python tools\replay_server.py --capture captures\session-02.jsonl --port 29420
     python tools\replay_server.py --capture captures\session-02.jsonl --speed 2.0 --no-loop
+    python tools\replay_server.py --capture captures\session-02.jsonl --start-seconds 420
 """
 
 import argparse
@@ -144,6 +145,13 @@ def main():
         action="store_true",
         help="end the stream after the last frame instead of looping",
     )
+    parser.add_argument(
+        "--start-seconds",
+        type=float,
+        default=0.0,
+        help="skip the first N seconds of the capture (a recording starts in "
+        "the menu and loading screens; this jumps to the interesting part)",
+    )
     args = parser.parse_args()
 
     capture_path = Path(args.capture)
@@ -151,12 +159,22 @@ def main():
     if not records:
         print(f"error: {capture_path} has no frames", file=sys.stderr)
         sys.exit(1)
+    if args.start_seconds > 0:
+        base = records[0][0]
+        records = [r for r in records if r[0] - base >= args.start_seconds]
+        if not records:
+            print(
+                f"error: --start-seconds {args.start_seconds} skips the whole capture",
+                file=sys.stderr,
+            )
+            sys.exit(1)
 
     span = records[-1][0] - records[0][0]
     rate = len(records) / span if span > 0 else 0.0
     print(
         f"serving {capture_path}: {len(records)} frames over {span:.1f}s "
-        f"({rate:.1f} fps), speed {args.speed}x, loop={'off' if args.no_loop else 'on'}",
+        f"({rate:.1f} fps), speed {args.speed}x, loop={'off' if args.no_loop else 'on'}, "
+        f"start +{args.start_seconds:.0f}s",
         flush=True,
     )
 
