@@ -81,6 +81,7 @@ def player_state_payload(S, handle: str) -> dict:
     return {
         "type": "player_state",
         "handle": handle,
+        "shard": S.shard,
         "cls": S.cls,
         "faces": [round(face, 4) for face in S.faces],
         "hull": round(S.hull, 4),
@@ -100,6 +101,7 @@ def participant_from_envelope(handle: str, event_data: dict) -> dict:
     from ..overlay.state import ship_name  # local import: keeps this module dependency-light
     return {
         "handle": handle,
+        "shard": event_data.get("shard") or "",
         "ship": ship_name(event_data.get("cls") or ""),
         "faces": [float(v) for v in (event_data.get("faces") or [])],
         "hull": float(event_data.get("hull") or 0.0),

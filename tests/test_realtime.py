@@ -58,7 +58,8 @@ check("empty key gives no url", supabase_url_from_key("") is None)
 def frame(**overrides):
     base = {
         "header": {"sequence": "1"},
-        "game": {"state": "GAME_STATE_IN_GAME"},
+        "game": {"state": "GAME_STATE_IN_GAME",
+                 "debug": {"shard_name": "Cato", "shard_id": "shard-1"}},
         "actor": {
             "vitals": {"health": {"current": 100.0}},
             "state": {
@@ -101,6 +102,7 @@ payload_out = player_state_payload(state, "Nachito")
 check("payload status and shape",
       payload_out["type"] == "player_state" and payload_out["handle"] == "Nachito"
       and payload_out["status"] == "FLYING" and payload_out["cls"] == "RSI_Constellation_Taurus_GS")
+check("payload carries the shard", payload_out["shard"] == "Cato")
 check("payload mission pair is title > last open objective",
       payload_out["mission"] == ["A Chance to Impress", "Go to Glaciem Ring"])
 check("payload faces rounded", payload_out["faces"] == [0.9, 0.8, 1.0, 0.7])
@@ -109,7 +111,8 @@ row = participant_from_envelope("IronMike", payload_out)
 check("envelope rebuilds the panel row",
       row["handle"] == "IronMike" and row["ship"] == "CONSTELLATION TAURUS"
       and row["status"] == "FLYING" and row["hull"] == 0.85
-      and row["mission"] == ("A Chance to Impress", "Go to Glaciem Ring"))
+      and row["mission"] == ("A Chance to Impress", "Go to Glaciem Ring")
+      and row["shard"] == "Cato")
 
 check("no mission broadcasts None",
       player_state_payload(Tracker().update(frame(actor={"vitals": {"health": {"current": 100.0}},

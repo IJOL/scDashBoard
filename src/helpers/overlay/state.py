@@ -165,6 +165,11 @@ class Tracker:
         S.t = t
         get = frame.get
 
+        # The shard rides on GameDebugInfo, present only while the game's
+        # "Game Telemetry Debug Info" option is on; empty when absent.
+        debug = (get("game") or {}).get("debug") or {}
+        S.shard = (debug.get("shard_name") or "").strip() or (debug.get("shard_id") or "").strip()
+
         actor = get("actor") or {}
         vitals = actor.get("vitals") or {}
         actor_state = actor.get("state") or {}

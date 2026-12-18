@@ -21,9 +21,12 @@ replay tools below for development without the game.
 
 The Supabase realtime layer is built (December 2026), ported from
 SCLogAnalyzer's bridge design in this project's style: one channel with
-broadcast + presence, own player state broadcast at ~1 Hz, heartbeat and
-peer-silence reconnect, all network work on its own thread so the message
-bus is never stalled. Participant rows in the panel come from it. It is
+broadcast + presence, own player state broadcast at ~1 Hz (handle, shard,
+ship class, shield faces, hull, health, status and current mission),
+heartbeat and peer-silence reconnect, all network work on its own thread
+so the message bus is never stalled. The shard rides on GameDebugInfo, so
+it only arrives with the game's "Game Telemetry Debug Info" option on.
+Participant rows in the panel come from it. It is
 off by default and needs `realtime.supabase_key` in `src/config.json`;
 channel and event names default to `scdashboard` / `scdashboard-event`,
 deliberately not SCLogAnalyzer's `general` / `realtime-event`, so the two
