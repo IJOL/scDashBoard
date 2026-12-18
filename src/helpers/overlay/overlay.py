@@ -108,6 +108,10 @@ class Overlay:
         self._timer.Start(self._interval_ms)
         log.info("overlay shown at (%d, %d) scale %.2f", x, y, scale)
 
+    def set_participants(self, participants):
+        """Replace the participant rows (realtime layer feeds this)."""
+        self._tracker.set_participants(list(participants))
+
     def stop(self):
         if self._timer is not None:
             self._timer.Stop()

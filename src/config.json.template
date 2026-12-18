@@ -11,5 +11,16 @@
     "enabled": true,
     "position": "auto",
     "refresh_hz": 10
+  },
+  "realtime": {
+    "enabled": false,
+    "supabase_key": "",
+    "supabase_url": "",
+    "channel": "scdashboard",
+    "event": "scdashboard-event",
+    "username": "",
+    "broadcast_interval_s": 1.0,
+    "heartbeat_interval_s": 30,
+    "stale_after_s": 120
   }
 }

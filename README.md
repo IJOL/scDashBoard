@@ -19,6 +19,16 @@ Scaffold (December 2026): telemetry client, message bus, configuration and
 a main window showing live values and a raw frame log, plus the record and
 replay tools below for development without the game.
 
+The Supabase realtime layer is built (December 2026), ported from
+SCLogAnalyzer's bridge design in this project's style: one channel with
+broadcast + presence, own player state broadcast at ~1 Hz, heartbeat and
+peer-silence reconnect, all network work on its own thread so the message
+bus is never stalled. Participant rows in the panel come from it. It is
+off by default and needs `realtime.supabase_key` in `src/config.json`;
+channel and event names default to `scdashboard` / `scdashboard-event`,
+deliberately not SCLogAnalyzer's `general` / `realtime-event`, so the two
+apps never share presence or broadcast traffic on the same project.
+
 The in-game overlay is built (December 2026): the approved compact panel —
 own ship plus every participant with their mission, no 3D — in a native
 Win32 layered window (per-pixel alpha, click-through, never takes focus),
@@ -65,6 +75,8 @@ src/helpers/core/             message bus, configuration, telemetry gRPC client
 src/helpers/services/         telemetry service (client ↔ bus)
 src/helpers/overlay/          in-game overlay: layered window, GDI+ canvas,
                               panel design, state model, wx controller
+src/helpers/realtime/         Supabase realtime bridge: payload shaping and
+                              the broadcast/presence session thread
 src/helpers/ui/               main window
 src/sc/                       generated protobuf stubs (committed; see proto/)
 proto/                        official telemetry schemas + regeneration docs
@@ -90,6 +102,15 @@ Configure it in `src/config.json` (falls back to the template):
 `overlay.enabled`, `overlay.position` (`"auto"` or `"x,y"` in physical
 pixels) and `overlay.refresh_hz` (redraw cap, default 10). The window is
 click-through and never takes focus; it does not appear in the taskbar.
+
+The realtime layer is off by default. To turn it on, set
+`realtime.enabled` and `realtime.supabase_key` (the anon key; the project
+URL is derived from it). `realtime.channel` / `realtime.event` rename the
+channel and event; `realtime.broadcast_interval_s`,
+`realtime.heartbeat_interval_s` and `realtime.stale_after_s` set the rates.
+The presence key is the telemetry player handle (fallback
+`realtime.username`). Status reaches the UI on the `realtime.status` bus
+channel and participant rows on `realtime.participants`.
 
 ## Data and schemas
 

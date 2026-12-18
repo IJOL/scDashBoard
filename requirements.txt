@@ -3,3 +3,6 @@
 grpcio==1.86.1
 protobuf==7.37.0
 wxPython==4.4.0
+# Supabase realtime client (broadcast + presence); same pin SCLogAnalyzer
+# verified on this interpreter.
+supabase==2.15.3

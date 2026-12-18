@@ -69,8 +69,23 @@ def main():
     frame = MainFrame(bus, config, service)
     frame.Show()
 
+    realtime_bridge = None
+    realtime_subscription = None
+    if config.get("realtime.enabled", False):
+        from helpers.realtime.bridge import PARTICIPANTS_CHANNEL, RealtimeBridge
+        realtime_bridge = RealtimeBridge(bus, config)
+        realtime_bridge.start()
+        if overlay is not None:
+            def _on_participants(message):
+                wx.CallAfter(overlay.set_participants, message.content)
+            realtime_subscription = bus.subscribe(PARTICIPANTS_CHANNEL, _on_participants)
+
     app.MainLoop()
 
+    if realtime_subscription is not None:
+        bus.unsubscribe(realtime_subscription)
+    if realtime_bridge is not None:
+        realtime_bridge.stop()
     if overlay is not None:
         overlay.stop()
     service.stop()
