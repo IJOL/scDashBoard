@@ -19,12 +19,17 @@ log = logging.getLogger("scdashboard")
 def _set_dpi_awareness():
     """Per-Monitor V2 DPI awareness, before any window exists."""
     try:
-        ctypes.windll.shcore.SetProcessDpiAwarenessContext(ctypes.c_int(-4))
+        user32 = ctypes.windll.user32
+        user32.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+        user32.SetProcessDpiAwarenessContext.restype = ctypes.c_bool
+        # A False return can also mean awareness was already set (ERROR_ACCESS_DENIED).
+        if not user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)):  # PER_MONITOR_AWARE_V2
+            try:
+                ctypes.windll.shcore.SetProcessDpiAwareness(2)  # PROCESS_PER_MONITOR_DPI_AWARE, Windows 8.1
+            except Exception:
+                user32.SetProcessDPIAware()
     except Exception:
-        try:
-            ctypes.windll.user32.SetProcessDPIAware()
-        except Exception:
-            log.warning("could not set DPI awareness")
+        log.warning("could not set DPI awareness")
 
 
 def _install_excepthook():
