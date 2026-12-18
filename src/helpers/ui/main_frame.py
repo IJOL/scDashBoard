@@ -8,7 +8,12 @@ import json
 
 import wx
 
-from ..core.channels import FRAME_CHANNEL, PARTICIPANTS_CHANNEL, STATUS_CHANNEL
+from ..core.channels import (
+    FRAME_CHANNEL,
+    GAMELOG_MISSION_CHANNEL,
+    PARTICIPANTS_CHANNEL,
+    STATUS_CHANNEL,
+)
 from ..core.config_utils import ConfigManager
 from ..overlay.state import MissionCache
 
@@ -87,12 +92,14 @@ class MainFrame(wx.Frame):
         self._lines: list[str] = []
         self._max_lines = int(self._config.get("ui.frame_log_max_lines", 200))
         self._mission_cache = MissionCache()
+        self._log_mission = None  # Game.log objective list, when available
         self._participants: list[dict] = []
         self._create_ui()
         self._subs = [
             self._bus.subscribe(FRAME_CHANNEL, self._on_frame_message),
             self._bus.subscribe(STATUS_CHANNEL, self._on_status_message),
             self._bus.subscribe(PARTICIPANTS_CHANNEL, self._on_participants_message),
+            self._bus.subscribe(GAMELOG_MISSION_CHANNEL, self._on_mission_message),
         ]
         self.Bind(wx.EVT_CLOSE, self._on_close)
 
@@ -165,14 +172,31 @@ class MainFrame(wx.Frame):
     def _on_participants_message(self, message):
         wx.CallAfter(self.set_participants, message.content)
 
+    def _on_mission_message(self, message):
+        wx.CallAfter(self.set_log_mission, message.content)
+
     # -- mission and participants ---------------------------------------------
 
-    def set_participants(self, participants):
-        """Replace the participant rows (realtime layer feeds this)."""
-        self._participants = list(participants)
-        self._refresh_participants()
+    def set_log_mission(self, mission):
+        """Store the Game.log mission snapshot (the accurate objective list)."""
+        if mission:
+            self._log_mission = {
+                "title": mission.get("title") or "",
+                "objectives": [(text, bool(done))
+                               for text, done in (mission.get("objectives") or [])],
+            }
+        else:
+            self._log_mission = None
+        self._refresh_mission_view()
 
-    def _refresh_mission(self, mission, detailed=False):
+    def _refresh_mission_view(self):
+        """Render the best mission available: the log list when present,
+        the telemetry contract as fallback."""
+        telemetry_mission = self._mission_cache.mission
+        if telemetry_mission is None:
+            self._log_mission = None  # telemetry says the contract ended
+        mission = self._log_mission or telemetry_mission
+        detailed = self._log_mission is not None
         title = mission["title"] if mission else "No mission"
         if self._mission_title.GetLabel() != title:
             self._mission_title.SetLabel(title)
@@ -187,6 +211,11 @@ class MainFrame(wx.Frame):
             self._mission_objectives.SetLabel(objectives)
         if self._mission_progress.GetLabel() != progress:
             self._mission_progress.SetLabel(progress)
+
+    def set_participants(self, participants):
+        """Replace the participant rows (realtime layer feeds this)."""
+        self._participants = list(participants)
+        self._refresh_participants()
 
     def _refresh_participants(self):
         ctrl = self._participants_list
@@ -256,7 +285,8 @@ class MainFrame(wx.Frame):
             LOCOMOTION.get(locomotion, str(locomotion) if locomotion is not None else "-")
         )
 
-        self._refresh_mission(self._mission_cache.update(actor_state))
+        self._mission_cache.update(actor_state)
+        self._refresh_mission_view()
 
         sequence = (frame.get("header") or {}).get("sequence", "?")
         raw = json.dumps(frame, separators=(",", ":"), default=str)

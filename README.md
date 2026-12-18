@@ -42,7 +42,15 @@ in any 5.0 log available on this machine, so no pattern was written for
 them. Per user decision (2026-12-18) those logs are not to be used as a
 basis for decisions: the final patch's log will differ, so re-verify every
 pattern — and re-check the absence of payments — against it before relying
-on the analyzer; the kill path has never been seen on a real log. Events reach the panel's event line over the bus; marker events are
+on the analyzer; the kill path has never been seen on a real log.
+
+Mission notifications (contract accepted, new objective, objective
+complete) are parsed with dedup against the game's re-notification dumps;
+the main window's mission box shows the log objective list — every real
+text with its done mark — when present, falling back to the telemetry
+contract, and mission end is detected by telemetry (the contract
+disappearing), since no verifiable mission-end line exists in the
+available 5.0 logs. Events reach the panel's event line over the bus; marker events are
 published for future UI. Off by default (`gamelog.enabled`,
 `gamelog.path`, `gamelog.poll_interval_s`).
 
