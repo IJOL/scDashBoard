@@ -79,6 +79,40 @@ check(
     MessageToDict(replay_server.frame_to_response(normal), preserving_proto_field_name=True) == normal,
 )
 
+# 5. A mid-capture start seeds the first replayed frame (review item 41):
+#    the game sends contract details only on revision changes, so without
+#    the seed the replay shows "No mission" until the next change.
+def contract_rec(t, details=None, revision=None):
+    frame = {"game": {"state": "GAME_STATE_IN_GAME"}}
+    if details is not None or revision is not None:
+        tracked = {"revision": revision}
+        if details is not None:
+            tracked["details"] = details
+        frame["actor"] = {"state": {"tracked_contract": tracked}}
+    return (t, frame)
+
+
+records = [contract_rec(0.0, {"title": "T"}, 1), contract_rec(1.0, None, 2),
+           contract_rec(2.0, None, 2)]
+kept, seeded = replay_server.apply_start_offset(records, 1.5)
+check("offset keeps from the cut", len(kept) == 1 and kept[0][0] == 2.0)
+check("first replayed frame is seeded with the last details",
+      seeded and kept[0][1]["actor"]["state"]["tracked_contract"]["details"] == {"title": "T"}
+      and kept[0][1]["actor"]["state"]["tracked_contract"]["revision"] == 1)
+kept2, seeded2 = replay_server.apply_start_offset(records, 0.5)
+check("a smaller offset seeds the first kept frame too",
+      seeded2 and len(kept2) == 2
+      and kept2[0][1]["actor"]["state"]["tracked_contract"]["details"] == {"title": "T"})
+owned = [contract_rec(0.0, {"title": "T"}, 1), contract_rec(1.0, {"title": "T2"}, 2),
+         contract_rec(2.0, None, 3)]
+kept3, seeded3 = replay_server.apply_start_offset(owned, 0.5)
+check("a frame with its own details is not overwritten",
+      not seeded3 and kept3[0][1]["actor"]["state"]["tracked_contract"]["details"] == {"title": "T2"})
+kept4, seeded4 = replay_server.apply_start_offset(records, 0.0)
+check("no offset is a passthrough", not seeded4 and len(kept4) == 3)
+kept5, seeded5 = replay_server.apply_start_offset(records, 5.0)
+check("an offset past the end keeps nothing", kept5 == [] and not seeded5)
+
 print()
 print("FAILURES:", failures if failures else "none")
 sys.exit(1 if failures else 0)

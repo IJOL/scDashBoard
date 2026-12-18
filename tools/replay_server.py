@@ -79,6 +79,38 @@ def load_capture(path: Path):
     return records
 
 
+def apply_start_offset(records, start_seconds):
+    """Drop the records before `start_seconds` and seed the first kept one.
+
+    The game sends ActorContract.details only when the revision changes, so
+    a replay that starts mid-capture would show "No mission" until the next
+    revision change. Seeding the first replayed frame with the last details
+    seen before the offset (same revision) makes it behave like a client
+    that has been connected all along (review item 41). Returns
+    (records, seeded).
+    """
+    if start_seconds <= 0:
+        return records, False
+    base = records[0][0]
+    cut = next((i for i, r in enumerate(records) if r[0] - base >= start_seconds),
+               len(records))
+    kept = records[cut:]
+    if not kept:
+        return kept, False
+    seed = None
+    for _t, frame in records[:cut]:
+        tracked = ((frame.get("actor") or {}).get("state") or {}).get("tracked_contract") or {}
+        if tracked.get("details"):
+            seed = tracked
+    state = (kept[0][1].get("actor") or {}).get("state") or {}
+    tracked = state.get("tracked_contract")
+    if seed and tracked is not None and "details" not in tracked:
+        tracked["details"] = seed["details"]
+        tracked["revision"] = seed.get("revision")
+        return kept, True
+    return kept, False
+
+
 class ReplayServicer(api_pb2_grpc.GameTelemetryServiceServicer):
     def __init__(self, records, loop: bool = True, speed: float = 1.0, sent_path=None):
         self._records = records
@@ -159,15 +191,16 @@ def main():
     if not records:
         print(f"error: {capture_path} has no frames", file=sys.stderr)
         sys.exit(1)
-    if args.start_seconds > 0:
-        base = records[0][0]
-        records = [r for r in records if r[0] - base >= args.start_seconds]
-        if not records:
-            print(
-                f"error: --start-seconds {args.start_seconds} skips the whole capture",
-                file=sys.stderr,
-            )
-            sys.exit(1)
+    records, seeded = apply_start_offset(records, args.start_seconds)
+    if not records:
+        print(
+            f"error: --start-seconds {args.start_seconds} skips the whole capture",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    if seeded:
+        print("seeded the first replayed frame with the contract details "
+              "seen before the offset", flush=True)
 
     span = records[-1][0] - records[0][0]
     rate = len(records) / span if span > 0 else 0.0
