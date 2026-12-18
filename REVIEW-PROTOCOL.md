@@ -52,7 +52,7 @@ Rule: **the reviewer never edits a tracked file, and the coding agent never edit
 ## Coding agent workflow
 
 1. When the user says there are new findings, read `review-inbox.md`.
-2. For each item you take: **move** it into `revision.md` under its number, keeping the text, and delete it from the inbox.
+2. For each item you take: **move** it into `revision.md` under its number, keeping the text, and delete it from the inbox. Delete **only the moved items, with a targeted edit — never rewrite the inbox from an older read; read it again right before editing.** (Items 22–23 were lost this way on 2026-12-18; see item 25 in `revision.md`.) The same applies to the reviewer.
 3. Fix it on a feature branch in a worktree (project rules: `git worktree add`, rebase onto `main` often). Make one commit per item, or per small group of related items, with the message `Fix review item N: <what changed>`.
 4. Mark the item done in `revision.md`: `- [x] **N. …** — fixed in <hash>.`
 5. Finish as usual: `git rebase main`, then `git merge --ff-only`, then `git worktree remove`.
