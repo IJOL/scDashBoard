@@ -100,7 +100,8 @@ class Tracker:
         self._history = deque()   # (t, f0, f1, f2, f3, hull, hit)
         self._hit_face = None
         self._hit_at = -1e9
-        self._events = deque()    # (kind, text, at)
+        self._events = deque()    # (kind, text, at), telemetry events
+        self._external = []       # (kind, text, at), Game.log events
         self._mission = None      # cached tracked-contract mission dict
         self._participants = []
         self._last_t = None
@@ -111,6 +112,13 @@ class Tracker:
     def set_participants(self, participants):
         """Replace the participant rows; each is the dict the panel expects."""
         self._participants = list(participants)
+
+    # -- external events (Game.log residual patterns) --------------------------
+
+    def add_event(self, kind: str, text: str, t: float):
+        """Append a Game.log event at tracker time `t`; the panel shows it
+        for as long as its age is under EVENT_MAX_AGE_S."""
+        self._external.append((kind, text, t))
 
     # -- frame ---------------------------------------------------------------
 
@@ -214,11 +222,13 @@ class Tracker:
         self._track_hit(S, t)
         S.hit_age = t - self._hit_at
         self._track_events(frame, t)
-        S.events = [
-            (t - at, kind, text)
-            for kind, text, at in reversed(self._events)
-            if t - at <= EVENT_MAX_AGE_S
-        ]
+        self._external = [e for e in self._external if t - e[2] <= EVENT_MAX_AGE_S]
+        S.events = sorted(
+            [(t - at, kind, text) for kind, text, at in reversed(self._events)
+             if t - at <= EVENT_MAX_AGE_S]
+            + [(t - at, kind, text) for kind, text, at in reversed(self._external)],
+            key=lambda event: event[0],
+        )
         self._track_mission(actor_state)
         S.mission = self._mission
         S.participants = self._participants

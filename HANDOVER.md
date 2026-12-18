@@ -281,8 +281,12 @@ Dependencies: `requirements.txt` (wxPython 4.4.0, grpcio 1.86.1, protobuf
 2. **Overlay:** Win32 layered window + direct GDI+ on the wx loop, with
    coalescing; design = the approved single compact panel (§3).
 3. **Supabase realtime port** from the SCLogAnalyzer patterns (§8).
-4. **Game.log analyzer** with new 5.0 patterns (reuse the archived
-   `logscan.py` tag/window ideas from `_archive/spike/`).
+4. **Game.log analyzer** — reduced by user decision (2026-12-18) and
+   implemented in `src/helpers/gamelog/`: only the patterns the telemetry
+   API does not cover (kills with killer and class, own ship destroyed,
+   hangar queue/completed, mission markers with coordinates), each
+   verified against 5.0 PTU logs. Payments do not appear in any 5.0 log
+   available on this machine, so no pattern was written for them.
 5. **Participants view** and mission tracking (the panel's other half).
 
 ## 11. Pointers

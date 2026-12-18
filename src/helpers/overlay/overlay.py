@@ -112,6 +112,11 @@ class Overlay:
         """Replace the participant rows (realtime layer feeds this)."""
         self._tracker.set_participants(list(participants))
 
+    def add_event(self, kind: str, text: str):
+        """Append a Game.log event (helpers.gamelog) to the event line."""
+        t = time.perf_counter() - self._started_at if self._started_at is not None else 0.0
+        self._tracker.add_event(kind, text, t)
+
     def stop(self):
         if self._timer is not None:
             self._timer.Stop()

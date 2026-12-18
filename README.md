@@ -29,6 +29,17 @@ channel and event names default to `scdashboard` / `scdashboard-event`,
 deliberately not SCLogAnalyzer's `general` / `realtime-event`, so the two
 apps never share presence or broadcast traffic on the same project.
 
+The Game.log analyzer is built (December 2026), reduced by user decision
+to what the telemetry API does not cover: vehicle kills (victim class and
+killer), own ship destroyed (class and killer), hangar queue and hangar
+request completed, and mission objective markers (contract and position,
+attributed to the local player). Every pattern was verified against 5.0
+PTU logs (builds 13359551 and 13371922/13381898); payments do not appear
+in any 5.0 log available on this machine, so no pattern was written for
+them. Events reach the panel's event line over the bus; marker events are
+published for future UI. Off by default (`gamelog.enabled`,
+`gamelog.path`, `gamelog.poll_interval_s`).
+
 The in-game overlay is built (December 2026): the approved compact panel —
 own ship plus every participant with their mission, no 3D — in a native
 Win32 layered window (per-pixel alpha, click-through, never takes focus),
@@ -77,6 +88,7 @@ src/helpers/overlay/          in-game overlay: layered window, GDI+ canvas,
                               panel design, state model, wx controller
 src/helpers/realtime/         Supabase realtime bridge: payload shaping and
                               the broadcast/presence session thread
+src/helpers/gamelog/          Game.log residual patterns and tailing service
 src/helpers/ui/               main window
 src/sc/                       generated protobuf stubs (committed; see proto/)
 proto/                        official telemetry schemas + regeneration docs

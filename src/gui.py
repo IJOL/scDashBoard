@@ -80,8 +80,23 @@ def main():
                 wx.CallAfter(overlay.set_participants, message.content)
             realtime_subscription = bus.subscribe(PARTICIPANTS_CHANNEL, _on_participants)
 
+    gamelog_service = None
+    gamelog_subscription = None
+    if config.get("gamelog.enabled", False):
+        from helpers.gamelog.service import GAMELOG_CHANNEL, GameLogService
+        gamelog_service = GameLogService(bus, config)
+        gamelog_service.start()
+        if overlay is not None:
+            def _on_gamelog_event(message):
+                wx.CallAfter(overlay.add_event, message.content["kind"], message.content["text"])
+            gamelog_subscription = bus.subscribe(GAMELOG_CHANNEL, _on_gamelog_event)
+
     app.MainLoop()
 
+    if gamelog_subscription is not None:
+        bus.unsubscribe(gamelog_subscription)
+    if gamelog_service is not None:
+        gamelog_service.stop()
     if realtime_subscription is not None:
         bus.unsubscribe(realtime_subscription)
     if realtime_bridge is not None:
