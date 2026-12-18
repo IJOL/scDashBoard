@@ -63,6 +63,7 @@ class TelemetryClient:
         self._stop = threading.Event()
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
+        self._call = None
 
     @property
     def metadata(self):
@@ -83,6 +84,12 @@ class TelemetryClient:
 
     def stop(self, timeout: float = 5.0):
         self._stop.set()
+        with self._lock:
+            call = self._call
+        if call is not None:
+            # Thread-safe: the stream loop gets RpcError CANCELLED and exits,
+            # even when no frames arrive (menus, loading screens).
+            call.cancel()
         thread = self._thread
         if thread is not None and thread.is_alive():
             thread.join(timeout)
@@ -106,20 +113,29 @@ class TelemetryClient:
                 with grpc.insecure_channel(self.target) as channel:
                     stub = api_pb2_grpc.GameTelemetryServiceStub(channel)
                     request = api_pb2.TelemetryStreamRequest()
-                    first_frame = True
-                    for frame in stub.TelemetryStream(request, metadata=self.metadata):
-                        if self._stop.is_set():
-                            break
-                        if first_frame:
-                            first_frame = False
-                            backoff = 1.0
-                            self._report("connected", target=self.target)
-                        if self.on_frame is None:
-                            continue
-                        try:
-                            self.on_frame(MessageToDict(frame, preserving_proto_field_name=True))
-                        except Exception:
-                            log.exception("on_frame callback failed")
+                    call = stub.TelemetryStream(request, metadata=self.metadata)
+                    with self._lock:
+                        self._call = call
+                    if self._stop.is_set():
+                        call.cancel()
+                    try:
+                        first_frame = True
+                        for frame in call:
+                            if self._stop.is_set():
+                                break
+                            if first_frame:
+                                first_frame = False
+                                backoff = 1.0
+                                self._report("connected", target=self.target)
+                            if self.on_frame is None:
+                                continue
+                            try:
+                                self.on_frame(MessageToDict(frame, preserving_proto_field_name=True))
+                            except Exception:
+                                log.exception("on_frame callback failed")
+                    finally:
+                        with self._lock:
+                            self._call = None
             except grpc.RpcError as exc:
                 if self._stop.is_set():
                     break
