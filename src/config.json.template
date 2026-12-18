@@ -1,0 +1,10 @@
+{
+  "telemetry": {
+    "target": "127.0.0.1:2942",
+    "passphrase_env": "SCDASH_PASSPHRASE",
+    "auto_connect": true
+  },
+  "ui": {
+    "frame_log_max_lines": 200
+  }
+}

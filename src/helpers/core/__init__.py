@@ -1,0 +1,1 @@
+# scDashBoard core: message bus, configuration, telemetry client.

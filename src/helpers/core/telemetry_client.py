@@ -1,0 +1,141 @@
+"""gRPC client for the game's local GameTelemetryService (sc.game.telemetry.v1).
+
+Contract (official Star Citizen SDK, docs/telemetry-service.md):
+
+- the service listens on 127.0.0.1:2942 by default (grpc.client.server.port);
+- every call must send the metadata "authorization: Bearer <passphrase>".
+  The passphrase is copied in the game under Options > Comms, FOIP, VR &
+  Head Tracking > Game Telemetry Passphrase;
+- TelemetryStream pushes about 20 frames per second; sub-frames are present
+  only while their data applies (proto3 omits default values);
+- known failure codes: UNAUTHENTICATED (missing/wrong passphrase),
+  RESOURCE_EXHAUSTED (burst of wrong passphrases, up to one second),
+  UNAVAILABLE (game not running or service not started — some 5.0 PTU
+  builds never start the local service, a CIG-side change).
+
+The stream runs in a daemon thread with exponential-backoff reconnects.
+on_frame(dict) fires on that thread for every frame (a plain dict with
+proto field names preserved); callers that touch the wx UI must marshal
+with wx.CallAfter.
+"""
+
+import logging
+import threading
+import time
+
+import grpc
+from google.protobuf.json_format import MessageToDict
+
+from sc.game.telemetry.v1 import api_pb2, api_pb2_grpc
+
+log = logging.getLogger(__name__)
+
+DEFAULT_TARGET = "127.0.0.1:2942"
+MAX_BACKOFF_S = 30.0
+
+STATUS_HINTS = {
+    "UNAUTHENTICATED": (
+        "The passphrase is missing or wrong. Copy it in the game under "
+        "Options > Comms, FOIP, VR & Head Tracking > Game Telemetry Passphrase; "
+        "Regenerate invalidates the old one and closes open streams."
+    ),
+    "RESOURCE_EXHAUSTED": (
+        "The game is rate-limiting after a burst of wrong passphrases: every "
+        "call fails for up to one second, even the right one."
+    ),
+    "UNAVAILABLE": (
+        "The game is not reachable with telemetry on: is the game running and "
+        "loaded, with server.game.telemetry.enabled = 1? Note that some 5.0 "
+        "PTU builds never start the local service (CIG-side change)."
+    ),
+}
+
+
+class TelemetryClient:
+    """Connects to the local telemetry service and streams frames."""
+
+    def __init__(self, target: str = DEFAULT_TARGET, passphrase: str | None = None,
+                 on_frame=None, on_status=None):
+        self.target = target
+        self.passphrase = passphrase
+        self.on_frame = on_frame
+        self.on_status = on_status
+        self._stop = threading.Event()
+        self._lock = threading.Lock()
+        self._thread: threading.Thread | None = None
+
+    @property
+    def metadata(self):
+        """gRPC metadata required on every call ("Bearer " is case-sensitive)."""
+        if not self.passphrase:
+            return None
+        return (("authorization", f"Bearer {self.passphrase}"),)
+
+    # -- lifecycle ---------------------------------------------------------
+
+    def start(self):
+        with self._lock:
+            if self._thread is not None:
+                return
+            self._stop.clear()
+            self._thread = threading.Thread(target=self._run, name="telemetry-client", daemon=True)
+            self._thread.start()
+
+    def stop(self, timeout: float = 5.0):
+        self._stop.set()
+        thread = self._thread
+        if thread is not None and thread.is_alive():
+            thread.join(timeout)
+        self._thread = None
+
+    # -- internals ------------------------------------------------------------
+
+    def _report(self, state: str, **details):
+        if self.on_status is None:
+            return
+        try:
+            self.on_status(state, **details)
+        except Exception:
+            log.exception("on_status callback failed")
+
+    def _run(self):
+        backoff = 1.0
+        while not self._stop.is_set():
+            self._report("connecting", target=self.target)
+            try:
+                with grpc.insecure_channel(self.target) as channel:
+                    stub = api_pb2_grpc.GameTelemetryServiceStub(channel)
+                    request = api_pb2.TelemetryStreamRequest()
+                    first_frame = True
+                    for frame in stub.TelemetryStream(request, metadata=self.metadata):
+                        if self._stop.is_set():
+                            break
+                        if first_frame:
+                            first_frame = False
+                            backoff = 1.0
+                            self._report("connected", target=self.target)
+                        if self.on_frame is None:
+                            continue
+                        try:
+                            self.on_frame(MessageToDict(frame, preserving_proto_field_name=True))
+                        except Exception:
+                            log.exception("on_frame callback failed")
+            except grpc.RpcError as exc:
+                if self._stop.is_set():
+                    break
+                code = exc.code()
+                if code is grpc.StatusCode.CANCELLED:
+                    break
+                name = code.name if code is not None else "UNKNOWN"
+                log.warning("telemetry stream ended: %s: %s", name, exc.details())
+                self._report("error", code=name, details=exc.details(), hint=STATUS_HINTS.get(name))
+            except Exception:
+                if self._stop.is_set():
+                    break
+                log.exception("telemetry client error")
+                self._report("error", code="LOCAL")
+            if self._stop.is_set():
+                break
+            self._stop.wait(backoff)
+            backoff = min(backoff * 2, MAX_BACKOFF_S)
+        self._report("stopped")

@@ -1,0 +1,5 @@
+# Runtime dependencies; requirements.txt pins the versions verified to work.
+# Schema regeneration (see proto/README.md) needs grpcio-tools, installed on demand.
+wxPython
+grpcio
+protobuf

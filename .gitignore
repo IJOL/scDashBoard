@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Local config (machine-specific values; created from the template on first save)
+src/config.json
+
+# Packaging
+build/
+dist/
+*.spec
+
+# Local tooling
+.claude/
+
+# Archive: never commit. The archived research and captures contain personal
+# data derived from game logs.
+_archive/
+
+# Logs
+*.log
