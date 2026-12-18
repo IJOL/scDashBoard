@@ -216,8 +216,21 @@ Dependencies: `requirements.txt` (wxPython 4.4.0, grpcio 1.86.1, protobuf
   zones), `Vehicle Destroyed` with killer and ship class, mission end, mission
   marker coordinates.
 - **Machine setup:** PTU on `E:\Roberts Space Industries\StarCitizen\PTU`
-  (LIVE is on C:, out of scope). Its `USER.cfg` enables the service (port
-  2942, trigger actions, debug displayinfo). Backups:
+  (LIVE is on C:, out of scope). Telemetry is configured in the game
+  (Options > Comms, FOIP, VR & Head Tracking) or, equivalently, with the
+  official console variables in `user.cfg` — verified against the SDK docs
+  on 2026-12-18: `server.game.telemetry.enabled`,
+  `server.game.telemetry.passphrase`, `server.game.telemetry.trigger.actions.enabled`,
+  `server.game.telemetry.debug.displayinfo`, `grpc.client.server.port`,
+  `grpc.client.server.external`, `server.game.telemetry.stream.interval.ms`.
+  A passphrase set in `user.cfg` can be read back from
+  `server.game.telemetry.passphrase`; one the game generates (UI path with
+  an empty field) is saved in the profile instead. The machine's `user.cfg`
+  still carries legacy workarounds — an experimental
+  `grpc.server.enabled.services` line and the `GRPC_CLIENT_SERVER_ENABLED`
+  user environment variable (ignored by the game) — plus `grpc.client.server.enabled = 1`,
+  which is NOT in the official CVar table; they are not required and
+  removing them is a user decision. Backups:
   `user.cfg.bak-2026-11-26`, `user.cfg.bak-2026-12-04`.
 - **Official SDK:** https://github.com/cig-oss/starcitizen-sdk (Alpha 5.0.0,
   published 2026-12-18). `docs/telemetry-service.md` is the API contract;
