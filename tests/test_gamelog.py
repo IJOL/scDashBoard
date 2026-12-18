@@ -71,8 +71,14 @@ OTHER_LINE = OWNED_LINE.replace("TestPilot[999]", "Other[333]")
 parser = LogParser()
 check("geid line yields nothing", parser.feed(GEID_LINE) == [])
 check("kill when own GEID is the killer", parser.feed(KILL_LINE) == [("kill", "Retaliator")])
-check("own ship destroyed names the killer",
-      parser.feed(LOST_LINE) == [("ship_destroyed", "Guardian by SCItem_Debris_112")])
+check("debris wreck reads as a crash, not an entity name",
+      parser.feed(LOST_LINE) == [("ship_destroyed", "Guardian crashed")])
+check("collision by a non-debris entity keeps the readable name",
+      parser.feed(LOST_LINE.replace("SCItem_Debris_112", "SCItem_Rock_123"))
+      == [("ship_destroyed", "Guardian by SCItem_Rock")])
+check("collision by a player name keeps the name",
+      parser.feed(LOST_LINE.replace("SCItem_Debris_112", "Enemy"))
+      == [("ship_destroyed", "Guardian by Enemy")])
 check("hangar queue", parser.feed(QUEUE_LINE) == [("hangar_queue", "Hangar queue")])
 check("notification continuation line yields nothing", parser.feed(QUEUE_CONT) == [])
 check("hangar request completed", parser.feed(GRANTED_LINE) == [("hangar_granted", "Hangar assigned")])

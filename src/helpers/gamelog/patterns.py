@@ -46,8 +46,19 @@ NOTE = re.compile(r'<SHUDEvent_OnNotification> Added notification "([^"\n]*)')
 # [...] killer '<name>' [<geid>] authority [N] [Team_CGP4][Vehicle]
 WRECK = re.compile(
     r"<Vehicle Destroyed> Vehicle '[^']*' \[\d+\] class '([^']*)'"
-    r" \(owner player \[(\d+)\].*?killer '([^']*)' \[(\d+)\]"
+    r" \(owner player \[(\d+)\].*?reason \[([^\]]*)\].*?killer '([^']*)' \[(\d+)\]"
 )
+
+
+def readable_killer(name: str) -> str:
+    """A killer name fit for an event line (review item 38).
+
+    Internal entity names never reach the panel: debris collapses to
+    "debris" and trailing entity digits are dropped.
+    """
+    if name.startswith("SCItem_Debris"):
+        return "debris"
+    return re.sub(r"_\d+$", "", name)
 
 # <CLocalMissionPhaseMarker::CreateMarker> Creating objective marker:
 # missionId [...], generator name [...], contract [...], contractDefinitionId
@@ -190,11 +201,16 @@ class LogParser:
         wreck = WRECK.search(line)
         if wreck and self.geid:
             victim = pretty_ship(wreck[1])
+            reason, killer = wreck[3], wreck[4]
             # Ownership first: a crash where the killer GEID is also the
             # owner GEID must not count as a kill (review item 19).
             if wreck[2] == self.geid:
-                events.append(("ship_destroyed", f"{victim} by {wreck[3]}"))
-            elif wreck[4] == self.geid:
+                killer_text = readable_killer(killer)
+                if reason == "Collision" and killer_text == "debris":
+                    events.append(("ship_destroyed", f"{victim} crashed"))
+                else:
+                    events.append(("ship_destroyed", f"{victim} by {killer_text}"))
+            elif wreck[5] == self.geid:
                 events.append(("kill", victim))
 
         marker = MARKER.search(line)
