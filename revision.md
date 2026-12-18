@@ -2,6 +2,16 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-18 — inbox-item-7
+
+Moved from `review-inbox.md` (now gitignored):
+
+- [x] **7. `_archive/spike/captures/session-01.jsonl` cannot be replayed as-is**, so HANDOVER §11 "usable as a replay dataset" is wrong today. — resolved by user decision, fixed in 4bf8490: the old capture was deleted and nothing migrates; new captures will be recorded into `captures/`. HANDOVER §11 now says so. The `load_capture` limitation stands as documented below.
+  Each line of that capture is a bare frame (`{"actor": …, "vehicle": …}`), with no `{"t": …, "frame": …}` wrapper and no timestamp: build 13248297 frames carry none. `tools/replay_server.load_capture` keeps only lines that have `"frame"`, so it returns nothing and the server exits with "has no frames". Fix one of two ways:
+  - make `load_capture` accept bare frames and give them synthetic times at the measured rate, `t = i / 19.3`;
+  - or write a one-off converter to the new format.
+  The frames come from the older schema (build 13248297). Field numbers did not change and `ParseDict(..., ignore_unknown_fields=True)` matches by name, so they should parse; check that before relying on it. The file is 308 MB, so stream it line by line rather than loading it into a list.
+
 ## 2026-12-18 — overlay-review-fixes
 
 Moved from `review-inbox.md` (now gitignored):
