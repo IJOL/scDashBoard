@@ -283,8 +283,10 @@ Dependencies: `requirements.txt` (wxPython 4.4.0, grpcio 1.86.1, protobuf
 - `_archive/spike/overlays/` — the November HUD spike: ten technology ×
   window combinations, measurements, panel variants (`hud/`), live overlay
   runner (`try-overlays.cmd`).
-- `_archive/spike/captures/session-01.jsonl` — 308 MB real flight capture
-  (2026-11-22), usable as a replay dataset.
+- `_archive/spike/captures/` — the 2026-11-22 flight capture (308 MB) was
+  deleted on 2026-12-18 by user decision: its bare frames do not replay in
+  the current `load_capture` and nothing will be migrated; new captures will
+  be recorded into `captures/`.
 - `_archive/spike/zoomphoto-telemetry/` — the community telemetry reader this
   project's client replaced (kept for history; its git remote points to a
   third party).
