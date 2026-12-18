@@ -16,8 +16,34 @@ one core in combat, 0 % own GPU). Not built yet.
 ## Status
 
 Scaffold (December 2026): telemetry client, message bus, configuration and
-a main window showing live values and a raw frame log. Not yet: overlays,
-Supabase realtime, participants view, Game.log parsing.
+a main window showing live values and a raw frame log, plus the record and
+replay tools below for development without the game. Not yet: overlays,
+participants view, Game.log parsing.
+
+Roadmap: the Supabase realtime layer will be ported from SCLogAnalyzer
+(solved there); the rest of SCLogAnalyzer's functionality will be imported
+into the new UI later.
+
+## Developing without the game
+
+The game cannot run at the same time as a local AI session, so live
+verification happens in its own window and day-to-day development runs on
+recorded data:
+
+1. While the game is running and loaded, record a session:
+   `$env:SCDASH_PASSPHRASE = "<passphrase>"` then
+   `.venv\Scripts\python.exe tools\record_telemetry.py --out captures\session-01.jsonl`
+2. With the game closed, serve the capture as a fake game service:
+   `.venv\Scripts\python.exe tools\replay_server.py --capture captures\session-01.jsonl`
+   It listens on port 2942 (the game's port) by default; while the game is
+   running, use `--port` and point `telemetry.target` in `src/config.json`
+   at it. The replay loops by default (`--no-loop` to stop, `--speed` to
+   fast-forward).
+3. Run the app as usual: it connects to the replay and shows the recorded
+   frames. Actions the app sends are answered OK and logged to
+   `<capture>.sent.jsonl`, so you can see exactly what it sends.
+
+Captures live in `captures/` and are never committed (game data).
 
 ## Layout
 
@@ -30,6 +56,8 @@ src/helpers/services/         telemetry service (client ↔ bus)
 src/helpers/ui/               main window
 src/sc/                       generated protobuf stubs (committed; see proto/)
 proto/                        official telemetry schemas + regeneration docs
+tools/                        record + replay dev tools (develop without the game)
+captures/                     recorded sessions (gitignored; never commit)
 _archive/                     archived research and spikes (never committed)
 ```
 

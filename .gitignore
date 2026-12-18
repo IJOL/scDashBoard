@@ -14,6 +14,9 @@ dist/
 # Local tooling
 .claude/
 
+# Recorded telemetry sessions (game data; never commit)
+captures/
+
 # Archive: never commit. The archived research and captures contain personal
 # data derived from game logs.
 _archive/
