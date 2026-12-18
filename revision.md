@@ -2,6 +2,31 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-18 — realtime-review-fixes
+
+Moved from `review-inbox.md` (gitignored):
+
+- [x] **14. (important) Once any peer has left, the bridge reconnects forever** — fixed in 1009991, test in d21d133.
+  Silence is now judged only among peers in presence now (`_silence_exceeded(now)`);
+  `_on_presence` prunes the pings of handles that left presence; a new session
+  clears `_last_ping` and `_online`, so a fresh loop iteration cannot fire on
+  the previous session's stale pings. Test drives `_on_broadcast` and
+  `_on_presence` with a fake channel: a peer pings, then leaves presence, and
+  no reconnect follows.
+- [x] **15. (minor) The realtime connection is never closed.** — fixed in 1009991.
+  Checked in the venv: `AsyncClient` (supabase 2.15.3, realtime 2.4.3) has
+  neither `aclose` nor `close`, but `AsyncRealtimeClient.close()` is a
+  coroutine. The whole session, from `create_async_client` to the end, is now
+  one `try/finally` doing `channel.unsubscribe()` then
+  `await client.realtime.close()`, so the server sees presence leave on time;
+  the subscribe timeout no longer escapes cleanup.
+- [x] **16. (minor) The reconnect backoff never resets.** — fixed in 1009991.
+  `_session()` returns `(reconnect, was_connected)` and `_run` resets the
+  backoff to 1 s whenever a session reached connected.
+- [x] **17. (minor, hygiene) The test fixture carries part of a real key.** — fixed in d21d133.
+  The fixture JWT now uses ref `abcdefghijklmnopqrst` and signature
+  `test-signature`; no key material remains in the repository.
+
 ## 2026-12-18 — inbox-item-8
 
 Moved from `review-inbox.md` (now gitignored):
