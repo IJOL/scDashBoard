@@ -1,0 +1,126 @@
+"""Realtime payload shaping: pure functions, no network, no wx.
+
+Port of the SCLogAnalyzer broadcast design (code map §3) in this
+project's style. One broadcast event carries every player's state at
+about 1 Hz; presence carries who is online. The panel's participant rows
+are rebuilt from received envelopes, so everything here is dict in,
+dict out and testable without a connection.
+
+Envelope shape (received inside `payload`):
+
+    {"username": handle, "timestamp": iso, "event_data": {...}}
+
+`event_data` types: "ping" (liveness) and "player_state" (the row the
+panel draws). The channel and event names default to values of our own
+so this app never shares presence or broadcast traffic with
+SCLogAnalyzer users on the same Supabase project (code map §8 warning).
+"""
+
+import base64
+import json
+
+# Panel status vocabulary (helpers.overlay.panel STATUS_COLORS keys).
+STATUS_DOWN = "DOWN"
+STATUS_ON_FOOT = "ON FOOT"
+STATUS_DISABLED = "DISABLED"
+STATUS_UNDER_FIRE = "UNDER FIRE"
+STATUS_QUANTUM = "QUANTUM"
+STATUS_LANDED = "LANDED"
+STATUS_FLYING = "FLYING"
+
+
+def supabase_url_from_key(api_key: str):
+    """Derive https://<ref>.supabase.co from the anon key's JWT `ref` claim.
+
+    Returns None for anything that is not a three-part JWT with a ref.
+    """
+    if not api_key:
+        return None
+    try:
+        parts = api_key.split(".")
+        if len(parts) != 3:
+            return None
+        payload = parts[1]
+        payload += "=" * ((4 - len(payload) % 4) % 4)
+        decoded = base64.urlsafe_b64decode(payload).decode("utf-8")
+        ref = json.loads(decoded).get("ref")
+        return f"https://{ref}.supabase.co" if ref else None
+    except Exception:
+        return None
+
+
+def participant_status(S) -> str:
+    """The participant-row status word for one panel state."""
+    if S.dead:
+        return STATUS_DOWN
+    if not S.ship:
+        return STATUS_ON_FOOT
+    if S.disabled:
+        return STATUS_DISABLED
+    if S.under_fire:
+        return STATUS_UNDER_FIRE
+    if S.in_quantum:
+        return STATUS_QUANTUM
+    if S.landed:
+        return STATUS_LANDED
+    return STATUS_FLYING
+
+
+def mission_pair(mission):
+    """(title, objective) for the broadcast; the objective is the last one not done."""
+    if not mission:
+        return None
+    objectives = mission.get("objectives") or []
+    todo = [o for o in objectives if not o[1]]
+    objective = todo[-1][0] if todo else (objectives[-1][0] if objectives else "")
+    return [mission.get("title") or "", objective]
+
+
+def player_state_payload(S, handle: str) -> dict:
+    """The `event_data` broadcast for one frame's state (about 1 Hz)."""
+    return {
+        "type": "player_state",
+        "handle": handle,
+        "cls": S.cls,
+        "faces": [round(face, 4) for face in S.faces],
+        "hull": round(S.hull, 4),
+        "health": round(S.health, 2),
+        "status": participant_status(S),
+        "mission": mission_pair(S.mission),
+    }
+
+
+def presence_payload(handle: str) -> dict:
+    return {"handle": handle, "status": "online"}
+
+
+def participant_from_envelope(handle: str, event_data: dict) -> dict:
+    """Rebuild a panel participant row from a received player_state."""
+    mission = event_data.get("mission")
+    from ..overlay.state import ship_name  # local import: keeps this module dependency-light
+    return {
+        "handle": handle,
+        "ship": ship_name(event_data.get("cls") or ""),
+        "faces": [float(v) for v in (event_data.get("faces") or [])],
+        "hull": float(event_data.get("hull") or 0.0),
+        "health": float(event_data.get("health") or 0.0),
+        "status": event_data.get("status") or STATUS_FLYING,
+        "mission": tuple(mission) if mission else None,
+    }
+
+
+def merge_participants(states, online, now, stale_after_s, own_handle):
+    """The participant rows to draw right now.
+
+    `states` maps handle -> (monotonic arrival, row); `online` the handles
+    presence currently reports. Rows of the own handle, of handles no
+    longer online, and of states older than `stale_after_s` are dropped.
+    """
+    rows = []
+    for handle, (arrived, row) in states.items():
+        if handle == own_handle or handle not in online:
+            continue
+        if now - arrived > stale_after_s:
+            continue
+        rows.append(row)
+    return rows

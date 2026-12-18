@@ -1,0 +1,327 @@
+"""Supabase realtime bridge: broadcast + presence on one channel.
+
+Port of the SCLogAnalyzer bridge design (realtime_bridge.py and
+supabase_manager.py patterns; the authoritative map is
+_archive/research/sclog-code-map.md §3) in this project's style:
+
+- ONE channel (default ``scdashboard``, deliberately not SCLogAnalyzer's
+  ``general``) with presence key = own handle and broadcast self on, and
+  one event name (default ``scdashboard-event``) carrying pings and
+  player states. Our own names keep this app from sharing presence and
+  broadcast traffic with SCLogAnalyzer users on the same project.
+- All network work happens in this object's own thread with its own
+  asyncio loop. The message bus thread only stores the latest frame, so
+  a broadcast can never stall bus delivery — the trap SCLogAnalyzer fell
+  into by broadcasting from its bus handlers.
+- No singletons, no import-time side effects (the ``supabase`` package
+  is imported lazily inside the worker thread), and no wx calls from the
+  worker thread: everything reaches the UI through the message bus
+  (PARTICIPANTS_CHANNEL rows and STATUS_CHANNEL lifecycle).
+- Heartbeat (presence track + ping broadcast) and a peer-silence check
+  that reconnects, as in the original design. Solo sessions (no peer has
+  ever pinged) never trigger the reconnect: there is no one to miss.
+
+Configuration (src/config.json.template, section ``realtime``):
+
+    enabled                start the bridge at startup (default false)
+    supabase_key           anon key; the URL is derived from its JWT ref
+    supabase_url           optional explicit URL override
+    channel / event        channel and broadcast event names
+    username               presence-key fallback when telemetry has no
+                           player_name yet
+    broadcast_interval_s   own state broadcast rate (default 1.0)
+    heartbeat_interval_s   presence track + ping rate (default 30)
+    stale_after_s          peer silence before reconnecting (default 120)
+"""
+
+import asyncio
+import datetime
+import logging
+import threading
+import time
+
+from ..core.config_utils import ConfigManager
+from ..services.telemetry_service import FRAME_CHANNEL
+from ..overlay.state import Tracker
+from .payload import (
+    merge_participants,
+    participant_from_envelope,
+    player_state_payload,
+    presence_payload,
+    supabase_url_from_key,
+)
+
+log = logging.getLogger(__name__)
+
+PARTICIPANTS_CHANNEL = "realtime.participants"
+STATUS_CHANNEL = "realtime.status"
+
+PING_TYPE = "ping"
+PLAYER_STATE_TYPE = "player_state"
+
+# How long the worker waits for the first telemetry frame before joining
+# with the configured fallback handle (the presence key must be stable).
+FIRST_FRAME_WAIT_S = 60.0
+MAX_BACKOFF_S = 30.0
+
+
+class RealtimeBridge:
+    """One instance per application; owns the realtime thread."""
+
+    def __init__(self, bus, config: ConfigManager | None = None):
+        self._bus = bus
+        config = config or ConfigManager.get_instance()
+        self._key = (config.get("realtime.supabase_key", "") or "").strip()
+        self._url_override = (config.get("realtime.supabase_url", "") or "").strip()
+        self._channel_name = (config.get("realtime.channel", "") or "").strip() or "scdashboard"
+        self._event = (config.get("realtime.event", "") or "").strip() or "scdashboard-event"
+        self._fallback_handle = (config.get("realtime.username", "") or "").strip() or "Unknown"
+        self._broadcast_interval = float(config.get("realtime.broadcast_interval_s", 1.0))
+        self._heartbeat_interval = float(config.get("realtime.heartbeat_interval_s", 30))
+        self._stale_after = float(config.get("realtime.stale_after_s", 120))
+
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._subscription = None
+
+        # Shared between the bus thread and the worker thread.
+        self._frame = None          # latest telemetry frame dict
+        self._tracker = Tracker()   # own-state derivation (worker thread only)
+
+        # Worker-thread only.
+        self._channel = None
+        self._handle = None
+        self._states = {}           # handle -> (monotonic arrival, row)
+        self._online = set()
+        self._last_ping = {}        # handle -> monotonic
+        self._dirty = False
+
+    # -- lifecycle -----------------------------------------------------------
+
+    def start(self):
+        if self._thread is not None:
+            return
+        self._stop.clear()
+        self._subscription = self._bus.subscribe(FRAME_CHANNEL, self._on_frame_message)
+        self._thread = threading.Thread(target=self._run, name="realtime-bridge", daemon=True)
+        self._thread.start()
+
+    def stop(self, timeout: float = 5.0):
+        self._stop.set()
+        thread = self._thread
+        if thread is not None:
+            thread.join(timeout)
+        self._thread = None
+        if self._subscription is not None:
+            self._bus.unsubscribe(self._subscription)
+            self._subscription = None
+
+    # -- bus thread -----------------------------------------------------------
+
+    def _on_frame_message(self, message):
+        """Bus thread: store the frame; never touch the network here."""
+        self._frame = message.content
+
+    # -- worker thread ---------------------------------------------------------
+
+    def _run(self):
+        backoff = 1.0
+        while not self._stop.is_set():
+            try:
+                reconnect = asyncio.run(self._session())
+            except Exception:
+                log.exception("realtime session failed")
+                self._status("error", detail="session failed, retrying")
+                reconnect = True
+            if self._stop.is_set():
+                break
+            if not reconnect:
+                break
+            self._stop.wait(backoff)
+            backoff = min(backoff * 2, MAX_BACKOFF_S)
+
+    async def _session(self) -> bool:
+        """One connect-send-listen session. Returns True to reconnect later."""
+        url = self._url_override or supabase_url_from_key(self._key)
+        if not self._key or not url:
+            log.warning("realtime: missing supabase_key (or url); not connecting")
+            self._status("disabled", detail="no supabase_key configured")
+            return False
+
+        handle = await self._wait_for_handle()
+        if handle is None:
+            return True  # stopped while waiting
+
+        # Lazy import: the supabase package is heavy and must not run at
+        # import time of the app.
+        from supabase import AsyncClientOptions, create_async_client
+
+        client = await create_async_client(url, self._key, options=AsyncClientOptions(schema="public"))
+        try:
+            await client.realtime.connect()
+        except Exception as exc:
+            log.warning("realtime: connect failed: %s", exc)
+            self._status("error", code=type(exc).__name__, details=str(exc))
+            await self._close_client(client)
+            return True
+
+        channel = client.realtime.channel(
+            self._channel_name,
+            {"config": {"presence": {"key": handle}, "broadcast": {"self": True}}},
+        )
+        self._channel = channel
+        channel.on_presence_sync(lambda: self._on_presence())
+        channel.on_presence_join(lambda key, current, new: self._on_presence())
+        channel.on_presence_leave(lambda key, current, left: self._on_presence())
+        channel.on_broadcast(event=self._event, callback=self._on_broadcast)
+
+        subscribed = asyncio.Event()
+        subscribe_failed = []
+
+        def on_subscribe(status, err=None):
+            if status != "SUBSCRIBED":
+                subscribe_failed.append((status, err))
+            subscribed.set()
+
+        await channel.subscribe(on_subscribe)
+        await asyncio.wait_for(subscribed.wait(), timeout=15)
+        if subscribe_failed:
+            status, err = subscribe_failed[0]
+            log.warning("realtime: subscribe failed: %s %s", status, err)
+            self._status("error", code=str(status), details=str(err))
+            await self._close_channel(channel)
+            await self._close_client(client)
+            return True
+
+        self._handle = handle
+        self._status("connected", channel=self._channel_name, handle=handle)
+        log.info("realtime: connected to %s as %s", self._channel_name, handle)
+
+        last_broadcast = 0.0
+        last_heartbeat = 0.0
+        last_check = 0.0
+        try:
+            while not self._stop.is_set():
+                now = time.monotonic()
+
+                if now - last_broadcast >= self._broadcast_interval and self._frame is not None:
+                    last_broadcast = now
+                    state = self._tracker.update(self._frame, now)
+                    envelope = {
+                        "username": self._handle,
+                        "timestamp": datetime.datetime.now().isoformat(),
+                        "event_data": player_state_payload(state, self._handle),
+                    }
+                    await channel.send_broadcast(self._event, envelope)
+
+                if now - last_heartbeat >= self._heartbeat_interval:
+                    last_heartbeat = now
+                    try:
+                        await channel.track(presence_payload(self._handle))
+                    except Exception:
+                        log.exception("realtime: presence track failed")
+                    await channel.send_broadcast(self._event, {
+                        "username": self._handle,
+                        "timestamp": datetime.datetime.now().isoformat(),
+                        "event_data": {"type": PING_TYPE},
+                    })
+                    self._last_ping[self._handle] = now
+
+                if now - last_check >= 5.0:
+                    last_check = now
+                    peers = [t for h, t in self._last_ping.items() if h != self._handle]
+                    if peers and now - max(peers) > self._stale_after:
+                        log.warning("realtime: no peer ping for %.0f s; reconnecting",
+                                    now - max(peers))
+                        self._status("stale", detail="no peer ping; reconnecting")
+                        await self._close_channel(channel)
+                        await self._close_client(client)
+                        return True
+
+                if self._dirty:
+                    self._dirty = False
+                    self._publish_participants(now)
+
+                await asyncio.sleep(0.1)
+        finally:
+            await self._close_channel(channel)
+            await self._close_client(client)
+            self._channel = None
+        return True
+
+    async def _wait_for_handle(self):
+        """Stabilise the presence key: first telemetry handle, else fallback."""
+        deadline = time.monotonic() + FIRST_FRAME_WAIT_S
+        while time.monotonic() < deadline:
+            if self._stop.is_set():
+                return None
+            handle = self._handle_from_frame()
+            if handle:
+                return handle
+            await asyncio.sleep(0.2)
+        return self._fallback_handle
+
+    def _handle_from_frame(self):
+        if self._frame is None:
+            return None
+        state = (self._frame.get("actor") or {}).get("state") or {}
+        handle = (state.get("player_name") or "").strip()
+        return handle or None
+
+    # -- callbacks (worker thread) ---------------------------------------------
+
+    def _on_broadcast(self, payload):
+        data = payload.get("payload") or payload
+        handle = data.get("username") or "Unknown"
+        if handle == self._handle:
+            return  # our own echo (broadcast self is on)
+        event_data = data.get("event_data") or data
+        now = time.monotonic()
+        kind = event_data.get("type")
+        if kind == PING_TYPE:
+            self._last_ping[handle] = now
+            return
+        if kind == PLAYER_STATE_TYPE:
+            self._states[handle] = (now, participant_from_envelope(handle, event_data))
+            self._dirty = True
+
+    def _on_presence(self):
+        channel = self._channel
+        if channel is None:
+            return
+        try:
+            self._online = set(channel.presence.state.keys())
+        except Exception:
+            log.exception("realtime: presence state read failed")
+            return
+        self._dirty = True
+
+    def _publish_participants(self, now):
+        rows = merge_participants(
+            self._states, self._online, now, self._stale_after, self._handle
+        )
+        self._bus.publish(PARTICIPANTS_CHANNEL, rows)
+
+    # -- helpers -----------------------------------------------------------------
+
+    def _status(self, state, **details):
+        self._bus.publish(STATUS_CHANNEL, {"state": state, **details})
+
+    async def _close_channel(self, channel):
+        try:
+            await channel.unsubscribe()
+        except Exception:
+            pass
+
+    async def _close_client(self, client):
+        try:
+            await client.aclose()
+        except AttributeError:
+            close = getattr(client, "close", None)
+            if callable(close):
+                try:
+                    close()
+                except Exception:
+                    pass
+        except Exception:
+            pass
