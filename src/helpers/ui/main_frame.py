@@ -51,6 +51,22 @@ def mission_lines(mission, detailed=False):
     return lines
 
 
+def mission_progress(mission, detailed=False):
+    """`done/total` for the mission box.
+
+    Telemetry entries are N done placeholders plus at most the current
+    objective, so the denominator is the game's objectives_total when it
+    is known (review item 26); the detailed Game.log list has no total
+    field and uses its length.
+    """
+    if not mission:
+        return ""
+    entries = mission.get("objectives") or []
+    done = sum(1 for _text, flag in entries if flag)
+    total = len(entries) if detailed else (mission.get("total") or len(entries))
+    return f"{done}/{total}"
+
+
 VALUE_FIELDS = (
     ("game_state", "Game state"),
     ("game_mode", "Game mode"),
@@ -201,12 +217,7 @@ class MainFrame(wx.Frame):
         if self._mission_title.GetLabel() != title:
             self._mission_title.SetLabel(title)
         objectives = "\n".join(mission_lines(mission, detailed=detailed))
-        if not mission:
-            progress = ""
-        else:
-            entries = mission.get("objectives") or []
-            done = sum(1 for _text, flag in entries if flag)
-            progress = f"{done}/{len(entries)}"
+        progress = mission_progress(mission, detailed)
         if self._mission_objectives.GetLabel() != objectives:
             self._mission_objectives.SetLabel(objectives)
         if self._mission_progress.GetLabel() != progress:

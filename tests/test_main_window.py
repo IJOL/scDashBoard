@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from helpers.ui.main_frame import mission_lines  # noqa: E402
+from helpers.ui.main_frame import mission_lines, mission_progress  # noqa: E402
 
 failures = []
 
@@ -34,6 +34,11 @@ check("detailed list keeps every real text",
       == ["[x] A", "[ ] B"])
 check("no mission, no lines", mission_lines(None) == [] and mission_lines({}) == [])
 check("open only", mission_lines({"objectives": [("Go", False)]}) == ["[ ] Go"])
+check("progress uses the game total for telemetry missions",
+      mission_progress({"objectives": [("done", True)] * 3 + [("Go", False)], "total": 5}) == "3/5")
+check("progress uses the list length for detailed log missions",
+      mission_progress({"objectives": [("a", True), ("b", False)]}, detailed=True) == "1/2")
+check("no mission, no progress", mission_progress(None) == "")
 
 print()
 if failures:
