@@ -5,10 +5,22 @@ no taskbar entry) drawn with GDI+ called directly, inside the wx main
 loop — the cheapest technology x window combination measured in the
 November spike (3.1 % of one core in combat, 0 % own GPU).
 
-Coalescing, as revision.md requires: the panel redraws from the latest
-frame at a fixed rate (overlay.refresh_hz, default 10) and only when the
-drawn values changed (panel.Changes). Frames arrive on the bus worker
-thread and are marshalled with wx.CallAfter like every other UI consumer.
+Threading and rates, after review items 10-12:
+
+- the tracker runs for **every** frame, on the wx main thread: frames
+  carry the discrete events since the previous frame and the shield
+  deltas the tracker derives, so sampling at the redraw rate would lose
+  or repeat them. A frame whose header.sequence repeats the previous one
+  is skipped (duplicate delivery).
+- drawing runs on a fixed-rate timer (overlay.refresh_hz, default 10)
+  and only when the drawn values changed (panel.Changes); the tick's own
+  time goes on the state so blink and pulse keep running between frames.
+- the timer is ownerless: a hidden host frame would keep the wx main
+  loop alive after the main window is closed, and the app would never
+  exit.
+- frames older than STALE_AFTER_S are stale data: the window hides
+  itself until a new frame arrives, instead of showing the last frame
+  forever as if it were live.
 
 Configuration (src/config.json.template):
 
@@ -34,6 +46,26 @@ log = logging.getLogger(__name__)
 
 DEFAULT_MARGIN_PX = 24
 
+# A frame older than this is stale: hide the overlay until one arrives.
+STALE_AFTER_S = 4.0
+
+
+class _Tick(wx.Timer):
+    """An ownerless timer.
+
+    The timer must not be owned by a wx window: wx leaves MainLoop only
+    when the last top-level window is destroyed, so a hidden host frame
+    would keep the app alive after the main window is closed (review
+    item 10). An ownerless timer does not.
+    """
+
+    def __init__(self, callback):
+        super().__init__()
+        self._callback = callback
+
+    def Notify(self):
+        self._callback()
+
 
 class Overlay:
     """Owns the overlay window; one instance per application."""
@@ -43,13 +75,15 @@ class Overlay:
         self._config = config or ConfigManager.get_instance()
         self._tracker = Tracker()
         self._changes = Changes()
-        self._frame = None          # latest frame dict, main thread only
-        self._started_at = None     # perf_counter of the first frame
+        self._state = None            # latest PanelState, main thread only
+        self._last_sequence = None    # duplicate-delivery key (header.sequence)
+        self._started_at = None       # perf_counter of the first frame
+        self._last_frame_at = None    # perf_counter of the last frame
         self._window = None
         self._canvas = None
         self._scale = 1.0
-        self._host = None           # hidden wx frame owning the timer
         self._timer = None
+        self._window_shown = False
         hz = int(self._config.get("overlay.refresh_hz", 10))
         self._interval_ms = max(10, int(1000 / max(1, min(30, hz))) - 4)
         self._subscription = bus.subscribe(FRAME_CHANNEL, self._on_frame_message)
@@ -62,16 +96,15 @@ class Overlay:
             return
         x, y, scale = self._placement()
         self._scale = scale
-        width = int(round(W * scale))
-        window_height = int(round(HMAX * scale))
-        self._window = LayeredWindow(x, y, width, window_height)
+        self._window = LayeredWindow(
+            x, y, int(round(W * scale)), int(round(HMAX * scale))
+        )
         self._canvas = GdipCanvas(
             W, HMAX, scale, buffer=self._window.bits, stride=self._window.stride
         )
-        self._host = wx.Frame(None, style=wx.FRAME_NO_TASKBAR)  # timer owner, never shown
-        self._timer = wx.Timer(self._host)
-        self._host.Bind(wx.EVT_TIMER, self._on_tick, self._timer)
+        self._timer = _Tick(self._on_tick)
         self._window.show()
+        self._window_shown = True
         self._timer.Start(self._interval_ms)
         log.info("overlay shown at (%d, %d) scale %.2f", x, y, scale)
 
@@ -83,9 +116,6 @@ class Overlay:
             self._window.destroy()
             self._window = None
             self._canvas = None
-        if self._host is not None:
-            self._host.Destroy()
-            self._host = None
         if self._subscription is not None:
             self._bus.unsubscribe(self._subscription)
             self._subscription = None
@@ -95,7 +125,14 @@ class Overlay:
     def _placement(self):
         """Return (x, y, scale) in physical pixels for the configured position."""
         position = str(self._config.get("overlay.position", "auto")).strip()
-        display = wx.Display(0)
+        display = None
+        for index in range(wx.Display.GetCount()):
+            candidate = wx.Display(index)
+            if candidate.IsPrimary():
+                display = candidate
+                break
+        if display is None:
+            display = wx.Display(0)
         client = display.GetClientArea()
         scale = 1.0
         try:
@@ -125,17 +162,38 @@ class Overlay:
         wx.CallAfter(self._on_frame, message.content)
 
     def _on_frame(self, frame: dict):
-        self._frame = frame
+        """Track every frame; only drawing stays on the tick (item 11)."""
+        now = time.perf_counter()
         if self._started_at is None:
-            self._started_at = time.perf_counter()
+            self._started_at = now
+        sequence = (frame.get("header") or {}).get("sequence")
+        if sequence is not None and sequence == self._last_sequence:
+            return  # the same frame delivered twice
+        self._last_sequence = sequence
+        self._last_frame_at = now
+        self._state = self._tracker.update(frame, now - self._started_at)
+        if self._window is not None and not self._window_shown:
+            self._window.show()
+            self._window_shown = True
 
     # -- redraw loop ------------------------------------------------------------
 
     def _on_tick(self, _evt):
-        if self._window is None or self._canvas is None or self._frame is None:
+        if self._window is None or self._state is None:
             return
-        t = time.perf_counter() - self._started_at
-        state = self._tracker.update(self._frame, t)
+        now = time.perf_counter()
+        if now - self._last_frame_at > STALE_AFTER_S:
+            # Stale data: hide instead of showing the last frame forever.
+            if self._window_shown:
+                self._window.hide()
+                self._window_shown = False
+            return
+        if not self._window_shown:
+            self._window.show()
+            self._window_shown = True
+        state = self._state
+        # The tick's own time, so blink and pulse keep running between frames.
+        state.t = now - self._started_at
         if not self._changes.visible(state):
             return
         self._canvas.begin()

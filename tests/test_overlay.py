@@ -98,8 +98,12 @@ def participant(handle="Pilot_2", ship="TAURUS", status="FLYING", mission=None):
 
 tracker = Tracker()
 S = tracker.update(frame(), 1.0)
-check("ship recognized", S.ship and S.name == "CONSTELLATION TAURUS")
+check("ship recognized, display name preferred", S.ship and S.name == "RSI Constellation Taurus GS")
 check("mode SCM", S.mode == "SCM")
+nameless = frame()
+del nameless["vehicle"]["state"]["name"]
+check("class-name derivation when the display name is missing",
+      Tracker().update(nameless, 1.0).name == "CONSTELLATION TAURUS")
 check("hull and faces", abs(S.hull - 0.9) < 1e-9 and S.n == 4 and len(S.faces) == 4)
 check("boost reserves read from instruments", abs(S.boost - 0.7) < 1e-9 and not S.boost_on)
 check("countermeasures counted", (S.decoy, S.noise) == (4, 2))
@@ -236,6 +240,33 @@ check("panel draws non-transparent pixels", any(first[i] for i in range(0, len(f
 canvas.begin()
 panel(canvas, S11)
 check("same state draws the same bytes", bytes(canvas.buffer) == first)
+
+# 8. per-frame processing (review item 11): the tracker sees every frame
+#    between two ticks; an event in the middle frame is not lost, and a
+#    frame repeated with the same header.sequence is skipped.
+from helpers.core.message_bus import MessageBus  # noqa: E402
+from helpers.overlay.overlay import Overlay  # noqa: E402
+
+bus = MessageBus()
+overlay = Overlay(bus)
+
+
+def with_header(seq, **overrides):
+    base = frame(**overrides)
+    base["header"] = {"sequence": seq}
+    return base
+
+
+respawn = {"events": {"events": [{"type": "GAME_EVENT_TYPE_ACTOR_RESPAWN"}]}}
+overlay._on_frame(with_header("1"))
+overlay._on_frame(with_header("2", **respawn))
+overlay._on_frame(with_header("2", **respawn))  # duplicate delivery
+overlay._on_frame(with_header("3"))
+check("event in the middle frame is not lost",
+      any(kind == "respawn" for _age, kind, _text in overlay._state.events))
+check("duplicate frame (same sequence) is skipped", len(overlay._state.events) == 1)
+overlay._on_tick(None)  # no window yet: must be a no-op, not a crash
+check("tick without window is a no-op", overlay._state is not None)
 
 print()
 if failures:
