@@ -13,6 +13,7 @@ import base64
 import json
 import sys
 import time
+import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,12 +39,14 @@ def check(name, cond, detail=""):
 
 # 1. the anon key carries the project URL ------------------------------------
 
+# Obviously fake JWT: supabase_url_from_key never checks the signature, and
+# real key material (even a fragment of it) does not belong in the repo.
 payload = base64.urlsafe_b64encode(
-    json.dumps({"iss": "supabase", "ref": "xmqwkpmyatitzvtvtfqbv", "role": "anon"}).encode()
+    json.dumps({"iss": "supabase", "ref": "abcdefghijklmnopqrst", "role": "anon"}).encode()
 ).decode().rstrip("=")
-key = f"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.{payload}.M0Q_xmXwwSnQ8walRV0epTh3P0lSBzLxCZQDliZ64N4"
+key = f"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.{payload}.test-signature"
 check("url derived from the key ref claim",
-      supabase_url_from_key(key) == "https://xmqwkpmyatitzvtvtfqbv.supabase.co")
+      supabase_url_from_key(key) == "https://abcdefghijklmnopqrst.supabase.co")
 check("non-jwt key gives no url", supabase_url_from_key("not-a-jwt") is None)
 check("key without ref gives no url",
       supabase_url_from_key(f"a.{base64.urlsafe_b64encode(b'{}').decode().rstrip('=')}.b") is None)
@@ -150,6 +153,35 @@ rows = merge_participants(states, {"Vega"}, now, 120.0, "Nachito")
 check("merge drops stale rows even when online", [r["handle"] for r in rows] == [])
 rows = merge_participants(states, {"IronMike", "Vega"}, now, 250.0, "Nachito")
 check("merge keeps rows within the window", [r["handle"] for r in rows] == ["IronMike", "Vega"])
+
+# 5. peer silence (review item 14): a peer that left presence must never
+#    trigger the stale reconnect, so the loop cannot reconnect forever.
+from helpers.core.message_bus import MessageBus  # noqa: E402
+from helpers.realtime.bridge import RealtimeBridge  # noqa: E402
+
+
+class FakeChannel:
+    def __init__(self):
+        self.presence = types.SimpleNamespace(state={})
+
+
+bridge = RealtimeBridge(MessageBus())
+bridge._handle = "me"
+bridge._channel = FakeChannel()
+t0 = time.monotonic()
+bridge._on_broadcast({"payload": {"username": "peer", "event_data": {"type": "ping"}}})
+bridge._on_presence()  # presence still empty: the peer ping is pruned at once
+check("ping of a peer not in presence is pruned", bridge._last_ping == {})
+
+bridge._channel.presence.state = {"me": [], "peer": []}
+bridge._on_broadcast({"payload": {"username": "peer", "event_data": {"type": "ping"}}})
+bridge._on_presence()
+check("an online peer's ping counts toward silence",
+      bridge._silence_exceeded(t0 + bridge._stale_after + 10))
+bridge._channel.presence.state = {"me": []}  # the peer closed their app
+bridge._on_presence()
+check("a peer that left presence does not trigger a reconnect",
+      not bridge._silence_exceeded(t0 + bridge._stale_after + 10))
 
 print()
 if failures:
