@@ -2,6 +2,18 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-18 — missions-30
+
+Moved from `review-inbox.md` (gitignored):
+
+- [x] **30. (minor) A frame without the `actor` sub-frame counts as "the contract ended".** — fixed in bd34f96.
+  `MissionCache.update` now takes the whole frame and treats a missing
+  `actor` (or missing `actor.state`) as unknown, keeping the cached
+  mission; "contract ended" requires a frame with `actor.state` and no
+  `tracked_contract`. Both callers (overlay tracker, main window) pass
+  the frame. Test: an in-game frame without `actor` between two contract
+  frames keeps the mission in both the cache and the tracker.
+
 ## 2026-12-18 — missions-28-29
 
 Moved from `review-inbox.md` (gitignored):
