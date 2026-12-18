@@ -55,6 +55,10 @@ class FrameRecorder:
         if self.count % 100 == 0:
             self._handle.flush()
 
+    def flush(self):
+        if self._handle is not None:
+            self._handle.flush()
+
     def close(self):
         if self._handle is not None:
             self._handle.flush()
@@ -106,9 +110,16 @@ def main():
     )
     client.start()
     print(f"recording from {args.target} to {args.out} (Ctrl+C to stop)", flush=True)
+    # Flush at least every second: a stop without Ctrl+C (closed terminal,
+    # killed task) must not drop the tail buffered since the last hundred
+    # frames (review item 37).
+    last_flush = time.perf_counter()
     try:
         while True:
             time.sleep(0.5)
+            if time.perf_counter() - last_flush >= 1.0:
+                last_flush = time.perf_counter()
+                recorder.flush()
     except KeyboardInterrupt:
         print("\nstopping...", flush=True)
     finally:
