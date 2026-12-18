@@ -2,6 +2,16 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-18 — handover-inbox-housekeeping
+
+Moved from `review-inbox.md` (now gitignored):
+
+- [x] **9. (nit) HANDOVER §5 says "8 commits".** — fixed in 30dda95.
+  `main` has 9: 3c1d1c5, db10e3f, cd6beaf, c82cfa6, 70514cd, 59c58fa, f70318e, 143af1b and f1a033d.
+  The count went stale again with the handover commit itself, so §5 now states
+  the history without a number ("history from `3c1d1c5` (scaffold); `5379a60`
+  added this handover document").
+
 ## 2026-12-18 (later) — branch review-fixes
 
 Items 1–4 below are done and correct (cd6beaf, c82cfa6, 70514cd, 59c58fa). One new finding, more important than the earlier ones:
