@@ -270,14 +270,41 @@ contract_state = {"tracked_contract": {
         "objectives_total": 3,
     },
 }}
-mission = cache.update(contract_state)
+
+
+def contract_frame(actor_state):
+    return {"header": {"sequence": "1"},
+            "game": {"state": "GAME_STATE_IN_GAME"},
+            "actor": {"vitals": {"health": {"current": 100.0}},
+                      "state": dict(actor_state, player_name="Nachito")}}
+
+
+mission = cache.update(contract_frame(contract_state))
 check("mission cache reads the contract",
       mission == {"title": "A Chance to Impress",
                   "objectives": [("done", True), ("Go to Glaciem Ring", False)],
                   "total": 3})
 check("details absent keeps the cached mission",
-      cache.update({"tracked_contract": {"revision": 2}}) == mission)
-check("contract gone clears the mission", cache.update({}) is None)
+      cache.update(contract_frame({"tracked_contract": {"revision": 2}})) == mission)
+check("contract gone clears the mission", cache.update(contract_frame({})) is None)
+# Review item 30: a frame without the actor sub-frame is unknown, not ended.
+gap = MissionCache()
+first = gap.update(contract_frame(contract_state))
+no_actor = frame()
+no_actor.pop("actor")
+check("frame without actor is unknown, not ended", gap.update(no_actor) == first)
+check("contract still tracked after the gap",
+      gap.update(contract_frame(contract_state)) == first)
+tracker_gap = Tracker()
+with_contract = frame(actor={"vitals": {"health": {"current": 100.0}},
+                             "state": {"locomotion": "ACTOR_LOCOMOTION_STATE_SEATED",
+                                       "player_name": "Nachito",
+                                       "tracked_contract": contract_state["tracked_contract"]}})
+S1 = tracker_gap.update(with_contract, 1.0)
+S2 = tracker_gap.update(no_actor, 1.1)
+S3 = tracker_gap.update(with_contract, 1.2)
+check("tracker keeps the mission across a frame without actor",
+      S2.mission == S1.mission and S3.mission == S1.mission)
 
 # 8. per-frame processing (review item 11): the tracker sees every frame
 #    between two ticks; an event in the middle frame is not lost, and a

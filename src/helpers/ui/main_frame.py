@@ -311,7 +311,7 @@ class MainFrame(wx.Frame):
             LOCOMOTION.get(locomotion, str(locomotion) if locomotion is not None else "-")
         )
 
-        self._mission_cache.update(actor_state)
+        self._mission_cache.update(frame)
         if self._mission_cache.mission is not None:
             self._saw_contract = True
         elif game.get("state") == "GAME_STATE_IN_GAME" and self._saw_contract:

@@ -101,7 +101,18 @@ class MissionCache:
     def __init__(self):
         self.mission = None
 
-    def update(self, actor_state: dict):
+    def update(self, frame: dict):
+        """Update from one telemetry frame.
+
+        A frame without the actor sub-frame — or without its state — is
+        unknown, not "contract ended": proto3 omits sub-frames that do
+        not apply, and reading them as an ended contract wipes good
+        state (review item 30).
+        """
+        actor = frame.get("actor")
+        if not isinstance(actor, dict) or "state" not in actor:
+            return self.mission
+        actor_state = actor.get("state") or {}
         tracked = actor_state.get("tracked_contract")
         if tracked is None:
             self.mission = None  # contract ended
@@ -293,7 +304,7 @@ class Tracker:
             + [(t - at, kind, text) for kind, text, at in reversed(self._external)],
             key=lambda event: event[0],
         )
-        S.mission = self._mission_cache.update(actor_state)
+        S.mission = self._mission_cache.update(frame)
         S.participants = self._participants
         self._last_t = t
         self._last_faces = S.faces
