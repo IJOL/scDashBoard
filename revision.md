@@ -47,6 +47,17 @@ Moved from `review-inbox.md` (gitignored):
   "<victim> crashed"; internal entity names never reach the event line.
   Tests cover debris, non-debris entity and player-name killers.
 
+- [x] **39. (nit) The recorder does not use the profile passphrase.** — fixed in 712b265.
+  `record_telemetry.py` resolves `--passphrase`, then the environment
+  variable, then the game profile (`--profile-path`, default the PTU
+  profile), so recording during a live window needs no copy-paste of
+  the secret; the value is never printed. Tests in
+  tests/test_game_profile.py.
+
+Reviewer confirmations needing no action: the fixes for 35 and 37 were
+verified correct (profile parsing covers the game rewriting the file;
+the per-second flush is safe against the client thread).
+
 Window closed: the basalt stack was restored (`serve.sh qwen4`, port
 8088 answering again), the game was closed, the recorder stopped, and
 the reviewer is read-only again. REVIEWER-TASK.md is marked DONE and
