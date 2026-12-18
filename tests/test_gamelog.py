@@ -102,9 +102,13 @@ with tempfile.TemporaryDirectory() as tmp:
     service.poll()  # nothing there yet: no crash
     check("missing file publishes nothing", bus.published == [])
 
-    log_path.write_text(GEID_LINE + "\n" + KILL_LINE + "\n", encoding="utf-8")
+    log_path.write_text(GEID_LINE + "\n", encoding="utf-8")
     service.poll()
-    check("tail publishes the kill",
+    check("startup does not replay the existing log", bus.published == [])
+    with open(log_path, "a", encoding="utf-8") as handle:
+        handle.write(KILL_LINE + "\n")
+    service.poll()
+    check("tail publishes events appended after startup",
           [(c, k["kind"]) for c, k in bus.published] == [("gamelog.event", "kill")])
 
     bus.published.clear()
@@ -126,6 +130,61 @@ with tempfile.TemporaryDirectory() as tmp:
     service.poll()
     check("after rotation the tail keeps working",
           [k["kind"] for _c, k in bus.published] == ["kill"])
+
+# 2b. service robustness: bad lines, cp1252 names, restarts ---------------------
+
+with tempfile.TemporaryDirectory() as tmp:
+    bus = FakeBus()
+    bad_path = Path(tmp) / "Bad.log"
+    bad_marker = ('<t> [Notice] <CLocalMissionPhaseMarker::CreateMarker> Creating objective marker: '
+                  'missionId [bbbb], generator name [G], contract [C], contractDefinitionId[d], '
+                  'objectiveId [o], markerEntityId [1], zoneHostId [2], '
+                  'position [x: 1e, y: 2, z: 3] [Team_MissionFeatures][Missions]')
+    bad_path.write_text(GEID_LINE + "\n", encoding="utf-8")
+    bad_service = GameLogService(bus, FakeConfig(bad_path))
+    bad_service.poll()  # prime
+    owned_bad = OWNED_LINE.replace("aaaa-1111", "bbbb")  # references the broken marker
+    with open(bad_path, "a", encoding="utf-8") as handle:
+        handle.write(bad_marker + "\n" + owned_bad + "\n" + GRANTED_LINE + "\n")
+    bad_service.poll()
+    check("a bad line does not lose the chunk",
+          [k["kind"] for _c, k in bus.published] == ["hangar_granted"])
+
+    bus = FakeBus()
+    cp_path = Path(tmp) / "Cp1252.log"
+    cp_path.write_text(GEID_LINE + "\n", encoding="utf-8")
+    cp_service = GameLogService(bus, FakeConfig(cp_path))
+    cp_service.poll()  # prime: own geid 999
+    lost_line = ("<t> [Notice] <Vehicle Destroyed> Vehicle 'X_1' [1] class 'DRAK_Corsair' "
+                 "(owner player [999], driver [0]) destroyed: reason [C] level [0] -> [2] "
+                 "flags [4066] killer 'Jos\xe9' [333] authority [0] [T][V]").encode("cp1252")
+    with open(cp_path, "ab") as handle:
+        handle.write(lost_line + b"\n")
+    cp_service.poll()
+    check("cp1252 names survive decoding",
+          [k["text"] for _c, k in bus.published] == ["Corsair by Jos\u00e9"])
+
+    bus = FakeBus()
+    restart_path = Path(tmp) / "Restart.log"
+    head_a = '<2026-12-09T19:00:00.000Z> session aaa starts here\n'
+    head_b = '<2026-12-09T20:00:00.000Z> session bbb starts here\n'
+    restart_path.write_text(head_a + GEID_LINE + "\n" + KILL_LINE + "\n", encoding="utf-8")
+    restart_service = GameLogService(bus, FakeConfig(restart_path))
+    restart_service.poll()  # prime session a
+    # Restart: a new log, already larger than the old offset.
+    restart_path.write_text(
+        head_b + GEID_LINE + "\n" + KILL_LINE + "\n" + "x" * 100 + "\n", encoding="utf-8")
+    restart_service.poll()
+    check("restart detected by the head line even when the log grew",
+          [k["kind"] for _c, k in bus.published] == ["kill"])
+
+# 2c. ownership first: a crash is not a kill (review item 19) -------------------
+
+parser = LogParser()
+parser.feed(GEID_LINE)
+self_line = KILL_LINE.replace("(owner player [222]", "(owner player [999]")
+check("own ship destroyed by crash is not a kill",
+      parser.feed(self_line) == [("ship_destroyed", "Corsair by TestPilot")])
 
 # 3. the tracker merges external events -------------------------------------------
 
