@@ -1,0 +1,312 @@
+"""Panel state derived from telemetry frames.
+
+One frame dict — what helpers.core.telemetry_client publishes on the
+frame channel: MessageToDict with proto field names preserved, enums as
+their names, uint64 as strings, proto3 defaults omitted — becomes a
+PanelState the panel draws.
+
+The tracker keeps the little history the panel needs between frames:
+shield rates (the "recharging" hint), the face hit last, event ages, and
+the cached tracked-contract details (ActorContract.details is
+revision-gated: the game sends it only when the revision changes, so the
+last one received is kept while the contract is tracked).
+
+Participants (the other half of the panel design) arrive from the
+realtime layer, which does not exist yet; set_participants() is the hook.
+"""
+
+import time
+from collections import deque
+
+# --- annunciators ---------------------------------------------------------
+
+ANNUNCIATORS = ["pwr", "wpn", "thr", "shld", "cool", "qdrv", "radr", "prox", "hit", "misl"]
+
+ANN_LEVEL = {
+    "ANNUNCIATOR_STATE_UNSPECIFIED": "none",
+    "ANNUNCIATOR_STATE_NOMINAL": "nominal",
+    "ANNUNCIATOR_STATE_OFF": "off",
+    "ANNUNCIATOR_STATE_MINOR_FLASHING": "minor",
+    "ANNUNCIATOR_STATE_MINOR_ON": "minor",
+    "ANNUNCIATOR_STATE_MAJOR_FLASHING": "major",
+    "ANNUNCIATOR_STATE_MAJOR_ON": "major",
+}
+ANN_FLASHING = {"ANNUNCIATOR_STATE_MINOR_FLASHING", "ANNUNCIATOR_STATE_MAJOR_FLASHING"}
+
+# --- enums the panel reads --------------------------------------------------
+
+MODES = {
+    "VEHICLE_MASTER_MODE_NAVIGATION": "NAV",
+    "VEHICLE_MASTER_MODE_SCM": "SCM",
+}
+QT_TRAVELING = "QUANTUM_TRAVEL_STATE_TRAVELING"
+QT_ALIGNING = "QUANTUM_TRAVEL_STATE_ALIGNING"
+
+LOCO_ON_FOOT = "ACTOR_LOCOMOTION_STATE_ON_FOOT"
+LOCO_EVA = "ACTOR_LOCOMOTION_STATE_EVA"
+
+FACE_NAMES = ["FRONT", "REAR", "LEFT", "RIGHT"]  # official face order
+
+SHIP_NAMES = {
+    "AEGS_Avenger_Titan": "AVENGER TITAN",
+    "RSI_Constellation_Taurus_GS": "CONSTELLATION TAURUS",
+}
+
+# Telemetry events (the schema's discrete GAME_EVENT_TYPE_*); kills,
+# payments and mission milestones come from the Game.log analyzer later.
+EVENT_KINDS = {
+    "GAME_EVENT_TYPE_ACTOR_DOWNED": "downed",
+    "GAME_EVENT_TYPE_ACTOR_DEAD": "downed",
+    "GAME_EVENT_TYPE_ACTOR_RESPAWN": "respawn",
+}
+EVENT_TEXT = {"downed": "PILOT DOWN", "respawn": "RESPAWNED"}
+EVENT_MAX_AGE_S = 9.0  # the panel shows event lines younger than 8 s
+
+# The game fills some float fields with FLT_MAX when it has no value
+# (seen live on altitude); treat anything that large as missing.
+NO_DATA_FLOAT = 1e38
+
+
+def real(value):
+    """None when the game sent its no-data marker, else the value."""
+    if value is None:
+        return None
+    if isinstance(value, (int, float)) and abs(value) >= NO_DATA_FLOAT:
+        return None
+    return value
+
+
+def ship_name(class_name):
+    if not class_name:
+        return ""
+    known = SHIP_NAMES.get(class_name)
+    if known:
+        return known
+    return " ".join(class_name.split("_")[1:]).upper()
+
+
+class PanelState:
+    """What the panel may draw. Plain attributes; None means "no data"."""
+
+
+class Tracker:
+    """Turns consecutive frame dicts into PanelState objects.
+
+    Call update(frame, t) once per frame with t the seconds elapsed since
+    the overlay started (blink/pulse animations and event ages ride on it).
+    """
+
+    def __init__(self):
+        self._history = deque()   # (t, f0, f1, f2, f3, hull, hit)
+        self._hit_face = None
+        self._hit_at = -1e9
+        self._events = deque()    # (kind, text, at)
+        self._mission = None      # cached tracked-contract mission dict
+        self._participants = []
+        self._last_t = None
+        self._last_faces = None
+
+    # -- participants (realtime layer later) ---------------------------------
+
+    def set_participants(self, participants):
+        """Replace the participant rows; each is the dict the panel expects."""
+        self._participants = list(participants)
+
+    # -- frame ---------------------------------------------------------------
+
+    def update(self, frame: dict, t: float) -> PanelState:
+        S = PanelState()
+        S.t = t
+        get = frame.get
+
+        actor = get("actor") or {}
+        vitals = actor.get("vitals") or {}
+        actor_state = actor.get("state") or {}
+        health = real((vitals.get("health") or {}).get("current")) or 0.0
+        S.health = float(health)
+        S.o2 = float(real((vitals.get("oxygen") or {}).get("current")) or 0.0)
+        S.hunger = float(real((vitals.get("hunger") or {}).get("current")) or 0.0)
+        S.thirst = float(real((vitals.get("thirst") or {}).get("current")) or 0.0)
+        loco = actor_state.get("locomotion")
+        S.loco = 1 if loco == LOCO_ON_FOOT else (2 if loco == LOCO_EVA else 0)
+        S.dead = S.health <= 0
+
+        vehicle = (get("vehicle") or {}).get("state") or {}
+        S.ship = bool(vehicle) and not S.dead
+        class_name = vehicle.get("class_name") or ""
+        S.cls = class_name
+        S.name = ship_name(class_name)
+        S.hull = float(real(vehicle.get("health")) or 0.0)
+
+        flight = vehicle.get("flight") or {}
+        flight_state = flight.get("state") or {}
+        instruments = flight.get("instruments") or {}
+        boost = instruments.get("boost") or {}
+        S.landed = bool(flight_state.get("is_landed"))
+        S.mode = MODES.get((vehicle.get("master_mode") or {}).get("mode"), "")
+        S.speed = float(real(instruments.get("speed")) or 0.0)
+        S.boost = float(real(boost.get("reserves")) or 0.0)
+        S.boost_on = bool(boost.get("engaged"))
+        S.h2 = float(real(instruments.get("hydrogen_fuel")) or 0.0)
+        S.g = min(float(real((instruments.get("g_meter") or {}).get("current")) or 0.0), 25.0)
+
+        shields = vehicle.get("shields") or {}
+        faces = [real(f) or 0.0 for f in (shields.get("faces") or [])]
+        count = len(faces)
+        # The panel draws one bubble or four quadrants; normalize anything else.
+        S.n = count if count in (1, 4) else (4 if count > 4 else (1 if count else 0))
+        S.faces = faces[:4]
+        S.shield = float(real(shields.get("level")) or 0.0)
+
+        power = vehicle.get("power") or {}
+        S.power = {
+            "plant": bool(power.get("powerplants")),
+            "eng": bool(power.get("engines")),
+            "wpn": bool(power.get("weapons")),
+            "cool": bool(power.get("coolers")),
+            "life": bool(power.get("life_support")),
+            "sens": bool(power.get("sensors")),
+            "shgen": bool(power.get("shield_generators")),
+        }
+        annunciators = vehicle.get("annunciators") or {}
+        S.ann = {
+            a: (
+                ANN_LEVEL.get(annunciators.get(a), "none"),
+                annunciators.get(a) in ANN_FLASHING,
+            )
+            for a in ANNUNCIATORS
+        }
+
+        quantum = vehicle.get("quantum_travel") or {}
+        qt_state = quantum.get("state")
+        S.qt = {
+            "state": qt_state,
+            "dest": (quantum.get("destination") or {}).get("display_name") or "",
+            "eta": real(quantum.get("eta_seconds")),
+            "dist": real(quantum.get("remaining_distance_m")),
+        } if qt_state else None
+
+        weapons = get("weapons") or {}
+        countermeasures = weapons.get("countermeasures") or []
+        S.decoy = sum(int(c.get("amount") or 0) for c in countermeasures
+                      if c.get("type") == "COUNTERMEASURE_TYPE_DECOY")
+        S.noise = sum(int(c.get("amount") or 0) for c in countermeasures
+                      if c.get("type") == "COUNTERMEASURE_TYPE_NOISE")
+
+        # --- derived ---------------------------------------------------------
+        S.under_fire = S.ship and S.ann["hit"][0] == "major"
+        S.in_quantum = bool(S.qt and S.qt["state"] == QT_TRAVELING)
+        if not S.in_quantum and S.ship:
+            # Fallback heuristic when the quantum drive reports nothing:
+            # NAV master mode, thruster annunciator major, standing still.
+            S.in_quantum = (
+                S.mode == "NAV" and S.ann["thr"][0] == "major"
+                and S.speed < 1 and S.power["plant"]
+            )
+        S.disabled = S.ship and not S.power["plant"] and S.hull < 0.999
+        S.nav_shields_off = (
+            S.ship and S.mode == "NAV" and not S.power["shgen"] and not S.disabled
+        )
+
+        self._track_history(S, t)
+        self._track_hit(S, t)
+        S.hit_age = t - self._hit_at
+        self._track_events(frame, t)
+        S.events = [
+            (t - at, kind, text)
+            for kind, text, at in reversed(self._events)
+            if t - at <= EVENT_MAX_AGE_S
+        ]
+        self._track_mission(actor_state)
+        S.mission = self._mission
+        S.participants = self._participants
+        self._last_t = t
+        self._last_faces = S.faces
+        return S
+
+    # -- internals -----------------------------------------------------------
+
+    def _track_history(self, S, t):
+        if self._last_t is not None and (t < self._last_t or t - self._last_t > 2.0):
+            self._history.clear()  # seek or segment cut
+        faces = (S.faces + [0.0] * 4)[:4] if S.n == 4 else (
+            [S.faces[0]] * 4 if S.n == 1 else [0.0] * 4
+        )
+        self._history.append(
+            (t, faces[0], faces[1], faces[2], faces[3],
+             S.hull if S.ship else 0.0, 1 if S.under_fire else 0)
+        )
+        while self._history and self._history[0][0] < t - 60.0:
+            self._history.popleft()
+        S.rates = self._rates(t)
+        # Time to zero of the weakest falling face while under fire.
+        S.tz = None
+        S.tz_face = None
+        for k, level in enumerate(S.faces):
+            rate = S.rates[k]
+            if rate < -0.008 and level > 0.01 and S.under_fire:
+                eta = level / -rate
+                if eta < 25 and (S.tz is None or eta < S.tz):
+                    S.tz, S.tz_face = eta, k
+
+    def _rates(self, t):
+        """Shield change per second per face over the last three seconds."""
+        past = None
+        for entry in self._history:
+            if entry[0] >= t - 3.0:
+                past = entry
+                break
+        if past is None or t - past[0] < 0.5:
+            return [0.0] * 4
+        now = self._history[-1]
+        dt = t - past[0]
+        return [(now[1 + k] - past[1 + k]) / dt for k in range(4)]
+
+    def _track_hit(self, S, t):
+        """Which face was hit last, for the compass and the status line."""
+        prev_faces = self._last_faces
+        if (
+            prev_faces is not None and S.ship and S.under_fire
+            and len(prev_faces) == len(S.faces)
+        ):
+            drops = [(before - after, k) for k, (before, after)
+                     in enumerate(zip(prev_faces, S.faces))]
+            if drops and max(drops)[0] > 0.0015:
+                self._hit_face, self._hit_at = max(drops)[1], t
+        if S.under_fire and t - self._hit_at > 2.0:
+            zeroed = [k for k, face in enumerate(S.faces) if face <= 0.001]
+            if zeroed and S.mode == "SCM":
+                self._hit_face, self._hit_at = zeroed[0], t
+        S.hit_face = self._hit_face if S.under_fire and t - self._hit_at < 3.0 else None
+
+    def _track_events(self, frame, t):
+        for event in (frame.get("events") or {}).get("events") or []:
+            kind = EVENT_KINDS.get(event.get("type"))
+            if kind:
+                self._events.append((kind, EVENT_TEXT.get(kind, ""), t))
+        while self._events and t - self._events[0][2] > EVENT_MAX_AGE_S:
+            self._events.popleft()
+
+    def _track_mission(self, actor_state):
+        tracked = actor_state.get("tracked_contract")
+        if tracked is None:
+            self._mission = None  # contract ended
+            return
+        details = tracked.get("details")
+        if details is None:
+            return  # revision-gated: keep the last details received
+        title = details.get("title") or ""
+        if not title:
+            self._mission = None
+            return
+        completed = int(details.get("objectives_completed") or 0)
+        current = details.get("current_objective") or {}
+        objective = current.get("text") or ""
+        objectives = [("done", True)] * completed
+        if objective:
+            objectives.append((objective, False))
+        self._mission = {
+            "title": title,
+            "objectives": objectives,
+            "total": int(details.get("objectives_total") or 0) or len(objectives),
+        }
