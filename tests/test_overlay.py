@@ -241,6 +241,21 @@ canvas.begin()
 panel(canvas, S11)
 check("same state draws the same bytes", bytes(canvas.buffer) == first)
 
+# 7a. the shard is cached within a session (review item 24)
+
+shard_tracker = Tracker()
+S_a = shard_tracker.update(
+    frame(game={"state": "GAME_STATE_IN_GAME", "debug": {"shard_name": "Cato"}}), 1.0)
+check("shard read from debug", S_a.shard == "Cato")
+S_b = shard_tracker.update(frame(game={"state": "GAME_STATE_IN_GAME"}), 1.1)
+check("shard survives frames without debug", S_b.shard == "Cato")
+S_c = shard_tracker.update(
+    frame(game={"state": "GAME_STATE_IN_GAME"},
+          actor={"vitals": {"health": {"current": 100.0}},
+                 "state": {"locomotion": "ACTOR_LOCOMOTION_STATE_SEATED",
+                           "player_name": "Otro"}}), 1.2)
+check("session change clears the shard", S_c.shard == "")
+
 # 7b. the mission cache is revision-gated (main window and overlay share it)
 
 cache = MissionCache()

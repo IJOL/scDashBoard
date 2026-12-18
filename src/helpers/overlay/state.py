@@ -142,6 +142,8 @@ class Tracker:
         self._external = []       # (kind, text, at), Game.log events
         self._mission_cache = MissionCache()
         self._participants = []
+        self._session_key = None  # (game state, player name): shard cache scope
+        self._shard = ""
         self._last_t = None
         self._last_faces = None
 
@@ -165,10 +167,24 @@ class Tracker:
         S.t = t
         get = frame.get
 
-        # The shard rides on GameDebugInfo, present only while the game's
-        # "Game Telemetry Debug Info" option is on; empty when absent.
-        debug = (get("game") or {}).get("debug") or {}
-        S.shard = (debug.get("shard_name") or "").strip() or (debug.get("shard_id") or "").strip()
+        # The shard rides on GameDebugInfo, which the game refreshes about
+        # once per second: it may be absent from the frames in between, so
+        # cache the last non-empty value within a session (review item 24).
+        # Unverified whether debug is in every frame: check on the first
+        # real capture and record the answer here.
+        game = get("game") or {}
+        debug = game.get("debug") or {}
+        shard = (debug.get("shard_name") or "").strip() or (debug.get("shard_id") or "").strip()
+        session_key = (
+            game.get("state"),
+            ((get("actor") or {}).get("state") or {}).get("player_name"),
+        )
+        if session_key != self._session_key:
+            self._session_key = session_key
+            self._shard = ""
+        if shard:
+            self._shard = shard
+        S.shard = self._shard
 
         actor = get("actor") or {}
         vitals = actor.get("vitals") or {}
