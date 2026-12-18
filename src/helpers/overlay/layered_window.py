@@ -26,6 +26,7 @@ WS_EX_TOOLWINDOW = 0x00000080
 WS_EX_TOPMOST = 0x00000008
 ULW_ALPHA = 2
 AC_SRC_ALPHA = 1
+SW_HIDE = 0
 SW_SHOWNOACTIVATE = 4
 
 WNDPROC = ctypes.WINFUNCTYPE(
@@ -45,6 +46,16 @@ user32.GetDC.argtypes = [wintypes.HWND]
 user32.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
 gdi32.CreateCompatibleDC.restype = wintypes.HDC
 gdi32.CreateCompatibleDC.argtypes = [wintypes.HDC]
+# Without argtypes ctypes converts Python ints to a 32-bit C int, and a
+# handle with bit 31 set raises OverflowError on the call.
+user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+user32.ShowWindow.restype = wintypes.BOOL
+user32.DestroyWindow.argtypes = [wintypes.HWND]
+user32.DestroyWindow.restype = wintypes.BOOL
+gdi32.DeleteDC.argtypes = [wintypes.HDC]
+gdi32.DeleteDC.restype = wintypes.BOOL
+gdi32.GdiFlush.argtypes = []
+gdi32.GdiFlush.restype = wintypes.BOOL
 gdi32.CreateDIBSection.restype = wintypes.HBITMAP
 gdi32.CreateDIBSection.argtypes = [
     wintypes.HDC, wintypes.LPVOID, wintypes.UINT,
@@ -82,6 +93,10 @@ class _WNDCLASSEXW(ctypes.Structure):
         ("lpszMenuName", wintypes.LPCWSTR), ("lpszClassName", wintypes.LPCWSTR),
         ("hIconSm", wintypes.HANDLE),
     ]
+
+
+user32.RegisterClassExW.argtypes = [ctypes.POINTER(_WNDCLASSEXW)]
+user32.RegisterClassExW.restype = wintypes.ATOM
 
 
 class _BITMAPINFOHEADER(ctypes.Structure):
@@ -146,7 +161,11 @@ class LayeredWindow:
         )
         ptr = ctypes.c_void_p()
         self._bmp = gdi32.CreateDIBSection(self._dc, ctypes.byref(bmi), 0, ctypes.byref(ptr), None, 0)
-        gdi32.SelectObject(self._dc, self._bmp)
+        if not self._bmp or not ptr.value:
+            raise OSError("could not create the overlay DIB section")
+        # Keep the original bitmap so destroy() can deselect it before
+        # deleting ours (DeleteObject fails while the bitmap is selected).
+        self._orig_bmp = gdi32.SelectObject(self._dc, self._bmp)
 
         # Flat view of the DIB memory; CreateDIBSection zeroes it for us,
         # but be explicit: the canvas clears every frame anyway.
@@ -162,6 +181,9 @@ class LayeredWindow:
         self.present()
         user32.ShowWindow(self.hwnd, SW_SHOWNOACTIVATE)
 
+    def hide(self):
+        user32.ShowWindow(self.hwnd, SW_HIDE)
+
     def present(self, height: int | None = None):
         """Show the current pixels; `height` limits the window to the part of the bitmap in use."""
         self._size.cy = min(self.height, height) if height else self.height
@@ -175,6 +197,8 @@ class LayeredWindow:
 
     def destroy(self):
         if self._dc:
+            if self._orig_bmp:
+                gdi32.SelectObject(self._dc, self._orig_bmp)
             gdi32.DeleteObject(self._bmp)
             gdi32.DeleteDC(self._dc)
             self._dc = None

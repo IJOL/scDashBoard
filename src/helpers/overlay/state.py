@@ -135,7 +135,9 @@ class Tracker:
         S.ship = bool(vehicle) and not S.dead
         class_name = vehicle.get("class_name") or ""
         S.cls = class_name
-        S.name = ship_name(class_name)
+        # The official schema carries the localized display name (VehicleState.name);
+        # derive from the class name only when it is missing.
+        S.name = (vehicle.get("name") or "").strip() or ship_name(class_name)
         S.hull = float(real(vehicle.get("health")) or 0.0)
 
         flight = vehicle.get("flight") or {}
