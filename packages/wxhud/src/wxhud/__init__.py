@@ -5,6 +5,8 @@ provides the package, the theme, the painter and offscreen rendering; the
 widget tree, the surface and the window adapter come with the later tasks.
 """
 
+from .containers import Section, Tabs
 from .widgets import Bar, Button, Label, Note, Segmented, StatusDot, Toggle
 
-__all__ = ["Bar", "Button", "Label", "Note", "Segmented", "StatusDot", "Toggle"]
+__all__ = ["Bar", "Button", "Label", "Note", "Segmented", "StatusDot", "Toggle",
+           "Section", "Tabs"]
