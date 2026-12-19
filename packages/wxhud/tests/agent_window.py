@@ -150,6 +150,13 @@ send_mouse(window, wx.wxEVT_MOUSEWHEEL, 50, 50, rotation=-60, delta=120)
 check("three thirds of a notch scroll one notch", view.offset == 3 * T.row_h, view.offset)
 send_mouse(window, wx.wxEVT_MOUSEWHEEL, 50, 50, rotation=+600, delta=120)
 check("spinning up clamps at the top", view.offset == 0, view.offset)
+# unambiguous burst: five notches in one event, far from any clamp
+burst = ScrollView(Column(*[Box(50, 20) for _ in range(50)]))
+burst.flex = 1
+window = window_for(Column(burst))
+send_mouse(window, wx.wxEVT_MOUSEWHEEL, 50, 50, rotation=-600, delta=120)
+check("one event of five notches scrolls five steps", burst.offset == 5 * 3 * T.row_h,
+      burst.offset)
 
 # 5. keys with alt, and a letter key down without modifiers -------------------
 log = []
@@ -196,12 +203,14 @@ send_mouse(window, wx.wxEVT_LEAVE_WINDOW, 0, 0)
 check("leaving while captured keeps the hover (the drag owns the pointer)",
       window.surface.hovered is button and window.surface.captured is button,
       window.surface.hovered)
+if window.HasCapture():
+    window.ReleaseMouse()  # no capture left behind at exit
 
 # 8. values: the scale setter and odd wheels ---------------------------------
 window = window_for(Board())
-for bad in (0, -2, float("nan")):
+for bad in (0, -2, float("nan"), float("inf"), None, ""):
     window.scale = bad
-    check(f"scale {bad} falls back to 1.0", window.scale == 1.0, window.scale)
+    check(f"scale {bad!r} falls back to 1.0", window.scale == 1.0, window.scale)
 view = ScrollView(Column(*[Box(50, 20) for _ in range(50)]))
 view.flex = 1
 window = window_for(Column(view))
@@ -268,6 +277,130 @@ check("the section expands under a still pointer and the sibling moves",
 send_mouse(window, wx.wxEVT_MOTION, 150, int(sibling.rect[1]) + 5)
 check("a move after the expansion hovers the moved sibling",
       window.surface.hovered is sibling, window.surface.hovered)
+
+# 12. the real window: paint, every key, sound capture, vertical wheel -----
+class Logger(Widget):
+    """Logs the kind of every mouse event that reaches it."""
+
+    def __init__(self, log):
+        super().__init__()
+        self.log = log
+
+    def on_mouse(self, event):
+        self.log.append(event.kind)
+        return False
+
+
+painted = []
+
+
+class StandInPaintDC(wx.MemoryDC):
+    """Takes wx.AutoBufferedPaintDC's place: a memory DC on a client bitmap."""
+
+    def __init__(self, target):
+        width, height = target.GetClientSize()
+        self.bitmap = wx.Bitmap(width, height, 32)
+        super().__init__(self.bitmap)
+        painted.append(self)
+
+
+class Swatch(Widget):
+    """Fills its rect with the theme's CYAN."""
+
+    def paint(self, painter):
+        x, y, w, h = self.rect
+        painter.rect(x, y, w, h, fill=painter.theme.cyan)
+
+
+def paint_headless(window, region_box):
+    """Drive EVT_PAINT with a memory DC in place of the buffered one."""
+    window.GetUpdateRegion = lambda: wx.Region(*region_box)
+    del painted[:]
+    original_dc = wx.AutoBufferedPaintDC
+    wx.AutoBufferedPaintDC = StandInPaintDC
+    try:
+        paint_event = wx.PyEvent(window.GetId(), wx.wxEVT_PAINT)
+        paint_event.SetEventObject(window)
+        window.GetEventHandler().ProcessEvent(paint_event)
+    finally:
+        wx.AutoBufferedPaintDC = original_dc
+    if not painted:
+        return None
+    dc = painted[0]
+    dc.SelectObject(wx.NullBitmap)
+    return dc.bitmap.ConvertToImage()
+
+
+def is_cyan(image, px, py):
+    return (image.GetRed(px, py), image.GetGreen(px, py), image.GetBlue(px, py)) == T.cyan
+
+
+window = window_for(Board((Swatch(), 10, 10, 20, 20)), size=(100, 80), renderer="default")
+image = paint_headless(window, (0, 0, 100, 80))
+check("EVT_PAINT draws the surface through the window's update region",
+      image is not None and is_cyan(image, 20, 20), image is not None)
+image = paint_headless(window, (0, 0, 0, 0))
+check("an empty update region paints the whole client area",
+      image is not None and is_cyan(image, 20, 20))
+image = paint_headless(window, (0, 0, 5, 5))
+check("a partial region skips the widget outside it",
+      image is not None and not is_cyan(image, 20, 20))
+window.scale = 1.5
+image = paint_headless(window, (31, 31, 4, 4))  # a physical box over the swatch's corner
+check("the update region is divided by the scale before skipping",
+      image is not None and is_cyan(image, 31, 31), image is not None)
+window.scale = 1.0
+check("the window asks for every key (WANTS_CHARS)",
+      bool(window.GetWindowStyleFlag() & wx.WANTS_CHARS))
+
+log = []
+window = window_for(Board((Logger(log), 10, 10, 50, 30)))
+send_mouse(window, wx.wxEVT_LEFT_UP, 20, 20)
+check("an up with no down before it still reaches the surface", "up" in log, log)
+
+hold_clicks = []
+held = Button("HOLD", on_click=lambda: hold_clicks.append(1))
+window = window_for(Board((held, 10, 10, 60, 22)))
+send_mouse(window, wx.wxEVT_MOTION, 20, 20)
+send_mouse(window, wx.wxEVT_LEFT_DOWN, 20, 20)
+lost = wx.MouseCaptureLostEvent(window.GetId())
+lost.SetEventObject(window)
+window.GetEventHandler().ProcessEvent(lost)
+check("losing the capture mid-press releases the press",
+      window.surface.captured is None and not held.pressed, (window.surface.captured, held.pressed))
+check("... and the lost capture never clicks", hold_clicks == [], hold_clicks)
+if window.HasCapture():
+    window.ReleaseMouse()
+
+twice = []
+double = Button("TWICE", on_click=lambda: twice.append(1))
+window = window_for(Board((double, 10, 10, 60, 22)))
+for kind in (wx.wxEVT_LEFT_DOWN, wx.wxEVT_LEFT_UP, wx.wxEVT_LEFT_DCLICK, wx.wxEVT_LEFT_UP):
+    send_mouse(window, kind, 20, 20)
+check("a double click counts two clicks: DCLICK is a press too", twice == [1, 1], twice)
+if window.HasCapture():
+    window.ReleaseMouse()
+
+view = ScrollView(Column(*[Box(50, 20) for _ in range(50)]))
+view.flex = 1
+window = window_for(Column(view))
+sideways = wx.MouseEvent(wx.wxEVT_MOUSEWHEEL)
+sideways.SetPosition(wx.Point(50, 50))
+sideways.SetWheelRotation(-120)
+sideways.SetWheelDelta(120)
+sideways.SetWheelAxis(wx.MOUSE_WHEEL_HORIZONTAL)
+sideways.SetEventObject(window)
+window.GetEventHandler().ProcessEvent(sideways)
+check("a horizontal wheel does not scroll vertically", view.offset == 0, view.offset)
+
+window = window_for(Board())
+window.GetDPIScaleFactor = lambda: 2.0
+dpi_event = wx.PyEvent(window.GetId(), wx.wxEVT_DPI_CHANGED)
+dpi_event.SetEventObject(window)
+window.GetEventHandler().ProcessEvent(dpi_event)
+check("EVT_DPI_CHANGED re-reads the scale",
+      window.scale == 2.0 and abs(window.surface.size[0] - 150) < 0.01
+      and abs(window.surface.size[1] - 100) < 0.01, (window.scale, window.surface.size))
 
 for frame in FRAMES:
     frame.Destroy()

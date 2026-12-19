@@ -53,9 +53,10 @@ class SurfaceWindow(wx.Window):
     """A wx.Window child hosting one Surface, painted in the overlay's look."""
 
     def __init__(self, parent, root, theme=DEFAULT_THEME, renderer="auto"):
-        super().__init__(parent)
-        # the ctor style is the window style; the paint background style is
-        # a separate setter
+        # WANTS_CHARS: a frame's keyboard navigation would otherwise take
+        # Tab, Enter and the arrows before the surface sees them
+        super().__init__(parent, style=wx.WANTS_CHARS)
+        # the paint background style is a separate setter
         self.SetBackgroundStyle(wx.BG_STYLE_PAINT)
         self.surface = Surface(root, theme=theme, on_invalidate=self._refresh_rect)
         # the plan's Interfaces fix the initial scale: the monitor's
@@ -70,9 +71,12 @@ class SurfaceWindow(wx.Window):
         self.Bind(wx.EVT_SIZE, self._on_size)
         self.Bind(wx.EVT_MOTION, self._on_motion)
         self.Bind(wx.EVT_LEFT_DOWN, self._on_left_down)
+        self.Bind(wx.EVT_LEFT_DCLICK, self._on_left_down)  # a press too
         self.Bind(wx.EVT_LEFT_UP, self._on_left_up)
         self.Bind(wx.EVT_LEAVE_WINDOW, self._on_leave)
         self.Bind(wx.EVT_MOUSEWHEEL, self._on_wheel)
+        self.Bind(wx.EVT_MOUSE_CAPTURE_LOST, self._on_capture_lost)
+        self.Bind(wx.EVT_DPI_CHANGED, self._on_dpi_changed)
         self.Bind(wx.EVT_KEY_DOWN, self._on_key_down)
         self.Bind(wx.EVT_CHAR, self._on_char)
 
@@ -86,8 +90,15 @@ class SurfaceWindow(wx.Window):
 
     @scale.setter
     def scale(self, value):
-        scale = float(value)
-        self._scale = scale if scale > 0 else 1.0
+        # like Bar._clamp: anything that is not a finite positive number
+        # (None from a missing factor, inf, "") falls back to 1.0
+        try:
+            scale = float(value)
+        except (TypeError, ValueError):
+            scale = 1.0
+        if not math.isfinite(scale) or scale <= 0:
+            scale = 1.0
+        self._scale = scale
         self._relayout()
 
     def _relayout(self):
@@ -115,11 +126,15 @@ class SurfaceWindow(wx.Window):
 
     def _on_paint(self, event):
         dc = wx.AutoBufferedPaintDC(self)
-        box = dc.GetUpdateRegion().GetBox()
-        scale = self._scale
-        region = (box.x / scale, box.y / scale, box.width / scale, box.height / scale)
+        # the update region belongs to the window, not to the DC; an empty
+        # box means the whole client area
+        box = self.GetUpdateRegion().GetBox()
+        if box.IsEmpty():
+            region = None
+        else:
+            scale = self._scale
+            region = (box.x / scale, box.y / scale, box.width / scale, box.height / scale)
         self._paint(dc, region)
-        event.Skip()
 
     def render_to_bitmap(self):
         """The same paint path, offscreen: a bitmap of the client size."""
@@ -159,15 +174,30 @@ class SurfaceWindow(wx.Window):
     def _on_left_down(self, event):
         self.SetFocus()  # the keyboard follows the click
         # without the capture, a drag that leaves the window never brings
-        # the "up" back: the surface would stay captured and pressed
-        self.CaptureMouse()
+        # the "up" back: the surface would stay captured and pressed;
+        # capture only what is not captured yet (a double click's second
+        # press arrives while the first still holds it)
+        if not self.HasCapture():
+            self.CaptureMouse()
         x, y = self._logical(event)
         self.surface.dispatch_mouse(MouseEvent("down", x, y, button=1))
 
     def _on_left_up(self, event):
-        self.ReleaseMouse()  # safe when not captured
+        if self.HasCapture():
+            self.ReleaseMouse()
         x, y = self._logical(event)
         self.surface.dispatch_mouse(MouseEvent("up", x, y, button=1))
+
+    def _on_capture_lost(self, event):
+        # Alt+Tab or a dialog mid-press: the surface must not stay captured
+        # and pressed; an "up" outside never clicks. Only when something is
+        # captured: with nothing captured an "up" would clear a hover that
+        # the pointer never lost.
+        if self.surface.captured is not None:
+            self.surface.dispatch_mouse(MouseEvent("up", -1.0, -1.0))
+
+    def _on_dpi_changed(self, event):
+        self.scale = self.GetDPIScaleFactor()
 
     def _on_leave(self, event):
         if self.surface.captured is None:
@@ -175,6 +205,8 @@ class SurfaceWindow(wx.Window):
             self.surface.dispatch_mouse(MouseEvent("move", -1.0, -1.0))
 
     def _on_wheel(self, event):
+        if event.GetWheelAxis() != wx.MOUSE_WHEEL_VERTICAL:
+            return  # a tilt or a sideways swipe is not a vertical scroll
         # a touchpad sends fractions of a notch: keep the remainder between
         # events and dispatch whole notches only
         self._wheel_remain += event.GetWheelRotation()
