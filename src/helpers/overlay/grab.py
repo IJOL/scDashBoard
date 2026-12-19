@@ -1,0 +1,75 @@
+"""Grabbing the overlay: Ctrl+Alt held with the cursor over it, then drag.
+
+2026-12-19 (user): move the overlay with the mouse while a key combination
+is held over it. The overlay polls the key state and the cursor on its
+redraw tick; nothing is hooked globally. The functions here are the pure
+decisions; Win32Input does the live reads.
+"""
+
+import ctypes
+from ctypes import wintypes
+
+VK_CONTROL = 0x11
+VK_MENU = 0x12  # Alt
+SM_XVIRTUALSCREEN = 76
+SM_YVIRTUALSCREEN = 77
+SM_CXVIRTUALSCREEN = 78
+SM_CYVIRTUALSCREEN = 79
+
+
+def hit(rect, x, y) -> bool:
+    """Whether (x, y) is inside rect = (x, y, w, h), right and bottom edges excluded."""
+    rx, ry, rw, rh = rect
+    return rx <= x < rx + rw and ry <= y < ry + rh
+
+
+def wants_grab(ctrl: bool, alt: bool, cursor, rect, dragging: bool) -> bool:
+    """Grab mode: Ctrl and Alt held with the cursor over the window; a drag in
+    progress keeps it until the mouse button is released."""
+    if dragging:
+        return True
+    return bool(ctrl and alt) and hit(rect, *cursor)
+
+
+def clamp_position(x: int, y: int, size, bounds):
+    """(x, y) moved so a window of `size` stays inside `bounds` (the virtual screen)."""
+    width, height = size
+    bx, by, bw, bh = bounds
+    x = max(bx, min(x, bx + bw - width))
+    y = max(by, min(y, by + bh - height))
+    return x, y
+
+
+def drag_position(cursor, offset, size, bounds):
+    """The window's top-left while dragging: the cursor minus the grab offset,
+    kept on the virtual screen."""
+    return clamp_position(cursor[0] - offset[0], cursor[1] - offset[1], size, bounds)
+
+
+class Win32Input:
+    """The live reads: the modifier keys, the cursor and the virtual screen."""
+
+    def __init__(self):
+        user32 = ctypes.windll.user32
+        user32.GetAsyncKeyState.argtypes = [ctypes.c_int]
+        user32.GetAsyncKeyState.restype = ctypes.c_short
+        user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
+        user32.GetCursorPos.restype = wintypes.BOOL
+        user32.GetSystemMetrics.argtypes = [ctypes.c_int]
+        user32.GetSystemMetrics.restype = ctypes.c_int
+        self._user32 = user32
+
+    def keys(self):
+        """(ctrl, alt) held right now."""
+        state = self._user32.GetAsyncKeyState
+        return bool(state(VK_CONTROL) & 0x8000), bool(state(VK_MENU) & 0x8000)
+
+    def cursor(self):
+        point = wintypes.POINT()
+        self._user32.GetCursorPos(ctypes.byref(point))
+        return point.x, point.y
+
+    def bounds(self):
+        metric = self._user32.GetSystemMetrics
+        return (metric(SM_XVIRTUALSCREEN), metric(SM_YVIRTUALSCREEN),
+                metric(SM_CXVIRTUALSCREEN), metric(SM_CYVIRTUALSCREEN))

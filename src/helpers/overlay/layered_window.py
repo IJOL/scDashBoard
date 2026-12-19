@@ -9,10 +9,18 @@ straight into the window's memory with no intermediate copy.
 
 Windows-only. Every method must run on the thread that created the
 window (in this app, the wx main thread).
+
+2026-12-19 (user): the overlay can be grabbed with Ctrl+Alt and dragged.
+While grabbed the window drops WS_EX_TRANSPARENT so it receives the mouse
+(set_click_through), still WS_EX_NOACTIVATE so it never takes focus; the
+window procedure hands mouse messages to `on_mouse(kind, x, y)`.
 """
 
 import ctypes
+import logging
 from ctypes import wintypes
+
+log = logging.getLogger(__name__)
 
 user32 = ctypes.windll.user32
 gdi32 = ctypes.windll.gdi32
@@ -28,6 +36,36 @@ ULW_ALPHA = 2
 AC_SRC_ALPHA = 1
 SW_HIDE = 0
 SW_SHOWNOACTIVATE = 4
+GWL_EXSTYLE = -20
+SWP_NOSIZE = 0x0001
+SWP_NOMOVE = 0x0002
+SWP_NOZORDER = 0x0004
+SWP_NOACTIVATE = 0x0010
+SWP_FRAMECHANGED = 0x0020
+WM_SETCURSOR = 0x0020
+WM_MOUSEACTIVATE = 0x0021
+WM_MOUSEMOVE = 0x0200
+WM_LBUTTONDOWN = 0x0201
+WM_LBUTTONUP = 0x0202
+WM_CAPTURECHANGED = 0x0215
+MA_NOACTIVATE = 3
+HTCLIENT = 1
+IDC_SIZEALL = 32646
+
+_MOUSE_KINDS = {WM_LBUTTONDOWN: "down", WM_MOUSEMOVE: "move", WM_LBUTTONUP: "up", WM_CAPTURECHANGED: "lost"}
+
+
+def decode_mouse(msg: int, lparam: int):
+    """(kind, x, y) for a mouse message, client coordinates signed (a captured
+    mouse can be left of or above the window); None for other messages."""
+    kind = _MOUSE_KINDS.get(msg)
+    if kind is None:
+        return None
+    if kind == "lost":
+        return kind, 0, 0
+    x = ctypes.c_short(lparam & 0xFFFF).value
+    y = ctypes.c_short((lparam >> 16) & 0xFFFF).value
+    return kind, x, y
 
 WNDPROC = ctypes.WINFUNCTYPE(
     ctypes.c_ssize_t, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM
@@ -66,6 +104,21 @@ gdi32.SelectObject.restype = wintypes.HGDIOBJ
 gdi32.DeleteObject.argtypes = [wintypes.HGDIOBJ]
 kernel32.GetModuleHandleW.restype = wintypes.HMODULE
 kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+user32.GetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int]
+user32.GetWindowLongPtrW.restype = ctypes.c_ssize_t
+user32.SetWindowLongPtrW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+user32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
+user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+                                ctypes.c_int, ctypes.c_int, wintypes.UINT]
+user32.SetWindowPos.restype = wintypes.BOOL
+user32.SetCapture.argtypes = [wintypes.HWND]
+user32.SetCapture.restype = wintypes.HWND
+user32.ReleaseCapture.argtypes = []
+user32.ReleaseCapture.restype = wintypes.BOOL
+user32.LoadCursorW.argtypes = [wintypes.HINSTANCE, ctypes.c_void_p]
+user32.LoadCursorW.restype = wintypes.HANDLE
+user32.SetCursor.argtypes = [wintypes.HANDLE]
+user32.SetCursor.restype = wintypes.HANDLE
 
 
 class _BLENDFUNCTION(ctypes.Structure):
@@ -121,13 +174,12 @@ class LayeredWindow:
 
     _registered = False
     _proc = None
+    _windows: dict = {}  # hwnd -> LayeredWindow, for the shared window procedure
 
     def __init__(self, x: int, y: int, width: int, height: int, title: str = "scDashBoard overlay"):
         instance = kernel32.GetModuleHandleW(None)
         if not LayeredWindow._registered:
-            LayeredWindow._proc = WNDPROC(
-                lambda hw, m, wp, lp: user32.DefWindowProcW(hw, m, wp, lp)
-            )
+            LayeredWindow._proc = WNDPROC(_window_proc)
             wc = _WNDCLASSEXW(
                 cbSize=ctypes.sizeof(_WNDCLASSEXW),
                 lpfnWndProc=LayeredWindow._proc,
@@ -177,6 +229,10 @@ class LayeredWindow:
         self._source_point = wintypes.POINT(0, 0)
         self._blend = _BLENDFUNCTION(0, 0, 255, AC_SRC_ALPHA)
 
+        self.on_mouse = None      # callable(kind, x, y): "down", "move", "up", "lost"
+        self.grab_cursor = False  # show the move arrows over the window
+        LayeredWindow._windows[self.hwnd] = self
+
     def show(self):
         self.present()
         user32.ShowWindow(self.hwnd, SW_SHOWNOACTIVATE)
@@ -184,9 +240,40 @@ class LayeredWindow:
     def hide(self):
         user32.ShowWindow(self.hwnd, SW_HIDE)
 
-    def present(self, height: int | None = None):
-        """Show the current pixels; `height` limits the window to the part of the bitmap in use."""
+    def present(self, height: int | None = None, width: int | None = None):
+        """Show the current pixels; `height` and `width` limit the window to the
+        part of the bitmap in use (its top-left corner)."""
         self._size.cy = min(self.height, height) if height else self.height
+        self._size.cx = min(self.width, width) if width else self.width
+        return self._update()
+
+    def move(self, x: int, y: int):
+        """Move the window's top-left to (x, y) in screen pixels."""
+        self.x, self.y = x, y
+        self._screen_point.x, self._screen_point.y = x, y
+        return self._update()
+
+    def rect(self):
+        """(x, y, w, h) of the window as presented."""
+        return self._screen_point.x, self._screen_point.y, self._size.cx, self._size.cy
+
+    def set_click_through(self, enabled: bool):
+        """Let the mouse pass through (normal) or receive it (grabbed). The
+        window never takes focus either way (WS_EX_NOACTIVATE stays)."""
+        style = user32.GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE)
+        style = style | WS_EX_TRANSPARENT if enabled else style & ~WS_EX_TRANSPARENT
+        user32.SetWindowLongPtrW(self.hwnd, GWL_EXSTYLE, style)
+        user32.SetWindowPos(self.hwnd, None, 0, 0, 0, 0,
+                            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED)
+
+    def capture(self, on: bool):
+        """Keep the mouse during a drag even when it leaves the window."""
+        if on:
+            user32.SetCapture(self.hwnd)
+        else:
+            user32.ReleaseCapture()
+
+    def _update(self):
         gdi32.GdiFlush()
         return user32.UpdateLayeredWindow(
             self.hwnd, self._screen_dc,
@@ -195,7 +282,21 @@ class LayeredWindow:
             0, ctypes.byref(self._blend), ULW_ALPHA,
         )
 
+    def _handle(self, msg, wparam, lparam):
+        """This window's share of the window procedure; None means DefWindowProcW."""
+        if msg == WM_MOUSEACTIVATE:
+            return MA_NOACTIVATE
+        if msg == WM_SETCURSOR and self.grab_cursor and (lparam & 0xFFFF) == HTCLIENT:
+            user32.SetCursor(user32.LoadCursorW(None, IDC_SIZEALL))
+            return 1
+        event = decode_mouse(msg, lparam)
+        if event is not None and self.on_mouse is not None:
+            self.on_mouse(*event)
+            return 0
+        return None
+
     def destroy(self):
+        LayeredWindow._windows.pop(self.hwnd, None)
         if self._dc:
             if self._orig_bmp:
                 gdi32.SelectObject(self._dc, self._orig_bmp)
@@ -208,3 +309,18 @@ class LayeredWindow:
         if self.hwnd:
             user32.DestroyWindow(self.hwnd)
             self.hwnd = None
+
+def _window_proc(hwnd, msg, wparam, lparam):
+    """The class's window procedure: each message goes to its window's _handle.
+    A failing handler is logged and Windows answers instead, so an exception
+    can never break the message loop."""
+    window = LayeredWindow._windows.get(hwnd)
+    if window is not None:
+        try:
+            result = window._handle(msg, wparam, lparam)
+        except Exception:
+            log.exception("overlay window message 0x%04x failed", msg)
+            result = None
+        if result is not None:
+            return result
+    return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
