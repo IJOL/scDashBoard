@@ -2,10 +2,16 @@
 
 Design decision of 2026-11-24 (user): "mucho más sucinto, un solo panel
 para todo, nada de 3D y misiones de todos el que participe" — one panel,
-own ship plus every participant with their mission, no 3D. The geometry
-below is the approved one (372 px wide, ~241 px tall with four
-participants on a 2560x1440 screen); it is a port of the spike design in
-_archive/spike/overlays/hud/panel.py, redrawn here in the project style.
+own ship plus every participant with their mission, no 3D. It is a port
+of the spike design in _archive/spike/overlays/hud/panel.py, redrawn here
+in the project style.
+
+Design decision of 2026-12-19 (user): show my location, shard and combat
+tags, and the same for every participant, each participant on ONE line
+("las líneas de participantes no tengan el texto en 2 líneas"); a bigger
+overlay is fine ("si tienes que hacer el overlay más grande, así sea").
+So the panel is 840 px wide, the own block keeps its look, a location line
+sits under it, and participant rows are single 21 px lines.
 
 All coordinates are logical pixels at scale 1. The canvas is the
 immediate-mode GDI+ canvas in canvas.py; the state is a PanelState from
@@ -15,17 +21,31 @@ the overlay redraws at a fixed rate only when the drawn values changed.
 
 import math
 
-from .state import ANNUNCIATORS, FACE_NAMES
+from .state import ANNUNCIATORS, FACE_NAMES, short_shard
 
 # --- geometry ----------------------------------------------------------------
 
-W = 372
-OWN_H = 84      # own ship block
-MISSION_H = 19  # own mission line
-ROW_H = 30      # one participant row
-EVENT_H = 18    # event line
+W = 840
+OWN_H = 84       # own ship block
+LOCATION_H = 18  # own location, combat tags and shard
+MISSION_H = 19   # own mission line
+ROW_H = 21       # one participant row, a single line
+EVENT_H = 18     # event line
 MAX_PARTICIPANTS = 8
-HMAX = OWN_H + MISSION_H + ROW_H * MAX_PARTICIPANTS + EVENT_H
+HMAX = OWN_H + LOCATION_H + MISSION_H + ROW_H * MAX_PARTICIPANTS + EVENT_H
+
+# Participant row columns: (x, width) on one text line. Measured with the
+# GDI+ canvas: "ARM" 20.8 px and "CS 5" 20.5 px at size 10 bold, and the
+# short shard "euw1b-230" 53 px at size 11, so both tags fit between the
+# location and a shard cut to 60 px.
+COL_HANDLE = (25, 96)
+COL_SHIP = (126, 70)
+COL_BARS = (200, 70)
+COL_STATUS = (278, 70)
+COL_MISSION = (354, 220)
+COL_LOCATION = (582, 130)
+COL_TAGS = 716
+COL_SHARD_W = 60
 
 # --- palette -------------------------------------------------------------------
 
@@ -43,7 +63,7 @@ FACE_ANGLE = [0, 180, 270, 90]  # front, rear, left, right
 SHORT_SHIPS = {"AVENGER TITAN": "TITAN", "CONSTELLATION TAURUS": "TAURUS"}
 
 STATUS_COLORS = {
-    "UNDER FIRE": RED, "DISABLED": RED, "DOWN": RED,
+    "UNDER FIRE": RED, "MISSILE": RED, "DISABLED": RED, "DOWN": RED,
     "QUANTUM": CYAN, "FLYING": CYAN, "LANDED": GREEN, "ON FOOT": DIM,
 }
 
@@ -124,9 +144,27 @@ def event_line(S):
 def height(S):
     """Panel height in logical pixels for the current state."""
     return (
-        OWN_H + MISSION_H + ROW_H * len(S.participants)
+        OWN_H + LOCATION_H + MISSION_H + ROW_H * len(S.participants)
         + (EVENT_H if event_line(S) else 3)
     )
+
+
+ALERT_STATUSES = ("UNDER FIRE", "MISSILE")
+
+
+def participant_shard_color(own_shard: str, other: str):
+    """Amber when a participant is on another shard than mine (both known)."""
+    return AMBER if own_shard and other and own_shard != other else DIM
+
+
+def tags(armistice: bool, crime_stat: int, short: bool = False):
+    """[(text, color)]: armistice in green, CrimeStat amber (1-2) or red (3+)."""
+    out = []
+    if armistice:
+        out.append(("ARM" if short else "ARMISTICE", GREEN))
+    if crime_stat:
+        out.append((f"CS {crime_stat}", AMBER if crime_stat < 3 else RED))
+    return out
 
 
 def status_line(S):
@@ -137,6 +175,8 @@ def status_line(S):
         return {1: "ON FOOT", 2: "EVA"}.get(S.loco, "ON FOOT"), DIM
     if S.disabled:
         return "SHIP DISABLED - POWER PLANT OFFLINE", RED
+    if S.missile:
+        return "MISSILE LOCK", RED
     if S.under_fire and S.nav_shields_off:
         return "SHIELDS OFF IN NAV - SWITCH TO SCM", RED
     if S.under_fire:
@@ -200,12 +240,14 @@ class Changes:
                 round(S.boost * 100), round(S.h2 * 100),
             )
             self.held_at = t
-        any_fire = any(p["status"] == "UNDER FIRE" for p in S.participants)
+        any_fire = any(p["status"] in ALERT_STATUSES for p in S.participants)
         flashing = S.ship and any(
             on_flash and level in ("minor", "major")
             for level, on_flash in S.ann.values()
         )
-        hot = (S.ship and S.under_fire) or S.dead or S.disabled
+        # MISSILE LOCK is the one red status line that the other `hot`
+        # conditions do not cover, and it blinks too.
+        hot = (S.ship and S.under_fire) or S.dead or S.disabled or S.missile
         event = event_line(S)
         signature = (
             S.ship, S.dead, S.name, S.mode, S.in_quantum, S.boost_on,
@@ -223,11 +265,13 @@ class Changes:
             (event[0], round(min(1.0, event[2] / 0.25) * 4),
              round(max(0.0, event[2] - 7) * 4)) if event else None,
             str(S.mission),
+            S.location, S.shard, S.crime_stat, S.armistice, S.missile,
             tuple(
                 (p["handle"], p["ship"],
                  tuple(round(v * 20) for v in p["faces"]),
                  round(p["hull"] * 42), round(p["health"]),
-                 p["status"], p["mission"])
+                 p["status"], p["mission"],
+                 p["location"], p["shard"], p["crime_stat"], p["armistice"])
                 for p in S.participants
             ),
         )
@@ -376,6 +420,85 @@ def _mission_text(c, x, y, title, objective, width, size, title_color, objective
         )
 
 
+def _location_line(c, S, y):
+    """My location, then the ARMISTICE and CS tags, and my shard on the right."""
+    c.line(10, y, W - 10, y, A(CYAN, 0.22), 1)
+    base = y + 13
+    c.circle(14, y + 9, 3, None, A(CYAN, 0.8 if S.location else 0.4), 1.2)
+    right = W - 12
+    shard = short_shard(S.shard)
+    if shard:
+        shard = fit(c, shard, 11, 160, 600)
+        c.text(right, base, shard, 11, A(DIM), "r", 600)
+        right -= c.text_width(shard, 11, 600) + 16
+    own_tags = tags(S.armistice, S.crime_stat)
+    tags_width = sum(c.text_width(text, 10, 700) + 8 for text, _ in own_tags)
+    location = fit(c, S.location or "-", 12, right - 25 - 10 - tags_width, 600)
+    c.text(25, base, location, 12, A(TEXT if S.location else DIM), "l", 600)
+    x = 25 + c.text_width(location, 12, 600) + 10
+    for text, color in own_tags:
+        c.text(x, base, text, 10, A(color), "l", 700)
+        x += c.text_width(text, 10, 700) + 8
+
+
+def _participant_row(c, S, p, y):
+    """One participant on one line: dot, handle, ship, shield and hull bars,
+    status, mission, location, tags and shard."""
+    t = S.t
+    base = y + 14.5
+    color = STATUS_COLORS.get(p["status"], DIM)
+    alert = p["status"] in ALERT_STATUSES
+    gone = p["status"] in ("DOWN", "DISABLED")
+    if alert:
+        c.rect(1, y + 1, W - 2, ROW_H - 1, A(RED, 0.16 if blink(t, 2.2) else 0.06))
+    c.circle(14, y + 10.5, 3.5, A(color, 1 if not alert or blink(t, 2.2) else 0.35))
+
+    x, width = COL_HANDLE
+    c.text(x, base, fit(c, p["handle"], 12.5, width, 600), 12.5,
+           A(DIM if gone else TEXT), "l", 600)
+    x, width = COL_SHIP
+    c.text(x, base, fit(c, SHORT_SHIPS.get(p["ship"], p["ship"]), 11, width, 600),
+           11, A(DIM), "l", 600)
+
+    x, width = COL_BARS
+    if p["ship"]:
+        face_count = max(1, len(p["faces"]))
+        segment = (width - 2 * (face_count - 1)) / face_count
+        for k in range(face_count):
+            value = p["faces"][k] if p["faces"] else 0.0
+            face_x = x + k * (segment + 2)
+            c.rect(face_x, y + 6, segment, 4,
+                   A(CYAN, 0.18) if value > 0.01 or not (alert or gone)
+                   else A(RED, 0.25 + 0.5 * pulse(t, 2)))
+            if value > 0.01:
+                c.rect(face_x, y + 6, segment * value, 4, A(level_color(value)))
+        c.rect(x, y + 12, width, 3, A(GREEN, 0.18))
+        c.rect(x, y + 12, width * p["hull"], 3, A(hull_color(p["hull"])))
+    else:
+        c.rect(x, y + 8.5, width, 4, A(GREEN, 0.18))
+        c.rect(x, y + 8.5, width * p["health"] / 100, 4, A(GREEN))
+
+    x, width = COL_STATUS
+    c.text(x, base, fit(c, p["status"], 10.5, width, 700), 10.5, A(color), "l", 700)
+    x, width = COL_MISSION
+    mission = p["mission"]
+    _mission_text(
+        c, x, base, mission[0] if mission else "", mission[1] if mission else "",
+        width, 11.5, (214, 170, 84), (182, 200, 210),
+    )
+    x, width = COL_LOCATION
+    location = p["location"]
+    c.text(x, base, fit(c, location or "-", 11, width), 11,
+           A(DIM, 1 if location else 0.6), "l", 400)
+    x = COL_TAGS
+    for text, tag_color in tags(p["armistice"], p["crime_stat"], short=True):
+        c.text(x, base, text, 10, A(tag_color), "l", 700)
+        x += c.text_width(text, 10, 700) + 5
+    if p["shard"]:
+        c.text(W - 12, base, fit(c, short_shard(p["shard"]), 11, COL_SHARD_W, 600), 11,
+               A(participant_shard_color(S.shard, p["shard"])), "r", 600)
+
+
 def panel(c, S, region=None):
     """Draw the whole panel at the origin; `region` is unused (kept for
     compatibility with the spike's concept signature)."""
@@ -394,9 +517,10 @@ def panel(c, S, region=None):
         glow=(6, A(RED, 0.55)) if hot and edge_alpha > 0.9 else None,
     )
     _own(c, S)
+    _location_line(c, S, OWN_H)
 
     # Own mission line.
-    y = OWN_H
+    y = OWN_H + LOCATION_H
     c.line(10, y, W - 10, y, A(CYAN, 0.22), 1)
     c.poly(
         [(14, y + 5.5), (18, y + 9.5), (14, y + 13.5), (10, y + 9.5)],
@@ -420,44 +544,9 @@ def panel(c, S, region=None):
     y += MISSION_H
     c.line(10, y, W - 10, y, A(CYAN, 0.22), 1)
 
-    # Participant rows.
+    # Participant rows, one line each.
     for p in S.participants:
-        color = STATUS_COLORS.get(p["status"], DIM)
-        firing = p["status"] == "UNDER FIRE"
-        gone = p["status"] in ("DOWN", "DISABLED")
-        if firing:
-            c.rect(1, y + 1, W - 2, ROW_H - 1, A(RED, 0.16 if blink(t, 2.2) else 0.06))
-        c.circle(
-            14, y + 9.5, 3.5,
-            A(color, 1 if not firing or blink(t, 2.2) else 0.35),
-        )
-        c.text(25, y + 13.5, fit(c, p["handle"], 12.5, 92, 600), 12.5,
-               A(DIM if gone else TEXT), "l", 600)
-        c.text(120, y + 13.5, fit(c, SHORT_SHIPS.get(p["ship"], p["ship"]), 11, 78, 600),
-               11, A(DIM), "l", 600)
-        if p["ship"]:
-            face_count = max(1, len(p["faces"]))
-            segment = (84 - 2 * (face_count - 1)) / face_count
-            for k in range(face_count):
-                value = p["faces"][k] if p["faces"] else 0.0
-                x = 200 + k * (segment + 2)
-                c.rect(x, y + 5, segment, 4,
-                       A(CYAN, 0.18) if value > 0.01 or not (firing or gone)
-                       else A(RED, 0.25 + 0.5 * pulse(t, 2)))
-                if value > 0.01:
-                    c.rect(x, y + 5, segment * value, 4, A(level_color(value)))
-            c.rect(200, y + 11, 84, 3, A(GREEN, 0.18))
-            c.rect(200, y + 11, 84 * p["hull"], 3, A(hull_color(p["hull"])))
-        else:
-            c.rect(200, y + 8, 84, 4, A(GREEN, 0.18))
-            c.rect(200, y + 8, 84 * p["health"] / 100, 4, A(GREEN))
-        c.text(W - 12, y + 13.5, p["status"], 10.5, A(color), "r", 700)
-        mission = p["mission"]
-        _mission_text(
-            c, 25, y + 26,
-            mission[0] if mission else "", mission[1] if mission else "",
-            W - 37, 11.5, (214, 170, 84), (182, 200, 210),
-        )
+        _participant_row(c, S, p, y)
         y += ROW_H
 
     # Event line.

@@ -22,7 +22,8 @@ replay tools below for development without the game.
 The Supabase realtime layer is built (December 2026), ported from
 SCLogAnalyzer's bridge design in this project's style: one channel with
 broadcast + presence, own player state broadcast at ~1 Hz (handle, shard,
-ship class, shield faces, hull, health, status and current mission),
+ship class, shield faces, hull, health, status, current mission, location,
+CrimeStat and armistice),
 heartbeat and peer-silence reconnect, all network work on its own thread
 so the message bus is never stalled. The shard rides on GameDebugInfo, so
 it only arrives with the game's "Game Telemetry Debug Info" option on.
@@ -55,16 +56,30 @@ published for future UI. Off by default (`gamelog.enabled`,
 `gamelog.poll_interval_s`); the file is the `Game.log` of the install in
 use (see "Game installs" below).
 
-The in-game overlay is built (December 2026): the approved compact panel —
-own ship plus every participant with their mission, no 3D — in a native
-Win32 layered window (per-pixel alpha, click-through, never takes focus),
-drawn with GDI+ called directly inside the wx main loop, with the
+The in-game overlay is built (December 2026): one compact panel, no 3D, in
+a native Win32 layered window (per-pixel alpha, click-through, never takes
+focus), drawn with GDI+ called directly inside the wx main loop, with the
 coalescing required by revision.md (fixed-rate redraw, only when the drawn
-values change). Own-ship data comes from telemetry; participants and
-Game.log-derived events arrive with the realtime layer and the log
-analyzer, which are not built yet. Live verification against the game is
-pending (the game cannot run alongside a local AI session). Not yet:
-participants view, Game.log parsing.
+values change). Top to bottom:
+
+- the own block: shield compass, hull, mode, speed, bars, alarms and one
+  status line, where `MISSILE LOCK` blinks red while the missile warning
+  is on (only pilot down and ship disabled rank above it);
+- a location line: the player's position as its two innermost levels
+  (`Nyx › People's Service Station Alpha`), an `ARMISTICE` tag in green,
+  a `CS n` CrimeStat tag (amber for 1-2, red for 3 or more), and the shard
+  on the right, shortened from `pub_euw1b_13459838_230` to `euw1b-230`;
+- the player's tracked mission;
+- one line per participant: handle, ship, shield and hull bars, status
+  (`MISSILE` blinks like `UNDER FIRE`), mission, location, `ARM` and
+  `CS n` tags, and shard, in amber when it differs from the player's own;
+- the latest Game.log event.
+
+The panel is 840 px wide and up to 307 px tall (eight participants and an
+event line). Own data comes from telemetry, participants from the realtime
+layer, events from the Game.log analyzer. The overlay ran against the live
+game on 2026-12-19; the location, shard and combat tags are checked against
+the PTU capture so far.
 
 The main window also carries the other half of the panel design: a mission
 tracker (title, objectives with done marks, progress) fed by the tracked

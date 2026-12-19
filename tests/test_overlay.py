@@ -22,16 +22,23 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from helpers.overlay.panel import (  # noqa: E402
+    AMBER,
+    DIM,
     EVENT_H,
+    HMAX,
+    LOCATION_H,
     MISSION_H,
     OWN_H,
+    RED,
     ROW_H,
     W,
     Changes,
     alarms,
     event_line,
+    fit,
     height,
     panel,
+    participant_shard_color,
     status_line,
 )
 from helpers.overlay.state import MissionCache, Tracker, real  # noqa: E402
@@ -89,11 +96,13 @@ def frame(**overrides):
     return base
 
 
-def participant(handle="Pilot_2", ship="TAURUS", status="FLYING", mission=None):
+def participant(handle="Pilot_2", ship="TAURUS", status="FLYING", mission=None,
+                location="Nyx › Levski", shard="pub_euw1b_13459838_230", crime_stat=0, armistice=False):
     return {
         "handle": handle, "ship": ship,
         "faces": [0.9, 0.8, 1.0, 0.7], "hull": 0.85, "health": 100.0,
         "status": status, "mission": mission,
+        "location": location, "shard": shard, "crime_stat": crime_stat, "armistice": armistice,
     }
 
 
@@ -216,14 +225,65 @@ S10 = t3.update(frame(), 30.0)
 S10.participants = [participant(), participant("Pilot_3", "TITAN"),
                     participant("Pilot_4", status="UNDER FIRE"),
                     participant("Pilot_5", status="DOWN")]
-check("approved panel is 372 wide", W == 372)
-check("height with four participants, no event line", height(S10) == OWN_H + MISSION_H + 4 * ROW_H + 3 == 226)
+# 2026-12-19, user: a bigger overlay is fine, and each participant on one line.
+check("wider panel with one-line rows and the own location line",
+      W == 840 and ROW_H == 21 and LOCATION_H == 18)
+check("height with four participants, no event line",
+      height(S10) == OWN_H + LOCATION_H + MISSION_H + 4 * ROW_H + 3 == 208)
 S10.events = [(1.0, "kill", "Enemy Taurus")]
-check("approved 372x241 panel is four participants plus an event line",
-      height(S10) == OWN_H + MISSION_H + 4 * ROW_H + EVENT_H == 241)
+check("four participants plus an event line",
+      height(S10) == OWN_H + LOCATION_H + MISSION_H + 4 * ROW_H + EVENT_H == 223)
 S10.participants = []
 S10.events = []
-check("height without participants or events", height(S10) == OWN_H + MISSION_H + 3)
+check("height without participants or events", height(S10) == OWN_H + LOCATION_H + MISSION_H + 3)
+eight_with_event = t3.update(frame(), 31.0)
+eight_with_event.participants = [participant(f"Pilot_{i}", status="MISSILE" if i == 3 else "FLYING",
+                                             mission=("A very long contract title that goes on", "and an objective too"),
+                                             location="Nyx › People's Service Station Alpha With A Long Name",
+                                             crime_stat=i % 5, armistice=bool(i % 2))
+                                 for i in range(8)]
+eight_with_event.events = [(1.0, "kill", "Enemy Taurus")]
+check("the tallest panel is HMAX", height(eight_with_event) == HMAX == 307)
+
+missile_frame = frame()
+missile_frame["vehicle"]["state"]["annunciators"] = {"misl": "ANNUNCIATOR_STATE_MAJOR_FLASHING"}
+missile_state = Tracker().update(missile_frame, 1.0)
+check("missile lock tops the own status line", status_line(missile_state) == ("MISSILE LOCK", RED))
+dead_missile = Tracker().update(dict(missile_frame, actor={"vitals": {"health": {"current": 0.0}}}), 1.0)
+check("dead still outranks missile lock", status_line(dead_missile)[0] == "PILOT DOWN")
+# A steady (not flashing) misl annunciator: nothing else in the frame
+# blinks, so only the MISSILE LOCK blink itself can ask for a redraw.
+steady_missile = frame()
+steady_missile["vehicle"]["state"]["annunciators"] = {"misl": "ANNUNCIATOR_STATE_MAJOR_ON"}
+steady_changes = Changes()
+steady_changes.visible(Tracker().update(steady_missile, 0.0))
+check("a steady missile lock still blinks the status line",
+      steady_changes.visible(Tracker().update(steady_missile, 0.4)))
+
+check("no amber participant shard while mine is unknown",
+      participant_shard_color("", "pub_euw1b_1_2") == DIM)
+check("a different shard is amber", participant_shard_color("pub_euw1b_1_2", "pub_euw1b_1_3") == AMBER)
+check("the same shard is dim", participant_shard_color("pub_euw1b_1_2", "pub_euw1b_1_2") == DIM)
+check("an unknown participant shard is dim", participant_shard_color("pub_euw1b_1_2", "") == DIM)
+
+located_actor_c = {"vitals": {"health": {"current": 100.0}},
+                   "state": {"player_name": "Nachito",
+                             "location": {"hierarchy": [{"display_name": "Nyx"}, {"display_name": "Levski"}]}}}
+moved_actor_c = {"vitals": {"health": {"current": 100.0}},
+                 "state": {"player_name": "Nachito",
+                           "location": {"hierarchy": [{"display_name": "Nyx"}, {"display_name": "Elsewhere"}]}}}
+c_changes = Changes()
+c_tracker = Tracker()
+c_changes.visible(c_tracker.update(frame(actor=located_actor_c), 50.0))
+check("same location just after is not visible",
+      not c_changes.visible(c_tracker.update(frame(actor=located_actor_c), 50.05)))
+check("a new own location is visible", c_changes.visible(c_tracker.update(frame(actor=moved_actor_c), 50.1)))
+row_state = c_tracker.update(frame(actor=moved_actor_c), 50.15)
+row_state.participants = [participant()]
+c_changes.visible(row_state)
+row_state2 = c_tracker.update(frame(actor=moved_actor_c), 50.2)
+row_state2.participants = [participant(location="Pyro › Ruin Station")]
+check("a participant's new location is visible", c_changes.visible(row_state2))
 
 # 6. the game's no-data float is missing, not a number ---------------------------
 
@@ -243,6 +303,30 @@ check("panel draws non-transparent pixels", any(first[i] for i in range(0, len(f
 canvas.begin()
 panel(canvas, S11)
 check("same state draws the same bytes", bytes(canvas.buffer) == first)
+
+check("a long location is fitted within its column",
+      canvas.text_width(fit(canvas, "X" * 200, 11, 130), 11) <= 130)
+tall = GdipCanvas(W, HMAX)
+tall.begin()
+try:
+    panel(tall, eight_with_event)
+    drew = any(bytes(tall.buffer)[i] for i in range(0, W * HMAX * 4, 97))
+except Exception as exc:  # the tallest panel must draw inside its buffer
+    drew = False
+    print("draw error:", exc)
+check("eight participants, long texts, tags and an event line draw", drew)
+located = Tracker().update(frame(actor={"vitals": {"health": {"current": 100.0}},
+                                        "state": {"player_name": "N",
+                                                  "location": {"hierarchy": [{"display_name": "Nyx"},
+                                                                             {"display_name": "Levski"}],
+                                                               "armistice_zone": True},
+                                                  "crime_stat": 3}}), 60.0)
+tall.begin()
+try:
+    panel(tall, located)
+    check("the own location line with tags draws", True)
+except Exception as exc:
+    check("the own location line with tags draws", False, str(exc))
 
 # 7a. the shard is cached within a session (review item 24)
 

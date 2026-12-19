@@ -73,6 +73,15 @@ app yet.** See §5 (current state) and §10 (next steps).
   el que participe" → ONE compact panel (~372×241 px on his 2560×1440
   screen), own ship plus every participant with their mission, no 3D. The
   resulting panel design was approved ("este sí que mola").
+- **Overlay location, shard and combat tags** (user, 2026-12-19): show the
+  shard and the logical location ("el nombre está en la API") for the
+  player and for every participant, plus armistice, CrimeStat and missile
+  lock; each participant on ONE line ("que las líneas de participantes no
+  tengan el texto en 2 líneas"), and a bigger overlay is fine ("si tienes
+  que hacer el overlay más grande, así sea"). The own block keeps its
+  approved look. The panel is now 840 px wide and up to 307 px tall with
+  eight participants. Design:
+  `docs/superpowers/specs/2026-12-19-overlay-location-shard-design.md`.
 - **Overlay rendering requirement** (reviewer, revision.md "for later"):
   coalesce — redraw from the latest frame at a fixed rate, and only when the
   drawn values change (as measured in the archived spike: `panel.Changes`,
