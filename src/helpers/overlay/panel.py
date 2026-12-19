@@ -47,6 +47,19 @@ COL_LOCATION = (582, 130)
 COL_TAGS = 716
 COL_SHARD_W = 60
 
+# The compact layout (2026-12-19, user: "una disposición nueva sin bajar
+# tamaños ni cambiar escalas"): half the width, the same font sizes. Its
+# own block is two lines; participant rows keep handle, status, location,
+# tags and shard.
+CW = 420
+COMPACT_OWN_H = 48
+COMPACT_BARS = (200, 70)
+CCOL_HANDLE = (25, 92)
+CCOL_STATUS = (122, 70)
+CCOL_LOCATION = (197, 96)
+CCOL_TAGS = 298
+CCOL_SHARD_W = 56
+
 # --- palette -------------------------------------------------------------------
 
 CYAN = (53, 224, 255)
@@ -458,12 +471,12 @@ def _mission_text(c, x, y, title, objective, width, size, title_color, objective
         )
 
 
-def _location_line(c, S, y):
+def _location_line(c, S, y, width=W):
     """My location, then the ARMISTICE and CS tags, and my shard on the right."""
-    c.line(10, y, W - 10, y, A(CYAN, 0.22), 1)
+    c.line(10, y, width - 10, y, A(CYAN, 0.22), 1)
     base = y + 13
     c.circle(14, y + 9, 3, None, A(CYAN, 0.8 if S.location else 0.4), 1.2)
-    right = W - 12
+    right = width - 12
     shard = short_shard(S.shard)
     if shard:
         shard = fit(c, shard, 11, 160, 600)
@@ -479,21 +492,43 @@ def _location_line(c, S, y):
         x += c.text_width(text, 10, 700) + 8
 
 
+def _row_start(c, S, p, y, panel_width, handle_col):
+    """A participant row's background, dot and handle; returns (color, alert, gone)."""
+    t = S.t
+    color = STATUS_COLORS.get(p["status"], DIM)
+    alert = p["status"] in ALERT_STATUSES
+    gone = p["status"] in ("DOWN", "DISABLED")
+    if alert:
+        c.rect(1, y + 1, panel_width - 2, ROW_H - 1, A(RED, 0.16 if blink(t, 2.2) else 0.06))
+    c.circle(14, y + 10.5, 3.5, A(color, 1 if not alert or blink(t, 2.2) else 0.35))
+    x, width = handle_col
+    c.text(x, y + 14.5, fit(c, p["handle"], 12.5, width, 600), 12.5,
+           A(DIM if gone else TEXT), "l", 600)
+    return color, alert, gone
+
+
+def _row_end(c, S, p, y, panel_width, location_col, tags_x, shard_width):
+    """A participant row's location, ARM/CS tags and shard (amber when it is not mine)."""
+    base = y + 14.5
+    x, width = location_col
+    location = p["location"]
+    c.text(x, base, fit(c, location or "-", 11, width), 11,
+           A(DIM, 1 if location else 0.6), "l", 400)
+    x = tags_x
+    for text, tag_color in tags(p["armistice"], p["crime_stat"], short=True):
+        c.text(x, base, text, 10, A(tag_color), "l", 700)
+        x += c.text_width(text, 10, 700) + 5
+    if p["shard"]:
+        c.text(panel_width - 12, base, fit(c, short_shard(p["shard"]), 11, shard_width, 600), 11,
+               A(participant_shard_color(S.shard, p["shard"])), "r", 600)
+
+
 def _participant_row(c, S, p, y):
     """One participant on one line: dot, handle, ship, shield and hull bars,
     status, mission, location, tags and shard."""
     t = S.t
     base = y + 14.5
-    color = STATUS_COLORS.get(p["status"], DIM)
-    alert = p["status"] in ALERT_STATUSES
-    gone = p["status"] in ("DOWN", "DISABLED")
-    if alert:
-        c.rect(1, y + 1, W - 2, ROW_H - 1, A(RED, 0.16 if blink(t, 2.2) else 0.06))
-    c.circle(14, y + 10.5, 3.5, A(color, 1 if not alert or blink(t, 2.2) else 0.35))
-
-    x, width = COL_HANDLE
-    c.text(x, base, fit(c, p["handle"], 12.5, width, 600), 12.5,
-           A(DIM if gone else TEXT), "l", 600)
+    color, alert, gone = _row_start(c, S, p, y, W, COL_HANDLE)
     x, width = COL_SHIP
     c.text(x, base, fit(c, SHORT_SHIPS.get(p["ship"], p["ship"]), 11, width, 600),
            11, A(DIM), "l", 600)
@@ -524,59 +559,84 @@ def _participant_row(c, S, p, y):
         c, x, base, mission[0] if mission else "", mission[1] if mission else "",
         width, 11.5, (214, 170, 84), (182, 200, 210),
     )
-    x, width = COL_LOCATION
-    location = p["location"]
-    c.text(x, base, fit(c, location or "-", 11, width), 11,
-           A(DIM, 1 if location else 0.6), "l", 400)
-    x = COL_TAGS
-    for text, tag_color in tags(p["armistice"], p["crime_stat"], short=True):
-        c.text(x, base, text, 10, A(tag_color), "l", 700)
-        x += c.text_width(text, 10, 700) + 5
-    if p["shard"]:
-        c.text(W - 12, base, fit(c, short_shard(p["shard"]), 11, COL_SHARD_W, 600), 11,
-               A(participant_shard_color(S.shard, p["shard"])), "r", 600)
+    _row_end(c, S, p, y, W, COL_LOCATION, COL_TAGS, COL_SHARD_W)
 
 
-def status_panel(c, status):
-    """The panel without live data: the telemetry state, then its hint."""
-    title, color, hint = telemetry_status_lines(status)
-    panel_height = status_height(status)
-    cut = 7
-    points = [
-        (cut, 0.5), (W - 0.5, 0.5), (W - 0.5, panel_height - cut),
-        (W - cut, panel_height - 0.5), (0.5, panel_height - 0.5), (0.5, cut),
-    ]
-    edge = A(RED, 0.6) if color == RED else A(CYAN, 0.4)
-    c.poly(points, A(DARK, 0.68), edge, 1, True)
-    c.circle(14, 13, 3.5, A(color))
-    c.text(25, 17.5, fit(c, title, 12.5, W - 37, 700), 12.5, A(color), "l", 700)
-    if hint:
-        c.text(25, 35, fit(c, hint, 11, W - 37), 11, A(DIM), "l", 400)
+def _compact_row(c, S, p, y):
+    """One participant in the compact layout: dot, handle, status, location,
+    tags and shard."""
+    color, _alert, _gone = _row_start(c, S, p, y, CW, CCOL_HANDLE)
+    x, width = CCOL_STATUS
+    c.text(x, y + 14.5, fit(c, p["status"], 10.5, width, 700), 10.5, A(color), "l", 700)
+    _row_end(c, S, p, y, CW, CCOL_LOCATION, CCOL_TAGS, CCOL_SHARD_W)
 
 
-def panel(c, S, region=None):
-    """Draw the whole panel at the origin; `region` is unused (kept for
-    compatibility with the spike's concept signature)."""
+def _compact_own(c, S):
+    """The compact own block: hull (or health), name, shield and hull bars, mode
+    and speed on one line, the status line under it."""
     t = S.t
-    panel_height = height(S)
+    x_right = CW - 12
+    if S.ship:
+        number = f"{S.hull * 100:.0f}"
+        number_color = RED if S.disabled else (TEXT if S.hull > 0.9 else hull_color(S.hull))
+    else:
+        number = f"{S.health:.0f}"
+        number_color = hull_color(S.health / 100) if S.health > 0 else RED
+    c.text(12, 21, number, 13, A(number_color), "l", 700)
+    c.text(46, 21, fit(c, S.name if S.ship else "PILOT", 13, 146, 600), 13, A(TEXT), "l", 600)
+    x, width = COMPACT_BARS
+    if S.ship:
+        faces = list(S.faces) or [0.0]
+        segment = (width - 2 * (len(faces) - 1)) / len(faces)
+        for k, value in enumerate(faces):
+            face_x = x + k * (segment + 2)
+            c.rect(face_x, 9, segment, 4, A(CYAN, 0.18))
+            if value > 0.01:
+                c.rect(face_x, 9, segment * min(1.0, value), 4, A(level_color(value)))
+        c.rect(x, 15, width, 3, A(GREEN, 0.18))
+        c.rect(x, 15, width * min(1.0, S.hull), 3, A(hull_color(S.hull)))
+        mode = "QT" if S.in_quantum else (S.mode or "-")
+        mode_color = AMBER if S.mode == "NAV" and not S.in_quantum else CYAN
+        c.rect(x_right - 31, 10, 31, 14, A(mode_color, 0.16), A(mode_color, 0.75), 1, 2)
+        c.text(x_right - 15.5, 21, mode, 11, A(mode_color), "c", 600)
+        c.text(x_right - 38, 21, "--" if S.in_quantum else f"{S.speed:.0f} m/s", 12,
+               A(AMBER if S.boost_on else TEXT), "r", 600)
+    else:
+        value = S.health / 100
+        c.rect(x, 12, width, 4, A(GREEN, 0.18))
+        if value > 0.005:
+            c.rect(x, 12, width * min(1.0, value), 4, A(hull_color(value)))
+    text, color = status_line(S)
+    urgent = color == RED
+    weight = 700 if urgent else 600
+    c.text(12, 41, fit(c, text, 12.5, CW - 24, weight), 12.5,
+           A(color, 1.0 if not urgent or blink(t, 2.2, 0.75) else 0.55), "l", weight)
+
+
+def _outline(panel_height, width, cut):
+    """The panel's cut-corner outline."""
+    return [
+        (cut, 0.5), (width - 0.5, 0.5), (width - 0.5, panel_height - cut),
+        (width - cut, panel_height - 0.5), (0.5, panel_height - 0.5), (0.5, cut),
+    ]
+
+
+def _frame(c, S, panel_height, width):
+    """The panel's background and edge; the edge blinks red when it is hot."""
+    t = S.t
     hot = (S.ship and S.under_fire) or S.dead or S.disabled
     edge = RED if hot else CYAN
     edge_alpha = (0.95 if blink(t, 2.2) else 0.45) if hot else 0.4
-    cut = 9
-    points = [
-        (cut, 0.5), (W - 0.5, 0.5), (W - 0.5, panel_height - cut),
-        (W - cut, panel_height - 0.5), (0.5, panel_height - 0.5), (0.5, cut),
-    ]
     c.poly(
-        points, A(DARK, 0.68), A(edge, edge_alpha), 1, True,
+        _outline(panel_height, width, 9), A(DARK, 0.68), A(edge, edge_alpha), 1, True,
         glow=(6, A(RED, 0.55)) if hot and edge_alpha > 0.9 else None,
     )
-    _own(c, S)
-    _location_line(c, S, OWN_H)
 
-    # Own mission line.
-    y = OWN_H + LOCATION_H
-    c.line(10, y, W - 10, y, A(CYAN, 0.22), 1)
+
+def _mission_line(c, S, y, width):
+    """My tracked mission, `title > objective` with its progress on the right.
+    Returns the y under it."""
+    c.line(10, y, width - 10, y, A(CYAN, 0.22), 1)
     c.poly(
         [(14, y + 5.5), (18, y + 9.5), (14, y + 13.5), (10, y + 9.5)],
         A(AMBER if S.mission else DIM, 1 if S.mission else 0.6), None, 0, True,
@@ -591,24 +651,91 @@ def panel(c, S, region=None):
             done = sum(1 for o in objectives if o[1])
             progress = f"{done}/{S.mission.get('total') or len(objectives)}"
     if progress:
-        c.text(W - 12, y + 13.5, progress, 11, A(DIM), "r", 600)
+        c.text(width - 12, y + 13.5, progress, 11, A(DIM), "r", 600)
     _mission_text(
         c, 25, y + 13.5, title, objective,
-        W - 25 - (40 if progress else 12), 12, AMBER, TEXT,
+        width - 25 - (40 if progress else 12), 12, AMBER, TEXT,
     )
     y += MISSION_H
-    c.line(10, y, W - 10, y, A(CYAN, 0.22), 1)
+    c.line(10, y, width - 10, y, A(CYAN, 0.22), 1)
+    return y
 
-    # Participant rows, one line each.
-    for p in S.participants:
-        _participant_row(c, S, p, y)
-        y += ROW_H
 
-    # Event line.
+def _event_line(c, S, y, width):
+    """The newest event, fading in and out."""
     event = event_line(S)
     if event:
         text, color, age = event
         fade = min(1.0, age / 0.25) * (1.0 if age < 7 else 8 - age)
-        c.line(10, y + 1, W - 10, y + 1, A(CYAN, 0.22), 1)
+        c.line(10, y + 1, width - 10, y + 1, A(CYAN, 0.22), 1)
         c.rect(10, y + 6, 3, 8, A(color, fade))
-        c.text(20, y + 14, fit(c, text, 11.5, W - 34, 600), 11.5, A(color, fade), "l", 600)
+        c.text(20, y + 14, fit(c, text, 11.5, width - 34, 600), 11.5, A(color, fade), "l", 600)
+
+
+def mode_button_rect(width):
+    """(x, y, w, h) of the full/compact button in a layout `width` wide. It
+    covers the mode badge (SCM/NAV/QT) while the overlay is grabbed."""
+    return width - 46, 6, 34, 20
+
+
+def _grab_marks(c, panel_height, width, compact, cut=9):
+    """While Ctrl+Alt grabs the overlay: a bright edge, and the mode button
+    (½ switches to the compact layout, 1× back to the full one)."""
+    c.poly(_outline(panel_height, width, cut), None, A(CYAN, 1.0), 2, True)
+    x, y, w, h = mode_button_rect(width)
+    c.rect(x, y, w, h, A(DARK, 0.92), A(CYAN, 1.0), 1, 3)
+    c.text(x + w / 2, y + h - 5, "1×" if compact else "½", 12, A(CYAN), "c", 700)
+
+
+def status_panel(c, status, width=W, grab=False):
+    """The panel without live data: the telemetry state, then its hint."""
+    title, color, hint = telemetry_status_lines(status)
+    panel_height = status_height(status)
+    cut = 7
+    edge = A(RED, 0.6) if color == RED else A(CYAN, 0.4)
+    c.poly(_outline(panel_height, width, cut), A(DARK, 0.68), edge, 1, True)
+    c.circle(14, 13, 3.5, A(color))
+    c.text(25, 17.5, fit(c, title, 12.5, width - 37, 700), 12.5, A(color), "l", 700)
+    if hint:
+        c.text(25, 35, fit(c, hint, 11, width - 37), 11, A(DIM), "l", 400)
+    if grab:
+        _grab_marks(c, panel_height, width, compact=width < W, cut=cut)
+
+
+def compact_height(S):
+    """Height of the compact layout for the current state."""
+    return (
+        COMPACT_OWN_H + LOCATION_H + MISSION_H + ROW_H * len(S.participants)
+        + (EVENT_H if event_line(S) else 3)
+    )
+
+
+def compact_panel(c, S, grab=False):
+    """Draw the compact layout (CW wide, the same font sizes) at the origin."""
+    panel_height = compact_height(S)
+    _frame(c, S, panel_height, CW)
+    _compact_own(c, S)
+    _location_line(c, S, COMPACT_OWN_H, CW)
+    y = _mission_line(c, S, COMPACT_OWN_H + LOCATION_H, CW)
+    for p in S.participants:
+        _compact_row(c, S, p, y)
+        y += ROW_H
+    _event_line(c, S, y, CW)
+    if grab:
+        _grab_marks(c, panel_height, CW, compact=True)
+
+
+def panel(c, S, region=None, grab=False):
+    """Draw the whole panel at the origin; `region` is unused (kept for
+    compatibility with the spike's concept signature)."""
+    panel_height = height(S)
+    _frame(c, S, panel_height, W)
+    _own(c, S)
+    _location_line(c, S, OWN_H, W)
+    y = _mission_line(c, S, OWN_H + LOCATION_H, W)
+    for p in S.participants:
+        _participant_row(c, S, p, y)
+        y += ROW_H
+    _event_line(c, S, y, W)
+    if grab:
+        _grab_marks(c, panel_height, W, compact=False)

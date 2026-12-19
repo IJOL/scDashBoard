@@ -592,6 +592,66 @@ missile_frame["vehicle"]["state"]["annunciators"] = {"misl": "ANNUNCIATOR_STATE_
 check("missile lock read from the misl annunciator", Tracker().update(missile_frame, 2.0).missile is True)
 check("no missile warning, no missile lock", Tracker().update(frame(), 2.0).missile is False)
 
+# 10. the compact layout and the grab drawing -------------------------------------
+# 2026-12-19 (user): a compact view at about half the size, "una disposición
+# nueva sin bajar tamaños ni cambiar escalas", switched by a button that shows
+# while Ctrl+Alt grabs the overlay.
+from helpers.overlay.panel import CW, COMPACT_OWN_H, compact_height, compact_panel, mode_button_rect  # noqa: E402
+
+four = t3.update(frame(), 40.0)
+four.participants = [participant(), participant("Pilot_3", "TITAN"),
+                     participant("Pilot_4", status="UNDER FIRE"), participant("Pilot_5", status="DOWN")]
+check("the compact layout is 420 px wide", CW == 420)
+check("compact height: own block, location, mission and one line per participant",
+      compact_height(four) == COMPACT_OWN_H + LOCATION_H + MISSION_H + 4 * ROW_H + 3)
+check("the tallest compact panel fits the window's bitmap", compact_height(eight_with_event) <= HMAX)
+
+
+def drawn_beyond_compact(draw):
+    """Whether `draw` paints any pixel at x >= CW + 2."""
+    canvas = GdipCanvas(W, HMAX)
+    canvas.begin()
+    draw(canvas)
+    data = bytes(canvas.buffer)
+    return any(data[(y * W + x) * 4 + 3] for y in range(HMAX) for x in range(CW + 2, W))
+
+
+check("the compact panel draws nothing beyond 420 px (eight long rows, an event)",
+      not drawn_beyond_compact(lambda c: compact_panel(c, eight_with_event)))
+check("the compact panel with the grab highlight stays within 420 px",
+      not drawn_beyond_compact(lambda c: compact_panel(c, eight_with_event, grab=True)))
+check("the compact status panel draws nothing beyond 420 px",
+      not drawn_beyond_compact(lambda c: status_panel(c, UNAVAILABLE, width=CW, grab=True)))
+
+
+def button_area(draw, width):
+    """The bytes inside the mode button's rectangle for a layout `width` wide."""
+    canvas = GdipCanvas(W, HMAX)
+    canvas.begin()
+    draw(canvas)
+    data = bytes(canvas.buffer)
+    x, y, w, h = mode_button_rect(width)
+    return b"".join(data[((y + row) * W + x) * 4:((y + row) * W + x + w) * 4] for row in range(h))
+
+
+check("the mode button sits inside each layout",
+      mode_button_rect(W)[0] + mode_button_rect(W)[2] <= W and mode_button_rect(CW)[0] + mode_button_rect(CW)[2] <= CW)
+check("grabbing draws the mode button on the full panel",
+      button_area(lambda c: panel(c, four, grab=True), W) != button_area(lambda c: panel(c, four), W))
+check("grabbing draws the mode button on the compact panel",
+      button_area(lambda c: compact_panel(c, four, grab=True), CW) != button_area(lambda c: compact_panel(c, four), CW))
+check("grabbing draws the mode button on the status panel",
+      button_area(lambda c: status_panel(c, UNAVAILABLE, grab=True), W)
+      != button_area(lambda c: status_panel(c, UNAVAILABLE), W))
+on_foot = Tracker().update(frame(vehicle=None), 41.0)
+try:
+    canvas = GdipCanvas(W, HMAX)
+    canvas.begin()
+    compact_panel(canvas, on_foot)
+    check("the compact panel draws a pilot on foot", any(bytes(canvas.buffer)[i] for i in range(3, W * 40 * 4, 4 * 7)))
+except Exception as exc:
+    check("the compact panel draws a pilot on foot", False, repr(exc))
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))
