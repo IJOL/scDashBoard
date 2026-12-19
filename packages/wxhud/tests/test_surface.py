@@ -21,7 +21,8 @@ Rules these checks pin, beyond the plan's list:
 - the wheel starts at the deepest visible widget under the cursor (even a
   disabled one) and bubbles up to active ancestors until one returns True;
 - clicking a widget that is not focusable leaves the focus as it is;
-  `focus()` ignores a widget that is not focusable or not active;
+  `focus()` ignores a widget that is not focusable, not active, or no
+  longer in the tree (review item 79);
 - `on_invalidate` always receives a rect: `invalidate(None)` passes the
   whole surface.
 
@@ -271,6 +272,9 @@ move(surface, 25, 25)
 panel.remove(button)
 check("removing the focused, hovered widget clears both",
       surface.focused is None and surface.hovered is None and button.parent is None)
+surface.focus(button)
+check("focus() ignores a widget that was removed from the tree (review item 79)",
+      surface.focused is None and not button.focused)
 
 # 8. invalidation and painting ------------------------------------------------------------------
 calls = []
