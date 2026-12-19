@@ -245,10 +245,10 @@ any window.
 
 `proto/` holds the official telemetry schemas copied from the Star Citizen
 SDK (see `proto/README.md` for provenance and the regeneration command).
-Telemetry facts were verified live on 2026-11-22 and updated 2026-12-09:
-the local API is dead on PTU builds from 13273298 up (CIG-side); the
-official SDK (Alpha 5.0.0) documents the passphrase-authenticated service
-that recent builds restore.
+Telemetry facts were verified live on 2026-11-22 and updated 2026-12-19:
+the official SDK (Alpha 5.0.0) documents the passphrase-authenticated
+service, and it works on LIVE 5.0 with Game Telemetry switched on in the
+game's options.
 
 ## Rules
 

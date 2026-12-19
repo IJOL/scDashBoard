@@ -10,8 +10,7 @@ Contract (official Star Citizen SDK, docs/telemetry-service.md):
   only while their data applies (proto3 omits default values);
 - known failure codes: UNAUTHENTICATED (missing/wrong passphrase),
   RESOURCE_EXHAUSTED (burst of wrong passphrases, up to one second),
-  UNAVAILABLE (game not running or service not started — some 5.0 PTU
-  builds never start the local service, a CIG-side change).
+  UNAVAILABLE (game not running or service not started).
 
 The stream runs in a daemon thread with exponential-backoff reconnects.
 on_frame(dict) fires on that thread for every frame (a plain dict with
@@ -45,8 +44,7 @@ STATUS_HINTS = {
     ),
     "UNAVAILABLE": (
         "The game is not reachable with telemetry on: is the game running and "
-        "loaded, with server.game.telemetry.enabled = 1? Note that some 5.0 "
-        "PTU builds never start the local service (CIG-side change)."
+        "loaded, with server.game.telemetry.enabled = 1?"
     ),
 }
 

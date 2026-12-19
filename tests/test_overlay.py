@@ -480,6 +480,13 @@ from helpers.overlay.panel import CYAN, status_height, status_panel, telemetry_s
 UNAVAILABLE = {"state": "error", "code": "UNAVAILABLE", "details": "connection refused",
                "hint": "The game is not reachable with telemetry on."}
 check("status: nothing heard yet", telemetry_status_lines(None)[0] == "WAITING FOR TELEMETRY")
+# 2026-12-19 (user): the game is LIVE now and will not be PTU again, so the
+# hints the overlay shows carry no PTU notes.
+from helpers.core.telemetry_client import STATUS_HINTS  # noqa: E402
+
+check("the telemetry hints carry no PTU notes",
+      not [code for code, hint in STATUS_HINTS.items() if "PTU" in hint],
+      [code for code, hint in STATUS_HINTS.items() if "PTU" in hint])
 check("status: connecting names the target",
       telemetry_status_lines({"state": "connecting", "target": "127.0.0.1:2942"})
       == ("CONNECTING TO 127.0.0.1:2942", CYAN, ""))
