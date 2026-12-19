@@ -7,6 +7,7 @@ space, only when there is free space. Hidden children take no space at all.
 """
 
 from .painter import measuring_painter
+from .theme import DEFAULT_THEME
 from .widget import Widget
 
 
@@ -56,7 +57,8 @@ class _Stack(Widget):
         shown = [child for child in self.children if child.is_shown()]
         ix, iy = x + left, y + top
         iw, ih = w - left - right, h - top - bottom
-        painter = measuring_painter()
+        theme = self.surface.theme if self.surface is not None else DEFAULT_THEME
+        painter = measuring_painter(theme)
         naturals = [child.measure(painter, iw) for child in shown]
         gaps = self.gap * max(0, len(shown) - 1)
         main_total = sum((n[0] if self.horizontal else n[1]) for n in naturals) + gaps
@@ -68,16 +70,21 @@ class _Stack(Widget):
             if free > 0 and total_flex > 0 and child.flex > 0:
                 own += free * child.flex / total_flex
             cross_size = natural[1] if self.horizontal else natural[0]
-            # The cross axis: vertical in a Row, horizontal in a Column.
+            # The cross axis: vertical in a Row, horizontal in a Column. A
+            # child larger than the room is held to it, never past its edges.
             cross_base = iy if self.horizontal else ix
             cross_total = ih if self.horizontal else iw
             if self.align == "stretch":
                 cross_pos = cross_base
                 cross_size = cross_total
-            elif self.align == "end":
-                cross_pos = cross_base + cross_total - cross_size
-            else:  # "center"
-                cross_pos = cross_base + (cross_total - cross_size) / 2
+            else:
+                cross_size = min(cross_size, cross_total)
+                if self.align == "end":
+                    cross_pos = cross_base + cross_total - cross_size
+                elif self.align == "start":
+                    cross_pos = cross_base
+                else:  # "center"
+                    cross_pos = cross_base + (cross_total - cross_size) / 2
             if self.horizontal:
                 child.layout(cursor, cross_pos, own, cross_size)
             else:
