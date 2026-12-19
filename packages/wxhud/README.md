@@ -31,6 +31,21 @@ From the repository root, with the project virtual environment:
 Each test inserts `packages/wxhud/src` on `sys.path`; there is no install in
 this plan (the editable install and CI come with plan 4 of the five).
 
+## The window and the gallery
+
+`wxhud.window.SurfaceWindow` is the toolkit's only wx window: a `wx.Window`
+child that hosts a widget tree (a `Surface`) and paints it with the overlay's
+look through the chosen renderer. It is the bridge between the drawn widget
+tree and a real `wx.Frame`; give it a sizer slot inside a frame and call
+`frame.Layout()`.
+
+The gallery lays every widget of the toolkit out in one framed window. Run it
+from the repository root, with the project virtual environment:
+
+```text
+.venv\Scripts\python.exe packages\wxhud\examples\gallery.py
+```
+
 ## Conventions
 
 - One theme; the palette is exactly the overlay's, in RGB tuples.

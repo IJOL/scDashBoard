@@ -1,0 +1,206 @@
+"""The window adapter: a wx.Window that hosts a Surface.
+
+SurfaceWindow is the only wx window of the toolkit: it paints the surface
+through a buffered DC with the chosen renderer scaled by `scale`, turns wx
+mouse and key events into surface events in logical coordinates, and
+refreshes the physical rects the surface invalidates, rounded outward.
+Nothing here ever shows a window by itself; the gallery and the app show
+one.
+"""
+
+import math
+
+import wx
+
+from .events import KeyEvent, MouseEvent
+from .painter import Painter
+from .surface import Surface
+from .theme import DEFAULT_THEME
+
+# The named keys a surface event understands, by wx code.
+NAMED_KEYS = {
+    wx.WXK_TAB: "tab",
+    wx.WXK_RETURN: "enter",
+    wx.WXK_NUMPAD_ENTER: "enter",
+    wx.WXK_SPACE: "space",
+    wx.WXK_ESCAPE: "escape",
+    wx.WXK_LEFT: "left",
+    wx.WXK_RIGHT: "right",
+    wx.WXK_UP: "up",
+    wx.WXK_DOWN: "down",
+    wx.WXK_HOME: "home",
+    wx.WXK_END: "end",
+    wx.WXK_PAGEUP: "pageup",
+    wx.WXK_PAGEDOWN: "pagedown",
+    wx.WXK_BACK: "backspace",
+    wx.WXK_DELETE: "delete",
+}
+
+
+def _mods(event):
+    """The modifier names a surface event carries."""
+    mods = set()
+    if event.ControlDown():
+        mods.add("ctrl")
+    if event.ShiftDown():
+        mods.add("shift")
+    if event.AltDown():
+        mods.add("alt")
+    return frozenset(mods)
+
+
+class SurfaceWindow(wx.Window):
+    """A wx.Window child hosting one Surface, painted in the overlay's look."""
+
+    def __init__(self, parent, root, theme=DEFAULT_THEME, renderer="auto"):
+        super().__init__(parent)
+        # the ctor style is the window style; the paint background style is
+        # a separate setter
+        self.SetBackgroundStyle(wx.BG_STYLE_PAINT)
+        self.surface = Surface(root, theme=theme, on_invalidate=self._refresh_rect)
+        # the plan's Interfaces fix the initial scale: the monitor's
+        # (settable for tests); 1.0 when the factor is missing
+        self._scale = float(self.GetDPIScaleFactor() or 1.0)
+        self._wheel_remain = 0.0
+        if renderer == "auto":
+            renderer = ("direct2d" if wx.GraphicsRenderer.GetDirect2DRenderer() is not None
+                        else "default")
+        self.renderer = renderer
+        self.Bind(wx.EVT_PAINT, self._on_paint)
+        self.Bind(wx.EVT_SIZE, self._on_size)
+        self.Bind(wx.EVT_MOTION, self._on_motion)
+        self.Bind(wx.EVT_LEFT_DOWN, self._on_left_down)
+        self.Bind(wx.EVT_LEFT_UP, self._on_left_up)
+        self.Bind(wx.EVT_LEAVE_WINDOW, self._on_leave)
+        self.Bind(wx.EVT_MOUSEWHEEL, self._on_wheel)
+        self.Bind(wx.EVT_KEY_DOWN, self._on_key_down)
+        self.Bind(wx.EVT_CHAR, self._on_char)
+
+    # -- size and scale -----------------------------------------------------------
+
+    @property
+    def scale(self):
+        """Physical pixels per logical pixel; settable, and a resize re-lays
+        the surface out at the client size divided by it."""
+        return self._scale
+
+    @scale.setter
+    def scale(self, value):
+        scale = float(value)
+        self._scale = scale if scale > 0 else 1.0
+        self._relayout()
+
+    def _relayout(self):
+        client_w, client_h = self.GetClientSize()
+        self.surface.resize(client_w / self._scale, client_h / self._scale)
+
+    def _on_size(self, event):
+        self._relayout()
+        event.Skip()
+
+    # -- invalidation ----------------------------------------------------------------
+
+    def _refresh_rect(self, rect):
+        """A logical rect becomes the physical rect covering it, rounded
+        outward, without erasing the background (the paint redraws it)."""
+        x, y, w, h = rect
+        scale = self._scale
+        left = math.floor(x * scale)
+        top = math.floor(y * scale)
+        right = math.ceil((x + w) * scale)
+        bottom = math.ceil((y + h) * scale)
+        self.RefreshRect(wx.Rect(left, top, right - left, bottom - top), False)
+
+    # -- painting ----------------------------------------------------------------------
+
+    def _on_paint(self, event):
+        dc = wx.AutoBufferedPaintDC(self)
+        box = dc.GetUpdateRegion().GetBox()
+        scale = self._scale
+        region = (box.x / scale, box.y / scale, box.width / scale, box.height / scale)
+        self._paint(dc, region)
+        event.Skip()
+
+    def render_to_bitmap(self):
+        """The same paint path, offscreen: a bitmap of the client size."""
+        client_w, client_h = self.GetClientSize()
+        bitmap = wx.Bitmap(client_w, client_h, 32)
+        dc = wx.MemoryDC(bitmap)
+        try:
+            self._paint(dc, None)
+        finally:
+            dc.SelectObject(wx.NullBitmap)
+        return bitmap
+
+    def _paint(self, dc, region):
+        renderer = (wx.GraphicsRenderer.GetDirect2DRenderer()
+                    if self.renderer == "direct2d"
+                    else wx.GraphicsRenderer.GetDefaultRenderer())
+        gc = renderer.CreateContext(dc)
+        painter = Painter(gc, self.surface.theme)
+        try:
+            gc.Scale(self._scale, self._scale)
+            self.surface.paint(painter, region=region)
+        finally:
+            # nothing may hold a context at exit (review item 74)
+            painter.release()
+            del gc
+
+    # -- mouse -----------------------------------------------------------------------------
+
+    def _logical(self, event):
+        position = event.GetPosition()
+        return position.x / self._scale, position.y / self._scale
+
+    def _on_motion(self, event):
+        x, y = self._logical(event)
+        self.surface.dispatch_mouse(MouseEvent("move", x, y))
+
+    def _on_left_down(self, event):
+        self.SetFocus()  # the keyboard follows the click
+        # without the capture, a drag that leaves the window never brings
+        # the "up" back: the surface would stay captured and pressed
+        self.CaptureMouse()
+        x, y = self._logical(event)
+        self.surface.dispatch_mouse(MouseEvent("down", x, y, button=1))
+
+    def _on_left_up(self, event):
+        self.ReleaseMouse()  # safe when not captured
+        x, y = self._logical(event)
+        self.surface.dispatch_mouse(MouseEvent("up", x, y, button=1))
+
+    def _on_leave(self, event):
+        if self.surface.captured is None:
+            # nothing owns the pointer: a move outside clears the hover
+            self.surface.dispatch_mouse(MouseEvent("move", -1.0, -1.0))
+
+    def _on_wheel(self, event):
+        # a touchpad sends fractions of a notch: keep the remainder between
+        # events and dispatch whole notches only
+        self._wheel_remain += event.GetWheelRotation()
+        delta = event.GetWheelDelta() or 120
+        notches = int(self._wheel_remain / delta)
+        self._wheel_remain -= notches * delta
+        if notches:
+            x, y = self._logical(event)
+            self.surface.dispatch_mouse(MouseEvent("wheel", x, y, wheel=notches))
+
+    # -- keys ------------------------------------------------------------------------------
+
+    def _on_key_down(self, event):
+        code = event.GetKeyCode()
+        mods = _mods(event)
+        if code in NAMED_KEYS:
+            self.surface.dispatch_key(KeyEvent(NAMED_KEYS[code], mods))
+            return
+        if (65 <= code <= 90 or 97 <= code <= 122) and ("ctrl" in mods or "alt" in mods):
+            # Windows turns Ctrl+A into a control character: the letter goes
+            # out from the key down, in lower case
+            self.surface.dispatch_key(KeyEvent("char", mods, chr(code).lower()))
+            return
+        event.Skip()  # anything else: EVT_CHAR follows
+
+    def _on_char(self, event):
+        code = event.GetUnicodeKey()
+        if code >= 32:
+            self.surface.dispatch_key(KeyEvent("char", _mods(event), chr(code)))
