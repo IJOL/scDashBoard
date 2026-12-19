@@ -737,7 +737,7 @@ check("pausing redraws the tag", changes.visible(replayed))
 
 
 def replay_overlay():
-    overlay = Overlay(MessageBus(), input=NoKeys())
+    overlay = Overlay(MessageBus(), inputs=NoKeys())
     overlay._window = FakeWindow()
     overlay._canvas = GdipCanvas(W, HMAX)
     return overlay
