@@ -133,17 +133,25 @@ check("read_shared asks for value::text, read-only",
 
 # 2. prompts ------------------------------------------------------------------
 
-answers = iter(["", "", "fast", "2", "", ""])  # keep channel, keep event, bad then 2, keep, keep
+FULL = {**DEFAULTS, "realtime.channel": "g"}  # a table holding all five keys
+answers = iter(["", "", "fast", "0", "nan", "2", "", ""])  # keep, keep, bad, 0, nan, then 2, keep, keep
 asked = []
-changed = prompt_values({"realtime.channel": "g"}, DEFAULTS,
-                        ask=lambda p: (asked.append(p), next(answers))[1], say=lambda *_: None)
-check("Enter keeps, bad input re-asks, typed value parsed",
+changed = prompt_values(FULL, DEFAULTS, ask=lambda p: (asked.append(p), next(answers))[1], say=lambda *_: None)
+check("Enter keeps, bad, zero and non-finite input re-ask, typed value parsed",
       changed == {"realtime.broadcast_interval_s": 2.0}, repr(changed))
-check("the prompt shows the current value, else the default",
+check("the prompt shows the current value",
       "g" in asked[0] and DEFAULTS["realtime.event"] in asked[1])
-same = prompt_values({}, DEFAULTS, ask=lambda _p: str(DEFAULTS["realtime.stale_after_s"])
+same = prompt_values(FULL, DEFAULTS, ask=lambda _p: str(DEFAULTS["realtime.stale_after_s"])
                      if "stale" in _p else "", say=lambda *_: None)
 check("typing the same value is not a change", same == {})
+# Final review: on a fresh table, Enter must still store the shown default,
+# or the group never gets shared values.
+fresh_values = prompt_values({}, DEFAULTS, ask=lambda _p: "", say=lambda *_: None)
+check("a fresh table plus Enter everywhere stores all five defaults",
+      fresh_values == DEFAULTS, repr(fresh_values))
+bad_stored = prompt_values({**FULL, "realtime.stale_after_s": "x"}, DEFAULTS, ask=lambda _p: "", say=lambda *_: None)
+check("a stored value of the wrong type is rewritten on Enter",
+      bad_stored == {"realtime.stale_after_s": DEFAULTS["realtime.stale_after_s"]}, repr(bad_stored))
 
 # 3. the upsert SQL (Review Focus 5) --------------------------------------------
 
@@ -185,10 +193,25 @@ with tempfile.TemporaryDirectory() as tmp:
           "https://abcdefghijklmnopqrst.supabase.co" in output and "sb_publishable_abc" in output)
     check("no secret key ever printed", "eyJhbGciOiJIUzI1NiJ9" not in output)
 
-    keep_all_run = FakeRunner(base_script())
+    all_rows = [{"key": k, "value": json.dumps(v)} for k, v in DEFAULTS.items()]
+    keep_all_run = FakeRunner(base_script(rows=all_rows))
     code, _ = run_main(keep_all_run, [], linked_root(tmp, "keep"))
     check("unchanged values send no upsert", code == 0 and not keep_all_run.files
           and not any("--file" in c for c in keep_all_run.calls))
+
+    # Final review: an exported SUPABASE_YES would skip the CLI's confirmation
+    # and SUPABASE_PROJECT_ID would retarget it; neither may reach the CLI.
+    import os
+    os.environ["SUPABASE_YES"] = "1"
+    os.environ["SUPABASE_PROJECT_ID"] = "otherprojectrefxxxxx"
+    try:
+        env_run = FakeRunner(base_script(rows=all_rows))
+        run_main(env_run, [], linked_root(tmp, "env"))
+    finally:
+        del os.environ["SUPABASE_YES"], os.environ["SUPABASE_PROJECT_ID"]
+    check("SUPABASE_YES and SUPABASE_PROJECT_ID never reach the CLI",
+          env_run.kwargs and all(kw.get("env") is not None and "SUPABASE_YES" not in kw["env"]
+                                 and "SUPABASE_PROJECT_ID" not in kw["env"] for kw in env_run.kwargs))
 
     failing_push = FakeRunner(base_script(push_rc=1))
     code, output = run_main(failing_push, [], linked_root(tmp, "push"))
@@ -231,7 +254,12 @@ check("clients may only select",
 check("client roles lose every write privilege",
       "revoke insert, update, delete, truncate on public.config from anon, authenticated" in schema)
 check("no SQL runner or write grant",
-      "security definer" not in schema and "run_sql" not in schema and "grant " not in schema)
+      "security definer" not in schema and "run_sql" not in schema
+      and not any(f"grant {verb}" in schema for verb in ("insert", "update", "delete", "truncate", "all")))
+# Final review: with auto-expose of new tables off, anon reads nothing
+# without an explicit grant.
+check("select is granted explicitly to the client roles",
+      "grant select on public.config to anon, authenticated" in schema)
 
 print()
 if failures:

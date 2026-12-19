@@ -47,11 +47,18 @@ UPSERT_FILE = Path("supabase") / ".temp" / "shared_config_upsert.sql"
 PUBLISHABLE_PREFIX = "sb_publishable_"
 
 
+# SUPABASE_YES would skip the CLI's confirmation of hosted changes, and
+# SUPABASE_PROJECT_ID would retarget it away from the linked project.
+STRIPPED_ENV = ("SUPABASE_YES", "SUPABASE_PROJECT_ID")
+
+
 def run_cli(args, runner=subprocess.run, capture=False, root=REPO_ROOT):
     """Run the pinned CLI. Interactive (terminal kept) unless capture is set."""
+    env = {name: value for name, value in os.environ.items() if name.upper() not in STRIPPED_ENV}
     return runner(
         [*CLI, *args],
         cwd=str(root),
+        env=env,
         text=True,
         encoding="utf-8",
         errors="replace",
@@ -118,22 +125,33 @@ def _parse_as(text, default):
 
 
 def prompt_values(current, defaults, ask=input, say=print):
-    """Ask each shared setting (Enter keeps it); return only the changed ones."""
+    """Ask each shared setting (Enter keeps it); return the values to write.
+
+    A key missing from the table, or stored with an invalid value, is
+    written even on Enter: a fresh table must end up holding the shown
+    defaults, or the group never shares anything.
+    """
     changed = {}
     for key in SHARED_KEYS:
         if key not in defaults:
             continue
-        shown = current.get(key, defaults[key])
+        stored = validate_shared({key: current[key]}, defaults) if key in current else {}
+        shown = stored.get(key, defaults[key])
         while True:
             text = ask(f"  {key} [{shown}]: ").strip()
             if not text:
+                if not stored:
+                    changed[key] = shown
                 break
             try:
                 value = _parse_as(text, defaults[key])
             except ValueError:
-                say(f"    {key} needs a {type(defaults[key]).__name__}; try again")
+                value = None
+            if value is None or not validate_shared({key: value}, defaults):
+                kind = "number above 0" if isinstance(defaults[key], (int, float)) else type(defaults[key]).__name__
+                say(f"    {key} needs a {kind}; try again")
                 continue
-            if value != shown:
+            if value != shown or not stored:
                 changed[key] = value
             break
     return changed

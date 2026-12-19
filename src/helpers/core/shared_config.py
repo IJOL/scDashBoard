@@ -13,6 +13,7 @@ This module must not import config_utils (config_utils imports it).
 
 import json
 import logging
+import math
 import urllib.error
 import urllib.request
 
@@ -64,7 +65,10 @@ def validate_shared(values: dict, defaults: dict) -> dict:
     """Keep the shared keys whose value fits the default's type.
 
     An int is accepted (as float) where the default is a float; a bool is
-    never a number. Dropped keys are logged by name, never with their value.
+    never a number. Every numeric shared setting is a rate in seconds, so a
+    number must also be finite and above zero: 0 would make every client
+    broadcast or reconnect in a tight loop. Dropped keys are logged by
+    name, never with their value.
     """
     clean = {}
     for key, value in (values or {}).items():
@@ -73,6 +77,9 @@ def validate_shared(values: dict, defaults: dict) -> dict:
         fitted = _coerce(value, defaults[key])
         if fitted is None:
             log.warning("shared setting %s has the wrong type; ignored", key)
+            continue
+        if isinstance(fitted, (int, float)) and not (math.isfinite(fitted) and fitted > 0):
+            log.warning("shared setting %s must be a finite number above 0; ignored", key)
             continue
         clean[key] = fitted
     return clean

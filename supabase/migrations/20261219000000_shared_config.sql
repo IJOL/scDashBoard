@@ -13,4 +13,7 @@ create table public.config (
 alter table public.config enable row level security;
 create policy "config is readable by clients"
   on public.config for select to anon, authenticated using (true);
+-- Explicit, so reading works even when the project does not expose new
+-- tables automatically.
+grant select on public.config to anon, authenticated;
 revoke insert, update, delete, truncate on public.config from anon, authenticated;

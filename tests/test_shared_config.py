@@ -49,6 +49,13 @@ check("defaults come from the template", shared_defaults(TEMPLATE) == {
     "realtime.stale_after_s": 120})
 check("bool never accepted as a number",
       validate_shared({"realtime.stale_after_s": True}, {"realtime.stale_after_s": 120}) == {})
+# Final review: a rate of 0, negative or not finite would flood or loop every client.
+RATES = {"realtime.broadcast_interval_s": 1.0, "realtime.stale_after_s": 120}
+check("a rate must be finite and above zero",
+      validate_shared({"realtime.broadcast_interval_s": 0, "realtime.stale_after_s": -5}, RATES) == {}
+      and validate_shared({"realtime.broadcast_interval_s": float("nan")}, RATES) == {}
+      and validate_shared({"realtime.broadcast_interval_s": float("inf")}, RATES) == {}
+      and validate_shared({"realtime.broadcast_interval_s": 0.5}, RATES) == {"realtime.broadcast_interval_s": 0.5})
 
 with tempfile.TemporaryDirectory() as tmp:
     CONFIG = Path(tmp) / "config.json"
@@ -81,7 +88,21 @@ with tempfile.TemporaryDirectory() as tmp:
     saved = json.loads(CONFIG.read_text(encoding="utf-8"))
     check("cache persisted", saved.get("shared_cache") == {"realtime.channel": "group"}, repr(saved.get("shared_cache")))
     check("local value untouched by the cache", saved["realtime"]["channel"] == "mine")
+    # Final review: writing must keep only the local overrides, or every
+    # template default gets frozen into config.json.
+    check("config.json keeps only the local overrides plus the cache",
+          set(saved) == {"realtime", "shared_cache"} and saved["realtime"] == {"channel": "mine"}, repr(saved))
     check("a fresh instance starts from the cache", ConfigManager().get("realtime.channel") == "group")
+    TEMPLATE_FILE.write_text(json.dumps({**TEMPLATE, "telemetry": {"target": "10.0.0.1:2942"}}), encoding="utf-8")
+    check("a later template default still reaches an existing user",
+          ConfigManager().get("telemetry.target") == "10.0.0.1:2942")
+    TEMPLATE_FILE.write_text(json.dumps(TEMPLATE), encoding="utf-8")
+    writes = []
+    original_write = cm._write_locked
+    cm._write_locked = lambda: (writes.append(1), original_write())
+    cm.apply_shared({"realtime.channel": "group"})
+    check("an unchanged shared layer is not written again", writes == [])
+    cm._write_locked = original_write
 
     cm.apply_shared({"realtime.event": "other"}, cache=False)
     saved = json.loads(CONFIG.read_text(encoding="utf-8"))
