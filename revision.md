@@ -58,7 +58,7 @@ Moved from `review-inbox.md` (gitignored):
   `.trigger.actions.enabled`, `.debug.displayinfo` and
   `grpc.client.server.port`; `grpc.client.server.enabled = 1` is not in
   the table; `grpc.server.enabled.services` is still dropped by the
-  client;
+  client (both lines removed from the PTU `user.cfg` on 2026-12-19);
   telemetry is also switched on in the profile (`GameTelemetryEnabled = 1`),
   so the `user.cfg` lines may be redundant — untested, needs a restart.
   Nothing was changed.
@@ -240,8 +240,7 @@ Moved from `review-inbox.md` (now gitignored):
   Follow-up not implemented: the app could read the passphrase from
   `user.cfg` instead of requiring `SCDASH_PASSPHRASE`.
   Original finding text kept below for the record.
-  - The PTU `user.cfg` contains an experimental line, `grpc.server.enabled.services = sc.game.telemetry.v1.GameTelemetryService`, added 2026-12-04. The client drops it silently: it never appears in the startup settings table. `user.cfg.bak-2026-12-04` is the file as it was just before that line was added.
-  - `grpc.client.server.enabled = 1` and `grpc.client.server.port = 2942` in that `user.cfg` are also workarounds from the broken builds. §9 already says the first is not in the official CVar table. Before the first live test, align `user.cfg` with the official SDK's CVar table and ask the user before changing it.
+  - The PTU `user.cfg` workarounds from the broken builds (`grpc.client.server.enabled` and `grpc.server.enabled.services`) were removed on 2026-12-19 at the user's request; backup `user.cfg.bak-2026-12-19`.
   - The passphrase may not need `SCDASH_PASSPHRASE`. On build 13381898, the PTU profile `USER\Client\0\Profiles\default\attributes.xml` already held `GameTelemetryEnabled`, `GameTelemetryDebugInfo` and `GameTelemetryTriggerActions` (no passphrase yet, because the service never started). If the generated passphrase is saved there, the app could read it from the profile.
 
 ## 2026-12-18 — inbox-item-7
@@ -376,4 +375,4 @@ The structure is sound: the official SDK schemas, the `Bearer` passphrase on eve
 ### For later, not defects
 
 - One `MessageToDict` call, one `json.dumps` call and one `wx.CallAfter` per frame at about 20 Hz is fine for this debug window. The overlay should coalesce instead (redraw from the latest frame at a fixed rate, and only when the drawn values change), as measured in `spike/overlays` (`panel.Changes`, lazy redraw).
-- The `STATUS_HINTS["UNAVAILABLE"]` text says to set `server.game.telemetry.enabled = 1`. On PTU build 13284307 and later, `grpc.client.server.enabled = 1` was also needed in `user.cfg` for the server even to try to start. Check the official SDK docs for the current required setting before shipping that hint.
+- The `STATUS_HINTS["UNAVAILABLE"]` text says to set `server.game.telemetry.enabled = 1`. Check the official SDK docs for the current required setting before shipping that hint.

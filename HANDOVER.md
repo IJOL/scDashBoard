@@ -231,12 +231,10 @@ Dependencies: `requirements.txt` (wxPython 4.4.0, grpcio 1.86.1, protobuf
   `grpc.client.server.external`, `server.game.telemetry.stream.interval.ms`.
   A passphrase set in `user.cfg` can be read back from
   `server.game.telemetry.passphrase`; one the game generates (UI path with
-  an empty field) is saved in the profile instead. The machine's `user.cfg`
-  still carries legacy workarounds — an experimental
-  `grpc.server.enabled.services` line — plus `grpc.client.server.enabled = 1`,
-  which is NOT in the official CVar table; they are not required and
-  removing them is a user decision. Backups:
-  `user.cfg.bak-2026-11-26`, `user.cfg.bak-2026-12-04`.
+  an empty field) is saved in the profile instead. The PTU `user.cfg` holds
+  only official CVars since 2026-12-19, when the user had the workarounds
+  from the broken builds removed. Backups:
+  `user.cfg.bak-2026-11-26`, `user.cfg.bak-2026-12-04`, `user.cfg.bak-2026-12-19`.
 - **Official SDK:** https://github.com/cig-oss/starcitizen-sdk (Alpha 5.0.0,
   published 2026-12-18). `docs/telemetry-service.md` is the API contract;
   `SCHEMAS.md`: schemas can change between game patches and each SDK release
