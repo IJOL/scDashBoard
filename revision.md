@@ -2,6 +2,39 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-19 — batch-51-58
+
+Moved from `review-inbox.md` (gitignored):
+
+- [x] **51. (minor) Pause can end with the window and the overlay showing "playing"** — fixed in db7e890.
+  `_status` decides and publishes under `self._cond` (a Condition on an RLock;
+  `bus.publish` only queues), so pause() and the player thread cannot
+  interleave into a stale last state. Test: a hook blocks inside the lock
+  while pause() waits for it; the last published state is "paused".
+- [x] **52. (minor) A failed final write on Stop is silent** — fixed in db7e890.
+  `_close_locked` stores the OSError in `self.error`; the window's Stop label
+  (and the loading-finish label) show "…, last write failed: …".
+- [x] **53. (minor) Loading a capture freezes the app for about a second** — fixed in db7e890.
+  `_play_file` loads in a worker thread ("Loading X..."), validates the
+  refusal rules there, and calls the new `CaptureController.play_records`
+  on the main thread via `wx.CallAfter`. Test: a blocking loader returns at
+  once; the controls switch only when the load completes.
+- [x] **54. (minor) Dropped-message counts are lost when the broken sender goes quiet** — fixed in 80b7032.
+  The 5 s check flushes a pending drop count once DROP_LOG_INTERVAL_S has
+  passed (`_flush_drops`).
+- [x] **55. (nit) The drop warning does not say who sent the message** — fixed in 80b7032.
+  Both the immediate log and the flush name the sender through `peer_handle`
+  (normalized, bounded), "Unknown" when the envelope carries no string.
+- [x] **56. (nit) CrimeStat accepts numbers sent as text** — fixed in 80b7032.
+  `_crime_stat` rejects `str` like `_number`; text reads as 0.
+- [x] **57. (minor) The received-players table never shrinks** — fixed in 80b7032.
+  The 5 s check drops rows whose handle is not online and older than
+  `stale_after_s`, and caps the table at 64 rows, oldest out.
+- [x] **58. (minor) Nothing reconnects when the receive loop dies in a solo session** — fixed in 80b7032.
+  The 5 s check reconnects when `client.realtime._listen_task` is None or
+  done while not stopping; `_session` gained a `connect` seam so the tests
+  drive it with a fake client.
+
 ## 2026-12-19 — compact-fixes-2
 
 Moved from `review-inbox.md` (gitignored):
