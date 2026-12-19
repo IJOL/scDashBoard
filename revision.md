@@ -2,6 +2,40 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-19 — wxhud t6 fixes
+
+Moved from `review-inbox.md` (gitignored); the reviewer's checks are section
+6 of `test_window.py` on branch `wxhud-t6-fixes-tests`. Commits carry no
+item numbers (user convention); the numbers live here.
+
+- [x] **102. (important) Every real paint raises AttributeError: the window never draws** — fixed in b9b2055.
+  The update region belongs to the window (`self.GetUpdateRegion()`), not to
+  the DC; an empty box paints the whole client area; the paint no longer
+  `Skip()`s.
+- [x] **103. (important) The window does not ask for every key** — fixed in b9b2055.
+  Created with `wx.WANTS_CHARS`, so a frame's keyboard navigation cannot
+  take Tab, Enter and the arrows from the surface.
+- [x] **104. (minor) Mouse capture: an unpaired up raises, a lost capture leaves a widget pressed, and a double click loses its second press** — fixed in b9b2055.
+  Capture only when not captured, release only when captured;
+  `EVT_MOUSE_CAPTURE_LOST` releases the surface's press — but only when
+  something is captured, so an up with nothing captured cannot clear a
+  hover (found by the pre-commit diff review); `EVT_LEFT_DCLICK` is a
+  press too.
+- [x] **105. (nit) A horizontal wheel scrolls vertically, and a DPI change is not followed** — fixed in b9b2055.
+  The wheel ignores non-vertical axes; `EVT_DPI_CHANGED` re-reads
+  `GetDPIScaleFactor()`. The scale setter now falls back to 1.0 for
+  anything that is not a finite positive number (None, inf, ""), like
+  `Bar._clamp`.
+  Cases pinned in my own `agent_window.py` section 12 after the pre-commit
+  diff review hardened it: the paint measured through pixels, not through
+  the stand-in bitmap's width; an empty update region paints the whole
+  client; a partial region skips the widget outside it; the region is
+  divided by the scale before skipping (scale 1.5, physical box); a burst
+  of five notches in one event scrolls five steps (unclamped); the
+  scale setter with 0, -2, NaN, inf, None and ""; the lost capture never
+  clicks; `EVT_DPI_CHANGED` re-reads the scale; and section 7 releases
+  its capture before exit (the wx capture-stack assertion).
+
 ## 2026-12-19 — wxhud task 6
 
 Moved from `review-inbox.md` (gitignored); the reviewer wrote the failing
