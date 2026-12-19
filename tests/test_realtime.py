@@ -167,6 +167,55 @@ check("an ill-typed crime stat is 0",
 check("only a real true is armistice", participant_from_envelope("X", {"armistice": "false"})["armistice"] is False)
 check("a non-text location is ignored", participant_from_envelope("X", {"location": ["a"]})["location"] == "")
 
+# 3c. a peer's texts become one bounded line, whatever the peer sends ------------
+# Each peer row is ONE overlay line. A value that is not text, has line
+# breaks, or runs for thousands of characters must not crash the redraw,
+# spill into the next row, or stall the wx main loop (final review of
+# 2026-12-19, findings 1 and 2). 120 characters is the cap: far more than
+# any column shows.
+
+PEER_CAP = 120
+
+
+def peer_row(handle="Peer", **event_data):
+    """The row rebuilt from one received player_state, or the error it raised."""
+    try:
+        return participant_from_envelope(handle, dict(event_data, type="player_state"))
+    except Exception as exc:  # reported by the checks below
+        return {"error": repr(exc)}
+
+
+def check_peer(name, cond, rows):
+    """check() that prints the offending rows only when it fails."""
+    check(name, cond, "" if cond else rows)
+
+
+non_text = [5, ["a"], {"id": "x"}, True]
+check_peer("a non-text shard becomes empty",
+           all(peer_row(shard=value).get("shard") == "" for value in non_text),
+           [peer_row(shard=value) for value in non_text])
+check_peer("a non-text ship class or status does not break the row",
+           peer_row(cls=5).get("ship") == "" and peer_row(status=["x"]).get("status") == "FLYING",
+           [peer_row(cls=5), peer_row(status=["x"])])
+broken = peer_row("Bad\nName", location="Nyx\n› Levski", status="UNDER\nFIRE",
+                  shard="pub_euw1b_1\n_2", mission=["Title\nline two", "Go\tthere\r\n"])
+check_peer("line breaks and tabs collapse to single spaces",
+           broken.get("handle") == "Bad Name" and broken.get("location") == "Nyx › Levski"
+           and broken.get("status") == "UNDER FIRE" and broken.get("shard") == "pub_euw1b_1 _2"
+           and broken.get("mission") == ("Title line two", "Go there"), broken)
+huge = peer_row("H" * 5000, location="L" * 12000, mission=["T" * 12000, "O" * 12000])
+check_peer("peer texts are capped at 120 characters",
+           len(huge.get("location", "")) == PEER_CAP and len(huge.get("handle", "")) == PEER_CAP
+           and [len(text) for text in huge.get("mission") or ()] == [PEER_CAP, PEER_CAP],
+           {key: len(value) if isinstance(value, str) else value for key, value in huge.items()
+            if key in ("location", "handle", "error")})
+check_peer("a malformed mission is dropped or completed, never a crash",
+           peer_row(mission="text").get("mission") is None
+           and peer_row(mission=[5, 6]).get("mission") is None
+           and peer_row(mission=["Only a title"]).get("mission") == ("Only a title", ""),
+           [peer_row(mission="text"), peer_row(mission=[5, 6]), peer_row(mission=["Only a title"])])
+check_peer("a non-text handle reads as Unknown", peer_row(7).get("handle") == "Unknown", peer_row(7))
+
 
 # 4. the merge drops self, offline and stale rows ------------------------------
 

@@ -328,6 +328,37 @@ try:
 except Exception as exc:
     check("the own location line with tags draws", False, str(exc))
 
+# A peer's row comes from the network (final review of 2026-12-19): whatever
+# it sends must neither break the redraw nor draw into the next row.
+from helpers.realtime.payload import participant_from_envelope  # noqa: E402
+
+
+def second_row_bytes(first_location):
+    """The bytes of the second participant row when the first peer sends `first_location`."""
+    S = Tracker().update(frame(), 70.0)
+    S.participants = [participant_from_envelope("Peer_1", {"type": "player_state", "location": first_location}),
+                      participant("Pilot_2")]
+    tall.begin()
+    panel(tall, S)
+    top = (OWN_H + LOCATION_H + MISSION_H + ROW_H) * W * 4
+    return bytes(tall.buffer)[top:top + ROW_H * W * 4]
+
+
+check("a peer location with line breaks stays in its own row",
+      second_row_bytes("Nyx\nLevski\nArea18\nRow\nTwo") == second_row_bytes("Nyx Levski Area18 Row Two"))
+try:
+    hostile = participant_from_envelope("Peer_9", {
+        "type": "player_state", "shard": {"id": "x"}, "status": ["x"], "cls": 5,
+        "mission": ["only a title"], "location": "L" * 12000,
+    })
+    S_hostile = Tracker().update(frame(), 71.0)
+    S_hostile.participants = [hostile]
+    tall.begin()
+    panel(tall, S_hostile)
+    check("a hostile peer row draws without an exception", True)
+except Exception as exc:
+    check("a hostile peer row draws without an exception", False, repr(exc))
+
 # 7a. the shard is cached within a session (review item 24)
 
 shard_tracker = Tracker()

@@ -21,7 +21,11 @@ the combat signals the API offers: missile lock, CrimeStat and armistice.
 - The `misl` annunciator (incoming missile warning) is already in the
   overlay state (`S.ann["misl"]`).
 - `game.debug.shard_name` / `shard_id`, with "Debug Info" on. The PTU
-  capture only ever had `shard_id` (`pub_euw1b_13459838_230`). The state
+  capture only ever had `shard_id`: `ptu_use1b_13459838_010` in game
+  (23,152 frames) and `local_shard` in the menus and loading screens
+  (2,111 frames). `pub_euw1b_13459838_230`, used below, is a LIVE shard
+  id as the LIVE Game.log wrote it on 2026-12-19 (`<Update Shard Id>`),
+  not a value from the capture. The state
   already prefers the name and falls back to the id, and realtime already
   carries it, but nothing draws it.
 - There is no "combat lock" field anywhere (proto or Game.log). Missile

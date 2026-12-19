@@ -122,6 +122,33 @@ def presence_payload(handle: str) -> dict:
     return {"handle": handle, "status": "online"}
 
 
+# Text from other clients is drawn on ONE overlay line, so it is kept to one
+# line of at most PEER_TEXT_MAX characters, far more than any column shows.
+# Final review of 2026-12-19: a non-text shard froze the overlay's redraw, a
+# line break drew into the next participant's row, and a 12,000-character
+# text stalled the wx main loop for ~0.4 s on every redraw.
+PEER_TEXT_MAX = 120
+
+
+def _text(value) -> str:
+    """Peer text as one bounded line: "" unless it is a string, every run of
+    whitespace (line breaks included) one space, at most PEER_TEXT_MAX characters."""
+    if not isinstance(value, str):
+        return ""
+    return " ".join(value.split())[:PEER_TEXT_MAX]
+
+
+def _mission(value):
+    """(title, objective) from a peer's mission pair, or None without a usable title."""
+    if not isinstance(value, (list, tuple)) or not value:
+        return None
+    title = _text(value[0])
+    if not title:
+        return None
+    objective = _text(value[1]) if len(value) > 1 else ""
+    return title, objective
+
+
 def _crime_stat(value) -> int:
     """A sane CrimeStat from any sender: a non-negative int, else 0."""
     if isinstance(value, bool):
@@ -136,21 +163,21 @@ def participant_from_envelope(handle: str, event_data: dict) -> dict:
     """Rebuild a panel participant row from a received player_state.
 
     Clients older than the location fields send none of them: those rows
-    get an unknown location, CrimeStat 0 and no armistice.
+    get an unknown location, CrimeStat 0 and no armistice. Every text the
+    row draws goes through _text, so whatever a peer sends stays one
+    bounded line.
     """
-    mission = event_data.get("mission")
-    location = event_data.get("location")
     from ..overlay.state import ship_name  # local import: keeps this module dependency-light
     return {
-        "handle": handle,
-        "shard": event_data.get("shard") or "",
-        "ship": ship_name(event_data.get("cls") or ""),
+        "handle": _text(handle) or "Unknown",
+        "shard": _text(event_data.get("shard")),
+        "ship": ship_name(_text(event_data.get("cls"))),
         "faces": [float(v) for v in (event_data.get("faces") or [])],
         "hull": float(event_data.get("hull") or 0.0),
         "health": float(event_data.get("health") or 0.0),
-        "status": event_data.get("status") or STATUS_FLYING,
-        "mission": tuple(mission) if mission else None,
-        "location": location if isinstance(location, str) else "",
+        "status": _text(event_data.get("status")) or STATUS_FLYING,
+        "mission": _mission(event_data.get("mission")),
+        "location": _text(event_data.get("location")),
         "crime_stat": _crime_stat(event_data.get("crime_stat")),
         "armistice": event_data.get("armistice") is True,
     }
