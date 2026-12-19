@@ -2,6 +2,33 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-19 — wxhud t3 fixes
+
+Moved from `review-inbox.md` (gitignored); the reviewer wrote the failing
+tests first (branch `wxhud-t3-tests`). Commit messages carry no item numbers
+(user convention of 2026-12-19), so the reviewer's "Fix review item N" shape
+became a descriptive message; the number lives here.
+
+- [x] **78. (important) A press goes to the last hovered widget, not to the widget under the press** — fixed in 3e0b83c.
+  Every non-move mouse event takes the hover from its own position first
+  (hit-test with enter/leave, no synthetic move), the release takes it
+  again from the up's position, and a wheel notch takes it again after
+  delivering, since the content may have moved. A disabled widget under
+  the point still hovers nothing.
+- [x] **79. (minor) `focus()` accepts a widget that was removed from the tree** — fixed in 5271a16.
+  `focus()` also requires the widget to be under the surface's root
+  (`_in_tree`); a removed widget is never focused, so keys never reach it.
+- [x] **80. (task) wxhud core, task 3: stacks and the scroll view** — fixed in 77c647d.
+  `layout.py` (`Column`, `Row`, `Spacer`: padding, gap, flex share of the
+  free space, `align` across the cross axis) and `scroll.py`
+  (`ScrollView`: zero natural height, child laid out at `y - offset`,
+  wheel/thumb/track, `ensure_visible` scrolling as little as possible,
+  thumb at the right edge when scrollable); `Surface.focus` walks the
+  ancestors calling `ensure_visible`. The reviewer's `test_layout_scroll.py`
+  prints FAILURES: none and exits 0; `test_surface.py`,
+  `test_theme_painter.py`, `test_painter_contract.py` and the app's 17
+  suites stay green.
+
 ## 2026-12-19 — wxhud task 2
 
 Moved from `review-inbox.md` (gitignored); the task item, executed under the
