@@ -520,6 +520,131 @@ check("with no handle known yet, a replay names nobody", newcomer._handle_from_f
 replaying._frame = live_frame
 check("live data names the handle again", replaying._handle_from_frame() == "Nacho")
 
+# Review items 54 to 58: drop accounting, the players table, and the dead
+# receive loop of a solo session. ---------------------------------------------
+from helpers.realtime import bridge as bridge_module  # noqa: E402
+from helpers.realtime.payload import _crime_stat  # noqa: E402
+
+check("crime stat text reads 0 like the other peer numbers (item 56)",
+      _crime_stat("3") == 0 and _crime_stat(3) == 3 and _crime_stat(True) == 0
+      and _crime_stat(None) == 0 and _crime_stat(2.7) == 2)
+
+drop_records2 = []
+
+
+class DropHandler2(logging.Handler):
+    def emit(self, record):
+        drop_records2.append(record.getMessage())
+
+
+drop_log = logging.getLogger("helpers.realtime.bridge")
+drop_handler2 = DropHandler2(level=logging.WARNING)
+drop_log.addHandler(drop_handler2)
+dropper = RealtimeBridge(MessageBus())
+dropper._handle = "me"
+dropper._note_drop("broadcast", ValueError("boom"), "BadPeer")   # logged at once
+dropper._note_drop("broadcast", ValueError("boom2"), "BadPeer")  # counted only
+check("the drop warning names the sender (item 55)",
+      any("BadPeer" in line for line in drop_records2), drop_records2)
+dropper._drop_logged_at = time.monotonic() - bridge_module.DROP_LOG_INTERVAL_S - 1
+dropper._flush_drops(time.monotonic())
+drop_log.removeHandler(drop_handler2)
+check("a quiet sender's pending drops are flushed by the check (item 54)",
+      dropper._dropped == 0 and any("1 malformed" in line and "BadPeer" in line
+                                    for line in drop_records2), drop_records2)
+
+grow = RealtimeBridge(MessageBus())
+grow._handle = "me"
+base_t = time.monotonic()
+for i in range(1000):
+    grow._states[f"h{i}"] = (base_t + i, {"handle": f"h{i}"})
+grow._online = set()
+grow._prune_states(base_t + 1000 + grow._stale_after + 1)
+check("offline stale rows leave the players table (item 57)", len(grow._states) == 0)
+capped = RealtimeBridge(MessageBus())
+capped._handle = "me"
+for i in range(1000):
+    capped._states[f"h{i}"] = (base_t + i, {"handle": f"h{i}"})
+capped._online = {f"h{i}" for i in range(1000)}
+capped._prune_states(base_t + 1)
+check("the players table is capped, oldest out (item 57)",
+      len(capped._states) == capped.MAX_STATE_ROWS, len(capped._states))
+
+
+class FakeSessionChannel:
+    def __init__(self):
+        self.presence = types.SimpleNamespace(state={})
+        self._handle_message = lambda _message: None
+
+    def on_presence_sync(self, _cb):
+        pass
+
+    def on_presence_join(self, _cb):
+        pass
+
+    def on_presence_leave(self, _cb):
+        pass
+
+    def on_broadcast(self, event=None, callback=None):
+        pass
+
+    async def subscribe(self, _on_subscribe):
+        _on_subscribe("SUBSCRIBED")
+
+    async def send_broadcast(self, _event, _payload):
+        pass
+
+    async def track(self, _presence):
+        pass
+
+    async def unsubscribe(self):
+        pass
+
+
+class FakeRealtime:
+    def __init__(self, listen_task):
+        self._listen_task = listen_task
+
+    async def connect(self):
+        pass
+
+    async def close(self):
+        pass
+
+    def channel(self, _name, _config):
+        return FakeSessionChannel()
+
+
+class FakeClient:
+    def __init__(self, listen_task):
+        self.realtime = FakeRealtime(listen_task)
+
+
+async def dead_connect(_url, _key):
+    loop = asyncio.get_running_loop()
+    task = loop.create_future()
+    task.set_result(None)  # a receive loop that already ended
+    return FakeClient(task)
+
+
+dead_statuses = []
+dead = RealtimeBridge(StatusBus(dead_statuses), FakeConfig({
+    "realtime.supabase_key": "x", "realtime.supabase_url": "https://abc.supabase.co"}))
+dead_frame = frame()
+dead_frame["actor"]["state"]["player_name"] = "Solo"
+dead._frame = dead_frame
+real_refresh = bridge_module.refresh_shared
+bridge_module.refresh_shared = lambda _config: "defaults"  # no network in tests
+try:
+    dead_result = asyncio.run(dead._session(connect=dead_connect))
+finally:
+    bridge_module.refresh_shared = real_refresh
+check("a dead receive loop reconnects even in a solo session (item 58)",
+      dead_result == (True, True)
+      and dead_statuses and dead_statuses[-1]["state"] == "error"
+      and "receive loop" in dead_statuses[-1].get("detail", ""),
+      (dead_result, dead_statuses[-1:] if dead_statuses else None))
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

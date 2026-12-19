@@ -186,12 +186,13 @@ def _faces(value) -> list:
 
 
 def _crime_stat(value) -> int:
-    """A sane CrimeStat from any sender: 0..PEER_CRIME_STAT_MAX, else 0."""
-    if isinstance(value, bool):
+    """A sane CrimeStat from any sender: 0..PEER_CRIME_STAT_MAX, else 0.
+    Text reads as 0, like the other peer numbers (_number, review item 56)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
         return 0
     try:
-        return min(PEER_CRIME_STAT_MAX, max(0, int(value or 0)))
-    except (TypeError, ValueError, OverflowError):  # NaN, infinity, text
+        return min(PEER_CRIME_STAT_MAX, max(0, int(value)))
+    except (TypeError, ValueError, OverflowError):  # NaN, infinity, huge ints
         return 0
 
 

@@ -49,6 +49,7 @@ from .payload import (
     is_publishable_key,
     merge_participants,
     participant_from_envelope,
+    peer_handle,
     player_state_payload,
     presence_payload,
     resolve_supabase_url,
@@ -58,6 +59,15 @@ log = logging.getLogger(__name__)
 
 PING_TYPE = "ping"
 PLAYER_STATE_TYPE = "player_state"
+
+
+def _username_of(payload):
+    """The envelope's username when it is a string, else None (item 55)."""
+    data = payload.get("payload") if isinstance(payload, dict) else None
+    if not isinstance(data, dict):
+        data = payload
+    username = data.get("username") if isinstance(data, dict) else None
+    return username if isinstance(username, str) and username else None
 
 
 def broadcastable(frame) -> bool:
@@ -103,6 +113,7 @@ class RealtimeBridge:
         self._dirty = False
         self._dropped = 0                 # malformed broadcasts since the last log
         self._drop_logged_at = -DROP_LOG_INTERVAL_S
+        self._drop_sender = "Unknown"     # last dropped message's sender
 
     def _load_settings(self):
         """Read the realtime settings; shared (group) values win (shared_config)."""
@@ -181,7 +192,7 @@ class RealtimeBridge:
             self._stop.wait(backoff)
             backoff = min(backoff * 2, MAX_BACKOFF_S)
 
-    async def _session(self):
+    async def _session(self, connect=None):
         """One connect-send-listen session.
 
         Returns (reconnect_later, was_connected). The whole session, from
@@ -214,10 +225,13 @@ class RealtimeBridge:
             return False, False  # stopped while waiting
 
         # Lazy import: the supabase package is heavy and must not run at
-        # import time of the app.
-        from supabase import AsyncClientOptions, create_async_client
-
-        client = await create_async_client(url, self._key, options=AsyncClientOptions(schema="public"))
+        # import time of the app. `connect` is a test seam: the tests drive
+        # the session with a fake client, including its receive loop.
+        if connect is None:
+            from supabase import AsyncClientOptions, create_async_client
+            connect = lambda url, key: create_async_client(  # noqa: E731
+                url, key, options=AsyncClientOptions(schema="public"))
+        client = await connect(url, self._key)
         channel = None
         try:
             try:
@@ -290,6 +304,17 @@ class RealtimeBridge:
 
                 if now - last_check >= 5.0:
                     last_check = now
+                    self._flush_drops(now)
+                    self._prune_states(now)
+                    listen = getattr(getattr(client, "realtime", None), "_listen_task", None)
+                    if (listen is None or listen.done()) and not self._stop.is_set():
+                        # The receive loop ended (an unexpected exception or
+                        # a close inside the library). Alone in the channel
+                        # the silence check never fires, and broadcasting
+                        # would reach nobody: reconnect (review item 58).
+                        log.warning("realtime: the receive loop ended; reconnecting")
+                        self._status("error", detail="receive loop ended; reconnecting")
+                        return True, True
                     if self._silence_exceeded(now):
                         log.warning("realtime: peer ping silence exceeded; reconnecting")
                         self._status("stale", detail="no peer ping; reconnecting")
@@ -341,7 +366,8 @@ class RealtimeBridge:
             try:
                 handle_message(message)
             except Exception as exc:
-                self._note_drop(getattr(message, "event", type(message).__name__), exc)
+                self._note_drop(getattr(message, "event", type(message).__name__), exc,
+                                _username_of(getattr(message, "payload", None)))
 
         channel._handle_message = guarded
 
@@ -387,18 +413,47 @@ class RealtimeBridge:
         try:
             self._receive(payload)
         except Exception as exc:
-            self._note_drop("broadcast", exc)
+            self._note_drop("broadcast", exc, _username_of(payload))
 
-    def _note_drop(self, kind, exc):
+    def _note_drop(self, kind, exc, sender=None):
         """Count a dropped message and log at most once per DROP_LOG_INTERVAL_S,
-        with its traceback, so that a bug of ours still shows in the log."""
+        with its traceback, so that a bug of ours still shows in the log. The
+        sender names who to tell apart in a group (review item 55)."""
         self._dropped += 1
+        self._drop_sender = peer_handle(sender)
         now = time.monotonic()
         if now - self._drop_logged_at >= DROP_LOG_INTERVAL_S:
             self._drop_logged_at = now
-            log.warning("realtime: dropped %d malformed message(s); last: %s, %s: %s",
-                        self._dropped, kind, type(exc).__name__, exc, exc_info=exc)
+            log.warning("realtime: dropped %d malformed message(s); last from %s: %s, %s: %s",
+                        self._dropped, self._drop_sender, kind, type(exc).__name__, exc,
+                        exc_info=exc)
             self._dropped = 0
+
+    def _flush_drops(self, now):
+        """A sender that goes quiet must not leave its drops uncounted and
+        unlogged (review item 54): the periodic check flushes a pending
+        count once the interval has passed."""
+        if self._dropped and now - self._drop_logged_at >= DROP_LOG_INTERVAL_S:
+            self._drop_logged_at = now
+            log.warning("realtime: %d malformed message(s) dropped; last from %s",
+                        self._dropped, self._drop_sender)
+            self._dropped = 0
+
+    MAX_STATE_ROWS = 64
+
+    def _prune_states(self, now):
+        """The received-players table shrinks (review item 57): rows of peers
+        that left or went stale are dropped, and an ever-growing one is
+        capped, oldest out."""
+        for handle in list(self._states):
+            arrived = self._states[handle][0]
+            if handle not in self._online and now - arrived > self._stale_after:
+                del self._states[handle]
+        excess = len(self._states) - self.MAX_STATE_ROWS
+        if excess > 0:
+            oldest = sorted(self._states, key=lambda handle: self._states[handle][0])[:excess]
+            for handle in oldest:
+                del self._states[handle]
 
     def _receive(self, payload):
         data = payload.get("payload") or payload
