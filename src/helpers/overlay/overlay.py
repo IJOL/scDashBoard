@@ -49,9 +49,9 @@ from .canvas import GdipCanvas
 from .grab import Win32Input, clamp_position, drag_position, hit, wants_grab
 from .layered_window import LayeredWindow
 from .panel import (
+    CHMAX,
     CW,
     HMAX,
-    STATUS_H,
     W,
     Changes,
     compact_height,
@@ -198,11 +198,18 @@ class Overlay:
             log.warning("invalid overlay.position %r, using auto", position)
             return max(0, auto_x), max(0, auto_y), scale
         # A saved top-left (a drag wrote it) may come from another monitor
-        # layout: keep at least the narrowest panel on the virtual screen.
+        # layout: keep the layout's tallest panel on the virtual screen.
         # Monitors left of or above the primary one have negative coordinates.
-        visible = (int(round((CW if self._compact else W) * scale)), int(round(STATUS_H * scale)))
-        x, y = clamp_position(x, y, visible, self._input.bounds())
+        x, y = clamp_position(x, y, self._max_size(scale), self._input.bounds())
         return x, y, scale
+
+    def _max_size(self, scale: float):
+        """The largest window the current layout presents, in physical pixels.
+        Positions are clamped with it, not with the size shown right now, so a
+        panel placed while small (the status panel, no participants) stays
+        whole on screen as it grows."""
+        width, rows = (CW, CHMAX) if self._compact else (W, HMAX)
+        return int(round(width * scale)), int(rows * scale) + 1
 
     # -- bus callback (worker thread -> wx main thread) ------------------------
 
@@ -298,6 +305,10 @@ class Overlay:
     def _poll_grab(self):
         """Ctrl+Alt held over the window grabs it; letting go, or the cursor
         leaving, releases it, never in the middle of a drag."""
+        if self._dragging and not self._input.button():
+            # The release never reached the window (another process took the
+            # mouse, a desktop switch): end the drag as the release would.
+            self._end_drag(release=True)
         ctrl, alt = self._input.keys()
         grab = wants_grab(ctrl, alt, self._input.cursor(), self._window.rect(), self._dragging)
         if grab == self._grabbing:
@@ -316,22 +327,32 @@ class Overlay:
             if hit((bx * s, by * s, bw * s, bh * s), x, y):
                 self._toggle_compact()
                 return
-            self._dragging = True
             self._drag_offset = (x, y)
             self._window.capture(True)
+            self._dragging = True  # only once the window holds the mouse
         elif kind == "move" and self._dragging:
-            _x, _y, w, h = self._window.rect()
-            self._window.move(*drag_position(self._input.cursor(), self._drag_offset, (w, h),
-                                             self._input.bounds()))
+            self._window.move(*drag_position(self._input.cursor(), self._drag_offset,
+                                             self._max_size(self._scale), self._input.bounds()))
         elif kind in ("up", "lost") and self._dragging:
-            # Not dragging before releasing: ReleaseCapture sends "lost" at once.
-            self._dragging = False
-            if kind == "up":
-                self._window.capture(False)
-            left, top, _w, _h = self._window.rect()
-            self._config.set("overlay.position", f"{left},{top}")
+            self._end_drag(release=kind == "up")
+
+    def _end_drag(self, release: bool):
+        """Drop: stop dragging, free the mouse when asked, save the top-left.
+        Not dragging before releasing: ReleaseCapture sends "lost" at once."""
+        self._dragging = False
+        if release:
+            self._window.capture(False)
+        left, top, _w, _h = self._window.rect()
+        self._config.set("overlay.position", f"{left},{top}")
 
     def _toggle_compact(self):
+        """Switch the layout. The other layout may be wider or taller: move the
+        window back on screen when it no longer fits, and save where it went."""
         self._compact = not self._compact
         self._config.set("overlay.compact", self._compact)
         self._drawn = None  # redraw now, in the other layout
+        left, top, _w, _h = self._window.rect()
+        x, y = clamp_position(left, top, self._max_size(self._scale), self._input.bounds())
+        if (x, y) != (left, top):
+            self._window.move(x, y)
+            self._config.set("overlay.position", f"{x},{y}")

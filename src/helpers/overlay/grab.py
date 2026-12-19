@@ -9,8 +9,11 @@ decisions; Win32Input does the live reads.
 import ctypes
 from ctypes import wintypes
 
+VK_LBUTTON = 0x01
+VK_RBUTTON = 0x02
 VK_CONTROL = 0x11
 VK_MENU = 0x12  # Alt
+SM_SWAPBUTTON = 23
 SM_XVIRTUALSCREEN = 76
 SM_YVIRTUALSCREEN = 77
 SM_CXVIRTUALSCREEN = 78
@@ -63,6 +66,13 @@ class Win32Input:
         """(ctrl, alt) held right now."""
         state = self._user32.GetAsyncKeyState
         return bool(state(VK_CONTROL) & 0x8000), bool(state(VK_MENU) & 0x8000)
+
+    def button(self) -> bool:
+        """Whether the primary mouse button is held. GetAsyncKeyState reads the
+        physical buttons, so with the buttons swapped the primary one is the
+        physical right button."""
+        swapped = self._user32.GetSystemMetrics(SM_SWAPBUTTON)
+        return bool(self._user32.GetAsyncKeyState(VK_RBUTTON if swapped else VK_LBUTTON) & 0x8000)
 
     def cursor(self):
         point = wintypes.POINT()
