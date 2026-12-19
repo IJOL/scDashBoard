@@ -403,6 +403,20 @@ if links:
 else:
     check("the ADVANCED link is CYAN and bold, as in the mockup (item 98)", False, "no link drawn")
 
+plain_row, advanced_row = Box(50, 20), Box(50, 20)
+section = Section("Telemetry", plain_row, advanced=(advanced_row,))
+surface = surface_for(Column(section), (300, 200))
+section_links = []
+with recording_text() as calls:
+    paint(surface)
+section_links = [call for call in calls if call[0].startswith("ADVANCED")]
+if section_links:
+    left, right, middle = text_span(section_links[0])
+    click(surface, (left + right) / 2, middle)
+check("expanded, the first advanced row is spaced from the last plain row too (item 100)",
+      section.expanded and advanced_row.rect[1] - (plain_row.rect[1] + plain_row.rect[3]) >= 4,
+      (plain_row.rect, advanced_row.rect))
+
 wide = Tabs([("A", Box(400, 50))])
 check("a Tabs is at least as wide as its widest page (item 99)", wide.measure(MP, 1000)[0] >= 400,
       wide.measure(MP, 1000))
