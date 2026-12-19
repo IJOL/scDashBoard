@@ -83,6 +83,10 @@ class Surface:
         if event.kind == "wheel":
             self._wheel(event)
             return
+        # Any other event: the hover follows the event's own position first
+        # (the tree may have moved under a still pointer: a wheel scroll, a
+        # relayout, a window shown under a still cursor).
+        self._hover_at(event.x, event.y)
         target = self._hovered
         if event.kind == "down" and target is not None:
             self._captured = target
@@ -104,31 +108,36 @@ class Surface:
         if event.kind == "up":
             captured.pressed = False
             self._captured = None
+            # After the release the hover names the widget under the up, not
+            # the one that was captured (the drag may have ended elsewhere).
+            self._hover_at(event.x, event.y)
             if inside:
                 captured.on_mouse(MouseEvent("click", event.x, event.y,
                                              button=event.button, mods=event.mods))
 
-    def _hover(self, event):
-        """The hover goes to the deepest active widget under the cursor: a
-        disabled widget under the cursor hovers nothing."""
-        found = self.root.hit(event.x, event.y)
+    def _hover_at(self, x, y):
+        """Move the hover to the deepest active widget under (x, y), with
+        enter/leave; a disabled widget under the point hovers nothing."""
+        found = self.root.hit(x, y)
         if found is not None and not found.is_active():
             found = None
         if found is self._hovered:
-            if found is not None:
-                found.on_mouse(event)
-            return
+            return found
         old = self._hovered
         self._hovered = found
         if old is not None:
             old.hovered = False
-            old.on_mouse(MouseEvent("leave", event.x, event.y,
-                                    button=event.button, mods=event.mods))
+            old.on_mouse(MouseEvent("leave", x, y))
         if found is not None:
             found.hovered = True
+            found.on_mouse(MouseEvent("enter", x, y))
+        return found
+
+    def _hover(self, event):
+        """A move: the hover follows it, and the widget takes the move."""
+        found = self._hover_at(event.x, event.y)
+        if found is not None:
             found.on_mouse(event)
-            found.on_mouse(MouseEvent("enter", event.x, event.y,
-                                      button=event.button, mods=event.mods))
 
     def _wheel(self, event):
         """The wheel starts at the deepest visible widget under the cursor —
@@ -137,8 +146,11 @@ class Surface:
         start = self.root.hit(event.x, event.y)
         while start is not None:
             if start.is_active() and start.on_mouse(event):
-                return
+                break
             start = start.parent
+        # The notch may have scrolled the content under the pointer: the
+        # hover follows its position.
+        self._hover_at(event.x, event.y)
 
     # -- keys and focus --------------------------------------------------------------
 
