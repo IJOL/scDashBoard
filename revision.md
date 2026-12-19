@@ -2,6 +2,29 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-19 — wxhud t5 fixes
+
+Moved from `review-inbox.md` (gitignored); the reviewer's checks are section
+5 of `test_containers.py` and section 11 of `test_widgets.py` on branch
+`wxhud-t5-fixes-tests`. Commits carry no item numbers (user convention);
+the numbers live here.
+
+- [x] **96. (minor) A focused Tabs header shows no focus** — fixed in 7dfa341.
+  A focused header draws a 1 px CYAN ring around the header row, inside the
+  Tabs' rect on whole pixels, like every other focusable widget: the arrows
+  switch pages and a keyboard user can tell.
+- [x] **97. (minor) A Toggle or a StatusDot in a rect wider than its own size stretches or centres** — fixed in 7dfa341.
+  The 30 x 14 pill and the 8 px dot draw at the start of the rect, centred
+  vertically (`min(w, 30)` by `min(h, 14)`, the ring around the pill): a
+  stretch row in SETTINGS no longer shows a pill across the window.
+- [x] **98. (minor) The Section departs from the mockup** — fixed in 7dfa341.
+  The rows are spaced 5 px and the section keeps 6 px below its last row
+  (in `measure` and `layout` alike), and the ADVANCED link is CYAN and
+  bold, measured with the weight it paints.
+- [x] **99. (nit) A Tabs' natural width ignores its pages** — fixed in 7dfa341.
+  The natural width is the larger of the header's and the widest page's,
+  so a Tabs placed by its natural size does not squeeze its pages.
+
 ## 2026-12-19 — wxhud task 5
 
 Moved from `review-inbox.md` (gitignored); the reviewer wrote the failing
