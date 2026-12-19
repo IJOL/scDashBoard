@@ -4,6 +4,10 @@ src/config.json holds local values and is gitignored; anything missing from
 it falls back to src/config.json.template, so new settings need no migration.
 Keys are dotted paths: ``config.get("telemetry.target")``. config.json is
 created on the first :meth:`ConfigManager.set`.
+
+On top of both sits the shared (group) layer from Supabase
+(helpers.core.shared_config): for SHARED_KEYS it wins over local values.
+It is cached in config.json under ``shared_cache`` by the app itself.
 """
 
 import copy
@@ -12,7 +16,11 @@ import logging
 import threading
 from pathlib import Path
 
+from .shared_config import SHARED_KEYS, shared_defaults, validate_shared
+
 log = logging.getLogger(__name__)
+
+SHARED_CACHE_KEY = "shared_cache"
 
 SRC_DIR = Path(__file__).resolve().parents[2]
 CONFIG_PATH = SRC_DIR / "config.json"
@@ -46,6 +54,8 @@ class ConfigManager:
         self._lock = threading.Lock()
         self._template = self._load_json(TEMPLATE_PATH)
         self._config = _deep_merge(self._template, self._load_json(CONFIG_PATH))
+        cached = self._config.get(SHARED_CACHE_KEY)
+        self._shared = validate_shared(cached, shared_defaults(self._template)) if isinstance(cached, dict) else {}
 
     @staticmethod
     def _load_json(path: Path) -> dict:
@@ -61,6 +71,8 @@ class ConfigManager:
 
     def get(self, path: str, default=None):
         with self._lock:
+            if path in self._shared:
+                return self._shared[path]
             node = self._config
             for part in path.split("."):
                 if not isinstance(node, dict) or part not in node:
@@ -85,6 +97,19 @@ class ConfigManager:
     def save(self):
         with self._lock:
             self._write_locked()
+
+    def apply_shared(self, values: dict, cache: bool = True):
+        """Replace the shared (group) layer; optionally cache it in config.json."""
+        with self._lock:
+            self._shared = validate_shared(values, shared_defaults(self._template))
+            if cache:
+                self._config[SHARED_CACHE_KEY] = dict(self._shared)
+                self._write_locked()
+
+    def shared_values(self) -> dict:
+        """A copy of the shared layer (empty when nothing was fetched or cached)."""
+        with self._lock:
+            return dict(self._shared)
 
     def _write_locked(self):
         try:
