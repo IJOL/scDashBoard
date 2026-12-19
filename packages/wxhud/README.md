@@ -29,7 +29,7 @@ From the repository root, with the project virtual environment:
 ```
 
 Each test inserts `packages/wxhud/src` on `sys.path`; there is no install in
-this plan (the editable install and CI come with task 4 of the plan).
+this plan (the editable install and CI come with plan 4 of the five).
 
 ## Conventions
 

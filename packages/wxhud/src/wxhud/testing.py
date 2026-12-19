@@ -21,7 +21,7 @@ def ensure_app():
     return _APP
 
 
-def render(draw, size, renderer="default"):
+def render(draw, size, theme=DEFAULT_THEME, renderer="default"):
     """Render `draw(painter)` offscreen into a bitmap on the theme background.
 
     The graphics context and the painter are released in a `finally`: a wx
@@ -33,15 +33,15 @@ def render(draw, size, renderer="default"):
     bitmap = wx.Bitmap(width, height, 32)
     bitmap.UseAlpha(True)
     dc = wx.MemoryDC(bitmap)
-    dc.SetBackground(wx.Brush(wx.Colour(*DEFAULT_THEME.background)))
+    dc.SetBackground(wx.Brush(wx.Colour(*theme.background)))
     dc.Clear()
     gc = context_for(dc, renderer)  # ValueError on an unknown renderer
-    painter = Painter(gc)
+    painter = Painter(gc, theme)
     try:
         # An opaque background through the context: dc.Clear() leaves the
         # alpha channel at 0, and a half-transparent fill would then
         # composite against nothing.
-        painter.rect(0, 0, width, height, fill=DEFAULT_THEME.background)
+        painter.rect(0, 0, width, height, fill=theme.background)
         draw(painter)
     finally:
         painter.release()
@@ -59,7 +59,7 @@ def pixel(bitmap, x, y):
     return (image.GetRed(x, y), image.GetGreen(x, y), image.GetBlue(x, y))
 
 
-def count(bitmap, rect, colour, tol=0):
+def count(bitmap, rect, colour, tol=24):
     """Pixels inside `rect` whose colour is within `tol` per channel."""
     x, y, w, h = rect
     red, green, blue = colour

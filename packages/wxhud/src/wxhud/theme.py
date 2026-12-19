@@ -7,6 +7,8 @@ the metrics are the overlay's padding, gap, row height and cut size.
 
 import dataclasses
 
+RGB = tuple[int, int, int]
+
 CYAN = (53, 224, 255)
 AMBER = (255, 176, 0)
 RED = (255, 59, 48)
