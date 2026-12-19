@@ -655,8 +655,20 @@ for i in range(2):
     pruned._states[f"on{i}"] = (prune_t + i, {"handle": f"on{i}"})
 pruned._online = {"on0", "on1"}
 pruned._prune_states(prune_t + 1000 + pruned._stale_after + 1)
-check("offline stale rows go, online stale stay (item 63)",
+check("offline stale rows go, online stale stay (item 57)",
       set(pruned._states) == {"on0", "on1"}, sorted(pruned._states))
+# The cap itself, with a flood of fresh offline rows and stale online ones.
+flooded2 = RealtimeBridge(MessageBus())
+flooded2._handle = "me"
+for i in range(2):
+    flooded2._states[f"on{i}"] = (prune_t - flooded2._stale_after - 5, {"handle": f"on{i}"})
+for i in range(70):
+    flooded2._states[f"off{i}"] = (prune_t, {"handle": f"off{i}"})
+flooded2._online = {"on0", "on1"}
+flooded2._prune_states(prune_t + 1)
+check("a fresh offline flood does not evict online stale rows (item 63)",
+      set(flooded2._states) >= {"on0", "on1"}
+      and len(flooded2._states) == flooded2.MAX_STATE_ROWS, len(flooded2._states))
 flooded = RealtimeBridge(MessageBus())
 flooded._handle = "me"
 for i in range(5):
@@ -686,7 +698,8 @@ async def pending_connect(_url, _key):
     return FakeClient(task)
 
 
-stopper = threading.Timer(5.5, alive._stop.set)
+# The 5 s check runs on the first loop pass, so a short timer is enough (72).
+stopper = threading.Timer(0.5, alive._stop.set)
 stopper.start()
 real_refresh = bridge_module.refresh_shared
 bridge_module.refresh_shared = lambda _config: "defaults"  # no network in tests
@@ -706,6 +719,41 @@ guard_client = AsyncRealtimeClient("https://example.invalid", token="x", auto_re
 check("the realtime client still exposes _listen_task (item 65 guard)",
       hasattr(guard_client, "_listen_task") and guard_client._listen_task is None,
       getattr(guard_client, "_listen_task", "<missing>"))
+
+# Item 71: the dead-loop log names the cause of the ended task.
+cause_records = []
+
+
+class CauseHandler(logging.Handler):
+    def emit(self, record):
+        cause_records.append(record.getMessage())
+
+
+cause_log = logging.getLogger("helpers.realtime.bridge")
+cause_handler = CauseHandler(level=logging.WARNING)
+cause_log.addHandler(cause_handler)
+
+
+async def dying_connect(_url, _key):
+    task = asyncio.get_running_loop().create_future()
+    task.set_exception(RuntimeError("loop died"))
+    return FakeClient(task)
+
+
+dying = RealtimeBridge(StatusBus([]), FakeConfig({
+    "realtime.supabase_key": "x", "realtime.supabase_url": "https://abc.supabase.co"}))
+dying_frame = frame()
+dying_frame["actor"]["state"]["player_name"] = "Solo"
+dying._frame = dying_frame
+real_refresh = bridge_module.refresh_shared
+bridge_module.refresh_shared = lambda _config: "defaults"  # no network in tests
+try:
+    asyncio.run(dying._session(connect=dying_connect))
+finally:
+    bridge_module.refresh_shared = real_refresh
+    cause_log.removeHandler(cause_handler)
+check("the dead-loop log names the cause (item 71)",
+      any("RuntimeError" in message for message in cause_records), cause_records)
 
 print()
 if failures:
