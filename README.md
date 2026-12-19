@@ -161,6 +161,10 @@ or switching between PTU and LIVE, changes it and the client re-reads it on
 broadcast. Without any passphrase the client connects and reports
 `UNAUTHENTICATED` with a hint; the game's service requires one on every call.
 
+Only one scDashBoard runs per Windows session, as in SCLogAnalyzer: a second
+copy (source or exe) says another instance is already running and does not
+start, because two copies would run two telemetry clients and two overlays.
+
 ### Game installs
 
 Machine paths live only in the configuration. `game.installs` maps each

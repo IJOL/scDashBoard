@@ -16,6 +16,7 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from helpers.core.paths import app_dir, is_frozen  # noqa: E402
+from helpers.core.single_instance import acquire as acquire_instance  # noqa: E402
 from helpers.services.updater import (  # noqa: E402
     UPDATER_EXE,
     cleanup_updater,
@@ -51,9 +52,29 @@ def configure_logging(frozen, log_dir):
     return path
 
 
-def _native_message(text, title):
+MB_ICONWARNING = 0x30
+MB_ICONINFORMATION = 0x40
+
+
+def _native_message(text, title, icon=MB_ICONINFORMATION):
     """A Windows message box that needs no wx (the updater copy has no app)."""
-    ctypes.windll.user32.MessageBoxW(None, text, title, 0x40)  # MB_ICONINFORMATION
+    ctypes.windll.user32.MessageBoxW(None, text, title, icon)
+
+
+def _native_warning(text, title):
+    _native_message(text, title, MB_ICONWARNING)
+
+
+def guard_single_instance(acquire=acquire_instance, notify=_native_warning) -> bool:
+    """One scDashBoard per Windows session, as in SCLogAnalyzer: a second
+    copy tells the player and does not start, since two copies would run
+    two telemetry clients and two overlays on top of each other."""
+    if acquire():
+        return True
+    log.warning("another scDashBoard is already running; this one does not start")
+    notify("Another instance of scDashBoard is already running.\n"
+           "Close it before starting a new one.", "scDashBoard")
+    return False
 
 
 def updater_entry(argv, own_exe, notify=_native_message, runner=run_updater_mode) -> int:
@@ -179,6 +200,10 @@ def main():
         sys.exit(updater_entry(sys.argv, Path(sys.executable)))
     if len(sys.argv) >= 3 and sys.argv[1] == "--self-test":
         sys.exit(self_test(sys.argv[2]))
+    # Only now: the updater copy and the self-test above must never take the
+    # single-instance mutex (the updater runs while the old app still closes).
+    if not guard_single_instance():
+        return
 
     import wx
 
