@@ -37,6 +37,26 @@ Rules these checks pin, beyond the plan's list:
 - Nothing here ever shows a window: frames are created, driven through
   `ProcessEvent` and destroyed.
 
+Rules added by the review of task 6 (section 6, items 102-105):
+- EVT_PAINT draws the surface. A paint event cannot be built in Python, so
+  the test sends a generic event of type wxEVT_PAINT, puts a memory DC in
+  the place of `wx.AutoBufferedPaintDC` and shadows the window's
+  `GetUpdateRegion()` with the whole client area: create the paint DC as
+  `wx.AutoBufferedPaintDC(self)` and read the region from the window — a DC
+  has no `GetUpdateRegion` (item 102).
+- The window asks for every key (`wx.WANTS_CHARS`): without it a frame's
+  keyboard navigation takes Tab, Enter and the arrows before the window
+  sees them (item 103).
+- Mouse capture: capture only when not captured and release only when
+  captured, so an up with no down before it (a press that began outside)
+  still reaches the surface; a lost capture (Alt+Tab or a dialog
+  mid-press) releases the press; a double click's second press arrives as
+  EVT_LEFT_DCLICK and is a press too (item 104).
+- A horizontal wheel (a tilt, a touchpad swipe) does not scroll
+  vertically (item 105).
+- The scale-1 check sets `scale = 1.0` first: the monitor's factor need not
+  be 1 (flagged by the coding agent under item 101).
+
 Run from the repo root:
     .venv\Scripts\python.exe -B packages\wxhud\tests\test_window.py
 """
@@ -173,6 +193,7 @@ window = window_for(Board())
 check("'auto' picks Direct2D on this machine", window.renderer == "direct2d", window.renderer)
 check("a SurfaceWindow paints its background itself", window.GetBackgroundStyle() == wx.BG_STYLE_PAINT)
 check("'default' keeps the default renderer", window_for(Board(), renderer="default").renderer == "default")
+window.scale = 1.0  # the monitor's factor need not be 1 (flagged by the coding agent under item 101)
 check("at scale 1 the logical size is the physical size", near(window.surface.size, (300, 200)), window.surface.size)
 window.scale = 1.5
 check("at scale 1.5 the surface is laid out at physical / 1.5", near(window.surface.size, (200, 400 / 3)),
@@ -307,6 +328,90 @@ if gallery_path.exists():
 readme = (ROOT / "README.md").read_text(encoding="utf-8")
 check("the README names SurfaceWindow and how to run the gallery",
       "SurfaceWindow" in readme and "gallery.py" in readme)
+
+# 6. review of task 6: a real paint, every key, the mouse capture, a sideways wheel --------------------
+class Logger(Widget):
+    """Logs the kind of every mouse event that reaches it."""
+
+    def __init__(self, log):
+        super().__init__()
+        self.log = log
+
+    def on_mouse(self, event):
+        self.log.append(event.kind)
+        return False
+
+
+painted = []
+
+
+class StandInPaintDC(wx.MemoryDC):
+    """Takes wx.AutoBufferedPaintDC's place: a memory DC on a bitmap of the client size."""
+
+    def __init__(self, target):
+        width, height = target.GetClientSize()
+        self.bitmap = wx.Bitmap(width, height, 32)
+        super().__init__(self.bitmap)
+        painted.append(self)
+
+
+window = window_for(Board((Swatch(), 10, 10, 20, 20)), size=(100, 80), renderer="default")
+window.GetUpdateRegion = lambda: wx.Region(0, 0, 100, 80)
+original_dc = wx.AutoBufferedPaintDC
+wx.AutoBufferedPaintDC = StandInPaintDC
+try:
+    paint_event = wx.PyEvent(window.GetId(), wx.wxEVT_PAINT)
+    paint_event.SetEventObject(window)
+    window.GetEventHandler().ProcessEvent(paint_event)
+finally:
+    wx.AutoBufferedPaintDC = original_dc
+drawn = None
+if painted:
+    painted[0].SelectObject(wx.NullBitmap)
+    drawn = pixel(painted[0].bitmap, 20, 20)
+check("EVT_PAINT draws the surface (item 102)", drawn == T.cyan, drawn)
+check("the window asks for every key: wx.WANTS_CHARS (item 103)",
+      bool(window.GetWindowStyleFlag() & wx.WANTS_CHARS))
+
+log = []
+window = window_for(Board((Logger(log), 10, 10, 50, 30)))
+send_mouse(window, wx.wxEVT_LEFT_UP, 20, 20)
+check("an up with no down before it (a press that began outside) still reaches the surface (item 104)",
+      "up" in log, log)
+
+held = Button("HOLD")
+window = window_for(Board((held, 10, 10, 60, 22)))
+send_mouse(window, wx.wxEVT_MOTION, 20, 20)
+send_mouse(window, wx.wxEVT_LEFT_DOWN, 20, 20)
+lost = wx.MouseCaptureLostEvent(window.GetId())
+lost.SetEventObject(window)
+window.GetEventHandler().ProcessEvent(lost)
+check("losing the mouse capture mid-press releases the press (item 104)",
+      window.surface.captured is None and not held.pressed, (window.surface.captured, held.pressed))
+if window.HasCapture():
+    window.ReleaseMouse()
+
+twice = []
+double = Button("TWICE", on_click=lambda: twice.append(1))
+window = window_for(Board((double, 10, 10, 60, 22)))
+for kind in (wx.wxEVT_LEFT_DOWN, wx.wxEVT_LEFT_UP, wx.wxEVT_LEFT_DCLICK, wx.wxEVT_LEFT_UP):
+    send_mouse(window, kind, 20, 20)
+check("a double click counts two clicks: EVT_LEFT_DCLICK is a press too (item 104)", twice == [1, 1], twice)
+if window.HasCapture():
+    window.ReleaseMouse()
+
+view = ScrollView(Column(*[Box(50, 20) for _ in range(50)]))
+view.flex = 1
+window = window_for(Column(view))
+sideways = wx.MouseEvent(wx.wxEVT_MOUSEWHEEL)
+sideways.SetPosition(wx.Point(50, 50))
+sideways.SetWheelRotation(-120)
+sideways.SetWheelDelta(120)
+sideways.SetWheelAxis(wx.MOUSE_WHEEL_HORIZONTAL)
+sideways.SetEventObject(window)
+window.GetEventHandler().ProcessEvent(sideways)
+check("a horizontal wheel (a tilt, a touchpad swipe) does not scroll vertically (item 105)", view.offset == 0,
+      view.offset)
 
 for frame in FRAMES:
     frame.Destroy()
