@@ -153,17 +153,24 @@ class Section(Widget):
             groups.append(self._advanced)
         return groups
 
+    def _rows(self):
+        """Every shown row in order: one gap between consecutive rows,
+        whatever group they belong to (item 100)."""
+        rows = []
+        for group in self._groups():
+            rows.extend(group)
+        return rows
+
     def measure(self, painter, width):
         theme = painter.theme
         inner = width - 2 * PAD
-        heights = [1 + TITLE_H + BOTTOM_PAD]
+        rows = self._rows()
+        heights = [1 + TITLE_H + BOTTOM_PAD, ROW_GAP * max(0, len(rows) - 1)]
         widths = [0]
-        for group in self._groups():
-            heights.append(ROW_GAP * max(0, len(group) - 1))
-            for child in group:
-                w, h = child.measure(painter, inner)
-                heights.append(h)
-                widths.append(w)
+        for child in rows:
+            w, h = child.measure(painter, inner)
+            heights.append(h)
+            widths.append(w)
         return (max(widths) + 2 * PAD, sum(heights))
 
     def layout(self, x, y, w, h):
@@ -171,13 +178,12 @@ class Section(Widget):
         theme = self._theme_of()
         inner = w - 2 * PAD
         cursor = y + 1 + TITLE_H
-        for group in self._groups():
-            for i, child in enumerate(group):
-                if i:
-                    cursor += ROW_GAP
-                cw, ch = child.measure(measuring_painter(theme), inner)
-                child.layout(x + PAD, cursor, inner, ch)
-                cursor += ch
+        for i, child in enumerate(self._rows()):
+            if i:
+                cursor += ROW_GAP
+            cw, ch = child.measure(measuring_painter(theme), inner)
+            child.layout(x + PAD, cursor, inner, ch)
+            cursor += ch
 
     def _toggle(self):
         self._expanded = not self._expanded
