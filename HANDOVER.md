@@ -217,6 +217,10 @@ Dependencies: `requirements.txt` (wxPython 4.4.0, grpcio 1.86.1, protobuf
 - **Game.log complements telemetry:** HUD notifications (hangar, contracts,
   zones), `Vehicle Destroyed` with killer and ship class, mission end, mission
   marker coordinates.
+- **Supabase:** a project of its own, prepared and updated only by
+  `tools/supabase_setup.py` (README, "Group settings (Supabase)"). App users
+  never authenticate: they use the publishable key as `anon`, which can only
+  read `public.config`.
 - **Machine setup:** LIVE on `C:\Roberts Space Industries\StarCitizen\LIVE`
   (the install in use since 2026-12-19), PTU on
   `E:\Roberts Space Industries\StarCitizen\PTU`. These paths live only in

@@ -27,10 +27,10 @@ heartbeat and peer-silence reconnect, all network work on its own thread
 so the message bus is never stalled. The shard rides on GameDebugInfo, so
 it only arrives with the game's "Game Telemetry Debug Info" option on.
 Participant rows in the panel come from it. It is
-off by default and needs `realtime.supabase_key` in `src/config.json`;
-channel and event names default to `scdashboard` / `scdashboard-event`,
-deliberately not SCLogAnalyzer's `general` / `realtime-event`, so the two
-apps never share presence or broadcast traffic on the same project.
+off by default and needs the project URL and publishable key printed by
+`tools/supabase_setup.py`; channel, event and rates come from the
+project's shared settings (see "Group settings (Supabase)"), with
+`scdashboard` / `scdashboard-event` as defaults.
 
 The Game.log analyzer is built (December 2026), reduced by user decision
 to what the telemetry API does not cover: vehicle kills (victim class and
@@ -157,13 +157,38 @@ pixels) and `overlay.refresh_hz` (redraw cap, default 10). The window is
 click-through and never takes focus; it does not appear in the taskbar.
 
 The realtime layer is off by default. To turn it on, set
-`realtime.enabled` and `realtime.supabase_key` (the anon key; the project
-URL is derived from it). `realtime.channel` / `realtime.event` rename the
-channel and event; `realtime.broadcast_interval_s`,
-`realtime.heartbeat_interval_s` and `realtime.stale_after_s` set the rates.
-The presence key is the telemetry player handle (fallback
-`realtime.username`). Status reaches the UI on the `realtime.status` bus
-channel and participant rows on `realtime.participants`.
+`realtime.enabled`, `realtime.supabase_url` and `realtime.supabase_key` (the
+project's publishable key, `sb_publishable_...`; it carries no project URL,
+and only a legacy anon JWT still lets the URL be derived from the key). The
+presence key is the telemetry player handle (fallback `realtime.username`).
+Status reaches the UI on the `realtime.status` bus channel and participant
+rows on `realtime.participants`.
+
+### Group settings (Supabase)
+
+scDashBoard uses its own Supabase project. The settings every participant
+must share live in its read-only `public.config` table: `realtime.channel`,
+`realtime.event`, `realtime.broadcast_interval_s`,
+`realtime.heartbeat_interval_s` and `realtime.stale_after_s`. The app reads
+them at the start of every realtime session; for those five keys they win
+over local values, and the last ones read are cached (`shared_cache` in
+`src/config.json`, written by the app) for offline starts.
+
+**App users never authenticate.** They only paste the project URL and the
+publishable key; with it they are the anonymous `anon` role, which can read
+`public.config` and join the realtime channel, and nothing else: no role a
+client can reach may write the table or run SQL.
+
+The project owner prepares the project once, and changes a shared value by
+running the same script again (it needs Node.js 20+ for `npx`; it uses the
+Supabase CLI pinned to 3.7.0 and installs nothing globally):
+
+    .venv\Scripts\python.exe tools\supabase_setup.py
+
+It logs in to the CLI and links the repository if needed, applies
+`supabase/migrations` (the CLI shows its plan and asks to confirm), asks
+each shared value with its current one (Enter keeps it), runs the security
+advisors, and prints the URL and publishable key participants paste.
 
 ## Data and schemas
 

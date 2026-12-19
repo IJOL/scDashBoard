@@ -1,0 +1,240 @@
+r"""Tests for tools/supabase_setup.py, the Supabase install and update script.
+
+Run from the project root:  .venv\Scripts\python.exe tests\test_supabase_setup.py
+
+Never touches a real project: every CLI call goes to a fake runner that
+records it and answers with canned output.
+"""
+
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "tools"))
+
+import supabase_setup  # noqa: E402
+from supabase_setup import (  # noqa: E402
+    CLI,
+    parse_rows,
+    prompt_values,
+    publishable_key,
+    read_shared,
+    upsert_sql,
+)
+
+from helpers.core.shared_config import shared_defaults  # noqa: E402
+
+failures = []
+
+
+def check(name, cond, detail=""):
+    print(("OK   " if cond else "FAIL ") + name + (f"  [{detail}]" if detail else ""))
+    if not cond:
+        failures.append(name)
+
+
+def raises_value_error(fn, needle=None):
+    try:
+        fn()
+    except ValueError as exc:
+        return needle is None or needle in str(exc)
+    return False
+
+
+class FakeRunner:
+    """Stands in for subprocess.run. `script` maps an args prefix to (rc, stdout).
+
+    Records every call as the args after CLI joined by spaces; for --file
+    calls it also records the file's content (the file is deleted after).
+    """
+
+    def __init__(self, script, link_creates=None):
+        self.script = script
+        self.calls = []
+        self.files = []
+        self.kwargs = []
+        self.link_creates = link_creates
+
+    def __call__(self, cmd, **kwargs):
+        args = list(cmd[len(CLI):])
+        self.kwargs.append(kwargs)
+        joined = " ".join(args)
+        self.calls.append(joined)
+        if "--file" in args:
+            self.files.append(Path(args[args.index("--file") + 1]).read_text(encoding="utf-8"))
+        if args[:1] == ["link"] and self.link_creates is not None:
+            self.link_creates.parent.mkdir(parents=True, exist_ok=True)
+            self.link_creates.write_text("abcdefghijklmnopqrst\n", encoding="utf-8")
+        for prefix, (rc, out) in self.script.items():
+            if joined.startswith(prefix):
+                return subprocess.CompletedProcess(cmd, rc, out, "")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+
+def called(runner, prefix):
+    return any(c.startswith(prefix) for c in runner.calls)
+
+
+TEMPLATE = json.loads((ROOT / "src" / "config.json.template").read_text(encoding="utf-8"))
+DEFAULTS = shared_defaults(TEMPLATE)
+QUERY = "db query --remote --read-only --output-format json"
+KEYS_JSON = json.dumps([{"name": "anon", "api_key": "eyJhbGciOiJIUzI1NiJ9.e30.x"},
+                        {"name": "default", "type": "publishable", "api_key": "sb_publishable_abc"}])
+
+
+def base_script(rows=None, push_rc=0, logged_in=True):
+    rows = rows if rows is not None else [{"key": "realtime.channel", "value": json.dumps("group")}]
+    return {
+        "projects list": (0 if logged_in else 1, "[]"),
+        "db push --remote": (push_rc, ""),
+        QUERY: (0, json.dumps(rows)),
+        "db advisors --remote": (0, ""),
+        "projects api-keys": (0, KEYS_JSON),
+    }
+
+
+def run_main(runner, answers, root):
+    said = []
+    answers = iter(answers)
+    code = supabase_setup.main(runner=runner, ask=lambda _p: next(answers, ""),
+                               say=lambda *a: said.append(" ".join(str(x) for x in a)),
+                               root=root, which=lambda _n: "npx")
+    return code, "\n".join(said)
+
+
+def linked_root(tmp, name):
+    root = Path(tmp) / name
+    ref = root / "supabase" / ".temp" / "project-ref"
+    ref.parent.mkdir(parents=True)
+    ref.write_text("abcdefghijklmnopqrst\n", encoding="utf-8")
+    (root / "src").mkdir()
+    (root / "src" / "config.json.template").write_text(json.dumps(TEMPLATE), encoding="utf-8")
+    return root
+
+
+# 1. parsing the CLI's JSON (Review Focus 1: shape unverified) ------------------
+
+check("rows from a bare list", parse_rows('[{"key":"a","value":1}]') == [{"key": "a", "value": 1}])
+check("rows from a wrapper", parse_rows('{"rows":[{"key":"a","value":1}]}') == [{"key": "a", "value": 1}])
+check("rows from a data wrapper", parse_rows('{"data":[{"k":1}]}') == [{"k": 1}])
+check("unknown shape raises with the raw text", raises_value_error(lambda: parse_rows('{"weird":1}'), "weird"))
+check("non-JSON raises with the raw text", raises_value_error(lambda: parse_rows("oops not json"), "oops"))
+
+reader = FakeRunner({QUERY: (0, json.dumps([{"key": "realtime.channel", "value": '"g"'},
+                                            {"key": "realtime.broadcast_interval_s", "value": "2.5"}]))})
+check("read_shared decodes the JSON text of each value",
+      read_shared(reader) == {"realtime.channel": "g", "realtime.broadcast_interval_s": 2.5})
+check("read_shared asks for value::text, read-only",
+      reader.calls and reader.calls[0].startswith(QUERY) and "value::text" in reader.calls[0])
+
+# 2. prompts ------------------------------------------------------------------
+
+answers = iter(["", "", "fast", "2", "", ""])  # keep channel, keep event, bad then 2, keep, keep
+asked = []
+changed = prompt_values({"realtime.channel": "g"}, DEFAULTS,
+                        ask=lambda p: (asked.append(p), next(answers))[1], say=lambda *_: None)
+check("Enter keeps, bad input re-asks, typed value parsed",
+      changed == {"realtime.broadcast_interval_s": 2.0}, repr(changed))
+check("the prompt shows the current value, else the default",
+      "g" in asked[0] and DEFAULTS["realtime.event"] in asked[1])
+same = prompt_values({}, DEFAULTS, ask=lambda _p: str(DEFAULTS["realtime.stale_after_s"])
+                     if "stale" in _p else "", say=lambda *_: None)
+check("typing the same value is not a change", same == {})
+
+# 3. the upsert SQL (Review Focus 5) --------------------------------------------
+
+sql = upsert_sql({"realtime.channel": "o'neil-ñ\\x"})
+check("quote doubled, non-ASCII kept, backslash kept",
+      "'\"o''neil-ñ\\\\x\"'::jsonb" in sql and "on conflict (key) do update" in sql, sql)
+check("round trip of the stored JSON",
+      json.loads(sql.split("'realtime.channel', '")[1].split("'::jsonb")[0].replace("''", "'")) == "o'neil-ñ\\x")
+check("foreign key refused", raises_value_error(lambda: upsert_sql({"x.y": 1})))
+
+# 4. keys -----------------------------------------------------------------------
+
+runner_with_keys = FakeRunner({"projects api-keys": (0, KEYS_JSON)})
+check("publishable key picked, secrets never requested",
+      publishable_key(runner_with_keys) == "sb_publishable_abc"
+      and not any("--reveal" in c for c in runner_with_keys.calls))
+check("no publishable key gives none",
+      publishable_key(FakeRunner({"projects api-keys": (0, "[]")})) is None)
+
+# 5. the whole run ----------------------------------------------------------------
+
+with tempfile.TemporaryDirectory() as tmp:
+    full_run = FakeRunner(base_script())
+    code, output = run_main(full_run, ["", "", "5", "", ""], linked_root(tmp, "full"))
+    check("a full run succeeds", code == 0, output)
+    check("login and link skipped when done", not called(full_run, "login") and not called(full_run, "link"))
+    check("db push never gets --yes",
+          any(c.startswith("db push --remote") for c in full_run.calls)
+          and not any(c.startswith("db push") and "--yes" in c for c in full_run.calls))
+    check("no CLI argument carries user input (the upsert goes by file)",
+          not any("insert into" in c for c in full_run.calls)
+          and full_run.files and "insert into public.config" in full_run.files[0]
+          and '\'realtime.broadcast_interval_s\', \'5.0\'::jsonb' in full_run.files[0], repr(full_run.files))
+    check("the upsert file is removed afterwards",
+          not list((Path(tmp) / "full" / "supabase" / ".temp").glob("*.sql")))
+    check("advisors check security",
+          any(c.startswith("db advisors --remote --type security") for c in full_run.calls))
+    check("the end prints the URL and the publishable key",
+          "https://abcdefghijklmnopqrst.supabase.co" in output and "sb_publishable_abc" in output)
+    check("no secret key ever printed", "eyJhbGciOiJIUzI1NiJ9" not in output)
+
+    keep_all_run = FakeRunner(base_script())
+    code, _ = run_main(keep_all_run, [], linked_root(tmp, "keep"))
+    check("unchanged values send no upsert", code == 0 and not keep_all_run.files
+          and not any("--file" in c for c in keep_all_run.calls))
+
+    failing_push = FakeRunner(base_script(push_rc=1))
+    code, output = run_main(failing_push, [], linked_root(tmp, "push"))
+    check("a failed db push stops with exit 1 before any query",
+          code == 1 and not called(failing_push, QUERY))
+
+    fresh_root = Path(tmp) / "fresh"
+    (fresh_root / "src").mkdir(parents=True)
+    (fresh_root / "src" / "config.json.template").write_text(json.dumps(TEMPLATE), encoding="utf-8")
+    fresh = FakeRunner(base_script(logged_in=False),
+                       link_creates=fresh_root / "supabase" / ".temp" / "project-ref")
+    code, _ = run_main(fresh, [], fresh_root)
+    check("not logged in and not linked: login then link, interactively",
+          code == 0 and called(fresh, "login") and called(fresh, "link")
+          and fresh.calls.index("login") < fresh.calls.index("link"))
+    check("interactive steps keep the terminal (no captured output)",
+          all(not kw.get("capture_output") for c, kw in zip(fresh.calls, fresh.kwargs)
+              if c in ("login", "link") or c.startswith("db push")))
+
+    unlinked_root = Path(tmp) / "unlinked"
+    (unlinked_root / "src").mkdir(parents=True)
+    (unlinked_root / "src" / "config.json.template").write_text(json.dumps(TEMPLATE), encoding="utf-8")
+    code, _ = run_main(FakeRunner(base_script()), [], unlinked_root)
+    check("a link that leaves no project ref stops with exit 1", code == 1)
+
+    code, output = (supabase_setup.main(runner=FakeRunner({}), ask=lambda _p: "", say=lambda *a: None,
+                                        root=Path(tmp), which=lambda _n: None), "")
+    check("no npx stops with exit 1", code == 1)
+
+# 6. the migration keeps the table read-only for clients -----------------------
+# It cannot run here (no Docker); this guards its security-relevant lines.
+
+migrations = sorted((ROOT / "supabase" / "migrations").glob("*.sql"))
+schema = "\n".join(p.read_text(encoding="utf-8") for p in migrations).lower()
+check("a migration creates public.config", "create table public.config" in schema)
+check("row level security is on", "alter table public.config enable row level security" in schema)
+check("clients may only select",
+      "for select to anon, authenticated" in schema
+      and not any(f"for {verb}" in schema for verb in ("insert", "update", "delete", "all")))
+check("client roles lose every write privilege",
+      "revoke insert, update, delete, truncate on public.config from anon, authenticated" in schema)
+check("no SQL runner or write grant",
+      "security definer" not in schema and "run_sql" not in schema and "grant " not in schema)
+
+print()
+if failures:
+    print(f"FAILURES: {len(failures)}: " + ", ".join(failures))
+    sys.exit(1)
+print("FAILURES: none")
