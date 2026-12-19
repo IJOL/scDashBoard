@@ -7,13 +7,82 @@ Run with:  python src/gui.py
 import ctypes
 import logging
 import sys
+import tempfile
+import threading
 from pathlib import Path
 
 SRC_DIR = Path(__file__).resolve().parent
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
+from helpers.core.paths import app_dir, is_frozen  # noqa: E402
+from helpers.services.updater import (  # noqa: E402
+    UPDATER_EXE,
+    cleanup_updater,
+    download_update,
+    find_update,
+    run_updater_mode,
+    stage_and_launch,
+)
+
 log = logging.getLogger("scdashboard")
+
+
+def start_updater(frozen, version, app, frame, finder=find_update, spawn=None) -> bool:
+    """Check for a newer release in the background; only the frozen exe does.
+
+    Returns whether anything was started. When a newer release exists, a
+    native Yes/No dialog asks (piece 2 restyles it); Yes downloads it,
+    stages the updater copy and quits so the copy can swap the exe.
+    """
+    if not frozen:
+        return False
+    cleanup_updater(app_dir())
+
+    def check():
+        update = finder(version)
+        if update:
+            import wx
+            wx.CallAfter(_offer_update, update, app, frame)
+
+    if spawn is None:
+        spawn = lambda fn: threading.Thread(target=fn, name="update-check", daemon=True).start()  # noqa: E731
+    spawn(check)
+    return True
+
+
+def _offer_update(update, app, frame):
+    import wx
+    answer = wx.MessageBox(f"scDashBoard {update['tag']} is available. Update now?",
+                           "Update available", wx.YES_NO | wx.ICON_QUESTION)
+    if answer != wx.YES:
+        return
+
+    def fetch():
+        try:
+            work = Path(tempfile.mkdtemp(prefix="scdashboard-update-"))
+            new_exe = download_update(update["url"], work)
+            wx.CallAfter(_install_update, new_exe, app, frame)
+        except Exception as exc:
+            log.exception("update download failed")
+            wx.CallAfter(wx.MessageBox, f"The update could not be downloaded: {exc}",
+                         "Update failed", wx.OK | wx.ICON_ERROR)
+
+    threading.Thread(target=fetch, name="update-download", daemon=True).start()
+
+
+def _install_update(new_exe, app, frame):
+    import wx
+    try:
+        stage_and_launch(new_exe, app_dir())
+    except Exception as exc:
+        log.exception("update staging failed")
+        wx.MessageBox(f"The update could not be installed: {exc}", "Update failed", wx.OK | wx.ICON_ERROR)
+        return
+    if frame is not None:
+        frame.Close()
+    if app is not None:
+        app.ExitMainLoop()
 
 
 def _set_dpi_awareness():
@@ -40,6 +109,10 @@ def _install_excepthook():
 
 
 def main():
+    # The updater copy of the exe only swaps the app's exe and restarts it.
+    if is_frozen() and Path(sys.executable).name.lower() == UPDATER_EXE.lower():
+        sys.exit(run_updater_mode(sys.argv, Path(sys.executable)))
+
     import wx
 
     from helpers.core.config_utils import ConfigManager
@@ -68,6 +141,7 @@ def main():
 
     frame = MainFrame(bus, config, service)
     frame.Show()
+    start_updater(is_frozen(), VERSION, app, frame)
 
     realtime_bridge = None
     realtime_subscription = None
