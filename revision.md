@@ -2,6 +2,28 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-19 — wxhud task 1
+
+Moved from `review-inbox.md` (gitignored); the task item, executed under the
+new way of working (the reviewer writes the failing tests first, guides and
+reviews):
+
+- [x] **73. (task) wxhud core, task 1: package, theme, painter and offscreen rendering** — fixed in eeafa8c.
+  `packages/wxhud/` with pyproject (wxhud 0.1.0, Python 3.12+, wxPython only),
+  README, `theme.py` (the frozen palette, fonts and metrics), `painter.py`
+  (the drawing vocabulary on a wx.GraphicsContext: rects, cut frames,
+  circles, lines, polys, baseline text, clip/translate, measuring painter)
+  and `testing.py` (offscreen render, pixel reads). The reviewer's
+  `packages/wxhud/tests/test_theme_painter.py` prints FAILURES: none and
+  exits 0; the app's 17 suites stay green. Three facts the tests pinned,
+  found by probe: a Direct2D context flushes into its DC on destruction, so
+  the context must die while the DC is still selected or the drawing is
+  lost; `dc.Clear()` leaves the alpha channel at 0, so the opaque
+  background is drawn through the context or alpha fills composite against
+  nothing; and a wx graphics context alive at Python shutdown crashes the
+  interpreter, so painters release context and font cache from an atexit
+  handler and offscreen rendering releases both in a finally.
+
 ## 2026-12-19 — batch-66-72
 
 Moved from `review-inbox.md` (gitignored):
