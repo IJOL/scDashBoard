@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (the user chose inline execution). Steps use checkbox (`- [ ]`) syntax.
 
+> **Execution (user, 2026-12-19: "que lo ejecute qwen4 y tú le corriges, guías y le pones tests"):** the coding agent (deepseek-harness on the local qwen4) implements each task. For every task the reviewer first writes that task's failing test file on a branch `wxhud-tN-tests` and announces the task in `review-inbox.md`. The agent branches its worktree from that branch, implements until the test file prints `FAILURES: none` and the app's suite stays green, **never weakens or edits the reviewer's tests** (if a test looks wrong, it says so in `revision.md` and waits), and merges into `main` with `--ff-only`. The reviewer reviews every commit and guides through the inbox.
+
 **Goal:** The wxhud subproject with its core — theme, painter, widget tree, surface (layout, hit-testing, hover, capture, focus, invalidation), stacks and a scroll view, the simple widgets, the window adapter and headless testing helpers — so later plans can build the main window on it.
 
 **Architecture:** `Surface` is pure logic (no wx window): it owns a widget tree, lays it out, routes synthetic mouse and key events and tracks the dirty region. A `Painter` wraps a `wx.GraphicsContext` with the overlay's drawing vocabulary. `SurfaceWindow` is the only wx window: it paints the surface through a buffered DC and turns wx events into the surface's events, scaling by the monitor DPI. Tests drive `Surface` directly and render offscreen into a `wx.Bitmap`.
