@@ -1,0 +1,60 @@
+<h2>Pestaña AJUSTES — generada desde la plantilla</h2>
+<p class="subtitle">Acabado C (opaco). Cada clave de <code>config.json.template</code> sale sola con el control que pide su tipo; una pequeña ficha al lado de la plantilla le pone nombre, ayuda y tipo especial (carpeta, clave secreta, lista). Lo que comparte el grupo (Supabase) se ve pero no se edita.</p>
+
+<style>
+  .win { width: 520px; font-family: "Segoe UI", sans-serif; color: #e0eef5; font-size: 12px; background:#0b1119;
+         clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+         border: 1px solid rgba(53,224,255,.55); margin: 0 auto; }
+  .title { display:flex; align-items:center; gap:8px; padding:8px 12px; border-bottom:1px solid rgba(53,224,255,.22); }
+  .title b { color:#35e0ff; letter-spacing:.5px; } .dim { color:#7e98a6; } .x { margin-left:auto; color:#7e98a6; }
+  .dot { width:8px; height:8px; border-radius:50%; background:#3ce68a; display:inline-block; }
+  .tabs { display:flex; gap:16px; padding:6px 12px 0; font-weight:700; letter-spacing:.6px; font-size:11px; }
+  .tabs .on { color:#35e0ff; border-bottom:2px solid #35e0ff; padding-bottom:4px; } .tabs .off { color:#7e98a6; padding-bottom:4px; }
+  .sec { padding:8px 12px 6px; border-top:1px solid rgba(53,224,255,.12); }
+  .lab { color:#7e98a6; font-size:10px; font-weight:700; letter-spacing:.7px; margin-bottom:4px; display:flex; justify-content:space-between; }
+  .row { display:flex; align-items:center; gap:8px; margin:5px 0; min-height:20px; }
+  .name { width:150px; } .help { color:#7e98a6; font-size:10px; margin-left:158px; margin-top:-3px; }
+  .tog { width:30px; height:14px; border-radius:7px; background:#35e0ff; position:relative; display:inline-block; }
+  .tog::after { content:""; position:absolute; right:2px; top:2px; width:10px; height:10px; border-radius:50%; background:#07101a; }
+  .tog.offt { background:#2a3a48; } .tog.offt::after { left:2px; right:auto; background:#7e98a6; }
+  .seg { display:inline-flex; border:1px solid rgba(53,224,255,.5); } .seg span { padding:1px 8px; font-size:10px; font-weight:700; color:#7e98a6; }
+  .seg .s { background:rgba(53,224,255,.2); color:#35e0ff; }
+  .field { flex:1; border-bottom:1px solid rgba(53,224,255,.45); padding:1px 4px; color:#e0eef5; font-family:Consolas, monospace; font-size:11px; background:rgba(53,224,255,.05); }
+  .mini { border:1px solid rgba(53,224,255,.6); color:#35e0ff; padding:0 6px; font-size:10px; font-weight:700; }
+  .lock { color:#7e98a6; font-family:Consolas, monospace; font-size:11px; flex:1; }
+  .adv { color:#35e0ff; font-size:10px; font-weight:700; letter-spacing:.5px; }
+  .note { color:#3ce68a; font-size:10px; }
+</style>
+
+<div class="win">
+  <div class="title"><span class="dot"></span><b>SCDASHBOARD</b><span class="dim">v0.1.2 · LIVE</span><span class="x">— ✕</span></div>
+  <div class="tabs"><span class="off">ESTADO</span><span class="on">AJUSTES</span><span class="off">CAPTURAS</span></div>
+
+  <div class="sec"><div class="lab"><span>APLICACIÓN</span><span class="note">✓ guardado</span></div>
+    <div class="row"><span class="name">Arrancar con Windows</span><span class="tog"></span></div>
+    <div class="help">Arranca escondida en la bandeja.</div></div>
+
+  <div class="sec"><div class="lab"><span>JUEGO</span></div>
+    <div class="row"><span class="name">Instalación</span><span class="seg"><span class="s">AUTO</span><span>LIVE</span><span>PTU</span></span></div>
+    <div class="row"><span class="name">Carpeta LIVE</span><span class="field">C:\Roberts Space Industries\StarCitizen\LIVE</span><span class="mini">📁</span></div>
+    <div class="row"><span class="name">Carpeta PTU</span><span class="field">E:\Roberts Space Industries\StarCitizen\PTU</span><span class="mini">📁</span></div></div>
+
+  <div class="sec"><div class="lab"><span>OVERLAY</span><span class="adv">AVANZADO ▸</span></div>
+    <div class="row"><span class="name">Mostrar overlay</span><span class="tog"></span></div>
+    <div class="row"><span class="name">Disposición</span><span class="seg"><span>COMPLETA</span><span class="s">COMPACTA</span></span></div>
+    <div class="row"><span class="name">Posición</span><span class="lock">2140, 600 (se cambia arrastrando con Ctrl+Alt)</span><span class="mini">RECOLOCAR</span></div></div>
+
+  <div class="sec"><div class="lab"><span>TELEMETRÍA Y GAME.LOG</span><span class="adv">AVANZADO ▸</span></div>
+    <div class="row"><span class="name">Conectar al arrancar</span><span class="tog"></span></div>
+    <div class="row"><span class="name">Leer el Game.log</span><span class="tog offt"></span></div></div>
+
+  <div class="sec"><div class="lab"><span>GRUPO (REALTIME)</span><span class="adv">AVANZADO ▸</span></div>
+    <div class="row"><span class="name">Conectar al grupo</span><span class="tog"></span></div>
+    <div class="row"><span class="name">Mi nombre</span><span class="field">(el del juego)</span></div>
+    <div class="row"><span class="name">Clave de Supabase</span><span class="field">sb_publishable_••••••••••••</span><span class="mini">PEGAR</span><span class="mini">VER</span></div>
+    <div class="row"><span class="name">URL de Supabase</span><span class="field">https://••••.supabase.co</span></div>
+    <div class="row"><span class="name">Canal · evento</span><span class="lock">scdashboard · scdashboard-event 🔒 lo fija el grupo</span></div>
+    <div class="row"><span class="name">Intervalos</span><span class="lock">1 s · 30 s · 120 s 🔒 lo fija el grupo</span></div></div>
+</div>
+
+<p class="subtitle" style="margin-top:12px">Propuestas mías (corrígelas): los cambios se guardan al momento (sin Aceptar/Cancelar) y se aplican en caliente; lo raro (dirección 127.0.0.1:2942, Hz de refresco, intervalos del Game.log) queda bajo <b>AVANZADO ▸</b>; desaparece <code>ui.frame_log_max_lines</code> (era del volcado de depuración).</p>

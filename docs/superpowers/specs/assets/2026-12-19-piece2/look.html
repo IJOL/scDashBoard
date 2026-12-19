@@ -1,0 +1,92 @@
+<h2>Pieza 2 — ¿Qué acabado quieres para la ventana principal?</h2>
+<p class="subtitle">La misma pestaña <b>ESTADO</b> con tres acabados. Todo se dibuja con nuestro toolkit (el mismo estilo que el overlay); cambia el fondo de la ventana. El fondo de rayas imita lo que hay detrás (el juego o el escritorio).</p>
+
+<style>
+  .bg { background: repeating-linear-gradient(135deg, #2b3a55 0 22px, #1d2738 22px 44px), linear-gradient(#3a5a7a, #11161f);
+        background-blend-mode: overlay; padding: 18px; border-radius: 6px; }
+  .win { width: 360px; font-family: "Segoe UI", sans-serif; color: #e0eef5; font-size: 12px;
+         clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+         border: 1px solid rgba(53,224,255,.55); }
+  .glass   { background: rgba(7,11,17,.68); }
+  .acrylic { background: rgba(20,28,40,.55); backdrop-filter: blur(14px) saturate(1.3); -webkit-backdrop-filter: blur(14px); border-radius: 8px; clip-path: none; border-color: rgba(255,255,255,.18); }
+  .solid   { background: #0b1119; }
+  .title { display:flex; align-items:center; gap:8px; padding:8px 10px; border-bottom:1px solid rgba(53,224,255,.22); }
+  .title b { color:#35e0ff; letter-spacing:.5px; }
+  .dot { width:8px; height:8px; border-radius:50%; background:#3ce68a; display:inline-block; }
+  .tabs { display:flex; gap:14px; padding:6px 10px 0; font-weight:700; letter-spacing:.6px; font-size:11px; }
+  .tabs .on { color:#35e0ff; border-bottom:2px solid #35e0ff; padding-bottom:4px; }
+  .tabs .off { color:#7e98a6; padding-bottom:4px; }
+  .sec { padding:8px 10px; border-top:1px solid rgba(53,224,255,.12); }
+  .lab { color:#7e98a6; font-size:10px; font-weight:700; letter-spacing:.6px; }
+  .row { display:flex; justify-content:space-between; align-items:center; margin:4px 0; }
+  .tog { width:30px; height:14px; border-radius:7px; background:#35e0ff; position:relative; display:inline-block; }
+  .tog::after { content:""; position:absolute; right:2px; top:2px; width:10px; height:10px; border-radius:50%; background:#07101a; }
+  .tog.offt { background:#2a3a48; } .tog.offt::after { left:2px; right:auto; background:#7e98a6; }
+  .btn { border:1px solid rgba(53,224,255,.6); color:#35e0ff; padding:2px 8px; font-size:11px; font-weight:700; }
+  .amber { color:#ffb000; } .red { color:#ff3b30; } .dim { color:#7e98a6; }
+  .x { margin-left:auto; color:#7e98a6; }
+</style>
+
+<div class="cards">
+  <div class="card" data-choice="translucent" onclick="toggleSelect(this)">
+    <div class="card-image bg">
+      <div class="win glass">
+        <div class="title"><span class="dot"></span><b>SCDASHBOARD</b><span class="dim">v0.1.2 · LIVE</span><span class="x">— ✕</span></div>
+        <div class="tabs"><span class="on">ESTADO</span><span class="off">AJUSTES</span><span class="off">CAPTURAS</span></div>
+        <div class="sec"><div class="lab">TELEMETRÍA</div>
+          <div class="row"><span>Conectada a 127.0.0.1:2942</span><span class="tog"></span></div>
+          <div class="row"><span class="dim">Nyx › People's Service Station Alpha</span><span class="dim">use1b-010</span></div></div>
+        <div class="sec"><div class="lab">GRUPO (REALTIME)</div>
+          <div class="row"><span>Pepe · TITAN · FLYING</span><span class="dim">euw1b-230</span></div>
+          <div class="row"><span>Ana · ON FOOT · <span class="amber">CS 2</span></span><span class="amber">euw1b-117</span></div></div>
+        <div class="sec"><div class="lab">OVERLAY</div>
+          <div class="row"><span>Visible · compacto</span><span class="tog"></span></div></div>
+        <div class="sec"><div class="row"><span class="btn">● GRABAR</span><span class="btn">▶ REPRODUCIR…</span></div></div>
+      </div>
+    </div>
+    <div class="card-body"><h3>A · Translúcida como el overlay</h3>
+      <p>Fondo oscuro semitransparente, esquinas cortadas, borde cian. Se ve lo de detrás sin difuminar. Es exactamente el lenguaje del overlay.</p></div>
+  </div>
+
+  <div class="card" data-choice="acrylic" onclick="toggleSelect(this)">
+    <div class="card-image bg">
+      <div class="win acrylic">
+        <div class="title"><span class="dot"></span><b>SCDASHBOARD</b><span class="dim">v0.1.2 · LIVE</span><span class="x">— ✕</span></div>
+        <div class="tabs"><span class="on">ESTADO</span><span class="off">AJUSTES</span><span class="off">CAPTURAS</span></div>
+        <div class="sec"><div class="lab">TELEMETRÍA</div>
+          <div class="row"><span>Conectada a 127.0.0.1:2942</span><span class="tog"></span></div>
+          <div class="row"><span class="dim">Nyx › People's Service Station Alpha</span><span class="dim">use1b-010</span></div></div>
+        <div class="sec"><div class="lab">GRUPO (REALTIME)</div>
+          <div class="row"><span>Pepe · TITAN · FLYING</span><span class="dim">euw1b-230</span></div>
+          <div class="row"><span>Ana · ON FOOT · <span class="amber">CS 2</span></span><span class="amber">euw1b-117</span></div></div>
+        <div class="sec"><div class="lab">OVERLAY</div>
+          <div class="row"><span>Visible · compacto</span><span class="tog"></span></div></div>
+        <div class="sec"><div class="row"><span class="btn">● GRABAR</span><span class="btn">▶ REPRODUCIR…</span></div></div>
+      </div>
+    </div>
+    <div class="card-body"><h3>B · Cristal de Windows 11</h3>
+      <p>Lo de detrás se ve difuminado (Acrylic, lo pone Windows). Esquinas redondeadas del sistema. Más legible que A sobre fondos movidos; se parece menos al overlay.</p></div>
+  </div>
+
+  <div class="card" data-choice="solid" onclick="toggleSelect(this)">
+    <div class="card-image bg">
+      <div class="win solid">
+        <div class="title"><span class="dot"></span><b>SCDASHBOARD</b><span class="dim">v0.1.2 · LIVE</span><span class="x">— ✕</span></div>
+        <div class="tabs"><span class="on">ESTADO</span><span class="off">AJUSTES</span><span class="off">CAPTURAS</span></div>
+        <div class="sec"><div class="lab">TELEMETRÍA</div>
+          <div class="row"><span>Conectada a 127.0.0.1:2942</span><span class="tog"></span></div>
+          <div class="row"><span class="dim">Nyx › People's Service Station Alpha</span><span class="dim">use1b-010</span></div></div>
+        <div class="sec"><div class="lab">GRUPO (REALTIME)</div>
+          <div class="row"><span>Pepe · TITAN · FLYING</span><span class="dim">euw1b-230</span></div>
+          <div class="row"><span>Ana · ON FOOT · <span class="amber">CS 2</span></span><span class="amber">euw1b-117</span></div></div>
+        <div class="sec"><div class="lab">OVERLAY</div>
+          <div class="row"><span>Visible · compacto</span><span class="tog"></span></div></div>
+        <div class="sec"><div class="row"><span class="btn">● GRABAR</span><span class="btn">▶ REPRODUCIR…</span></div></div>
+      </div>
+    </div>
+    <div class="card-body"><h3>C · Opaca oscura</h3>
+      <p>Mismo estilo, fondo sólido. La más legible y la más sencilla de construir; no transparenta nada.</p></div>
+  </div>
+</div>
+
+<p class="subtitle" style="margin-top:14px">Las tres comparten: sin barra de título de Windows (la nuestra, arrastrable), pestañas <b>ESTADO · AJUSTES · CAPTURAS</b>, interruptores y botones dibujados, y vive en la bandeja. Elige una (o dime qué mezclarías) y responde en el terminal.</p>
