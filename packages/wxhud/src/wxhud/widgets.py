@@ -379,7 +379,8 @@ class Segmented(_Themed):
         for i, option in enumerate(self.options):
             bx, bw = edges[i], edges[i + 1] - edges[i]
             if i == self._index:
-                painter.rect(bx, y, bw, h, fill=with_alpha(theme.cyan, 0.2))
+                # through _colour, so a disabled control halves it too (94)
+                painter.rect(bx, y, bw, h, fill=self._colour(with_alpha(theme.cyan, 0.2)))
                 colour = self._colour(theme.cyan)
             else:
                 colour = self._colour(theme.dim)
@@ -387,7 +388,8 @@ class Segmented(_Themed):
             painter.text(bx + bw / 2, _baseline(self.rect, size), fitted, size,
                          colour, 400, "c")
         # one border at half CYAN around the whole control: a full-strength
-        # one would count as CYAN in every third of the control
-        painter.rect(x, y, w - 1, h - 1, stroke=with_alpha(theme.cyan, 0.5), sw=1)
+        # one would count as CYAN in every third of the control; through
+        # _colour so the disabled look halves it too (94)
+        painter.rect(x, y, w - 1, h - 1, stroke=self._colour(with_alpha(theme.cyan, 0.5)), sw=1)
         if self.focused:
             painter.rect(x + 1, y + 1, w - 3, h - 3, stroke=theme.cyan, sw=1)
