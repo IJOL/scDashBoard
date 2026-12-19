@@ -131,7 +131,10 @@ class StatusDot(_Themed):
         theme = painter.theme
         colour = self._colour(getattr(theme, self.STATES.get(self.state, "dim")))
         x, y, w, h = self.rect
-        painter.circle(x + w / 2, y + h / 2, min(w, h) / 2, fill=colour)
+        # an 8 px dot at the start of the rect, centred vertically: a stretch
+        # row must not centre it across the window (item 97)
+        d = min(w, h, 8.0)
+        painter.circle(x + d / 2, y + h / 2, d / 2, fill=colour)
 
 
 class Bar(_Themed):
@@ -281,18 +284,22 @@ class Toggle(_Themed):
     def paint(self, painter):
         theme = painter.theme
         x, y, w, h = self.rect
-        radius = h / 2
+        # the 30 x 14 pill at the start of the rect, centred vertically: a
+        # stretch row must not spread it across the window (item 97)
+        pw, ph = min(w, 30.0), min(h, 14.0)
+        py = y + (h - ph) / 2
+        radius = ph / 2
         if self._value:
-            painter.rect(x, y, w, h, fill=self._colour(theme.cyan), radius=radius)
+            painter.rect(x, py, pw, ph, fill=self._colour(theme.cyan), radius=radius)
             knob = self._colour(theme.dark)
-            cx = x + w - radius
+            cx = x + pw - radius
         else:
-            painter.rect(x, y, w, h, fill=self._colour(_slate(theme)), radius=radius)
+            painter.rect(x, py, pw, ph, fill=self._colour(_slate(theme)), radius=radius)
             knob = self._colour(theme.dim)
             cx = x + radius
-        painter.circle(cx, y + h / 2, radius - 3, fill=knob)
+        painter.circle(cx, py + ph / 2, radius - 3, fill=knob)
         if self.focused:
-            painter.rect(x + 1, y + 1, w - 2, h - 2, stroke=theme.cyan, sw=1)
+            painter.rect(x, py, pw - 1, ph - 1, stroke=theme.cyan, sw=1)
 
 
 class Segmented(_Themed):

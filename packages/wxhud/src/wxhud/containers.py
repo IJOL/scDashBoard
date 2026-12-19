@@ -19,6 +19,8 @@ TITLE_H = 18.0    # the section title row
 PAD = 10.0
 LABEL_GAP = 16.0  # the mockup's gaps between tab labels
 FIRST_LABEL = 12.0
+ROW_GAP = 5.0     # the mockup's space between the section's rows
+BOTTOM_PAD = 6.0  # the mockup's room below the section's last row
 
 
 class Tabs(Widget):
@@ -56,12 +58,15 @@ class Tabs(Widget):
 
     def measure(self, painter, width):
         theme = painter.theme
-        labels = sum(painter.text_width(label.upper(), theme.size_small, 700)
-                     for label, _page in self.pages)
-        pages = max((page.measure(painter, width)[1] for _label, page in self.pages),
-                    default=0)
-        return (labels + FIRST_LABEL + LABEL_GAP * (len(self.pages) - 1),
-                HEADER_H + pages)
+        header = (labels := sum(painter.text_width(label.upper(), theme.size_small, 700)
+                                for label, _page in self.pages)
+                  + FIRST_LABEL + LABEL_GAP * (len(self.pages) - 1))
+        pages_w = max((page.measure(painter, width)[0] for _label, page in self.pages),
+                      default=0)
+        pages_h = max((page.measure(painter, width)[1] for _label, page in self.pages),
+                      default=0)
+        # a Tabs placed by its natural size must not squeeze its pages
+        return (max(header, pages_w), HEADER_H + pages_h)
 
     def layout(self, x, y, w, h):
         self.rect = (x, y, w, h)
@@ -114,6 +119,9 @@ class Tabs(Widget):
             if i == self._index:
                 # the underline: 2 px of CYAN as wide as the label
                 painter.rect(left, baseline + 2.0, right - left, 2, fill=theme.cyan)
+        if self.focused:
+            # the header answers Left/Right: a keyboard user must see it
+            painter.rect(x, y, w - 1, HEADER_H - 1, stroke=theme.cyan, sw=1)
         super().paint(painter)
 
 
@@ -138,16 +146,20 @@ class Section(Widget):
     def _theme_of(self):
         return self.surface.theme if self.surface is not None else DEFAULT_THEME
 
+    def _groups(self):
+        """The plain rows first, then the advanced ones when expanded."""
+        groups = [self.children[:len(self.children) - len(self._advanced)]]
+        if self._expanded:
+            groups.append(self._advanced)
+        return groups
+
     def measure(self, painter, width):
         theme = painter.theme
         inner = width - 2 * PAD
-        heights = [1 + TITLE_H]
+        heights = [1 + TITLE_H + BOTTOM_PAD]
         widths = [0]
-        groups = [self.children[:len(self.children) - len(self._advanced)]]
-        groups.append(self._advanced)
-        for group in groups:
-            if group is self._advanced and not self._expanded:
-                continue
+        for group in self._groups():
+            heights.append(ROW_GAP * max(0, len(group) - 1))
             for child in group:
                 w, h = child.measure(painter, inner)
                 heights.append(h)
@@ -159,12 +171,10 @@ class Section(Widget):
         theme = self._theme_of()
         inner = w - 2 * PAD
         cursor = y + 1 + TITLE_H
-        groups = [self.children[:len(self.children) - len(self._advanced)]]
-        groups.append(self._advanced)
-        for group in groups:
-            if group is self._advanced and not self._expanded:
-                continue
-            for child in group:
+        for group in self._groups():
+            for i, child in enumerate(group):
+                if i:
+                    cursor += ROW_GAP
                 cw, ch = child.measure(measuring_painter(theme), inner)
                 child.layout(x + PAD, cursor, inner, ch)
                 cursor += ch
@@ -180,7 +190,7 @@ class Section(Widget):
             self.surface.invalidate()
 
     def _link_span(self, painter, theme):
-        width = painter.text_width(self._link_text(theme), theme.size_label, 400)
+        width = painter.text_width(self._link_text(theme), theme.size_label, 700)
         right = self.rect[0] + self.rect[2] - PAD
         return right - width, right
 
@@ -207,6 +217,7 @@ class Section(Widget):
                      theme.dim, 700, "l")
         if self._advanced:
             link_left, link_right = self._link_span(painter, theme)
+            # the mockup's link: CYAN and bold (`.adv`), not a DIM whisper
             painter.text(link_right, y + 1 + 13.0, self._link_text(theme),
-                         theme.size_label, theme.dim, 400, "r")
+                         theme.size_label, theme.cyan, 700, "r")
         super().paint(painter)
