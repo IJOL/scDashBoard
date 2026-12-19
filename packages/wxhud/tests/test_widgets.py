@@ -45,6 +45,8 @@ Rules added by the review of task 4 (section 10, items 90-93):
 - At its natural size a Segmented shows every option in full (item 92).
 - A Bar given None draws empty; a disabled widget with an RGBA colour still
   paints (item 93).
+- A disabled Segmented halves its tint and its border like every other
+  colour (item 94).
 
 Run from the repo root:
     .venv\Scripts\python.exe -B packages\wxhud\tests\test_widgets.py
@@ -512,6 +514,15 @@ try:
 except Exception:  # noqa: BLE001
     rgba_ok = False
 check("a disabled widget with an RGBA colour still paints", rgba_ok)
+
+lit, dull = Segmented(["AAA", "BBB"]), Segmented(["AAA", "BBB"])
+surface = board((lit, 20, 20), (dull, 20, 60), size=(200, 100))
+dull.set_enabled(False)
+bmp = paint(surface)
+lit_tint = pixel(bmp, int(lit.rect[0] + 3), int(lit.rect[1] + 3))
+dull_tint = pixel(bmp, int(dull.rect[0] + 3), int(dull.rect[1] + 3))
+check("a disabled Segmented halves its tint too (item 94)",
+      0 < distance(dull_tint, T.background) < 0.75 * distance(lit_tint, T.background), (lit_tint, dull_tint))
 
 print()
 if failures:
