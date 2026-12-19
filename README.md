@@ -121,6 +121,25 @@ recorded data:
 
 Captures live in `captures/` and are never committed (game data).
 
+### Realtime without the group
+
+`tools\realtime_tester.py` keeps fake pilots on the real Supabase realtime,
+on a private channel, so the participants view can be checked without
+involving anyone. Any number of pilots (`--pilots N`, default 2) sit on the
+app's shard, on others, or both (`--shards same|different|mixed`), and
+their status, shields, hull, mission, location, CrimeStat and armistice
+keep changing; `--malformed` also sends broken broadcasts. The tester
+prints what the app broadcasts, so both directions are proven.
+
+1. With the game closed, give the app frames to broadcast:
+   `.venv\Scripts\python.exe tools\replay_server.py --capture captures\session-02.jsonl`
+2. Start the app on the test channel:
+   `.venv\Scripts\python.exe src\gui.py --realtime-channel scdashboard-test`
+3. `.venv\Scripts\python.exe tools\realtime_tester.py`
+
+The tester refuses the group's channel and never writes the configuration;
+realtime must be configured (project URL and publishable key) as usual.
+
 ## Layout
 
 ```

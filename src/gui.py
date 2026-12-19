@@ -77,6 +77,16 @@ def guard_single_instance(acquire=acquire_instance, notify=_native_warning) -> b
     return False
 
 
+def realtime_channel_override(argv) -> str | None:
+    """`--realtime-channel <name>`: run realtime on a test channel of its own
+    for this run (tools/realtime_tester.py), instead of the group's channel."""
+    if "--realtime-channel" not in argv:
+        return None
+    index = argv.index("--realtime-channel")
+    name = argv[index + 1].strip() if index + 1 < len(argv) else ""
+    return name if name and not name.startswith("--") else None
+
+
 def updater_entry(argv, own_exe, notify=_native_message, runner=run_updater_mode) -> int:
     """Run the updater copy; tell the user when the update could not be applied."""
     code = runner(argv, own_exe)
@@ -240,7 +250,7 @@ def main():
     if config.get("realtime.enabled", False):
         from helpers.core.channels import PARTICIPANTS_CHANNEL
         from helpers.realtime.bridge import RealtimeBridge
-        realtime_bridge = RealtimeBridge(bus, config)
+        realtime_bridge = RealtimeBridge(bus, config, channel_override=realtime_channel_override(sys.argv))
         realtime_bridge.start()
         if overlay is not None:
             def _on_participants(message):

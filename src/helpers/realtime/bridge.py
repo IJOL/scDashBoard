@@ -70,9 +70,12 @@ DROP_LOG_INTERVAL_S = 60.0
 class RealtimeBridge:
     """One instance per application; owns the realtime thread."""
 
-    def __init__(self, bus, config: ConfigManager | None = None):
+    def __init__(self, bus, config: ConfigManager | None = None, channel_override: str | None = None):
         self._bus = bus
         self._config = config or ConfigManager.get_instance()
+        # A test channel for this run only (gui --realtime-channel, used with
+        # tools/realtime_tester.py): it beats the group's shared channel.
+        self._channel_override = (channel_override or "").strip() or None
         self._load_settings()
 
         self._stop = threading.Event()
@@ -99,6 +102,10 @@ class RealtimeBridge:
         self._key = (config.get("realtime.supabase_key", "") or "").strip()
         self._url_override = (config.get("realtime.supabase_url", "") or "").strip()
         self._channel_name = (config.get("realtime.channel", "") or "").strip() or "scdashboard"
+        if self._channel_override:
+            log.warning("realtime: test channel %r instead of the group's %r",
+                        self._channel_override, self._channel_name)
+            self._channel_name = self._channel_override
         self._event = (config.get("realtime.event", "") or "").strip() or "scdashboard-event"
         self._fallback_handle = (config.get("realtime.username", "") or "").strip() or "Unknown"
         self._broadcast_interval = float(config.get("realtime.broadcast_interval_s", 1.0))

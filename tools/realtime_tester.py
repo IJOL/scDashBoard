@@ -1,0 +1,356 @@
+r"""Fake pilots on the real Supabase realtime, on a private test channel.
+
+Keeps the illusion of other pilots for the app without involving anyone
+else (user, 2026-12-19): any number of pilots join a channel of their own,
+each with presence, pings and a player_state every second whose status,
+shields, hull, mission, location, CrimeStat and armistice keep changing,
+on the app's shard or on others. What the app broadcasts is printed, so
+both directions of the realtime path are proven.
+
+Start the app on the same channel:
+    .venv\Scripts\python.exe src\gui.py --realtime-channel scdashboard-test
+and, with the game closed, give it frames to broadcast with the replay:
+    .venv\Scripts\python.exe tools\replay_server.py --capture captures\session-02.jsonl
+
+usage:
+    python tools\realtime_tester.py                         2 pilots, mixed shards
+    python tools\realtime_tester.py --pilots 5 --shards different
+    python tools\realtime_tester.py --malformed             also send broken broadcasts
+
+URL, key, event and rates come from the app's own configuration and the
+group's shared settings, so the pilots talk exactly like the app; the
+tester never writes the configuration. The group's channel is refused:
+nobody else must see test pilots. Ctrl+C stops it with a summary.
+"""
+
+import argparse
+import asyncio
+import datetime
+import json
+import math
+import sys
+import time
+from pathlib import Path
+
+SRC = Path(__file__).resolve().parents[1] / "src"
+if str(SRC) not in sys.path:
+    sys.path.insert(0, str(SRC))
+
+DEFAULT_CHANNEL = "scdashboard-test"
+GROUP_DEFAULT_CHANNEL = "scdashboard"   # the group channel of the configuration template
+LIVE_SHARD = "pub_euw1b_13459838_230"   # a LIVE shard id as the Game.log writes it
+MAX_PILOTS = 20                          # one realtime connection each
+STEP_S = 6.0                             # a pilot changes status every few seconds
+PHASE_S = 7.0                            # pilots are out of step with each other
+PILOT_PREFIX = "TestPilot_"
+
+
+# --- what the pilots send -------------------------------------------------------
+
+FIGHTER_STATUSES = ("FLYING", "QUANTUM", "FLYING", "UNDER FIRE", "MISSILE", "FLYING", "LANDED")
+
+
+def _fighter(u: float) -> dict:
+    step = int(u // STEP_S)
+    wave = 0.5 + 0.5 * math.sin(u / 3.0)
+    status = FIGHTER_STATUSES[step % len(FIGHTER_STATUSES)]
+    hit = status in ("UNDER FIRE", "MISSILE")
+    return {
+        "cls": "AEGS_Gladius",
+        "faces": [round(wave * (0.3 if hit else 1.0), 4), round(1.0 - wave / 2, 4), 1.0, round(0.4 + wave / 2, 4)],
+        "hull": round(max(0.2, 1.0 - (u % 180) / 300), 4),
+        "health": 100.0,
+        "status": status,
+        "mission": ["Bounty Hunt", "Eliminate the target near Hurston"],
+        "location": "Stanton › Hurston",
+        "crime_stat": 0,
+        "armistice": False,
+    }
+
+
+def _on_foot(u: float) -> dict:
+    step = int(u // STEP_S)
+    return {
+        "cls": "",
+        "faces": [],
+        "hull": 0.0,
+        "health": round(55 + 45 * (0.5 + 0.5 * math.sin(u / 5.0)), 2),
+        "status": "ON FOOT",
+        "mission": None,
+        "location": "Pyro › Ruin Station",
+        "crime_stat": 1 + step % 5,
+        "armistice": True,
+    }
+
+
+def _hauler(u: float) -> dict:
+    step = int(u // STEP_S)
+    return {
+        "cls": "RSI_Constellation_Taurus",
+        "faces": [round(0.6 + 0.4 * math.sin(u / 4.0), 4)],  # one bubble face
+        "hull": 0.92,
+        "health": 100.0,
+        "status": ("LANDED", "QUANTUM", "FLYING")[step % 3],
+        "mission": ["A very long cargo contract title that will not fit its column",
+                    "Deliver the cargo to People's Service Station Alpha"],
+        "location": "Nyx › People's Service Station Alpha",
+        "crime_stat": 0,
+        "armistice": step % 3 == 0,
+    }
+
+
+def _escort(u: float) -> dict:
+    step = int(u // STEP_S)
+    status = ("FLYING", "UNDER FIRE", "FLYING", "QUANTUM")[step % 4]
+    level = round(0.35 if status == "UNDER FIRE" else 0.85, 4)
+    return {
+        "cls": "DRAK_Cutlass_Black",
+        "faces": [level, 0.9, level, 0.9],
+        "hull": round(0.7 + 0.25 * math.cos(u / 7.0), 4),
+        "health": 100.0,
+        "status": status,
+        "mission": ["Escort", "Protect the convoy to Area18"],
+        "location": "ArcCorp › Area18",
+        "crime_stat": 2 if status == "UNDER FIRE" else 0,
+        "armistice": False,
+    }
+
+
+PROFILES = (_fighter, _on_foot, _hauler, _escort)
+
+
+def pilot_shard(index: int, shard_mode: str, app_shard: str) -> str:
+    """The shard pilot `index` claims: the app's (or a LIVE one before the app
+    is heard), one of its own, or alternating for "mixed"."""
+    home = app_shard or LIVE_SHARD
+    elsewhere = f"pub_euw1b_13459838_{301 + index}"
+    if shard_mode == "same":
+        return home
+    if shard_mode == "different":
+        return elsewhere
+    return home if index % 2 == 0 else elsewhere
+
+
+def pilot_states(count: int, t: float, shard_mode: str = "mixed", app_shard: str = "") -> list:
+    """[(handle, player_state)] for `count` pilots at `t` seconds into the run."""
+    states = []
+    for index in range(count):
+        handle = f"{PILOT_PREFIX}{index + 1}"
+        fields = PROFILES[index % len(PROFILES)](t + index * PHASE_S)
+        states.append((handle, {"type": "player_state", "handle": handle,
+                                "shard": pilot_shard(index, shard_mode, app_shard), **fields}))
+    return states
+
+
+def malformed_payloads(handle: str) -> list:
+    """Broadcasts a broken client could send; the app must drop or clean them."""
+    return [
+        {"username": handle, "event_data": ["not", "an", "object"]},
+        {"username": ["not", "text"], "event_data": {"type": "ping"}},
+        {"username": handle, "event_data": {"type": "player_state", "hull": "x", "faces": "abc", "health": [1]}},
+    ]
+
+
+def envelope(handle: str, event_data: dict) -> dict:
+    return {"username": handle, "timestamp": datetime.datetime.now().isoformat(), "event_data": event_data}
+
+
+# --- what the tester reads -------------------------------------------------------
+
+def refuse_channel(channel: str, group_channel: str) -> str:
+    """Why the tester must not use `channel`, or "" when it is a private one."""
+    name = (channel or "").strip()
+    if not name:
+        return "the channel name is empty"
+    if name in {(group_channel or "").strip(), GROUP_DEFAULT_CHANNEL}:
+        return f"{name!r} is the group's channel: the test pilots would show up for everyone"
+    return ""
+
+
+def parse_broadcast(payload):
+    """What a received broadcast says, or None when it is not a readable one."""
+    try:
+        data = payload.get("payload") or payload
+        sender = data.get("username")
+        event_data = data.get("event_data") or {}
+    except AttributeError:
+        return None
+    if not isinstance(sender, str) or not isinstance(event_data, dict):
+        return None
+    return {"sender": sender, "type": event_data.get("type"), "status": event_data.get("status"),
+            "location": event_data.get("location"), "shard": event_data.get("shard"),
+            "hull": event_data.get("hull")}
+
+
+def load_settings() -> dict:
+    """URL, key, event, rates and the group's channel, as the app reads them.
+    The shared values are fetched but never written to the configuration."""
+    from helpers.core.config_utils import TEMPLATE_PATH, ConfigManager
+    from helpers.core.shared_config import SharedConfigError, fetch_shared, shared_defaults, validate_shared
+    from helpers.realtime.payload import resolve_supabase_url
+
+    config = ConfigManager.get_instance()
+    key = (config.get("realtime.supabase_key", "") or "").strip()
+    url = resolve_supabase_url(key, config.get("realtime.supabase_url", "") or "")
+    shared = {}
+    if key and url:
+        try:
+            template = json.loads(Path(TEMPLATE_PATH).read_text(encoding="utf-8"))
+            shared = validate_shared(fetch_shared(url, key), shared_defaults(template))
+        except SharedConfigError as exc:
+            print(f"warning: group settings not read ({exc}); using the configured ones", flush=True)
+
+    def setting(path, default):
+        return shared.get(path, config.get(path, default))
+
+    return {
+        "url": url, "key": key,
+        "event": (setting("realtime.event", "") or "").strip() or "scdashboard-event",
+        "group_channel": (setting("realtime.channel", "") or "").strip() or GROUP_DEFAULT_CHANNEL,
+        "interval": float(setting("realtime.broadcast_interval_s", 1.0)),
+        "heartbeat": float(setting("realtime.heartbeat_interval_s", 30)),
+    }
+
+
+# --- the run -----------------------------------------------------------------------
+
+async def _subscribe(channel, timeout: float = 15.0):
+    done = asyncio.Event()
+    failed = []
+
+    def on_subscribe(status, err=None):
+        if status != "SUBSCRIBED":
+            failed.append((status, err))
+        done.set()
+
+    await channel.subscribe(on_subscribe)
+    await asyncio.wait_for(done.wait(), timeout)
+    if failed:
+        raise RuntimeError(f"subscribe failed: {failed[0][0]} {failed[0][1]}")
+
+
+async def run(args, settings, stats):
+    from supabase import AsyncClientOptions, create_async_client
+
+    handles = [handle for handle, _ in pilot_states(args.pilots, 0.0)]
+    app_shard = {"value": ""}
+    last_printed = {}
+
+    def on_broadcast(payload):
+        # Never let a message end the tester's own receive loop.
+        try:
+            heard = parse_broadcast(payload)
+            if heard is None:
+                stats["odd"] += 1
+                return
+            sender = heard["sender"]
+            if sender.startswith(PILOT_PREFIX):
+                return
+            stats["received"] += 1
+            stats["senders"][sender] = stats["senders"].get(sender, 0) + 1
+            if heard["type"] == "player_state" and isinstance(heard["shard"], str) and heard["shard"]:
+                app_shard["value"] = heard["shard"]
+            now = time.monotonic()
+            if now - last_printed.get(sender, -1e9) >= args.print_every:
+                last_printed[sender] = now
+                print(f"<- {sender}: {heard['type']} status={heard['status']} "
+                      f"location={heard['location']!r} shard={heard['shard']} hull={heard['hull']}", flush=True)
+        except Exception as exc:
+            print(f"warning: could not read a broadcast: {exc!r}", flush=True)
+
+    def on_presence(channel):
+        try:
+            online = set(channel.presence.state.keys())
+        except Exception:
+            return
+        if online != stats["online"]:
+            stats["online"] = online
+            others = sorted(key for key in online if not key.startswith(PILOT_PREFIX))
+            print(f"presence: {len(online)} online; besides the pilots: {others or 'nobody yet'}", flush=True)
+
+    clients = []
+    try:
+        for index, handle in enumerate(handles):
+            client = await create_async_client(settings["url"], settings["key"],
+                                               options=AsyncClientOptions(schema="public"))
+            await client.realtime.connect()
+            channel = client.realtime.channel(
+                args.channel, {"config": {"presence": {"key": handle}, "broadcast": {"self": False}}})
+            clients.append((handle, client, channel))
+            if index == 0:
+                channel.on_broadcast(event=settings["event"], callback=on_broadcast)
+                channel.on_presence_sync(lambda channel=channel: on_presence(channel))
+            await _subscribe(channel)
+            await channel.track({"handle": handle, "status": "online"})
+            print(f"joined {args.channel!r} as {handle}", flush=True)
+
+        start = time.monotonic()
+        last_ping = last_malformed = -1e9
+        while args.seconds <= 0 or time.monotonic() - start < args.seconds:
+            t = time.monotonic() - start
+            states = dict(pilot_states(args.pilots, t, args.shards, app_shard["value"]))
+            for handle, _client, channel in clients:
+                await channel.send_broadcast(settings["event"], envelope(handle, states[handle]))
+                stats["sent"] += 1
+            if t - last_ping >= settings["heartbeat"]:
+                last_ping = t
+                for handle, _client, channel in clients:
+                    await channel.send_broadcast(settings["event"], envelope(handle, {"type": "ping"}))
+            if args.malformed and t - last_malformed >= 10.0:
+                last_malformed = t
+                for bad in malformed_payloads(handles[0]):
+                    await clients[0][2].send_broadcast(settings["event"], bad)
+                stats["malformed"] += 3
+                print("-> sent 3 malformed broadcasts; the app must drop them and keep receiving", flush=True)
+            await asyncio.sleep(settings["interval"])
+    finally:
+        for _handle, client, channel in clients:
+            try:
+                await channel.unsubscribe()
+            except Exception:
+                pass
+            try:
+                await client.realtime.close()
+            except Exception:
+                pass
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--pilots", type=int, default=2, help=f"how many fake pilots, 1..{MAX_PILOTS} (default 2)")
+    parser.add_argument("--shards", choices=("same", "different", "mixed"), default="mixed",
+                        help="the pilots' shards: the app's, their own, or alternating (default mixed)")
+    parser.add_argument("--channel", default=DEFAULT_CHANNEL,
+                        help=f"private test channel (default {DEFAULT_CHANNEL}); the group's is refused")
+    parser.add_argument("--seconds", type=float, default=0.0, help="stop after N seconds (default: Ctrl+C)")
+    parser.add_argument("--malformed", action="store_true", help="every 10 s also send 3 broken broadcasts")
+    parser.add_argument("--print-every", type=float, default=5.0,
+                        help="print what each other client sends at most every N seconds (default 5)")
+    args = parser.parse_args()
+    if not 1 <= args.pilots <= MAX_PILOTS:
+        parser.error(f"--pilots must be between 1 and {MAX_PILOTS}")
+
+    settings = load_settings()
+    if not settings["key"] or not settings["url"]:
+        print("error: realtime is not configured: set realtime.supabase_url and realtime.supabase_key "
+              "(tools/supabase_setup.py prints them)", file=sys.stderr)
+        sys.exit(1)
+    reason = refuse_channel(args.channel, settings["group_channel"])
+    if reason:
+        print(f"error: {reason}; pick another --channel", file=sys.stderr)
+        sys.exit(1)
+    print(f"{args.pilots} pilot(s) on {args.channel!r}, shards {args.shards}. Start the app with:\n"
+          f"    .venv\\Scripts\\python.exe src\\gui.py --realtime-channel {args.channel}", flush=True)
+
+    stats = {"sent": 0, "received": 0, "odd": 0, "malformed": 0, "senders": {}, "online": set()}
+    try:
+        asyncio.run(run(args, settings, stats))
+    except KeyboardInterrupt:
+        pass
+    print(f"\nsent {stats['sent']} player states and {stats['malformed']} malformed broadcasts; "
+          f"received {stats['received']} broadcasts from {dict(stats['senders']) or 'nobody'}; "
+          f"{stats['odd']} unreadable", flush=True)
+
+
+if __name__ == "__main__":
+    main()
