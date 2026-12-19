@@ -58,6 +58,13 @@ app yet.** See §5 (current state) and §10 (next steps).
     if your harness has one); never open questions in reply text.
 11. The user dislikes inline output-trimming pipes (head/tail/grep/jq…): run
     commands fully and filter the complete output afterwards.
+12. Commits the agent makes carry the model as author (user decision,
+    2026-12-19): `git commit --author="deepseek-harness (qwen4-35b-a3b)
+    <deepseek-harness@localhost>"`; the committer stays the user's git
+    config. History before that decision keeps its old authorship.
+13. Commit messages carry no task or review-item numbers (user decision,
+    2026-12-19): describe the change, not the ticket. The numbers live in
+    `revision.md`, where they belong.
 
 ## 3. Stack and key decisions (dated)
 
