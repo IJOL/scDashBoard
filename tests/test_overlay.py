@@ -628,33 +628,48 @@ check("compact height: own block, location, mission and one line per participant
 check("the tallest compact panel fits the window's bitmap", compact_height(eight_with_event) <= HMAX)
 
 
-def drawn_beyond_compact(draw, max_glow_alpha=0):
-    """Whether `draw` paints a pixel at x >= CW that is not faint glow.
+def drawn_beyond_compact(draw, edge_alpha_max=0):
+    """Whether `draw` paints anything past the presented width CW.
 
-    The under-fire glow reaches a few px past the presented width (review
-    item 46): the window presents only CW, so faint glow there is invisible,
-    but real drawing at 420..421 must be caught. `max_glow_alpha` accepts
-    the glow explicitly when the draw is hot."""
+    Everything from x = CW + 1 on must be untouched in all checks. At
+    x == CW the grabbed and status draws may carry the antialiasing of the
+    2 px bright edge (alpha up to `edge_alpha_max`); the calm and hot
+    compact panels measure zero there (review item 49)."""
     canvas = GdipCanvas(W, HMAX)
     canvas.begin()
     draw(canvas)
     data = bytes(canvas.buffer)
-    return any(data[(y * W + x) * 4 + 3] > max_glow_alpha
-               for y in range(HMAX) for x in range(CW, W))
+    if any(data[(y * W + x) * 4 + 3] for x in range(CW + 1, W) for y in range(HMAX)):
+        return True
+    return any(data[(y * W + CW) * 4 + 3] > edge_alpha_max for y in range(HMAX))
 
 
-check("the compact panel draws nothing solid beyond 420 px (eight long rows, an event)",
-      not drawn_beyond_compact(lambda c: compact_panel(c, eight_with_event), max_glow_alpha=128))
+check("the compact panel draws nothing beyond 420 px (eight long rows, an event)",
+      not drawn_beyond_compact(lambda c: compact_panel(c, eight_with_event)))
 hot_compact = Tracker().update(frame(), 42.0)
 hot_compact.participants = [participant("Pilot_2", status="UNDER FIRE"),
                             participant("Pilot_3", "TITAN")]
-check("the under-fire glow beyond 420 px is faint and accepted explicitly",
-      not drawn_beyond_compact(lambda c: compact_panel(c, hot_compact), max_glow_alpha=128))
-check("the compact panel with the grab highlight stays within 420 px (glow accepted)",
-      not drawn_beyond_compact(lambda c: compact_panel(c, hot_compact, grab=True), max_glow_alpha=128))
-check("the compact status panel draws nothing beyond 420 px",
+check("the under-fire compact panel draws nothing beyond 420 px",
+      not drawn_beyond_compact(lambda c: compact_panel(c, hot_compact)))
+check("the grabbed compact panel's bright edge antialiases within 128 at x = 420",
+      not drawn_beyond_compact(lambda c: compact_panel(c, hot_compact, grab=True), edge_alpha_max=128))
+check("the grabbed compact status panel's bright edge antialiases within 128 at x = 420",
       not drawn_beyond_compact(lambda c: status_panel(c, UNAVAILABLE, width=CW, grab=True),
-                               max_glow_alpha=128))
+                               edge_alpha_max=128))
+
+# Review item 48: the compact status frame covers its wrapped hint. The
+# fixture UNAVAILABLE carries a short detail; the real client hint is the
+# long one that wraps to two lines at CW.
+long_unavailable = {"state": "error", "code": "UNAVAILABLE",
+                    "hint": STATUS_HINTS["UNAVAILABLE"]}
+frame_canvas = GdipCanvas(W, HMAX)
+frame_canvas.begin()
+status_panel(frame_canvas, long_unavailable, width=CW)
+frame_data = bytes(frame_canvas.buffer)
+second_line_y = status_height(long_unavailable, CW) - 4
+check("the compact status frame covers its second hint line",
+      frame_data[(second_line_y * W + 12) * 4 + 3] > 0,
+      (second_line_y, frame_data[(second_line_y * W + 12) * 4 + 3]))
 
 
 def button_area(draw, width):

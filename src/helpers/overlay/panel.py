@@ -753,7 +753,7 @@ def _grab_marks(c, panel_height, width, compact, cut=9):
 def status_panel(c, status, width=W, grab=False):
     """The panel without live data: the telemetry state, then its hint."""
     title, color, hint = telemetry_status_lines(status)
-    panel_height = status_height(status)
+    panel_height = status_height(status, width)
     cut = 7
     edge = A(RED, 0.6) if color == RED else A(CYAN, 0.4)
     c.poly(_outline(panel_height, width, cut), A(DARK, 0.68), edge, 1, True)

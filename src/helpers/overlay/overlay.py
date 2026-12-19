@@ -371,8 +371,8 @@ class Overlay:
             if not (ctrl and alt):
                 # Ctrl+Alt was let go less than one tick ago and the grab
                 # poll has not run yet: the window still takes the mouse.
-                # Release the grab and let this click through instead of
-                # starting a drag (review item 42).
+                # This late click is dropped and the grab released, so
+                # later clicks reach the game (review items 42 and 50).
                 self._poll_grab()
                 return
             s = self._scale
