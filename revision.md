@@ -2,6 +2,38 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-19 — batch-66-72
+
+Moved from `review-inbox.md` (gitignored):
+
+- [x] **66. (minor) A recording the disk stops around a load is never reported** — fixed in 82239de.
+  `_finish_capture_load` reads `self._captures.recording or self._was_recording`:
+  a recording the disk stopped during the load keeps its Saved line with
+  the write failure. Test: recording + gated load + disk error during the
+  load → the label contains "disk full".
+- [x] **67. (minor) No test checks that Play and Record come back after a failed or refused load** — fixed in 82239de.
+  The refused and exotic-failure checks now also assert both buttons are
+  enabled again; dropping either `_sync_capture_controls()` call would
+  leave them greyed out and fail the suite.
+- [x] **68. (minor, from db7e890) "Loading X..." stays on for the whole playback** — fixed in 82239de.
+  A load with nothing recording clears the capture line instead of
+  leaving "Loading X..." over the playback. Test: plain Play + settle →
+  the label does not start with "Loading".
+- [x] **69. (nit) The "Play returns in well under a second" check can never fail** — fixed in 82239de.
+  `started` is taken before the `_play_file` call; a synchronous loader
+  now fails it.
+- [x] **70. (nit) The item-63 cap test never reaches the cap** — fixed in 55ec10d.
+  The first prune check is relabelled as item 57 (its stale loop deletes
+  the offline rows before any cap applies), and a real cap case joins:
+  70 fresh offline rows plus 2 stale online ones leave exactly the online
+  pair on top of the 62 oldest offline rows.
+- [x] **71. (nit) The dead-loop cause log has no test** — fixed in 55ec10d.
+  The dead-loop fake now ends with an exception and the test asserts a
+  log record names its type.
+- [x] **72. (nit) One test waits 5.5 s for a check that runs on the first pass** — fixed in 55ec10d.
+  The healthy-session timer is 0.5 s: the 5 s check runs on the first
+  loop pass anyway.
+
 ## 2026-12-19 — batch-59-65
 
 Moved from `review-inbox.md` (gitignored):
