@@ -23,6 +23,7 @@ import json
 STATUS_DOWN = "DOWN"
 STATUS_ON_FOOT = "ON FOOT"
 STATUS_DISABLED = "DISABLED"
+STATUS_MISSILE = "MISSILE"  # incoming missile warning (a missile is locked on)
 STATUS_UNDER_FIRE = "UNDER FIRE"
 STATUS_QUANTUM = "QUANTUM"
 STATUS_LANDED = "LANDED"
@@ -78,6 +79,8 @@ def participant_status(S) -> str:
         return STATUS_ON_FOOT
     if S.disabled:
         return STATUS_DISABLED
+    if getattr(S, "missile", False):
+        return STATUS_MISSILE
     if S.under_fire:
         return STATUS_UNDER_FIRE
     if S.in_quantum:
@@ -109,6 +112,9 @@ def player_state_payload(S, handle: str) -> dict:
         "health": round(S.health, 2),
         "status": participant_status(S),
         "mission": mission_pair(S.mission),
+        "location": S.location,
+        "crime_stat": S.crime_stat,
+        "armistice": S.armistice,
     }
 
 
@@ -116,9 +122,24 @@ def presence_payload(handle: str) -> dict:
     return {"handle": handle, "status": "online"}
 
 
+def _crime_stat(value) -> int:
+    """A sane CrimeStat from any sender: a non-negative int, else 0."""
+    if isinstance(value, bool):
+        return 0
+    try:
+        return max(0, int(value or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
 def participant_from_envelope(handle: str, event_data: dict) -> dict:
-    """Rebuild a panel participant row from a received player_state."""
+    """Rebuild a panel participant row from a received player_state.
+
+    Clients older than the location fields send none of them: those rows
+    get an unknown location, CrimeStat 0 and no armistice.
+    """
     mission = event_data.get("mission")
+    location = event_data.get("location")
     from ..overlay.state import ship_name  # local import: keeps this module dependency-light
     return {
         "handle": handle,
@@ -129,6 +150,9 @@ def participant_from_envelope(handle: str, event_data: dict) -> dict:
         "health": float(event_data.get("health") or 0.0),
         "status": event_data.get("status") or STATUS_FLYING,
         "mission": tuple(mission) if mission else None,
+        "location": location if isinstance(location, str) else "",
+        "crime_stat": _crime_stat(event_data.get("crime_stat")),
+        "armistice": event_data.get("armistice") is True,
     }
 
 

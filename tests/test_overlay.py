@@ -355,6 +355,40 @@ try:
 except TypeError as exc:
     check("Notify invokes the tick callback with no arguments", False, str(exc))
 
+# 9. location, shard and combat signals in the state --------------------------------
+
+from helpers.overlay.state import location_text, short_shard  # noqa: E402
+
+LOC = {"hierarchy": [{"name": "nyx", "display_name": "Nyx System"}, {"display_name": "Nyx"},
+                     {"display_name": "People's Service Station Alpha"}], "armistice_zone": True}
+check("location: the two innermost levels", location_text(LOC) == "Nyx › People's Service Station Alpha")
+check("location: one level alone", location_text({"hierarchy": [{"display_name": "Nyx System"}]}) == "Nyx System")
+check("location: falls back to the record name", location_text({"hierarchy": [{"name": "stanton"}]}) == "stanton")
+check("location: unknown is empty", location_text(None) == "" and location_text({"hierarchy": []}) == "")
+check("shard id shortened to region and instance", short_shard("pub_euw1b_13459838_230") == "euw1b-230")
+check("other shard forms shown as they come",
+      short_shard("") == "" and short_shard("local") == "local" and short_shard("EU West 230") == "EU West 230")
+
+located_actor = {"vitals": {"health": {"current": 100.0}},
+                 "state": {"player_name": "Nachito", "location": LOC, "crime_stat": 2}}
+loc_tracker = Tracker()
+S = loc_tracker.update(frame(actor=located_actor), 1.0)
+check("location, armistice and crime stat read",
+      S.location == "Nyx › People's Service Station Alpha" and S.armistice is True and S.crime_stat == 2)
+S = loc_tracker.update({k: v for k, v in frame(actor=located_actor).items() if k != "actor"}, 1.1)
+check("an actor-less frame keeps them", S.location.startswith("Nyx") and S.armistice and S.crime_stat == 2)
+S = loc_tracker.update(frame(actor={"vitals": {"health": {"current": 100.0}},
+                                    "state": {"player_name": "Nachito"}}), 1.2)
+check("an actor without location or crime stat means unknown, none and outside",
+      S.location == "" and S.crime_stat == 0 and S.armistice is False)
+loc_tracker.update(frame(actor=located_actor), 1.3)
+S = loc_tracker.update(frame(game={"state": "GAME_STATE_LOADING"}, actor=None), 1.4)
+check("a new game session clears them", S.location == "" and S.armistice is False and S.crime_stat == 0)
+missile_frame = frame()
+missile_frame["vehicle"]["state"]["annunciators"] = {"misl": "ANNUNCIATOR_STATE_MAJOR_FLASHING"}
+check("missile lock read from the misl annunciator", Tracker().update(missile_frame, 2.0).missile is True)
+check("no missile warning, no missile lock", Tracker().update(frame(), 2.0).missile is False)
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

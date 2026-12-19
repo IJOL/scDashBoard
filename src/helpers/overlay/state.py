@@ -15,6 +15,7 @@ Participants (the other half of the panel design) arrive from the
 realtime layer, which does not exist yet; set_participants() is the hook.
 """
 
+import re
 import time
 from collections import deque
 
@@ -74,6 +75,30 @@ def real(value):
     if isinstance(value, (int, float)) and abs(value) >= NO_DATA_FLOAT:
         return None
     return value
+
+
+def location_text(location) -> str:
+    """The two innermost names of an ActorLocation, e.g. "Nyx › People's Service Station Alpha".
+
+    The hierarchy runs outermost first (system, planet, moon, local
+    place); one level shows alone; an unknown location is "".
+    """
+    names = [
+        (level.get("display_name") or level.get("name") or "").strip()
+        for level in ((location or {}).get("hierarchy") or [])
+        if isinstance(level, dict)
+    ]
+    names = [name for name in names if name]
+    return " › ".join(names[-2:])
+
+
+_SHARD_ID = re.compile(r"^[a-z]+_([a-z0-9]+)_\d+_(\d+)$")
+
+
+def short_shard(raw: str) -> str:
+    """pub_euw1b_13459838_230 -> euw1b-230; names and other forms as they come."""
+    match = _SHARD_ID.match(raw or "")
+    return f"{match.group(1)}-{match.group(2)}" if match else (raw or "")
 
 
 def ship_name(class_name):
@@ -156,6 +181,9 @@ class Tracker:
         self._session_state = None  # game state: shard cache scope
         self._session_name = None   # last non-empty player name
         self._shard = ""
+        self._location = ""         # cached like the shard (actor-less frames)
+        self._crime_stat = 0
+        self._armistice = False
         self._last_t = None
         self._last_faces = None
 
@@ -199,6 +227,7 @@ class Tracker:
             if name:
                 self._session_name = name
             self._shard = ""
+            self._location, self._crime_stat, self._armistice = "", 0, False
         if shard:
             self._shard = shard
         S.shard = self._shard
@@ -206,6 +235,22 @@ class Tracker:
         actor = get("actor") or {}
         vitals = actor.get("vitals") or {}
         actor_state = actor.get("state") or {}
+
+        # Location, CrimeStat and armistice live on ActorState. Some in-game
+        # frames carry no actor at all (26 in the live capture): keep the
+        # last values then. With an actor, proto3's omitted defaults mean
+        # unknown location, CrimeStat 0 and outside any armistice zone.
+        if actor:
+            location = actor_state.get("location") or {}
+            self._location = location_text(location)
+            self._armistice = bool(location.get("armistice_zone"))
+            try:
+                self._crime_stat = max(0, int(actor_state.get("crime_stat") or 0))
+            except (TypeError, ValueError):
+                self._crime_stat = 0
+        S.location = self._location
+        S.crime_stat = self._crime_stat
+        S.armistice = self._armistice
         health = real((vitals.get("health") or {}).get("current")) or 0.0
         S.health = float(health)
         S.o2 = float(real((vitals.get("oxygen") or {}).get("current")) or 0.0)
@@ -281,6 +326,9 @@ class Tracker:
 
         # --- derived ---------------------------------------------------------
         S.under_fire = S.ship and S.ann["hit"][0] == "major"
+        # Incoming missile warning: a missile is locked on (the closest
+        # thing to "combat lock" the API offers).
+        S.missile = S.ship and S.ann["misl"][0] in ("minor", "major")
         S.in_quantum = bool(S.qt and S.qt["state"] == QT_TRAVELING)
         if not S.in_quantum and S.ship:
             # Fallback heuristic when the quantum drive reports nothing:

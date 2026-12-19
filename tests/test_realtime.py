@@ -140,6 +140,32 @@ check("landed is LANDED",
       status_of(vehicle={"state": dict(frame()["vehicle"]["state"],
                                        flight={"state": {"is_landed": True},
                                                "instruments": frame()["vehicle"]["state"]["flight"]["instruments"]})}) == "LANDED")
+check("a missile warning is MISSILE, above UNDER FIRE",
+      status_of(vehicle={"state": dict(frame()["vehicle"]["state"],
+                                       annunciators={"misl": "ANNUNCIATOR_STATE_MAJOR_FLASHING",
+                                                     "hit": "ANNUNCIATOR_STATE_MAJOR_FLASHING"})}) == "MISSILE")
+
+# 3b. location, CrimeStat and armistice travel with the player state ----------------
+
+LOC = {"hierarchy": [{"name": "nyx", "display_name": "Nyx System"}, {"display_name": "Nyx"},
+                     {"display_name": "People's Service Station Alpha"}], "armistice_zone": True}
+located = Tracker().update(frame(actor={"vitals": {"health": {"current": 100.0}},
+                                        "state": dict(frame()["actor"]["state"], location=LOC, crime_stat=2)}), 1.0)
+sent = player_state_payload(located, "Nachito")
+check("payload carries location, crime stat and armistice",
+      sent["location"] == "Nyx › People's Service Station Alpha" and sent["crime_stat"] == 2 and sent["armistice"] is True)
+row2 = participant_from_envelope("IronMike", sent)
+check("the row is rebuilt with location, crime stat and armistice",
+      row2["location"] == "Nyx › People's Service Station Alpha" and row2["crime_stat"] == 2 and row2["armistice"] is True)
+old = participant_from_envelope("Old", {"type": "player_state", "status": "FLYING"})
+check("an old client's row gets safe defaults",
+      old["location"] == "" and old["crime_stat"] == 0 and old["armistice"] is False)
+check("an ill-typed crime stat is 0",
+      participant_from_envelope("X", {"crime_stat": "x"})["crime_stat"] == 0
+      and participant_from_envelope("X", {"crime_stat": -3})["crime_stat"] == 0
+      and participant_from_envelope("X", {"crime_stat": 2.0})["crime_stat"] == 2)
+check("only a real true is armistice", participant_from_envelope("X", {"armistice": "false"})["armistice"] is False)
+check("a non-text location is ignored", participant_from_envelope("X", {"location": ["a"]})["location"] == "")
 
 
 # 4. the merge drops self, offline and stale rows ------------------------------
