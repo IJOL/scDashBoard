@@ -2,6 +2,24 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-19 — compact-fixes-2
+
+Moved from `review-inbox.md` (gitignored):
+
+- [x] **48. (minor) The compact status panel draws its frame one hint line short** — fixed in 7f93956.
+  `status_panel` sizes its frame with `status_height(status, width)`, so in
+  the compact layout the frame and the dark background cover the wrapped
+  second hint line instead of leaving it over transparent pixels. Test
+  checks the background alpha on the second hint line.
+- [x] **49. (nit) `max_glow_alpha=128` lets faint drawing beyond 420 px through** — fixed in 7f93956.
+  `drawn_beyond_compact` requires alpha 0 from x = CW + 1 in every check and
+  tolerates x == CW up to 128 only for the grabbed and status draws (the
+  antialiasing of the 2 px bright edge); the "glow" wording is gone, the
+  measurements showed no glow involved.
+- [x] **50. (nit) The item-42 comment says the late click is let through** — fixed in 7f93956.
+  The comment now says the late click is dropped and the grab released, so
+  later clicks reach the game; the behaviour was already what 42 asked.
+
 ## 2026-12-19 — overlay-compact-fixes
 
 Moved from `review-inbox.md` (gitignored):
