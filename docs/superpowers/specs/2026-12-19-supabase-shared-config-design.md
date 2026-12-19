@@ -21,16 +21,17 @@ key/value `Config` table), without its runtime SQL setup.
   can be re-run safely (idempotent).
 - Shared settings in a key/value table that every client reads at startup
   and on every realtime (re)connect.
+- The realtime bridge works with a new project's publishable key.
 - Changing a shared value means re-running the script. It shows each shared
   setting with its current value and asks for the new one. No file is
   edited by hand.
-- At the end, the script prints the anon key that participants paste once
-  into the app's settings.
+- At the end, the script prints the project URL and the publishable key
+  that participants paste once into the app's settings.
 
 ## Non-goals
 
-- The settings window (piece 2). Until it exists, the anon key still goes in
-  through the existing configuration path.
+- The settings window (piece 2). Until it exists, the URL and the key still
+  go in through the existing configuration path.
 - Editing shared values from inside the app, or any admin role in the app.
 - Supporting SCLogAnalyzer's project or its tables.
 
@@ -55,8 +56,15 @@ key/value `Config` table), without its runtime SQL setup.
 - The agent never runs anything against the user's real Supabase project.
   The first real run is the user's: it needs their access token and
   database password anyway.
-- Realtime broadcast and presence need no tables. The existing bridge keeps
-  working as is.
+- Realtime broadcast and presence need no tables.
+- New projects use the new API keys: `sb_publishable_...` for clients and
+  `sb_secret_...` for servers (CLI 3.7 `projects api-keys`). A publishable
+  key is not a JWT, so the project URL cannot be derived from it.
+  supabase-py 2.15.3 (the current pin) rejects it with "Invalid API key";
+  2.34.3 accepts both formats, and its realtime API keeps every method the
+  bridge uses with the same signatures (checked offline on 2026-12-19).
+  Added after approval, with the user's OK: upgrade the pin to
+  `supabase==2.34.3`.
 
 ## Approaches considered
 
@@ -121,10 +129,11 @@ skipped when it is already done:
    proper quoting, never by string concatenation of raw input.
 6. `supabase db advisors --remote`, then print what it finds, so a security
    regression (for example a write policy) shows up at install time.
-7. Print the anon key participants paste into the app, through the CLI's
-   project API-key listing if it offers one; otherwise, where to copy it in
-   the dashboard. The anon key is public by design. Nothing secret is
-   printed or saved by the script.
+7. Print what participants paste into the app: the project URL
+   (`https://<ref>.supabase.co`, from the linked ref) and the publishable
+   key, read from `supabase projects api-keys --output-format json`
+   without `--reveal`. The publishable key is public by design. Nothing
+   secret is printed or saved by the script.
 
 ### Shared keys
 
@@ -135,9 +144,16 @@ is used by both the script and the app.
 
 ### App side
 
-- A small `SharedConfig` component fetches `public.config` through
-  supabase-py (PostgREST, anon key) at startup and on every realtime
-  (re)connect, when `realtime.supabase_key` is set.
+- A small `SharedConfig` component fetches `public.config` over HTTPS from
+  PostgREST (`GET <url>/rest/v1/config?select=key,value`) at startup and on
+  every realtime (re)connect, when `realtime.supabase_key` is set. It sends
+  the key in the `apikey` header only: a publishable key is not a JWT, so
+  it never goes in `Authorization: Bearer`.
+- The project URL is `realtime.supabase_url` when set. Only a legacy JWT
+  anon key can still be decoded for its `ref`. Both the bridge and
+  `SharedConfig` resolve the URL the same way.
+- supabase-py is pinned to 2.34.3, so the realtime bridge accepts
+  publishable keys.
 - Precedence for shared keys: template default, then local `config.json`,
   then shared. Shared wins, because the group must agree on the channel.
   Local keys are untouched.
