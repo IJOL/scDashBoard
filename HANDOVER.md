@@ -233,8 +233,8 @@ Dependencies: `requirements.txt` (wxPython 4.4.0, grpcio 1.86.1, protobuf
   `server.game.telemetry.passphrase`; one the game generates (UI path with
   an empty field) is saved in the profile instead. The PTU `user.cfg` holds
   only official CVars since 2026-12-19, when the user had the workarounds
-  from the broken builds removed. Backups:
-  `user.cfg.bak-2026-11-26`, `user.cfg.bak-2026-12-04`, `user.cfg.bak-2026-12-19`.
+  from the broken builds removed. Never leave backup copies of game files
+  behind: the user does not want them.
 - **Official SDK:** https://github.com/cig-oss/starcitizen-sdk (Alpha 5.0.0,
   published 2026-12-18). `docs/telemetry-service.md` is the API contract;
   `SCHEMAS.md`: schemas can change between game patches and each SDK release

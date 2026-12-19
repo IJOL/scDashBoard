@@ -60,8 +60,7 @@ game (HANDOVER §10.1, revision.md item 8).
    official SDK CVar table (SDK `docs/telemetry-service.md`; item 8 of
    revision.md lists the known workarounds). Record discrepancies in
    `review-inbox.md`. Do NOT change `user.cfg` without
-   the user's explicit OK (item 8 rule); backups exist
-   (`user.cfg.bak-2026-11-26`, `user.cfg.bak-2026-12-04`).
+   the user's explicit OK (item 8 rule).
 8. Optional: run the app (`.venv\Scripts\python.exe src\gui.py`, same
    passphrase) to see the overlay and the main window in game; the
    overlay is click-through and never takes focus.

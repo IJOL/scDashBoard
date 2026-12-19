@@ -240,7 +240,7 @@ Moved from `review-inbox.md` (now gitignored):
   Follow-up not implemented: the app could read the passphrase from
   `user.cfg` instead of requiring `SCDASH_PASSPHRASE`.
   Original finding text kept below for the record.
-  - The PTU `user.cfg` workarounds from the broken builds (`grpc.client.server.enabled` and `grpc.server.enabled.services`) were removed on 2026-12-19 at the user's request; backup `user.cfg.bak-2026-12-19`.
+  - The PTU `user.cfg` workarounds from the broken builds (`grpc.client.server.enabled` and `grpc.server.enabled.services`) were removed on 2026-12-19 at the user's request.
   - The passphrase may not need `SCDASH_PASSPHRASE`. On build 13381898, the PTU profile `USER\Client\0\Profiles\default\attributes.xml` already held `GameTelemetryEnabled`, `GameTelemetryDebugInfo` and `GameTelemetryTriggerActions` (no passphrase yet, because the service never started). If the generated passphrase is saved there, the app could read it from the profile.
 
 ## 2026-12-18 — inbox-item-7
