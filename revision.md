@@ -2,6 +2,26 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-19 — wxhud task 2
+
+Moved from `review-inbox.md` (gitignored); the task item, executed under the
+new way of working (the reviewer writes the failing tests first):
+
+- [x] **77. (task) wxhud core, task 2: the widget tree and the surface** — fixed in 9b726b6.
+  `events.py` (frozen `MouseEvent` / `KeyEvent`), `widget.py` (rect, children,
+  visibility, enabled, hover/press/focus attributes, `hit`, `layout`,
+  `paint` skipping subtrees outside the paint region, `is_shown` /
+  `is_active`, `invalidate`, `relayout`, state setters that tell the
+  surface) and `surface.py` (hit-testing, hover with enter/leave, capture
+  with press inside/outside and click only from an up inside, wheel
+  bubbling from the deepest visible widget even when disabled, focus
+  traversal over active focusable widgets in tree order with wrap, key
+  delivery with bubbling, dirty-region invalidation, region painting).
+  `testing.py` gained `move`, `click`, `drag`, `wheel`, `press` and
+  `paint`. The reviewer's `test_surface.py` prints FAILURES: none and
+  exits 0; `test_theme_painter.py`, `test_painter_contract.py` and the
+  app's 17 suites stay green.
+
 ## 2026-12-19 — wxhud t1 fixes
 
 Moved from `review-inbox.md` (gitignored); the reviewer wrote the failing
