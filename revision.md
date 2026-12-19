@@ -2,6 +2,50 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-19 — wxhud task 6
+
+Moved from `review-inbox.md` (gitignored); the reviewer wrote the failing
+tests first (branch `wxhud-t6-tests`). Commits carry no item numbers (user
+convention); the numbers live here.
+
+- [x] **100. (nit) A Section's first advanced row touches its last plain row** — fixed in 297119f.
+  One gap between consecutive shown rows, whatever group they belong to, in
+  `measure` and `layout` alike.
+- [x] **101. (task) wxhud core, task 6: the window adapter and the gallery** — fixed in 9ac6d02.
+  `window.py` with `SurfaceWindow(parent, root, theme=DEFAULT_THEME,
+  renderer="auto")`: the chosen renderer held in `renderer`, `scale` from
+  `GetDPIScaleFactor()` and settable (a resize re-lays the surface out at
+  the client size divided by it), one paint routine for `EVT_PAINT`
+  (`wx.AutoBufferedPaintDC`, the update region turned into a logical
+  `region`) and `render_to_bitmap()`, the Painter released in a `finally`
+  (item 74); `on_invalidate` refreshes the physical rect rounded outward
+  without erasing the background; mouse in logical coordinates with
+  `SetFocus()` on a left down, `CaptureMouse()`/`ReleaseMouse()` so a drag
+  that leaves the window brings its "up" back, leave-window clearing the
+  hover when nothing is captured, and the wheel keeping its remainder
+  between events; named `WXK_*` codes dispatched on key down, letters with
+  Ctrl/Alt from the key down as lower-case chars, everything else `Skip()`
+  for `EVT_CHAR`. `examples/gallery.py` with `make_frame()` (framed, laid
+  out, not shown, a Tabs root with every widget kind and one disabled
+  Button) and the README names the adapter and the run command.
+  Cases pinned in my own `agent_window.py` (protocol step 3), beyond the
+  reviewer's test: geometry under a header at a fractional scale and
+  fractional hit-test positions, rects larger and smaller than a widget's
+  natural size, overlapping widgets (z-order); a resize under a still
+  pointer; disabled and hidden widgets; wheel remainders over three
+  events, zero delta and zero rotation, clamping at the top; keys with
+  alt and a bare letter key down; a fractional invalidate rect; leave
+  while captured; the scale setter with 0, negative and NaN; the pressed
+  flag through down and an outside up; removing the focused, hovered
+  widget; a Section expanding under a still pointer with the sibling
+  moving. Two notes from the pre-commit diff review: on a 150 % monitor
+  the plan-compliant initial scale would make the reviewer's "at scale 1
+  the logical size is the physical size" check fail — a plan-vs-test
+  tension only off 100 %, left to the reviewer (the test was never edited);
+  and mouse capture cannot be checked headless, so it is a manual gallery
+  check (press a button, drag off the edge, release: the button must not
+  stay pressed).
+
 ## 2026-12-19 — wxhud t5 fixes
 
 Moved from `review-inbox.md` (gitignored); the reviewer's checks are section
