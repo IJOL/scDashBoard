@@ -47,6 +47,9 @@ Rules added by the review of task 4 (section 10, items 90-93):
   paints (item 93).
 - A disabled Segmented halves its tint and its border like every other
   colour (item 94).
+- A Toggle or a StatusDot laid out in a rect larger than its own size keeps
+  its size at the start of that rect: a Section or a stretch Column gives
+  every child the row's width (section 11, item 97).
 
 Run from the repo root:
     .venv\Scripts\python.exe -B packages\wxhud\tests\test_widgets.py
@@ -523,6 +526,16 @@ lit_tint = pixel(bmp, int(lit.rect[0] + 3), int(lit.rect[1] + 3))
 dull_tint = pixel(bmp, int(dull.rect[0] + 3), int(dull.rect[1] + 3))
 check("a disabled Segmented halves its tint too (item 94)",
       0 < distance(dull_tint, T.background) < 0.75 * distance(lit_tint, T.background), (lit_tint, dull_tint))
+
+# 11. review of task 5: fixed-size widgets in a wider rect ---------------------------------------
+toggle, dot = Toggle(True), StatusDot("ok")
+surface = board((toggle, 20, 20, 200, 14), (dot, 20, 50, 100, 8), size=(240, 70))
+bmp = paint(surface)
+check("a Toggle in a rect wider than its own keeps its pill at the start (item 97)",
+      count(bmp, (52, 20, 168, 14), T.cyan) == 0 and count(bmp, (20, 20, 32, 14), T.cyan) > 0,
+      count(bmp, (52, 20, 168, 14), T.cyan))
+check("a StatusDot in a wider rect sits at its start (item 97)",
+      close(pixel(bmp, 24, 54), T.green) and blank(bmp, (30, 50, 90, 8)), (pixel(bmp, 24, 54), pixel(bmp, 70, 54)))
 
 print()
 if failures:

@@ -25,6 +25,11 @@ Rules these checks pin, beyond the plan's list:
   Section changes its natural height: the whole tree is laid out again (a
   sibling below it moves by the same amount) and both the section and the
   sibling are invalidated.
+- Added by the review of task 5 (section 5, items 96, 98 and 99): a focused
+  Tabs header shows a CYAN focus ring like every focusable widget; a
+  Section spaces its rows (the mockup: about 5 px) and keeps some room
+  below the last one, and its ADVANCED link is CYAN and bold; a Tabs is at
+  least as wide as its widest page.
 - The test finds the tab labels the way a user does: by their ink in the
   header (columns farther than 60 from the background, separated by blank
   runs of 6 px or more), and the ADVANCED link by the text call that draws
@@ -364,6 +369,43 @@ if links:
     check("... hides the advanced part and gives the height back",
           not advanced_toggle.is_shown() and section.rect[3] == height and below.rect[1] == below_y,
           (section.rect[3], height, below.rect[1], below_y))
+
+# 5. review of task 5: the header's focus, the Section's spacing and link, the Tabs' width ----------
+panes = [Pane("a"), Pane("b")]
+tabs = Tabs([("Status", panes[0]), ("Settings", panes[1])])
+surface = surface_for(Board((tabs, 10, 10, 280, 160)), (300, 180))
+band = bounds((tabs.rect[0], tabs.rect[1], tabs.rect[2], panes[0].rect[1] - tabs.rect[1]))
+plain = paint(surface)
+surface.focus(tabs)
+focused = paint(surface)
+check("a focused Tabs header shows its focus with CYAN, like every focusable widget (item 96)",
+      surface.focused is tabs and count(focused, band, T.cyan) > count(plain, band, T.cyan),
+      (count(plain, band, T.cyan), count(focused, band, T.cyan)))
+
+first, second = Box(50, 20), Box(50, 20)
+section = Section("Telemetry", first, second)
+surface = surface_for(Column(section, Box(50, 20)), (300, 300))
+check("the rows of a Section are spaced, as in the mockup (item 98)",
+      second.rect[1] - (first.rect[1] + first.rect[3]) >= 4, (first.rect, second.rect))
+check("... and the section keeps some room below its last row (item 98)",
+      section.rect[1] + section.rect[3] - (second.rect[1] + second.rect[3]) >= 4, (section.rect, second.rect))
+
+section = Section("Telemetry", Box(50, 20), advanced=(Box(50, 20),))
+surface = surface_for(Column(section), (300, 200))
+with recording_text() as calls:
+    bmp = paint(surface)
+links = [call for call in calls if call[0].startswith("ADVANCED")]
+if links:
+    left, right, middle = text_span(links[0])
+    shade = strongest(bmp, (left, middle - 6, right - left, 12))
+    check("the ADVANCED link is CYAN and bold, as in the mockup (item 98)",
+          links[0][2] >= 700 and close(shade, T.cyan), (links[0][:3], shade))
+else:
+    check("the ADVANCED link is CYAN and bold, as in the mockup (item 98)", False, "no link drawn")
+
+wide = Tabs([("A", Box(400, 50))])
+check("a Tabs is at least as wide as its widest page (item 99)", wide.measure(MP, 1000)[0] >= 400,
+      wide.measure(MP, 1000))
 
 print()
 if failures:
