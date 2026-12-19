@@ -217,6 +217,44 @@ def status_line(S):
     return ("LANDED", GREEN) if S.landed else ("NOMINAL", DIM)
 
 
+# --- telemetry status, drawn while there is no live data ------------------------
+# 2026-12-19 (user): with the game closed the overlay stayed empty and the
+# connection error only reached the log. Without live data the overlay shows
+# the telemetry state (helpers.core.telemetry_client statuses) instead.
+
+TELEMETRY_TITLES = {
+    "UNAVAILABLE": "GAME NOT REACHABLE",
+    "UNAUTHENTICATED": "WRONG OR MISSING PASSPHRASE",
+    "RESOURCE_EXHAUSTED": "TOO MANY WRONG PASSPHRASES",
+    "LOCAL": "TELEMETRY CLIENT ERROR",
+}
+STATUS_H = 26       # the state line
+STATUS_HINT_H = 18  # the hint line under it, when there is one
+
+
+def telemetry_status_lines(status):
+    """(title, color, hint) for a telemetry status dict, or for None when
+    nothing has been heard yet."""
+    status = status or {}
+    state = status.get("state")
+    if state == "connecting":
+        return f"CONNECTING TO {status.get('target') or '?'}", CYAN, ""
+    if state == "connected":
+        return "CONNECTED, WAITING FOR DATA", CYAN, ""
+    if state == "error":
+        code = status.get("code") or "UNKNOWN"
+        title = TELEMETRY_TITLES.get(code, "TELEMETRY ERROR")
+        return f"{title} ({code})", RED, status.get("hint") or status.get("details") or ""
+    if state == "stopped":
+        return "TELEMETRY STOPPED", DIM, ""
+    return "WAITING FOR TELEMETRY", DIM, ""
+
+
+def status_height(status):
+    """Height of the status panel: one line, plus one for the hint."""
+    return STATUS_H + (STATUS_HINT_H if telemetry_status_lines(status)[2] else 0)
+
+
 class Changes:
     """Tells whether the panel would look any different from the last time
     it was drawn.
@@ -497,6 +535,23 @@ def _participant_row(c, S, p, y):
     if p["shard"]:
         c.text(W - 12, base, fit(c, short_shard(p["shard"]), 11, COL_SHARD_W, 600), 11,
                A(participant_shard_color(S.shard, p["shard"])), "r", 600)
+
+
+def status_panel(c, status):
+    """The panel without live data: the telemetry state, then its hint."""
+    title, color, hint = telemetry_status_lines(status)
+    panel_height = status_height(status)
+    cut = 7
+    points = [
+        (cut, 0.5), (W - 0.5, 0.5), (W - 0.5, panel_height - cut),
+        (W - cut, panel_height - 0.5), (0.5, panel_height - 0.5), (0.5, cut),
+    ]
+    edge = A(RED, 0.6) if color == RED else A(CYAN, 0.4)
+    c.poly(points, A(DARK, 0.68), edge, 1, True)
+    c.circle(14, 13, 3.5, A(color))
+    c.text(25, 17.5, fit(c, title, 12.5, W - 37, 700), 12.5, A(color), "l", 700)
+    if hint:
+        c.text(25, 35, fit(c, hint, 11, W - 37), 11, A(DIM), "l", 400)
 
 
 def panel(c, S, region=None):

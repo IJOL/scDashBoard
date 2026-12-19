@@ -18,9 +18,12 @@ Threading and rates, after review items 10-12:
 - the timer is ownerless: a hidden host frame would keep the wx main
   loop alive after the main window is closed, and the app would never
   exit.
-- frames older than STALE_AFTER_S are stale data: the window hides
-  itself until a new frame arrives, instead of showing the last frame
-  forever as if it were live.
+- without live data — before the first frame, or once frames are older
+  than STALE_AFTER_S — the overlay shows the telemetry status from the
+  STATUS_CHANNEL (connecting, or the last error with its hint) instead of
+  the last frame as if it were live. 2026-12-19 (user): it used to hide or
+  stay empty, so with the game closed the connection error only reached
+  the log ("no se ve el error de conexión"; "me refiero al overlay").
 
 Configuration (src/config.json.template):
 
@@ -35,18 +38,27 @@ import time
 
 import wx
 
-from ..core.channels import FRAME_CHANNEL
+from ..core.channels import FRAME_CHANNEL, STATUS_CHANNEL
 from ..core.config_utils import ConfigManager
 from .canvas import GdipCanvas
 from .layered_window import LayeredWindow
-from .panel import HMAX, W, Changes, height, panel
+from .panel import (
+    HMAX,
+    W,
+    Changes,
+    height,
+    panel,
+    status_height,
+    status_panel,
+    telemetry_status_lines,
+)
 from .state import Tracker
 
 log = logging.getLogger(__name__)
 
 DEFAULT_MARGIN_PX = 24
 
-# A frame older than this is stale: hide the overlay until one arrives.
+# A frame older than this is stale: show the telemetry status until one arrives.
 STALE_AFTER_S = 4.0
 
 
@@ -84,9 +96,12 @@ class Overlay:
         self._scale = 1.0
         self._timer = None
         self._window_shown = False
+        self._status = None           # latest telemetry status (a retry keeps the last error)
+        self._drawn_status = None     # status lines on screen; None while the live panel is
         hz = int(self._config.get("overlay.refresh_hz", 10))
         self._interval_ms = max(10, int(1000 / max(1, min(30, hz))) - 4)
         self._subscription = bus.subscribe(FRAME_CHANNEL, self._on_frame_message)
+        self._status_subscription = bus.subscribe(STATUS_CHANNEL, self._on_status_message)
 
     # -- lifecycle -----------------------------------------------------------
 
@@ -128,6 +143,9 @@ class Overlay:
         if self._subscription is not None:
             self._bus.unsubscribe(self._subscription)
             self._subscription = None
+        if self._status_subscription is not None:
+            self._bus.unsubscribe(self._status_subscription)
+            self._status_subscription = None
 
     # -- placement -----------------------------------------------------------
 
@@ -170,6 +188,17 @@ class Overlay:
     def _on_frame_message(self, message):
         wx.CallAfter(self._on_frame, message.content)
 
+    def _on_status_message(self, message):
+        wx.CallAfter(self._on_status, message.content)
+
+    def _on_status(self, status: dict):
+        """Keep the latest telemetry status. A retry ("connecting" right after
+        an error) keeps the error: the client retries every few seconds, and
+        the error is what the player needs to read."""
+        if (status or {}).get("state") == "connecting" and (self._status or {}).get("state") == "error":
+            return
+        self._status = status
+
     def _on_frame(self, frame: dict):
         """Track every frame; only drawing stays on the tick (item 11)."""
         now = time.perf_counter()
@@ -191,14 +220,13 @@ class Overlay:
         """Redraw loop tick. The event argument is optional: the ownerless
         _Tick calls the callback with no arguments (wx calls Notify with
         none too), so requiring it would raise on every tick."""
-        if self._window is None or self._state is None:
+        if self._window is None:
             return
         now = time.perf_counter()
-        if now - self._last_frame_at > STALE_AFTER_S:
-            # Stale data: hide instead of showing the last frame forever.
-            if self._window_shown:
-                self._window.hide()
-                self._window_shown = False
+        if self._state is None or now - self._last_frame_at > STALE_AFTER_S:
+            # No live data: show the telemetry status, never the last frame
+            # as if it were live and never an empty window.
+            self._draw_status()
             return
         if not self._window_shown:
             self._window.show()
@@ -206,6 +234,11 @@ class Overlay:
         state = self._state
         # The tick's own time, so blink and pulse keep running between frames.
         state.t = now - self._started_at
+        if self._drawn_status is not None:
+            # Back from the status panel: the bitmap no longer holds the live
+            # panel, so draw it even when its values did not change.
+            self._drawn_status = None
+            self._changes = Changes()
         if not self._changes.visible(state):
             return
         self._canvas.begin()
@@ -214,3 +247,17 @@ class Overlay:
         # Present only the part of the bitmap in use (the panel grows with
         # participants and event lines).
         self._window.present(int(height(state) * self._scale) + 1)
+
+    def _draw_status(self):
+        """Draw the telemetry status panel, only when what it says changed."""
+        lines = telemetry_status_lines(self._status)
+        if lines == self._drawn_status:
+            return
+        self._drawn_status = lines
+        self._canvas.begin()
+        status_panel(self._canvas, self._status)
+        self._canvas.end()
+        if not self._window_shown:
+            self._window.show()
+            self._window_shown = True
+        self._window.present(int(status_height(self._status) * self._scale) + 1)

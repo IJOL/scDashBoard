@@ -470,6 +470,87 @@ try:
 except TypeError as exc:
     check("Notify invokes the tick callback with no arguments", False, str(exc))
 
+# 8c. without live data the overlay shows the telemetry status --------------------
+# 2026-12-19 (user): with the game closed the overlay stayed empty and the
+# connection error only reached the log ("no se ve el error de conexión";
+# "me refiero al overlay"). Without live data the overlay draws a short
+# status panel: the telemetry state, and the client's hint under it.
+from helpers.overlay.panel import CYAN, status_height, status_panel, telemetry_status_lines  # noqa: E402
+
+UNAVAILABLE = {"state": "error", "code": "UNAVAILABLE", "details": "connection refused",
+               "hint": "The game is not reachable with telemetry on."}
+check("status: nothing heard yet", telemetry_status_lines(None)[0] == "WAITING FOR TELEMETRY")
+check("status: connecting names the target",
+      telemetry_status_lines({"state": "connecting", "target": "127.0.0.1:2942"})
+      == ("CONNECTING TO 127.0.0.1:2942", CYAN, ""))
+check("status: an unreachable game in red, with its hint",
+      telemetry_status_lines(UNAVAILABLE)
+      == ("GAME NOT REACHABLE (UNAVAILABLE)", RED, "The game is not reachable with telemetry on."))
+check("status: a wrong passphrase is named as such",
+      telemetry_status_lines({"state": "error", "code": "UNAUTHENTICATED", "hint": "h"})[0]
+      == "WRONG OR MISSING PASSPHRASE (UNAUTHENTICATED)")
+check("status: an unknown code falls back to the details",
+      telemetry_status_lines({"state": "error", "code": "INTERNAL", "details": "boom"})
+      == ("TELEMETRY ERROR (INTERNAL)", RED, "boom"))
+check("status: connected but no frames yet",
+      telemetry_status_lines({"state": "connected", "target": "x"})[0] == "CONNECTED, WAITING FOR DATA")
+check("status: the hint adds a line",
+      status_height(UNAVAILABLE) > status_height({"state": "connecting", "target": "x"}))
+status_canvas = GdipCanvas(W, HMAX)
+status_canvas.begin()
+status_panel(status_canvas, UNAVAILABLE)
+drawn = bytes(status_canvas.buffer)
+status_rows = status_height(UNAVAILABLE)
+check("the status panel draws, and nothing below its height",
+      any(drawn[i] for i in range(0, W * status_rows * 4, 7)) and not any(drawn[W * (status_rows + 2) * 4:]))
+
+from helpers.overlay.overlay import STALE_AFTER_S  # noqa: E402
+
+
+class FakeWindow:
+    """Records what the overlay shows; no Win32 window is created."""
+
+    def __init__(self):
+        self.shown = False
+        self.presented = []
+
+    def show(self):
+        self.shown = True
+
+    def hide(self):
+        self.shown = False
+
+    def present(self, height=None):
+        self.presented.append(height)
+
+
+def check_shown(name, cond, detail):
+    """check() that prints what was presented only when it fails."""
+    check(name, cond, "" if cond else detail)
+
+
+blank = Overlay(MessageBus())
+blank._window = FakeWindow()
+blank._canvas = GdipCanvas(W, HMAX)
+blank._on_status(UNAVAILABLE)
+blank._on_tick()
+pixels = bytes(blank._canvas.buffer)
+check_shown("no frame yet: the telemetry status is drawn and shown",
+            blank._window.shown and blank._window.presented[-1:] == [status_height(UNAVAILABLE) + 1]
+            and any(pixels[i] for i in range(0, W * status_height(UNAVAILABLE) * 4, 7)),
+            blank._window.presented)
+blank._on_status({"state": "connecting", "target": "127.0.0.1:2942"})
+check_shown("a retry keeps the last error on screen", blank._status == UNAVAILABLE, blank._status)
+blank._on_frame(with_header("10"))
+blank._on_tick()
+check_shown("the first frame brings the live panel back",
+            blank._window.presented[-1:] == [int(height(blank._state)) + 1], blank._window.presented)
+blank._last_frame_at -= STALE_AFTER_S + 1  # the stream went quiet
+blank._on_tick()
+check_shown("stale frames show the telemetry status, not an empty window",
+            blank._window.shown and blank._window.presented[-1:] == [status_height(blank._status) + 1],
+            blank._window.presented)
+
 # 9. location, shard and combat signals in the state --------------------------------
 
 from helpers.overlay.state import location_text, short_shard  # noqa: E402

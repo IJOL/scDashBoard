@@ -85,6 +85,13 @@ layer, events from the Game.log analyzer. The overlay ran against the live
 game on 2026-12-19; the location, shard and combat tags are checked against
 the PTU capture so far.
 
+Without live data (before the first frame, or 4 s after the last one) the
+overlay shows the telemetry status instead, never the last frame as if it
+were live: `CONNECTING TO 127.0.0.1:2942`, or the last error in red with
+the client's hint, e.g. `GAME NOT REACHABLE (UNAVAILABLE)` or
+`WRONG OR MISSING PASSPHRASE (UNAUTHENTICATED)`. A retry keeps the error on
+screen; the first frame brings the live panel back.
+
 The main window also carries the other half of the panel design: a mission
 tracker (title, objectives with done marks, progress) fed by the tracked
 contract, and a participants list (handle, ship, status, hull/health,
