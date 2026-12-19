@@ -33,12 +33,26 @@ Rules these checks pin, beyond the plan's list:
 - `Toggle.value`, `Segmented.index`, `Bar.value` and `StatusDot.state` can
   be read.
 
+Rules added by the review of task 4 (section 10, items 90-93):
+- The constructors are the plan's, names and order: `Label(text, size,
+  color, weight, upper, align)`, `Button(text, on_click, kind)`,
+  `Toggle(value, on_change)`, `Segmented(options, index, on_change)`; a
+  StatusDot starts "off" (item 90).
+- The off toggle pill and the bar's empty track are slate, clearly lighter
+  than the window (the mockups' #2a3a48 and #1c2a36); the Segmented has one
+  border around the whole control and tints the selected segment with CYAN
+  at 20 %; a primary Button has a hover look too (item 91).
+- At its natural size a Segmented shows every option in full (item 92).
+- A Bar given None draws empty; a disabled widget with an RGBA colour still
+  paints (item 93).
+
 Run from the repo root:
     .venv\Scripts\python.exe -B packages\wxhud\tests\test_widgets.py
 """
 
 import contextlib
 import dataclasses
+import inspect
 import math
 import sys
 from pathlib import Path
@@ -416,6 +430,88 @@ check("a click on the middle option calls back with 1", picks == [2, 1, 1], pick
 segmented.set_enabled(False)
 click(surface, x + 3, y + h / 2)
 check("a disabled Segmented ignores clicks", segmented.index == 1 and picks == [2, 1, 1], (segmented.index, picks))
+
+# 10. review of task 4: the plan's constructors, the mockups' look, room, odd values -------------
+def params(function):
+    return [name for name in inspect.signature(function).parameters if name != "self"]
+
+
+def distance(colour, other):
+    return sum(abs(a - b) for a, b in zip(colour, other))
+
+
+check("Label(text, size, color, weight, upper, align), as the plan has it",
+      params(Label.__init__) == ["text", "size", "color", "weight", "upper", "align"], params(Label.__init__))
+check("Button(text, on_click, kind)", params(Button.__init__) == ["text", "on_click", "kind"], params(Button.__init__))
+check("Toggle(value, on_change)", params(Toggle.__init__) == ["value", "on_change"], params(Toggle.__init__))
+check("Segmented(options, index, on_change)",
+      params(Segmented.__init__) == ["options", "index", "on_change"], params(Segmented.__init__))
+check("a StatusDot starts 'off' (DIM until its part reports)", StatusDot().state == "off", StatusDot().state)
+try:
+    section = Label("SECTION", 10).measure(MP, 1000)[0]
+    body = Label("SECTION").measure(MP, 1000)[0]
+    sized = section < body
+except TypeError as exc:
+    sized = False
+check("Label's size draws smaller text (a 10 px section title)", sized)
+calls = []
+positional = Button("APPLY", lambda: calls.append(1))
+surface = board((positional, 20, 20), size=(200, 60))
+click(surface, *centre(positional))
+check("a callback passed by position is the Button's on_click", calls == [1], calls)
+
+off, empty = Toggle(), Bar(0.0)
+surface = board((off, 20, 20), (empty, 20, 50, 100, 6), size=(200, 70))
+bmp = paint(surface)
+pill, track = pixel(bmp, 40, 27), pixel(bmp, 60, 52)
+check("the off pill is slate, clearly lighter than the window",
+      distance(pill, T.background) >= 40 and sum(pill) > sum(T.background), pill)
+check("the empty bar track is slate, clearly lighter than the window",
+      distance(track, T.background) >= 30 and sum(track) > sum(T.background), track)
+
+segmented = Segmented(["AAA", "BBB", "CCC"])
+surface = board((segmented, 20, 20), size=(200, 60))
+bmp = paint(surface)
+x, y, w, h = segmented.rect
+inside = pixel(bmp, int(x + 3), int(y + 3))
+check("the selected segment is tinted with CYAN (20 % in the mockup)",
+      distance(inside, T.background) >= 20 and inside[2] > inside[0], inside)
+between = (int(x + 2 * w / 3) - 1, int(y + 4), 3, int(h) - 8)
+check("one border around the whole control: no line between two unselected segments",
+      count(bmp, between, T.background, tol=0) == between[2] * between[3], between)
+
+primary = Button("GO", kind="primary")
+surface = board((primary, 20, 20), size=(200, 60))
+before = paint(surface)
+move(surface, *centre(primary))
+check("a primary Button has a hover look too", differs(before, paint(surface), bounds(primary.rect)))
+
+channels = Segmented(["OFF", "TECH-PREVIEW"])
+surface = board((channels, 20, 20), size=(300, 60))
+with recording_text() as calls:
+    paint(surface)
+check("at its natural size a Segmented shows every option in full",
+      sorted(call[0] for call in calls) == ["OFF", "TECH-PREVIEW"], calls)
+x, y, w, h = channels.rect
+click(surface, x + w - 3, y + h / 2)
+check("... a click inside the long option selects it", channels.index == 1, channels.index)
+click(surface, x + 3, y + h / 2)
+check("... and one inside the short option selects that", channels.index == 0, channels.index)
+
+try:
+    none_ok = Bar(None).value == 0.0
+except Exception:  # noqa: BLE001
+    none_ok = False
+check("a Bar given None draws empty instead of raising", none_ok)
+rgba = Label("TEST", color=(255, 0, 0, 200))
+surface = board((rgba, 20, 20), size=(200, 60))
+rgba.set_enabled(False)
+try:
+    paint(surface)
+    rgba_ok = True
+except Exception:  # noqa: BLE001
+    rgba_ok = False
+check("a disabled widget with an RGBA colour still paints", rgba_ok)
 
 print()
 if failures:
