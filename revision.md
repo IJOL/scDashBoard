@@ -2,6 +2,43 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-19 — batch-59-65
+
+Moved from `review-inbox.md` (gitignored):
+
+- [x] **59. (important) A rare loader error leaves Play dead until restart** — fixed in 22d3ca3.
+  The load worker catches `Exception` and always calls the fail path; a
+  hundreds-of-digits integer `t` is skipped as an unreadable line
+  (`OverflowError` in `load_capture`'s per-line except). Tests: an
+  exploding loader says "Cannot play" and frees Play; a 400-digit `t`
+  line is skipped.
+- [x] **60. (minor) Record and Play stay on during a load, and the recording state is read too early** — fixed in 22d3ca3.
+  `_sync_capture_controls` holds Record and Play out while loading (called
+  at load start and in both finish paths); the recording state is read in
+  `_finish_capture_load` right before `play_records`; the refresh timer
+  does not overwrite the Loading line.
+- [x] **61. (minor) The item-53 test passes with a synchronous load** — fixed in 22d3ca3.
+  The fake loader records `threading.current_thread()`; the test asserts
+  it is not the main thread and that `_play_file` returns in under 0.5 s
+  while the loader blocks.
+- [x] **62. (minor) The item-51 race test reproduces the race one time in three** — fixed in 22d3ca3.
+  The hook blocks only the status thread's call and the test asserts
+  pause() is still waiting for the lock before releasing; the old code
+  now fails deterministically and the new code passes.
+- [x] **63. (minor) The 64-row cap can evict peers who are online** — fixed in e5ca2ea.
+  Under the cap, offline rows are evicted first (oldest out); online rows
+  only if the table is still over. Tests: offline stale rows go while the
+  online stale stay; a flood of fresher offline rows never evicts the
+  online ones.
+- [x] **64. (nit) Item 52 leftovers** — fixed in 22d3ca3.
+  `self.error = self.error or str(exc)` keeps the first cause when the
+  close fails too; the window test covers Stop with `recorder.error` set.
+- [x] **65. (nit) Item 58's dead-loop check: no guard test, no negative test, no cause in the log** — fixed in e5ca2ea.
+  The check logs `listen.exception()` when the task ended without being
+  cancelled; tests: a pending listen task stopped after 5 s returns
+  (False, True) with no "receive loop" status, and the pinned realtime
+  client still exposes `_listen_task` (None before connect).
+
 ## 2026-12-19 — batch-51-58
 
 Moved from `review-inbox.md` (gitignored):
