@@ -170,6 +170,23 @@ check("publishable key picked, secrets never requested",
       and not any("--reveal" in c for c in runner_with_keys.calls))
 check("no publishable key gives none",
       publishable_key(FakeRunner({"projects api-keys": (0, "[]")})) is None)
+# The shape CLI 3.7.0 really prints (seen 2026-12-19, values replaced): the
+# list sits under "keys", and the legacy service_role key comes in full even
+# without --reveal, so only the publishable one may ever be returned.
+REAL_SHAPE = json.dumps({
+    "keys": [
+        {"api_key": "eyJfake.anon.sig", "id": "anon", "type": "legacy", "name": "anon"},
+        {"api_key": "eyJfake.service.sig", "id": "service_role", "type": "legacy", "name": "service_role"},
+        {"api_key": "sb_publishable_realshape0123456789abcdef", "id": "a517", "type": "publishable",
+         "prefix": "sb_publishable_realsh", "name": "default"},
+        {"api_key": "sb_secret_masked", "id": "22f0", "type": "secret", "name": "default"},
+    ],
+    "message": "", "target": {"kind": "linked", "project_ref": "abcdefghijklmnopqrst"},
+})
+check("rows from the real api-keys wrapper (keys)", len(parse_rows(REAL_SHAPE)) == 4)
+check("the real api-keys output yields the full publishable key, never a legacy one",
+      publishable_key(FakeRunner({"projects api-keys": (0, REAL_SHAPE)}))
+      == "sb_publishable_realshape0123456789abcdef")
 
 # 5. the whole run ----------------------------------------------------------------
 

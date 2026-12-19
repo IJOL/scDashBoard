@@ -81,17 +81,18 @@ def is_logged_in(runner, root=REPO_ROOT):
 
 
 def parse_rows(text):
-    """Rows from the CLI's JSON: a bare list, or a list under rows/data/result.
+    """Rows from the CLI's JSON: a bare list, or a list under rows/data/result/keys.
 
-    The exact shape of the CLI's JSON output is not documented; anything
-    else raises ValueError carrying the raw text, never silently.
+    Seen with CLI 3.7.0: `db query` prints a bare list (a {"rows": [...]}
+    wrapper in agent mode) and `projects api-keys` prints {"keys": [...]}.
+    Anything else raises ValueError carrying the raw text, never silently.
     """
     try:
         data = json.loads(text)
     except (ValueError, TypeError):
         raise ValueError(f"unexpected CLI output (not JSON):\n{text}") from None
     if isinstance(data, dict):
-        for wrapper in ("rows", "data", "result"):
+        for wrapper in ("rows", "data", "result", "keys"):
             if isinstance(data.get(wrapper), list):
                 data = data[wrapper]
                 break
@@ -174,7 +175,12 @@ def upsert_sql(values):
 
 
 def publishable_key(runner, root=REPO_ROOT):
-    """The project's publishable key (never asks for secret keys), or None."""
+    """The project's publishable key, or None.
+
+    Never asks for secret keys (no --reveal). The listing still carries the
+    legacy service_role key in full, so only an ``api_key`` that starts
+    with sb_publishable_ is ever returned, and the output is never echoed.
+    """
     result = run_cli(["projects", "api-keys", "--output-format", "json"], runner, capture=True, root=root)
     if result.returncode != 0:
         return None
@@ -182,10 +188,11 @@ def publishable_key(runner, root=REPO_ROOT):
         rows = parse_rows(result.stdout)
     except ValueError:
         return None
-    for row in rows:
-        for value in row.values():
-            if isinstance(value, str) and value.startswith(PUBLISHABLE_PREFIX):
-                return value
+    candidates = sorted(rows, key=lambda row: row.get("type") != "publishable")
+    for row in candidates:
+        value = row.get("api_key")
+        if isinstance(value, str) and value.startswith(PUBLISHABLE_PREFIX):
+            return value
     return None
 
 
