@@ -1,0 +1,226 @@
+"""The surface: one widget tree, hit-testing, input routing, invalidation.
+
+The surface is pure logic: it owns the tree's hover, capture and focus,
+routes synthetic mouse and key events, tracks the dirty region and paints
+through a Painter. The window adapter (task 6) feeds it wx events; the
+testing helpers feed it synthetic ones. No window is ever needed.
+"""
+
+from .events import MouseEvent
+from .theme import DEFAULT_THEME
+from .widget import intersects, is_ancestor, union
+
+
+class Surface:
+    """One widget tree and its input state."""
+
+    def __init__(self, root, theme=DEFAULT_THEME, on_invalidate=None):
+        self.root = root
+        self.theme = theme
+        self._on_invalidate = on_invalidate
+        self._size = (0.0, 0.0)
+        self._hovered = None
+        self._captured = None
+        self._focused = None
+        self.dirty = None
+        root._inherit_surface(self)
+
+    # -- geometry ---------------------------------------------------------------
+
+    @property
+    def size(self):
+        return self._size
+
+    @property
+    def hovered(self):
+        return self._hovered
+
+    @property
+    def captured(self):
+        return self._captured
+
+    @property
+    def focused(self):
+        return self._focused
+
+    def resize(self, width, height):
+        self._size = (float(width), float(height))
+        self.relayout()
+        self.invalidate()
+
+    def relayout(self):
+        self.root.layout(0, 0, *self._size)
+
+    # -- invalidation --------------------------------------------------------------
+
+    def invalidate(self, rect=None):
+        """Unite `rect` into the dirty region (None: the whole surface) and
+        tell the caller about this rect."""
+        if rect is None:
+            rect = (0.0, 0.0, *self._size)
+        self.dirty = rect if self.dirty is None else union(self.dirty, rect)
+        if self._on_invalidate is not None:
+            self._on_invalidate(rect)
+
+    def paint(self, painter, region=None):
+        """Background, then the tree, skipping subtrees outside `region`;
+        the dirty region is cleared."""
+        painter.rect(0, 0, self._size[0], self._size[1], fill=self.theme.background)
+        if self.root.is_shown() and (region is None or intersects(self.root.rect, region)):
+            self.root._paint_region = region
+            self.root.paint(painter)
+        self.dirty = None
+
+    # -- mouse ----------------------------------------------------------------------
+
+    def dispatch_mouse(self, event):
+        if self._captured is not None:
+            self._dispatch_captured(event)
+            return
+        if event.kind == "move":
+            self._hover(event)
+            return
+        if event.kind == "wheel":
+            self._wheel(event)
+            return
+        target = self._hovered
+        if event.kind == "down" and target is not None:
+            self._captured = target
+            target.pressed = True
+            if target.focusable:
+                self.focus(target)
+        if target is not None:
+            target.on_mouse(event)
+
+    def _dispatch_captured(self, event):
+        """While captured, the captured widget gets every mouse event: press
+        follows inside and outside, there is no enter/leave, and a click
+        comes only from an up inside it."""
+        captured = self._captured
+        inside = captured.contains(event.x, event.y)
+        if event.kind == "move":
+            captured.pressed = inside
+        captured.on_mouse(event)
+        if event.kind == "up":
+            captured.pressed = False
+            self._captured = None
+            if inside:
+                captured.on_mouse(MouseEvent("click", event.x, event.y,
+                                             button=event.button, mods=event.mods))
+
+    def _hover(self, event):
+        """The hover goes to the deepest active widget under the cursor: a
+        disabled widget under the cursor hovers nothing."""
+        found = self.root.hit(event.x, event.y)
+        if found is not None and not found.is_active():
+            found = None
+        if found is self._hovered:
+            if found is not None:
+                found.on_mouse(event)
+            return
+        old = self._hovered
+        self._hovered = found
+        if old is not None:
+            old.hovered = False
+            old.on_mouse(MouseEvent("leave", event.x, event.y,
+                                    button=event.button, mods=event.mods))
+        if found is not None:
+            found.hovered = True
+            found.on_mouse(event)
+            found.on_mouse(MouseEvent("enter", event.x, event.y,
+                                      button=event.button, mods=event.mods))
+
+    def _wheel(self, event):
+        """The wheel starts at the deepest visible widget under the cursor —
+        even a disabled one, which is skipped — and bubbles to the first
+        active ancestor that takes it."""
+        start = self.root.hit(event.x, event.y)
+        while start is not None:
+            if start.is_active() and start.on_mouse(event):
+                return
+            start = start.parent
+
+    # -- keys and focus --------------------------------------------------------------
+
+    def dispatch_key(self, event):
+        if event.key == "tab":
+            self.focus_next(backwards="shift" in event.mods)
+            return
+        widget = self._focused
+        while widget is not None:
+            if widget.on_key(event):
+                return
+            widget = widget.parent
+
+    def focus(self, widget):
+        """Give the focus to `widget` (None clears it); a widget that is not
+        focusable or not active is ignored."""
+        if widget is None:
+            self._set_focused(None)
+            return
+        if not widget.focusable or not widget.is_active() or widget is self._focused:
+            return
+        self._set_focused(widget)
+
+    def _set_focused(self, widget):
+        old = self._focused
+        if old is widget:
+            return
+        self._focused = widget
+        if old is not None:
+            old.focused = False
+            old.on_focus(False)
+        if widget is not None:
+            widget.focused = True
+            widget.on_focus(True)
+
+    def focus_next(self, backwards=False):
+        """Tab / Shift+Tab walk the active focusable widgets in tree order
+        and wrap."""
+        candidates = [widget for widget in self._tree_order()
+                      if widget.focusable and widget.is_active()]
+        if not candidates:
+            return
+        if any(widget is self._focused for widget in candidates):
+            index = next(i for i, w in enumerate(candidates) if w is self._focused)
+            step = -1 if backwards else 1
+            self.focus(candidates[(index + step) % len(candidates)])
+        else:
+            self.focus(candidates[-1] if backwards else candidates[0])
+
+    def _tree_order(self):
+        order = []
+
+        def walk(widget):
+            order.append(widget)
+            for child in widget.children:
+                walk(child)
+
+        walk(self.root)
+        return order
+
+    # -- state changes from the tree ---------------------------------------------------
+
+    def _widget_state_changed(self, widget):
+        """set_visible, set_enabled and remove reach here: a hover, capture or
+        focus the widget holds or contains is cleared at once."""
+        for name in ("hovered", "captured", "focused"):
+            current = getattr(self, "_" + name)
+            if current is None:
+                continue
+            if (current is widget or is_ancestor(widget, current)
+                    or not current.is_shown() or not current.is_active()):
+                self._clear_state(name)
+
+    def _clear_state(self, name):
+        current = getattr(self, "_" + name)
+        if current is None:
+            return
+        setattr(self, "_" + name, None)
+        if name == "hovered":
+            current.hovered = False
+        elif name == "captured":
+            current.pressed = False
+        else:
+            current.focused = False
+            current.on_focus(False)

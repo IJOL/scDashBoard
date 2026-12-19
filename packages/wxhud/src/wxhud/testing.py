@@ -7,6 +7,7 @@ focus and hover queries) comes with the widget tasks.
 
 import wx
 
+from .events import KeyEvent, MouseEvent
 from .painter import Painter, context_for
 from .theme import DEFAULT_THEME
 
@@ -29,7 +30,7 @@ def render(draw, size, theme=DEFAULT_THEME, renderer="default"):
     interpreter after everything printed fine.
     """
     ensure_app()
-    width, height = size
+    width, height = int(size[0]), int(size[1])  # wx.Bitmap takes ints
     bitmap = wx.Bitmap(width, height, 32)
     bitmap.UseAlpha(True)
     dc = wx.MemoryDC(bitmap)
@@ -85,3 +86,42 @@ def differs(first, second, rect):
                     != (two.GetRed(px, py), two.GetGreen(px, py), two.GetBlue(px, py))):
                 return True
     return False
+
+
+# -- synthetic input ------------------------------------------------------------------
+
+def move(surface, x, y):
+    """A pointer move in surface coordinates: the hover follows it."""
+    surface.dispatch_mouse(MouseEvent("move", float(x), float(y)))
+
+
+def click(surface, x, y):
+    """A down and an up on the same spot: a click when the widget is there."""
+    move(surface, x, y)
+    surface.dispatch_mouse(MouseEvent("down", float(x), float(y)))
+    surface.dispatch_mouse(MouseEvent("up", float(x), float(y)))
+
+
+def drag(surface, start, end):
+    """Press at `start`, move to `end`, release there."""
+    move(surface, *start)
+    surface.dispatch_mouse(MouseEvent("down", float(start[0]), float(start[1])))
+    move(surface, *end)
+    surface.dispatch_mouse(MouseEvent("up", float(end[0]), float(end[1])))
+
+
+def wheel(surface, x, y, notches):
+    """One wheel event per notch, negative downwards."""
+    for _ in range(abs(int(notches))):
+        surface.dispatch_mouse(MouseEvent("wheel", float(x), float(y),
+                                          wheel=1 if notches > 0 else -1))
+
+
+def press(surface, key, *mods):
+    """A key event with the given modifiers ("ctrl", "shift", "alt")."""
+    surface.dispatch_key(KeyEvent(key, mods=frozenset(mods)))
+
+
+def paint(surface):
+    """Render the surface at its size on the theme background."""
+    return render(lambda painter: surface.paint(painter), surface.size)
