@@ -1,0 +1,88 @@
+name: Build and Publish on Tag
+
+# Mirrors SCLogAnalyzer's build-on-tag.yml, without its chat notification
+# and container image jobs. A pushed v* tag (from tools/build.py --push)
+# builds scDashBoard.exe and publishes it zipped as a release; test-* tags
+# only build.
+
+permissions:
+  contents: write
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+      - 'test-*'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m venv venv
+          .\venv\Scripts\activate
+          python -m pip install --upgrade pip
+          pip install -r requirements-build.txt
+
+      - name: Build the exe
+        run: |
+          .\venv\Scripts\activate
+          python tools/build.py --build
+
+      - name: Self-test the exe
+        run: |
+          $p = Start-Process -FilePath dist\scDashBoard.exe -ArgumentList '--self-test', 'dist\self-test.txt' -Wait -PassThru
+          Get-Content dist\self-test.txt
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      - name: Archive the exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-artifacts
+          path: dist/scDashBoard.exe
+
+      - name: Compress the exe into a zip
+        run: |
+          $tag_name = "${{ github.ref_name }}"
+          Compress-Archive -Path dist/scDashBoard.exe -DestinationPath dist/scDashBoard-${tag_name}.zip -Update
+
+      - name: Publish the release
+        if: startsWith(github.ref_name, 'test-') == false
+        uses: ncipollo/release-action@v1
+        with:
+          artifacts: dist/scDashBoard-${{ github.ref_name }}.zip
+          token: ${{ secrets.GITHUB_TOKEN }}
+          tag: ${{ github.ref_name }}
+          name: scDashBoard Release ${{ github.ref_name }}
+
+  cleanup-releases:
+    runs-on: ubuntu-latest
+    needs: build
+    if: startsWith(github.ref_name, 'test-') == false
+
+    steps:
+      - name: Delete all releases except the latest three
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          releases=$(curl -s -H "Authorization: token $GITHUB_TOKEN" \
+            https://api.github.com/repos/${{ github.repository }}/releases | jq -r '.[].id')
+
+          # Keep the last 3 release IDs
+          releases_to_delete=$(echo "$releases" | tail -n +4)
+
+          for release_id in $releases_to_delete; do
+            curl -X DELETE -H "Authorization: token $GITHUB_TOKEN" \
+              https://api.github.com/repos/${{ github.repository }}/releases/$release_id
+          done

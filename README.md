@@ -190,6 +190,31 @@ It logs in to the CLI and links the repository if needed, applies
 each shared value with its current one (Enter keeps it), runs the security
 advisors, and prints the URL and publishable key participants paste.
 
+## Releases
+
+Participants download `scDashBoard-<version>.zip` from the
+[releases page](https://github.com/IJOL/scDashBoard/releases) and run the
+`scDashBoard.exe` inside; no Python needed. `config.json` lives next to the
+exe. At startup the exe checks the releases and, when there is a newer one,
+asks before downloading it; Yes swaps the exe and restarts it.
+
+Versions read `vMAJOR.MINOR.RELEASE-<commit>-<maturity>` (SCLogAnalyzer's
+format; the maturity is a mineral per MINOR, starting with `quartz`). The
+owner releases with:
+
+    .venv\Scripts\python.exe tools\build.py --increment --push
+
+which bumps RELEASE when there are non-`[chore]` commits since the last
+tag, commits `[chore] Increment version to <v>`, tags it and pushes both;
+`--minor <mineral>` starts a new MINOR, `--test` makes a `test-` tag that
+only builds, `--dry-run` shows what would happen. The pushed tag runs
+`.github/workflows/build-on-tag.yml`, which builds the exe with
+`tools\build.py --build` (PyInstaller pinned in `requirements-build.txt`),
+self-tests it, publishes it zipped and keeps the latest three releases.
+`tools\build.py --build` alone builds `dist\scDashBoard.exe` locally;
+`dist\scDashBoard.exe --self-test <file>` checks the bundle without opening
+any window.
+
 ## Data and schemas
 
 `proto/` holds the official telemetry schemas copied from the Star Citizen

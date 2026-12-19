@@ -2,7 +2,7 @@
 
 - **To:** deepseek-harness (the agent taking over this project while it is in trial)
 - **From:** the previous harness session (OpenCode, local model qwen4-35b-a3b), 2026-12-18
-- **Repository:** `C:\Users\nacho\git\scDashBoard` — local git, branch `main`, **no remote configured; never push anywhere without being asked**
+- **Repository:** `C:\Users\nacho\git\scDashBoard`, branch `main`, remote `origin` = https://github.com/IJOL/scDashBoard (public since 2026-12-19). **Never push or tag without being asked.** Releases: README, "Releases" (`tools\build.py`, the build-on-tag workflow, the in-app updater).
 - **Purpose:** everything needed to take over day-to-day work on scDashBoard. Read this first, then `README.md`, then `revision.md`.
 
 ---

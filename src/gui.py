@@ -28,6 +28,39 @@ from helpers.services.updater import (  # noqa: E402
 log = logging.getLogger("scdashboard")
 
 
+def self_test(out_path) -> int:
+    """Check, without any window, that the build carries everything the app imports.
+
+    `scDashBoard.exe --self-test <file>` writes "ok <version>" to <file>
+    (exit 0), or the import error (exit 1). A windowed exe has no console,
+    hence the file. Used after a local build instead of starting the app,
+    which would put an overlay on the screen.
+    """
+    out = Path(out_path)
+    try:
+        import importlib
+
+        for module in (
+            "wx", "grpc", "google.protobuf",
+            "sc.game.telemetry.v1.api_pb2", "sc.game.telemetry.v1.api_pb2_grpc",
+            "supabase", "realtime",
+            "helpers.core.config_utils", "helpers.services.telemetry_service",
+            "helpers.ui.main_frame", "helpers.overlay.overlay", "helpers.realtime.bridge",
+            "helpers.gamelog.service", "helpers.services.updater",
+        ):
+            importlib.import_module(module)
+        from helpers.core import config_utils
+        from version import VERSION
+
+        if not config_utils.TEMPLATE_PATH.is_file():
+            raise FileNotFoundError(f"bundled template missing: {config_utils.TEMPLATE_PATH}")
+        out.write_text(f"ok {VERSION}\n", encoding="utf-8")
+        return 0
+    except Exception as exc:  # report anything, the point is to see it
+        out.write_text(f"error {type(exc).__name__}: {exc}\n", encoding="utf-8")
+        return 1
+
+
 def start_updater(frozen, version, app, frame, finder=find_update, spawn=None) -> bool:
     """Check for a newer release in the background; only the frozen exe does.
 
@@ -112,6 +145,8 @@ def main():
     # The updater copy of the exe only swaps the app's exe and restarts it.
     if is_frozen() and Path(sys.executable).name.lower() == UPDATER_EXE.lower():
         sys.exit(run_updater_mode(sys.argv, Path(sys.executable)))
+    if len(sys.argv) >= 3 and sys.argv[1] == "--self-test":
+        sys.exit(self_test(sys.argv[2]))
 
     import wx
 

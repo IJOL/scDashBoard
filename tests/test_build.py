@@ -1,0 +1,157 @@
+r"""Tests for tools/build.py (release flow, PyInstaller args), the workflow and the self-test.
+
+Run from the project root:  .venv\Scripts\python.exe tests\test_build.py
+
+git is a recording fake and every repo is a temp dir holding a copy of
+src/version.py: nothing is committed, tagged or pushed for real.
+"""
+
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "tools"))
+
+import build  # noqa: E402
+import gui  # noqa: E402
+from build import pyinstaller_args, release  # noqa: E402
+from versioning import read_fields  # noqa: E402
+
+failures = []
+
+
+def check(name, cond, detail=""):
+    print(("OK   " if cond else "FAIL ") + name + (f"  [{detail}]" if detail else ""))
+    if not cond:
+        failures.append(name)
+
+
+MUTATIONS = {"add", "commit", "tag", "push"}
+
+
+class RecordingGit:
+    def __init__(self, tags=("v0.1.0-aaa-quartz",), subjects=("Add updater",), head="bbb1234"):
+        self.tags = list(tags)
+        self.subjects = list(subjects)
+        self.head = head
+        self.calls = []
+
+    @property
+    def mutations(self):
+        return [c for c in self.calls if c[0] in MUTATIONS]
+
+    def __call__(self, args):
+        self.calls.append(list(args))
+        if args[0] == "describe":
+            if not self.tags:
+                raise subprocess.CalledProcessError(128, ["git", *args])
+            return self.tags[-1] + "\n"
+        if args[0] == "rev-list":
+            return "tagcommit\n"
+        if args[:2] == ["rev-parse", "--short"]:
+            return self.head + "\n"
+        if args[0] == "rev-parse":
+            return "headcommit\n"
+        if args[0] == "log":
+            if args[-1] == "--pretty=format:%s":
+                return "\n".join(self.subjects)
+            return "\n".join(f"c{i:06d}: {s}" for i, s in enumerate(self.subjects))
+        if args[0] in MUTATIONS:
+            return ""
+        raise AssertionError(f"unexpected git call {args}")
+
+
+def temp_repo(parent, name):
+    repo = Path(parent) / name
+    (repo / "src").mkdir(parents=True)
+    shutil.copyfile(ROOT / "src" / "version.py", repo / "src" / "version.py")
+    return repo
+
+
+# 1. PyInstaller arguments -------------------------------------------------------
+
+args = pyinstaller_args(ROOT)
+check("one windowed exe named scDashBoard",
+      {"--onefile", "--windowed", "--noconfirm", "--clean"} <= set(args) and args[args.index("--name") + 1] == "scDashBoard")
+check("template and icon bundled, gui.py last",
+      f"{ROOT / 'src' / 'config.json.template'};." in args
+      and f"{ROOT / 'src' / 'assets' / 'scDashBoard.ico'};assets" in args and args[-1] == str(ROOT / "src" / "gui.py"))
+check("the icon file exists", (ROOT / "src" / "assets" / "scDashBoard.ico").is_file())
+
+with tempfile.TemporaryDirectory() as tmp:
+    # 2. automatic release bump, commit and tag, no push ------------------------
+    repo = temp_repo(tmp, "auto")
+    git = RecordingGit()
+    version = release(None, None, test=False, push=False, dry_run=False, git=git, root=repo)
+    text = (repo / "src" / "version.py").read_text(encoding="utf-8")
+    check("auto release bump", version == "v0.1.1-bbb1234-quartz" and read_fields(text)["release"] == 1, version)
+    check("commit messages since the tag written", '"c000000: Add updater"' in text)
+    check("chore commit and annotated tag, no push",
+          ["add", "src/version.py"] in git.calls
+          and ["commit", "-m", "[chore] Increment version to v0.1.1-bbb1234-quartz"] in git.calls
+          and ["tag", "-a", "v0.1.1-bbb1234-quartz", "-m", "Version v0.1.1-bbb1234-quartz"] in git.calls
+          and not any(c[0] == "push" for c in git.calls))
+
+    # 3. --push pushes the commit and then the tag ----------------------------------
+    git2 = RecordingGit()
+    version2 = release(None, None, test=False, push=True, dry_run=False, git=git2, root=temp_repo(tmp, "push"))
+    check("--push pushes the commit and the tag",
+          [c for c in git2.calls if c[0] == "push"] == [["push"], ["push", "origin", version2]])
+
+    # 4. dry run changes nothing -------------------------------------------------------
+    repo3 = temp_repo(tmp, "dry")
+    before = (repo3 / "src" / "version.py").read_text(encoding="utf-8")
+    git3 = RecordingGit()
+    version3 = release(None, None, test=False, push=True, dry_run=True, git=git3, root=repo3)
+    check("dry run reports the version but changes nothing",
+          version3 == "v0.1.1-bbb1234-quartz" and git3.mutations == []
+          and (repo3 / "src" / "version.py").read_text(encoding="utf-8") == before)
+
+    # 5. nothing to release --------------------------------------------------------
+    check("only chore commits: nothing to release",
+          release(None, None, False, False, False, RecordingGit(subjects=["[chore] x"]), temp_repo(tmp, "none")) is None)
+
+    # 6. explicit minor bump with a new mineral and a test tag ------------------------
+    git5 = RecordingGit(subjects=["[chore] x"])
+    version5 = release("minor", "jade", test=True, push=False, dry_run=False, git=git5, root=temp_repo(tmp, "minor"))
+    check("an explicit minor bump ignores the chore-only history",
+          version5 == "v0.2.0-bbb1234-jade")
+    check("a test release tags test-",
+          any(c[:3] == ["tag", "-a", "test-v0.2.0-bbb1234-jade"] for c in git5.calls))
+
+    # 7. first release ever (no tag): all history goes into the messages --------------
+    git6 = RecordingGit(tags=[], subjects=["Initial", "Second"])
+    version6 = release(None, None, False, False, False, git6, temp_repo(tmp, "first"))
+    check("first release with no tag", version6 == "v0.1.1-bbb1234-quartz"
+          and any(c[0] == "log" and "HEAD" in c and not any(".." in a for a in c) for c in git6.calls))
+
+    # 8. the self-test checks the bundle without any window ---------------------------
+    out = Path(tmp) / "self-test.txt"
+    code = gui.self_test(out)
+    check("self-test writes ok and the version", code == 0
+          and out.read_text(encoding="utf-8").strip() == f"ok {read_fields((ROOT / 'src' / 'version.py').read_text(encoding='utf-8')) and __import__('version').VERSION}",
+          out.read_text(encoding="utf-8") if out.exists() else "no file")
+
+# 9. the workflow -----------------------------------------------------------------------
+
+workflow = (ROOT / ".github" / "workflows" / "build-on-tag.yml").read_text(encoding="utf-8")
+check("workflow triggers on v and test tags", "'v*.*.*'" in workflow and "'test-*'" in workflow)
+check("workflow builds through build.py", "python tools/build.py --build" in workflow)
+check("workflow publishes only v tags", "startsWith(github.ref_name, 'test-') == false" in workflow
+      and "ncipollo/release-action" in workflow and "scDashBoard Release" in workflow)
+check("workflow keeps the latest 3 releases", "tail -n +4" in workflow)
+check("no Discord and no Docker", "discord" not in workflow.lower() and "docker" not in workflow.lower())
+check("build.py has no Plumbum", "plumbum" not in (ROOT / "tools" / "build.py").read_text(encoding="utf-8").lower())
+check("PyInstaller is pinned for the build",
+      any(line.lower().startswith("pyinstaller==")
+          for line in (ROOT / "requirements-build.txt").read_text(encoding="utf-8").splitlines()))
+
+print()
+if failures:
+    print(f"FAILURES: {len(failures)}: " + ", ".join(failures))
+    sys.exit(1)
+print("FAILURES: none")

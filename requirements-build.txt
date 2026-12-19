@@ -1,0 +1,5 @@
+# Build-time pins on top of the runtime ones: tools/build.py --build and the
+# build-on-tag workflow. Verified 2026-12-19 with a local one-file build.
+-r requirements.txt
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11
