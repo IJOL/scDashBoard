@@ -8,7 +8,11 @@ revision.md if one looks wrong).
 Rules these checks pin, beyond the plan's list:
 - every MouseEvent carries surface coordinates, and every mouse event
   updates the hover from its own position first (except while a widget is
-  captured: then the captured widget gets the events and no enter/leave);
+  captured: then the captured widget gets the events and no enter/leave) —
+  a press goes to the widget under the press, never to a stale hover;
+  after a release, and after a wheel notch (which may scroll the content),
+  the hover is taken again from that event's position, so it always names
+  the widget under the pointer (section 9, review item 78);
 - the hovered widget is the deepest *visible* widget under the cursor when
   it is active (visible and enabled up its chain); when that widget is
   disabled, nothing is hovered and nothing gets the click — not even its
@@ -299,6 +303,61 @@ check("painting without a region paints every visible widget",
 bmp = paint(surface)
 check("paint(surface) renders the surface at its size on the theme background",
       (bmp.GetWidth(), bmp.GetHeight()) == (200, 100) and pixel(bmp, 190, 5) == T.background)
+
+# 9. the hover follows the pointer when the tree moves under it (review item 78) ---------------
+class Shifting(Fixed):
+    """Its placed children move up 50 px on shift() and on every wheel notch it takes."""
+
+    def shift(self):
+        self.places = [(child, (x, y - 50, w, h)) for child, (x, y, w, h) in self.places]
+        self.relayout()
+
+    def on_mouse(self, event):
+        super().on_mouse(event)
+        if event.kind == "wheel":
+            self.shift()
+            return True
+        return False
+
+
+def build_shifting():
+    """root (0,0,100,100) > top (0,0,100,50), low (0,50,100,50)."""
+    log = []
+    root = Shifting("root", log)
+    top = root.place(Rec("top", log), (0, 0, 100, 50))
+    low = root.place(Rec("low", log), (0, 50, 100, 50))
+    surface = Surface(root)
+    surface.resize(100, 100)
+    return log, surface, root, top, low
+
+
+log, surface, root, top, low = build_shifting()
+move(surface, 10, 10)                       # top is hovered
+root.shift()                                # the tree moves under a still pointer: low is at (10, 10) now
+log.clear()
+surface.dispatch_mouse(MouseEvent("down", 10, 10))
+surface.dispatch_mouse(MouseEvent("up", 10, 10))
+check("a press goes to the widget under the pointer, even when the tree moved since the last move",
+      ("low", "click") in log and not any(entry[0] == "top" and entry[1] in ("down", "click") for entry in log),
+      log)
+check("... and that widget is hovered", surface.hovered is low and low.hovered and not top.hovered)
+
+log, surface, root, top, low = build_shifting()
+surface.dispatch_mouse(MouseEvent("down", 10, 60))
+surface.dispatch_mouse(MouseEvent("up", 10, 60))
+check("a press with no move before it (a window opened under a still pointer) still clicks",
+      ("low", "click") in log, log)
+
+log, surface, root, top, low = build_shifting()
+drag(surface, (10, 10), (10, 60))
+check("after a drag is released over another widget, that widget is hovered",
+      surface.hovered is low and low.hovered and not top.hovered)
+
+log, surface, root, top, low = build_shifting()
+move(surface, 10, 10)                       # top is hovered
+wheel(surface, 10, 10, -1)                  # root takes the notch and moves low under the pointer
+check("after a wheel notch moves the content, the widget now under the pointer is hovered",
+      surface.hovered is low and low.hovered and not top.hovered)
 
 print()
 if failures:
