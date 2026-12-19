@@ -1,8 +1,14 @@
 {
+  "game": {
+    "environment": "auto",
+    "installs": {
+      "LIVE": "C:\\Roberts Space Industries\\StarCitizen\\LIVE",
+      "PTU": "E:\\Roberts Space Industries\\StarCitizen\\PTU"
+    }
+  },
   "telemetry": {
     "target": "127.0.0.1:2942",
     "passphrase_env": "SCDASH_PASSPHRASE",
-    "profile_path": "E:\\Roberts Space Industries\\StarCitizen\\PTU\\user\\client\\0\\Profiles\\default\\attributes.xml",
     "auto_connect": true
   },
   "ui": {
@@ -15,7 +21,6 @@
   },
   "gamelog": {
     "enabled": false,
-    "path": "E:\\Roberts Space Industries\\StarCitizen\\PTU\\Game.log",
     "poll_interval_s": 0.5
   },
   "realtime": {

@@ -11,20 +11,24 @@ import os
 
 from ..core.channels import FRAME_CHANNEL, STATUS_CHANNEL
 from ..core.config_utils import ConfigManager
-from ..core.game_profile import DEFAULT_PROFILE_PATH, read_passphrase
+from ..core.game_env import GameEnvironment
+from ..core.game_profile import read_passphrase
 from ..core.telemetry_client import TelemetryClient
 
 log = logging.getLogger(__name__)
-
-
 
 
 class TelemetryService:
     def __init__(self, bus, config: ConfigManager | None = None):
         self._bus = bus
         self._config = config or ConfigManager.get_instance()
-        self._profile_path = self._config.get("telemetry.profile_path", DEFAULT_PROFILE_PATH)
+        self._env = GameEnvironment(self._config)
         self._client: TelemetryClient | None = None
+
+    def _read_profile_passphrase(self):
+        """The passphrase stored by the game in use (PTU and LIVE differ)."""
+        profile = self._env.profile_path()
+        return read_passphrase(profile) if profile else None
 
     def _resolve_passphrase(self):
         """The env var overrides; else the game profile (review item 35).
@@ -35,14 +39,14 @@ class TelemetryService:
         env_name = self._config.get("telemetry.passphrase_env", "SCDASH_PASSPHRASE")
         passphrase = os.environ.get(env_name) if env_name else None
         if not passphrase:
-            passphrase = read_passphrase(self._profile_path)
+            passphrase = self._read_profile_passphrase()
         return passphrase
 
     def _refresh_passphrase(self):
-        """Regenerate changes the stored passphrase: re-read it, silently."""
+        """Regenerate, or switching game, changes the passphrase: re-read it, silently."""
         if self._client is None:
             return
-        fresh = read_passphrase(self._profile_path)
+        fresh = self._read_profile_passphrase()
         if fresh and fresh != self._client.passphrase:
             self._client.set_passphrase(fresh)
             log.info("telemetry passphrase re-read from the game profile")

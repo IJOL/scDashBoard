@@ -10,29 +10,30 @@ never blocks on anything else.
 The panel shows the kinds the approved design knows (kill,
 ship_destroyed, hangar_queue, hangar_granted); marker events are published
 for future UI and ignored by the panel's event line.
+
+The file is the Game.log of the install in use (GameEnvironment, resolved
+on every poll), so switching between PTU and LIVE needs no restart.
 """
 
 import logging
 import threading
-import time
-from pathlib import Path
 
 from ..core.channels import GAMELOG_CHANNEL, GAMELOG_MISSION_CHANNEL
 from ..core.config_utils import ConfigManager
+from ..core.game_env import GameEnvironment
 from .patterns import LogParser, MissionTracker
 
 log = logging.getLogger(__name__)
-
-DEFAULT_PATH = r"E:\Roberts Space Industries\StarCitizen\PTU\Game.log"
 
 
 class GameLogService:
     """One instance per application; owns the tailing thread."""
 
-    def __init__(self, bus, config: ConfigManager | None = None):
+    def __init__(self, bus, config: ConfigManager | None = None, env=None):
         self._bus = bus
         config = config or ConfigManager.get_instance()
-        self._path = Path(config.get("gamelog.path", DEFAULT_PATH) or DEFAULT_PATH)
+        self._env = env or GameEnvironment(config)
+        self._path = None
         self._interval = float(config.get("gamelog.poll_interval_s", 0.5))
         self._stop = threading.Event()
         self._thread = None
@@ -73,9 +74,24 @@ class GameLogService:
         The very first poll parses the existing content without publishing
         it: it still learns the own GEID and the seen markers, but replaying
         the whole old log as fresh events would show stale kills and wrecks
-        whenever the app starts mid-session (review item 18). A rotation or
-        a restart is a new game session, and its lines are published.
+        whenever the app starts mid-session (review item 18). A rotation, a
+        restart or a switch to another install is a new game session, and
+        its lines are published.
         """
+        path = self._env.game_log_path()
+        if path is None:
+            return  # no install configured
+        if path != self._path:
+            if self._path is not None:
+                # The other game (PTU <-> LIVE) is running now: its log is
+                # a different session, read from its start.
+                log.info("following %s", path)
+                self._pos = 0
+                self._head = None
+                self._parser.reset()
+                self._mission.reset()
+            self._path = path
+
         try:
             size = self._path.stat().st_size
         except OSError:

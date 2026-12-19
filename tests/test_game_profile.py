@@ -49,9 +49,20 @@ class FakeConfig:
         return self._values.get(key, default)
 
 
+PROFILE_IN_INSTALL = Path("user", "client", "0", "Profiles", "default", "attributes.xml")
+
+
+def make_install(root, passphrase):
+    """A fake install dir whose profile holds `passphrase`."""
+    profile = Path(root) / PROFILE_IN_INSTALL
+    profile.parent.mkdir(parents=True, exist_ok=True)
+    profile.write_text(PROFILE.replace("test-pass", passphrase), encoding="utf-8")
+    return profile
+
+
 with tempfile.TemporaryDirectory() as tmp:
-    profile = Path(tmp) / "attributes.xml"
-    profile.write_text(PROFILE, encoding="utf-8")
+    install = Path(tmp) / "LIVE"
+    profile = make_install(install, "test-pass")
 
     check("passphrase read from the profile", read_passphrase(profile) == "test-pass")
     check("missing file gives none", read_passphrase(Path(tmp) / "nope.xml") is None)
@@ -66,16 +77,19 @@ with tempfile.TemporaryDirectory() as tmp:
     check("broken xml gives none", read_passphrase(broken) is None)
 
     values = {"telemetry.passphrase_env": "SCDASH_TEST_PASS",
-              "telemetry.profile_path": str(profile)}
+              "game.installs": {"LIVE": str(install)}}
     service = TelemetryService(MessageBus(), FakeConfig(values))
     os.environ["SCDASH_TEST_PASS"] = "env-pass"
     check("env var overrides the profile", service._resolve_passphrase() == "env-pass")
     del os.environ["SCDASH_TEST_PASS"]
-    check("profile used when no env var", service._resolve_passphrase() == "test-pass")
+    check("profile of the configured install used when no env var",
+          service._resolve_passphrase() == "test-pass")
 
-    service._profile_path = str(Path(tmp) / "nope.xml")
-    check("nothing readable gives none", service._resolve_passphrase() is None)
-    service._profile_path = str(profile)
+    bare = Path(tmp) / "bare"
+    bare.mkdir()
+    unreadable = TelemetryService(MessageBus(), FakeConfig(
+        {"telemetry.passphrase_env": "SCDASH_TEST_PASS", "game.installs": {"LIVE": str(bare)}}))
+    check("nothing readable gives none", unreadable._resolve_passphrase() is None)
 
     client = TelemetryClient(target="127.0.0.1:1", passphrase="old-pass")
     service._client = client
@@ -83,6 +97,22 @@ with tempfile.TemporaryDirectory() as tmp:
     check("UNAUTHENTICATED re-read replaces the passphrase", client.passphrase == "test-pass")
     service._refresh_passphrase()
     check("re-read is idempotent", client.passphrase == "test-pass")
+
+    # Switching game (LIVE -> PTU) changes the profile: the re-read on
+    # UNAUTHENTICATED must follow the install in use.
+    ptu = Path(tmp) / "PTU"
+    make_install(ptu, "ptu-pass")
+    (install / "Game.log").write_text("live\n", encoding="utf-8")
+    os.utime(install / "Game.log", (1000, 1000))
+    (ptu / "Game.log").write_text("ptu\n", encoding="utf-8")
+    os.utime(ptu / "Game.log", (2000, 2000))
+    switching = TelemetryService(MessageBus(), FakeConfig(
+        {"telemetry.passphrase_env": "SCDASH_TEST_PASS",
+         "game.installs": {"LIVE": str(install), "PTU": str(ptu)}}))
+    switching._client = TelemetryClient(target="127.0.0.1:1", passphrase="test-pass")
+    switching._refresh_passphrase()
+    check("re-read follows the install whose game runs",
+          switching._client.passphrase == "ptu-pass")
 
     # Review item 39: the recorder resolves the same chain.
     os.environ.pop("SCDASH_TEST_PASS", None)

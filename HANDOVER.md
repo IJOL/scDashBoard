@@ -28,8 +28,10 @@ app yet.** See §5 (current state) and §10 (next steps).
    real game happens only in dedicated windows when the user says the game is
    available. Never assume the game is running; never ask the user to start it
    just for a test.
-2. **Evidence scope:** only Star Citizen Alpha 5.0 PTU logs and data count.
-   Never use the LIVE folder or pre-5.0 builds as evidence.
+2. **Evidence scope:** only Star Citizen Alpha 5.0 logs and data count: LIVE
+   since 5.0 reached it (2026-12-19, build 5.0.205.33738) and the earlier PTU
+   5.0 builds. Never use pre-5.0 builds as evidence; check the build in a log
+   backup's header before using it.
 3. **Never commit `_archive/` or `captures/`** — they hold personal data
    derived from game logs. Both are gitignored; keep them that way.
 4. **SCLogAnalyzer: trust its code, not its documents.** The owner says its
@@ -125,12 +127,12 @@ beyond `ConfigManager.get_instance()`.
   project keeps dependencies minimal (no pytest).
 - **Review:** items 1–6 fixed, marked in `revision.md` with their commits.
   The reviewer may prepend new findings at any time (§9).
-- **Live verification: pending.** As of 2026-12-18 the game process was
-  closed; installed build is 5.0.205.26720 (PTU on E:). The local telemetry
-  API was dead on PTU builds ≥ 13273298 (CIG-side; verified through build
-  13381898 on 2026-12-09). CIG published the official SDK on 2026-12-18
-  documenting the passphrase-authenticated service, so the current build may
-  have it working again. **Unverified.**
+- **Live verification: done.** The local telemetry API was dead on PTU
+  builds ≥ 13273298 (CIG-side; verified through build 13381898 on
+  2026-12-09). It works again on PTU 5.0.205.26720 (live window of
+  2026-12-18, capture `captures/session-02.jsonl`) and on LIVE 5.0.205.33738
+  (2026-12-19: the recorder connected with the passphrase read from the LIVE
+  profile and streamed at 19.3 frames/s).
 
 ## 6. How to run
 
@@ -215,8 +217,16 @@ Dependencies: `requirements.txt` (wxPython 4.4.0, grpcio 1.86.1, protobuf
 - **Game.log complements telemetry:** HUD notifications (hangar, contracts,
   zones), `Vehicle Destroyed` with killer and ship class, mission end, mission
   marker coordinates.
-- **Machine setup:** PTU on `E:\Roberts Space Industries\StarCitizen\PTU`
-  (LIVE is on C:, out of scope). Telemetry is configured in the game
+- **Machine setup:** LIVE on `C:\Roberts Space Industries\StarCitizen\LIVE`
+  (the install in use since 2026-12-19), PTU on
+  `E:\Roberts Space Industries\StarCitizen\PTU`. These paths live only in
+  `game.installs` of the configuration; `game.environment: "auto"` follows
+  the install whose `Game.log` was written last. On LIVE the local server
+  starts only because the user environment variable
+  `GRPC_CLIENT_SERVER_ENABLED=true` is set (the log lists it under
+  `[Env Var]`; LIVE's `USER.cfg` has nothing about telemetry): keep it.
+  On a fresh install, Game Telemetry is off until it is switched on in
+  Options, and only then is a passphrase generated. Telemetry is configured in the game
   (Options > Comms, FOIP, VR & Head Tracking) or, equivalently, with the
   official console variables in `user.cfg` — verified against the SDK docs
   on 2026-12-18: `server.game.telemetry.enabled`,

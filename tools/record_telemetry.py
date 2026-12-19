@@ -16,9 +16,10 @@ usage:
 
 The passphrase is resolved in this order: --passphrase, the
 SCDASH_PASSPHRASE environment variable, then the game profile
-(--profile-path, default the PTU profile), so recording during a live
-window needs no copy-paste of the secret (review item 39). The value is
-never printed.
+(--profile-path, default the profile of the install in use, picked from
+game.installs in the configuration), so recording during a live window
+needs no copy-paste of the secret (review item 39). The value is never
+printed.
 
 Ctrl+C stops the recording and prints the frame count.
 """
@@ -34,7 +35,8 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from helpers.core.game_profile import DEFAULT_PROFILE_PATH, read_passphrase  # noqa: E402
+from helpers.core.game_env import GameEnvironment  # noqa: E402
+from helpers.core.game_profile import read_passphrase  # noqa: E402
 from helpers.core.telemetry_client import DEFAULT_TARGET, TelemetryClient  # noqa: E402
 
 PASSPHRASE_ENV = "SCDASH_PASSPHRASE"
@@ -42,7 +44,8 @@ PASSPHRASE_ENV = "SCDASH_PASSPHRASE"
 
 def resolve_passphrase(cli_passphrase, env_name, profile_path):
     """--passphrase, then the env var, then the game profile; never logged."""
-    return cli_passphrase or os.environ.get(env_name) or read_passphrase(profile_path)
+    return (cli_passphrase or os.environ.get(env_name)
+            or (read_passphrase(profile_path) if profile_path else None))
 
 
 class FrameRecorder:
@@ -95,12 +98,20 @@ def main():
     )
     parser.add_argument(
         "--profile-path",
-        default=DEFAULT_PROFILE_PATH,
-        help="game profile XML holding GameTelemetryPassphrase",
+        default=None,
+        help="game profile XML holding GameTelemetryPassphrase "
+             "(default: the profile of the install in use)",
     )
     args = parser.parse_args()
 
-    passphrase = resolve_passphrase(args.passphrase, PASSPHRASE_ENV, args.profile_path)
+    profile_path = args.profile_path
+    if profile_path is None:
+        env = GameEnvironment()
+        active = env.active()
+        if active:
+            print(f"using the {active[0]} install ({active[1]})", flush=True)
+        profile_path = env.profile_path()
+    passphrase = resolve_passphrase(args.passphrase, PASSPHRASE_ENV, profile_path)
     if not passphrase:
         print(
             f"warning: no passphrase ({PASSPHRASE_ENV}, --passphrase or the "

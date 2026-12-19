@@ -52,7 +52,8 @@ contract, and mission end is detected by telemetry (the contract
 disappearing), since no verifiable mission-end line exists in the
 available 5.0 logs. Events reach the panel's event line over the bus; marker events are
 published for future UI. Off by default (`gamelog.enabled`,
-`gamelog.path`, `gamelog.poll_interval_s`).
+`gamelog.poll_interval_s`); the file is the `Game.log` of the install in
+use (see "Game installs" below).
 
 The in-game overlay is built (December 2026): the approved compact panel —
 own ship plus every participant with their mission, no 3D — in a native
@@ -125,13 +126,29 @@ _archive/                     archived research and spikes (never committed)
 4. `.venv\Scripts\python.exe src\gui.py`
 
 The passphrase comes from `SCDASH_PASSPHRASE` (or `telemetry.passphrase_env`)
-first; when unset it is read from the game profile
-(`telemetry.profile_path`, the `GameTelemetryPassphrase` attribute), which
-is what the game stores when Options left the field empty. Regenerate
-changes it and the client re-reads it on `UNAUTHENTICATED`. The value is a
-secret: it is never logged and never broadcast. Without any passphrase the
-client connects and reports `UNAUTHENTICATED` with a hint; the game's
-service requires one on every call.
+first; when unset it is read from the profile of the install in use (the
+`GameTelemetryPassphrase` attribute), which is what the game stores when
+Options left the field empty. On a fresh install telemetry is off and there
+is no passphrase until Game Telemetry is switched on in Options. Regenerate,
+or switching between PTU and LIVE, changes it and the client re-reads it on
+`UNAUTHENTICATED`. The value is a secret: it is never logged and never
+broadcast. Without any passphrase the client connects and reports
+`UNAUTHENTICATED` with a hint; the game's service requires one on every call.
+
+### Game installs
+
+Machine paths live only in the configuration. `game.installs` maps each
+environment to its install directory (the template lists this machine's
+LIVE on `C:` and PTU on `E:`; override them in `src/config.json`, or set
+one to `""` to drop it). The code only knows the layout inside an install:
+`Game.log` at its root and the profile under
+`user\client\0\Profiles\default\attributes.xml`.
+
+`game.environment` picks the install: `"auto"` (default) uses the one whose
+`Game.log` was written last — the running game writes it all the time, and
+with the game closed it is the one played last (the rule SCLogAnalyzer
+uses). It is resolved on every poll, so starting PTU after LIVE needs no
+restart. A name such as `"LIVE"` forces that install.
 
 The overlay shows by default, bottom-right of the primary display.
 Configure it in `src/config.json` (falls back to the template):
@@ -163,5 +180,6 @@ that recent builds restore.
   personal data derived from game logs.
 - SCLogAnalyzer (`C:\Users\nacho\git\SCLogAnalyzer`): reuse its machinery,
   but trust its code only — its documents are known to be wrong.
-- Only PTU 5.0 logs and data are in scope as evidence; LIVE and pre-5.0 are
-  out.
+- Only 5.0 logs and data are in scope as evidence: LIVE since 5.0 reached it
+  (2026-12-19, build 5.0.205.33738), and the earlier PTU 5.0 builds.
+  Pre-5.0 builds are out.

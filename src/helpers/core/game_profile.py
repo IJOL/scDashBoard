@@ -1,24 +1,23 @@
-"""Read the game telemetry passphrase from the PTU profile.
+"""Read the game telemetry passphrase from a game profile.
 
-The game generates the passphrase at launch when the options-menu field
-was empty, and stores it in the profile XML next to the other telemetry
-flags:
+The game generates the passphrase when Game Telemetry is on and the
+options-menu field is empty, and stores it in the profile XML next to the
+other telemetry flags:
 
     <Attr name="GameTelemetryPassphrase" value="..."/>
 
-Verified on build 13461600 (2026-12-18, review item 35): the stored
-value is the same passphrase the user reads in Options. Regenerate
-changes it, so callers re-read on UNAUTHENTICATED.
+Verified on PTU build 13461600 (2026-12-18, review item 35) and on LIVE
+5.0.205.33738 (2026-12-19): the stored value is the same passphrase the
+user reads in Options. On a fresh install telemetry is off and there is no
+passphrase until it is switched on in Options. Regenerate changes it, so
+callers re-read on UNAUTHENTICATED. Each install (PTU, LIVE) has its own
+profile; GameEnvironment.profile_path() gives the one in use.
 
 The value is a secret: never log it and never broadcast it.
 """
 
 import xml.etree.ElementTree as ET
 
-DEFAULT_PROFILE_PATH = (
-    r"E:\Roberts Space Industries\StarCitizen\PTU"
-    r"\user\client\0\Profiles\default\attributes.xml"
-)
 ATTR_NAME = "GameTelemetryPassphrase"
 
 

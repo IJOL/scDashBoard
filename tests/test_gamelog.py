@@ -98,18 +98,25 @@ class FakeBus:
         self.published.append((channel, content))
 
 
-class FakeConfig:
-    def __init__(self, path):
-        self._path = str(path)
+class FakeEnv:
+    """Stands in for GameEnvironment: the Game.log path it resolves."""
 
+    def __init__(self, path):
+        self.path = Path(path)
+
+    def game_log_path(self):
+        return self.path
+
+
+class FakeConfig:
     def get(self, key, default=None):
-        return self._path if key == "gamelog.path" else default
+        return default
 
 
 with tempfile.TemporaryDirectory() as tmp:
     log_path = Path(tmp) / "Game.log"
     bus = FakeBus()
-    service = GameLogService(bus, FakeConfig(log_path))
+    service = GameLogService(bus, FakeConfig(), FakeEnv(log_path))
     service.poll()  # nothing there yet: no crash
     check("missing file publishes nothing", bus.published == [])
 
@@ -152,7 +159,7 @@ with tempfile.TemporaryDirectory() as tmp:
                   'objectiveId [o], markerEntityId [1], zoneHostId [2], '
                   'position [x: 1e, y: 2, z: 3] [Team_MissionFeatures][Missions]')
     bad_path.write_text(GEID_LINE + "\n", encoding="utf-8")
-    bad_service = GameLogService(bus, FakeConfig(bad_path))
+    bad_service = GameLogService(bus, FakeConfig(), FakeEnv(bad_path))
     bad_service.poll()  # prime
     owned_bad = OWNED_LINE.replace("aaaa-1111", "bbbb")  # references the broken marker
     with open(bad_path, "a", encoding="utf-8") as handle:
@@ -164,7 +171,7 @@ with tempfile.TemporaryDirectory() as tmp:
     bus = FakeBus()
     cp_path = Path(tmp) / "Cp1252.log"
     cp_path.write_text(GEID_LINE + "\n", encoding="utf-8")
-    cp_service = GameLogService(bus, FakeConfig(cp_path))
+    cp_service = GameLogService(bus, FakeConfig(), FakeEnv(cp_path))
     cp_service.poll()  # prime: own geid 999
     lost_line = ("<t> [Notice] <Vehicle Destroyed> Vehicle 'X_1' [1] class 'DRAK_Corsair' "
                  "(owner player [999], driver [0]) destroyed: reason [C] level [0] -> [2] "
@@ -180,7 +187,7 @@ with tempfile.TemporaryDirectory() as tmp:
     head_a = '<2026-12-09T19:00:00.000Z> session aaa starts here\n'
     head_b = '<2026-12-09T20:00:00.000Z> session bbb starts here\n'
     restart_path.write_text(head_a + GEID_LINE + "\n" + KILL_LINE + "\n", encoding="utf-8")
-    restart_service = GameLogService(bus, FakeConfig(restart_path))
+    restart_service = GameLogService(bus, FakeConfig(), FakeEnv(restart_path))
     restart_service.poll()  # prime session a
     # Restart: a new log, already larger than the old offset.
     restart_path.write_text(
@@ -188,6 +195,26 @@ with tempfile.TemporaryDirectory() as tmp:
     restart_service.poll()
     check("restart detected by the head line even when the log grew",
           [k["kind"] for _c, k in bus.published] == ["kill"])
+
+    # Switching game (PTU -> LIVE) moves the tail to the other install's
+    # Game.log and reads it from its start, even when nothing else (head,
+    # size) would tell the two files apart.
+    bus = FakeBus()
+    first = Path(tmp) / "First.log"
+    second = Path(tmp) / "Second.log"
+    # Same head, and the second log is larger: neither the head check nor
+    # the shrinking-size check fires, and its kill sits before the first
+    # log's offset, so only an explicit reset on the switch publishes it.
+    first.write_text(head_a + GEID_LINE + "\n" + "y" * 400 + "\n", encoding="utf-8")
+    second.write_text(head_a + GEID_LINE + "\n" + KILL_LINE + "\n" + "z" * 800 + "\n",
+                      encoding="utf-8")
+    switch_env = FakeEnv(first)
+    switch_service = GameLogService(bus, FakeConfig(), switch_env)
+    switch_service.poll()  # prime on the first install
+    switch_env.path = second
+    switch_service.poll()
+    check("switching install tails the other Game.log from its start",
+          [k["kind"] for c, k in bus.published if c == "gamelog.event"] == ["kill"])
 
 # 2c. ownership first: a crash is not a kill (review item 19) -------------------
 
@@ -225,7 +252,7 @@ with tempfile.TemporaryDirectory() as tmp:
     mission_path = Path(tmp) / "Mission.log"
     bus = FakeBus()
     mission_path.write_text(CONTRACT_LINE + "\n" + OBJECTIVE_LINE + "\n", encoding="utf-8")
-    mission_service = GameLogService(bus, FakeConfig(mission_path))
+    mission_service = GameLogService(bus, FakeConfig(), FakeEnv(mission_path))
     mission_service.poll()  # prime: no events, but the snapshot is state
     check("prime publishes no events",
           [k for c, k in bus.published if c == "gamelog.event"] == [])
