@@ -56,11 +56,10 @@ game (HANDOVER §10.1, revision.md item 8).
    Record a flight, stop with Ctrl+C. Captures are gitignored: never
    commit them.
 7. Verify configuration: compare the PTU `user.cfg`
-   (`E:\Roberts Space Industries\StarCitizen\PTU\user.cfg`) and the
-   Windows user env var `GRPC_CLIENT_SERVER_ENABLED` against the
+   (`E:\Roberts Space Industries\StarCitizen\PTU\user.cfg`) against the
    official SDK CVar table (SDK `docs/telemetry-service.md`; item 8 of
    revision.md lists the known workarounds). Record discrepancies in
-   `review-inbox.md`. Do NOT change `user.cfg` or the env var without
+   `review-inbox.md`. Do NOT change `user.cfg` without
    the user's explicit OK (item 8 rule); backups exist
    (`user.cfg.bak-2026-11-26`, `user.cfg.bak-2026-12-04`).
 8. Optional: run the app (`.venv\Scripts\python.exe src\gui.py`, same

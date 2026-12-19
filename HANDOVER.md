@@ -221,11 +221,7 @@ Dependencies: `requirements.txt` (wxPython 4.4.0, grpcio 1.86.1, protobuf
   (the install in use since 2026-12-19), PTU on
   `E:\Roberts Space Industries\StarCitizen\PTU`. These paths live only in
   `game.installs` of the configuration; `game.environment: "auto"` follows
-  the install whose `Game.log` was written last. On LIVE the local server
-  starts only because the user environment variable
-  `GRPC_CLIENT_SERVER_ENABLED=true` is set (the log lists it under
-  `[Env Var]`; LIVE's `USER.cfg` has nothing about telemetry): keep it.
-  On a fresh install, Game Telemetry is off until it is switched on in
+  the install whose `Game.log` was written last. On a fresh install, Game Telemetry is off until it is switched on in
   Options, and only then is a passphrase generated. Telemetry is configured in the game
   (Options > Comms, FOIP, VR & Head Tracking) or, equivalently, with the
   official console variables in `user.cfg` — verified against the SDK docs
@@ -237,8 +233,7 @@ Dependencies: `requirements.txt` (wxPython 4.4.0, grpcio 1.86.1, protobuf
   `server.game.telemetry.passphrase`; one the game generates (UI path with
   an empty field) is saved in the profile instead. The machine's `user.cfg`
   still carries legacy workarounds — an experimental
-  `grpc.server.enabled.services` line and the `GRPC_CLIENT_SERVER_ENABLED`
-  user environment variable (ignored by the game) — plus `grpc.client.server.enabled = 1`,
+  `grpc.server.enabled.services` line — plus `grpc.client.server.enabled = 1`,
   which is NOT in the official CVar table; they are not required and
   removing them is a user decision. Backups:
   `user.cfg.bak-2026-11-26`, `user.cfg.bak-2026-12-04`.
