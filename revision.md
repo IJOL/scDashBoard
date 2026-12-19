@@ -2,6 +2,32 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-19 — wxhud t4 fixes
+
+Moved from `review-inbox.md` (gitignored); the reviewer's checks are section
+10 of `test_widgets.py` on branch `wxhud-t4-fixes-tests`. Commits carry no
+item numbers (user convention); the numbers live here.
+
+- [x] **90. (important) The widget constructors are not the plan's, and two of the differences fail silently** — fixed in 20d1259.
+  The plan's signatures: `Label(text, size=None, color=None, weight=400,
+  upper=False, align="l")` (None = the theme's body size), `Button(text,
+  on_click=None, kind="normal")`, `Toggle(value=False, on_change=None)` and
+  `StatusDot(state="off")` — a part that has not reported yet shows DIM,
+  not green.
+- [x] **91. (minor) The look departs from the approved mockups** — fixed in 20d1259.
+  The off pill and the bar track are slate (DIM at a quarter over the
+  background, opaque so a disabled widget can halve it again); the
+  segmented control has one 1 px border at half CYAN around the whole
+  control with the selected segment tinted 20 % CYAN (its text CYAN, the
+  others DIM); a primary Button has a translucent hover look too.
+- [x] **92. (minor) A Segmented at its natural size cuts its longest option** — fixed in 20d1259.
+  Each segment takes its natural share of the width (its text plus
+  padding, scaled to the rect) in paint and in the click mapping alike.
+- [x] **93. (minor) `Bar(None)` and a disabled widget with an RGBA colour raise** — fixed in 20d1259.
+  Anything that is not a finite number (None from telemetry that does not
+  have the value, NaN, infinities) draws empty; `_colour` halves the alpha
+  an RGBA colour already has instead of building a five-value tuple.
+
 ## 2026-12-19 — wxhud task 4
 
 Moved from `review-inbox.md` (gitignored); the reviewer wrote the failing
