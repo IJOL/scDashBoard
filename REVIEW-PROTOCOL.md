@@ -58,6 +58,21 @@ Rule: **the reviewer never edits a tracked file, and the coding agent never edit
 5. Finish as usual: `git rebase main`, then `git merge --ff-only`, then `git worktree remove`.
 6. **Disagreeing:** do not delete the item. Note it under the item in `revision.md` as `Won't fix: <reason>`. The user decides.
 
+## Before coding a task item
+
+Added on 2026-12-19 at the user's request. In the first five wxhud tasks every first version passed the reviewer's test and still carried defects the test did not cover (items 78–100 in `revision.md`). The reviewer's test is the floor, not the specification.
+
+1. **Read the plan's task first, its Interfaces block above all.** The names, the order and the defaults of every constructor and function are binding even where no test checks them. Item 90: a swapped `Button(text, kind, on_click)` silently dropped every callback passed by position.
+2. **Read the part of the spec the task builds and the approved mockups it cites** (`docs/superpowers/specs/assets/`). Their look and behaviour are binding too (item 91).
+3. **Before writing code, list the cases the reviewer's test leaves out, and pin them in your own checks** in `packages/wxhud/tests/agent_<topic>.py`: a plain script in the same style. Never touch the reviewer's files. Cover at least:
+   - geometry: a widget away from (0, 0) and below other widgets (item 81); in a rect larger and smaller than its natural size (item 97); at a fractional position;
+   - state: disabled, hidden, focused, hovered, pressed, removed;
+   - values: None, NaN, infinities, out of range, empty strings and lists (item 93);
+   - change: content that grows or shrinks, a window that resizes, a relayout under a still pointer (items 78 and 83);
+   - input: events with no move before them, several wheel notches in one event (item 85).
+4. **Under the task item in `revision.md`, list the cases you covered**, so the reviewer can see what was considered.
+5. **Parallelize as much as your harness allows.** When it has subagents, split independent work across them and run them at the same time. For example: one per module or per widget; one writing the step 3 checks while another implements; one reviewing the diff against the plan's Interfaces and the mockups before you commit. Run the test files in parallel too. Never let two subagents edit the same file at once: you merge their results.
+
 ## Messages the user passes on
 
 The reviewer gives these ready to paste. They are short, because the files hold the detail:
