@@ -13,6 +13,7 @@ These functions only transform text and read git through an injected
 callable, so tools/build.py stays thin and everything here is testable.
 """
 
+import ast
 import json
 import re
 import subprocess
@@ -80,14 +81,20 @@ def bump(text: str, kind: str, commit_hash: str, maturity: str | None = None) ->
 
 
 def set_commit_messages(text: str, messages: list) -> str:
-    """Replace the COMMIT_MESSAGES list literal (one quoted item per line)."""
+    """Replace the COMMIT_MESSAGES list literal (one quoted item per line).
+
+    The assignment is located with ast (its exact line span), never with a
+    regex: a "]" inside a message such as "[chore] ..." would otherwise end
+    the match early and leave version.py broken for the next release.
+    """
     body = "".join(f"    {json.dumps(message, ensure_ascii=False)},\n" for message in messages)
-    literal = f"COMMIT_MESSAGES = [\n{body}]" if messages else "COMMIT_MESSAGES = []"
-    new_text, count = re.subn(r"^COMMIT_MESSAGES\s*=\s*\[.*?\]", lambda _m: literal, text, count=1,
-                              flags=re.MULTILINE | re.DOTALL)
-    if count != 1:
-        raise ValueError("COMMIT_MESSAGES not found in version.py")
-    return new_text
+    literal = f"COMMIT_MESSAGES = [\n{body}]\n" if messages else "COMMIT_MESSAGES = []\n"
+    for node in ast.parse(text).body:
+        if isinstance(node, ast.Assign) and any(
+                isinstance(target, ast.Name) and target.id == "COMMIT_MESSAGES" for target in node.targets):
+            lines = text.splitlines(keepends=True)
+            return "".join(lines[:node.lineno - 1]) + literal + "".join(lines[node.end_lineno:])
+    raise ValueError("COMMIT_MESSAGES not found in version.py")
 
 
 def is_chore(subject: str) -> bool:

@@ -90,9 +90,11 @@ with tempfile.TemporaryDirectory() as tmp:
     text = (repo / "src" / "version.py").read_text(encoding="utf-8")
     check("auto release bump", version == "v0.1.1-bbb1234-quartz" and read_fields(text)["release"] == 1, version)
     check("commit messages since the tag written", '"c000000: Add updater"' in text)
-    check("chore commit and annotated tag, no push",
+    # Final review: the version commit names its file, so anything else the
+    # owner had staged never rides along under "[chore] Increment version".
+    check("chore commit of version.py only, and annotated tag, no push",
           ["add", "src/version.py"] in git.calls
-          and ["commit", "-m", "[chore] Increment version to v0.1.1-bbb1234-quartz"] in git.calls
+          and ["commit", "-m", "[chore] Increment version to v0.1.1-bbb1234-quartz", "--", "src/version.py"] in git.calls
           and ["tag", "-a", "v0.1.1-bbb1234-quartz", "-m", "Version v0.1.1-bbb1234-quartz"] in git.calls
           and not any(c[0] == "push" for c in git.calls))
 
@@ -129,6 +131,20 @@ with tempfile.TemporaryDirectory() as tmp:
     check("first release with no tag", version6 == "v0.1.1-bbb1234-quartz"
           and any(c[0] == "log" and "HEAD" in c and not any(".." in a for a in c) for c in git6.calls))
 
+    # 7b. two releases in a row with a [chore] subject (final review, Critical 1)
+    repo7 = temp_repo(tmp, "twice")
+    release(None, None, False, False, False, RecordingGit(subjects=["Add feature X", "[chore] Update README"]), repo7)
+    release(None, None, False, False, False,
+            RecordingGit(tags=["v0.1.1-bbb1234-quartz"], subjects=["Add feature Y"], head="ccc5678"), repo7)
+    twice = (repo7 / "src" / "version.py").read_text(encoding="utf-8")
+    namespace = {}
+    try:
+        exec(compile(twice, "version.py", "exec"), namespace)
+        twice_ok = namespace.get("VERSION") == "v0.1.2-ccc5678-quartz"
+    except SyntaxError:
+        twice_ok = False
+    check("two releases in a row after a [chore] subject leave a valid version.py", twice_ok, twice)
+
     # 8. the self-test checks the bundle without any window ---------------------------
     out = Path(tmp) / "self-test.txt"
     code = gui.self_test(out)
@@ -141,7 +157,12 @@ with tempfile.TemporaryDirectory() as tmp:
 workflow = (ROOT / ".github" / "workflows" / "build-on-tag.yml").read_text(encoding="utf-8")
 check("workflow triggers on v and test tags", "'v*.*.*'" in workflow and "'test-*'" in workflow)
 check("workflow builds through build.py", "python tools/build.py --build" in workflow)
-check("workflow publishes only v tags", "startsWith(github.ref_name, 'test-') == false" in workflow
+# Final review: a manual run has a branch as ref_name; publishing and the
+# cleanup must require a real v tag, or a "Release main" appears and an old
+# real release is deleted.
+V_TAG_GATE = "github.ref_type == 'tag' && startsWith(github.ref_name, 'v')"
+check("workflow publishes only v tags", workflow.count(V_TAG_GATE) == 2
+      and "startsWith(github.ref_name, 'test-') == false" not in workflow
       and "ncipollo/release-action" in workflow and "scDashBoard Release" in workflow)
 check("workflow keeps the latest 3 releases", "tail -n +4" in workflow)
 check("no Discord and no Docker", "discord" not in workflow.lower() and "docker" not in workflow.lower())

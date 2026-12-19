@@ -23,6 +23,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -124,9 +125,30 @@ def stage_and_launch(new_exe: Path, target_dir: Path, popen=subprocess.Popen) ->
     popen([str(updater), str(target_dir), APP_EXE])
 
 
+def fetch_and_stage(update: dict, target_dir: Path, opener=urllib.request.urlopen,
+                    popen=subprocess.Popen, work_root=None) -> None:
+    """Download `update`, stage the updater copy and launch it.
+
+    The download folder (the zip plus the extracted exe, about 90 MB) is
+    removed whether this succeeds or fails.
+    """
+    work = Path(tempfile.mkdtemp(prefix="scdashboard-update-", dir=work_root))
+    try:
+        new_exe = download_update(update["url"], work, opener)
+        stage_and_launch(new_exe, target_dir, popen)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def run_updater_mode(argv: list, own_exe: Path, popen=subprocess.Popen, sleep=time.sleep,
-                     attempts: int = 6, replace=os.replace) -> int:
-    """Swap <argv[1]>/<argv[2]> for `own_exe`, restart it; 0 on success, 1 otherwise."""
+                     attempts: int = 12, replace=os.replace) -> int:
+    """Swap <argv[1]>/<argv[2]> for `own_exe`, restart it; 0 on success, 1 otherwise.
+
+    The app may take a while to shut down (its services join their threads),
+    so the swap is retried with backoff for about 45 s. If it still cannot
+    swap, the old exe is untouched and is started again, so the user gets
+    their app back instead of nothing.
+    """
     if len(argv) < 3:
         log.error("updater: expected <target dir> <app exe>, got %r", argv[1:])
         return 1
@@ -137,6 +159,7 @@ def run_updater_mode(argv: list, own_exe: Path, popen=subprocess.Popen, sleep=ti
         shutil.copyfile(own_exe, staged)
     except OSError:
         log.exception("updater: could not stage the new exe")
+        staged.unlink(missing_ok=True)
         return 1
     delay = 1.0
     for attempt in range(1, attempts + 1):
@@ -147,9 +170,10 @@ def run_updater_mode(argv: list, own_exe: Path, popen=subprocess.Popen, sleep=ti
             if attempt == attempts:
                 log.error("updater: %s still in use after %d attempts; left as it was", target, attempts)
                 staged.unlink(missing_ok=True)
+                popen([str(target)])  # give the user the old app back
                 return 1
             sleep(delay)
-            delay *= 1.5
+            delay = min(delay * 1.5, 5.0)
     popen([str(target)])
     return 0
 

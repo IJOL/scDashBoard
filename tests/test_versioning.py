@@ -87,6 +87,19 @@ check("commit messages replaced and valid Python",
       ast.literal_eval(new_text.split("COMMIT_MESSAGES = ", 1)[1].strip()) == messages)
 check("replacing twice keeps one list",
       set_commit_messages(new_text, ["c3: x"]).count("COMMIT_MESSAGES = ") == 1)
+# Final review: a "]" inside a message (the project's own [chore] subjects)
+# must not cut the list short and corrupt version.py on the next release.
+first = set_commit_messages(SAMPLE, ["aaa0000: Add feature X", "bbb0000: [chore] Update README"])
+second = set_commit_messages(first, ["ccc0000: Add feature Y"])
+for label, candidate in (("first", first), ("second", second)):
+    try:
+        ast.parse(candidate)
+        parsed = True
+    except SyntaxError:
+        parsed = False
+    check(f"a bracket inside a message keeps version.py valid ({label} release)", parsed, candidate)
+check("the second release holds only its own messages",
+      ast.literal_eval(second.split("COMMIT_MESSAGES = ", 1)[1].strip()) == ["ccc0000: Add feature Y"])
 
 check("chore detection", is_chore("[chore] Increment version to v0.1.1") and is_chore("chore: x")
       and is_chore("[CHORE] y") and not is_chore("Fix chores list"))

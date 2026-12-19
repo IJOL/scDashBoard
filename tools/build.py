@@ -76,7 +76,9 @@ def release(kind, maturity, test, push, dry_run, git, root) -> str | None:
         return version
     version_path.write_text(text, encoding="utf-8")
     git(["add", VERSION_FILE.as_posix()])
-    git(["commit", "-m", f"[chore] Increment version to {version}"])
+    # Naming the file commits only version.py: anything else the owner had
+    # staged stays staged instead of riding along unreviewed.
+    git(["commit", "-m", f"[chore] Increment version to {version}", "--", VERSION_FILE.as_posix()])
     git(["tag", "-a", tag, "-m", f"Version {tag}"])
     if push:
         git(["push"])

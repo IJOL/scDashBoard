@@ -24,6 +24,7 @@ from helpers.services.updater import (  # noqa: E402
     UPDATER_EXE,
     cleanup_updater,
     download_update,
+    fetch_and_stage,
     find_update,
     latest_release,
     run_updater_mode,
@@ -168,8 +169,32 @@ with tempfile.TemporaryDirectory() as tmp:
                             attempts=3, replace=always_locked)
     check("a locked exe is retried, then left intact with exit 1",
           code == 1 and len(tried) == 3 and (target / APP_EXE).read_bytes() == b"OLD")
+    # Final review: when the swap gives up, the user gets the old app back
+    # instead of being left with nothing running.
+    check("giving up restarts the old app", calls[-1] == [str(target / APP_EXE)], repr(calls[-1:]))
+    waits = []
+    run_updater_mode(["u", str(target), APP_EXE], own, popen=calls.append, sleep=waits.append,
+                     replace=always_locked)
+    check("the default wait covers a slow shutdown (at least 40 s)", sum(waits) >= 40, f"{sum(waits):.1f} s")
     check("no stray temp copy is left after giving up", not list(target.glob(f"{APP_EXE}.new*")))
     check("bad updater arguments exit 1", run_updater_mode(["u"], own, popen=calls.append, sleep=lambda s: None) == 1)
+
+    # 5b. download + stage in one step, and the ~90 MB temp dir always removed
+    work_root = tmp / "work-root"
+    work_root.mkdir()
+    staged_calls = []
+    fetch_and_stage({"tag": "v0.2.0-bbb-quartz", "url": URL}, target,
+                    opener=FakeOpener(zip_bytes({"scDashBoard.exe": b"NEWER"})),
+                    popen=staged_calls.append, work_root=work_root)
+    check("fetch_and_stage stages the updater and launches it",
+          (target / UPDATER_EXE).read_bytes() == b"NEWER" and staged_calls
+          and staged_calls[-1][0] == str(target / UPDATER_EXE))
+    check("the download folder is removed after staging", list(work_root.iterdir()) == [])
+    check("a bad download raises and still removes its folder",
+          raises(ValueError, lambda: fetch_and_stage({"tag": "t", "url": URL}, target,
+                                                     opener=FakeOpener(zip_bytes({"x.txt": b"x"})),
+                                                     popen=staged_calls.append, work_root=work_root))
+          and list(work_root.iterdir()) == [])
 
     # 6. cleanup of a leftover updater at startup --------------------------------
     (target / UPDATER_EXE).write_bytes(b"left")
@@ -187,6 +212,31 @@ check("from source the updater never starts",
 check("frozen: the check runs in the background and stays quiet when nothing is new",
       gui.start_updater(True, "v0.1.0", None, None, finder=lambda v: found.append(v), spawn=lambda fn: fn()) is True
       and found == ["v0.1.0"])
+
+# 8. the frozen exe logs to a file, and a failed swap says so (final review) --------
+
+import logging  # noqa: E402
+
+with tempfile.TemporaryDirectory() as tmp:
+    log_path = gui.configure_logging(True, Path(tmp))
+    logging.getLogger("scdashboard.test").warning("hello from the frozen exe")
+    root = logging.getLogger()
+    for handler in list(root.handlers):
+        if getattr(handler, "baseFilename", None) == str(log_path):
+            handler.close()
+            root.removeHandler(handler)
+    check("frozen: logs go to a file next to the exe",
+          log_path == Path(tmp) / "scDashBoard.log"
+          and "hello from the frozen exe" in log_path.read_text(encoding="utf-8"))
+
+notes = []
+code = gui.updater_entry(["u", "x", APP_EXE], Path("own.exe"), notify=lambda text, title: notes.append(text),
+                         runner=lambda argv, own: 1)
+check("a failed swap is reported with a native message", code == 1 and notes and "not applied" in notes[0], repr(notes))
+notes.clear()
+check("a successful swap says nothing",
+      gui.updater_entry(["u", "x", APP_EXE], Path("own.exe"), notify=lambda t, ti: notes.append(t),
+                        runner=lambda argv, own: 0) == 0 and notes == [])
 
 print()
 if failures:

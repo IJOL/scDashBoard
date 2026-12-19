@@ -6,8 +6,8 @@ Run with:  python src/gui.py
 
 import ctypes
 import logging
+import logging.handlers
 import sys
-import tempfile
 import threading
 from pathlib import Path
 
@@ -19,13 +19,50 @@ from helpers.core.paths import app_dir, is_frozen  # noqa: E402
 from helpers.services.updater import (  # noqa: E402
     UPDATER_EXE,
     cleanup_updater,
-    download_update,
+    fetch_and_stage,
     find_update,
     run_updater_mode,
-    stage_and_launch,
 )
 
 log = logging.getLogger("scdashboard")
+
+LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+
+
+def configure_logging(frozen, log_dir):
+    """Log to stderr from source; to a rotating file next to the exe when frozen.
+
+    A windowed exe has no stderr, so without the file every warning (the
+    update check, a missing passphrase, errors in wx callbacks) would be
+    lost. Returns the log file path when one is used.
+    """
+    if not frozen:
+        logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
+        return None
+    path = Path(log_dir) / "scDashBoard.log"
+    handler = logging.handlers.RotatingFileHandler(path, maxBytes=1_000_000, backupCount=2, encoding="utf-8")
+    handler.setFormatter(logging.Formatter(LOG_FORMAT))
+    root = logging.getLogger()
+    root.addHandler(handler)
+    root.setLevel(logging.INFO)
+    threading.excepthook = lambda args: log.error(
+        "unhandled exception in thread %s", args.thread.name if args.thread else "?",
+        exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
+    return path
+
+
+def _native_message(text, title):
+    """A Windows message box that needs no wx (the updater copy has no app)."""
+    ctypes.windll.user32.MessageBoxW(None, text, title, 0x40)  # MB_ICONINFORMATION
+
+
+def updater_entry(argv, own_exe, notify=_native_message, runner=run_updater_mode) -> int:
+    """Run the updater copy; tell the user when the update could not be applied."""
+    code = runner(argv, own_exe)
+    if code != 0:
+        notify("The update was not applied: scDashBoard was still running or its file was locked.\n"
+               "The previous version is still in place.", "scDashBoard update")
+    return code
 
 
 def self_test(out_path) -> int:
@@ -93,25 +130,19 @@ def _offer_update(update, app, frame):
 
     def fetch():
         try:
-            work = Path(tempfile.mkdtemp(prefix="scdashboard-update-"))
-            new_exe = download_update(update["url"], work)
-            wx.CallAfter(_install_update, new_exe, app, frame)
+            fetch_and_stage(update, app_dir())  # removes its ~90 MB download folder either way
         except Exception as exc:
             log.exception("update download failed")
             wx.CallAfter(wx.MessageBox, f"The update could not be downloaded: {exc}",
                          "Update failed", wx.OK | wx.ICON_ERROR)
+            return
+        wx.CallAfter(_quit_for_update, app, frame)
 
     threading.Thread(target=fetch, name="update-download", daemon=True).start()
 
 
-def _install_update(new_exe, app, frame):
-    import wx
-    try:
-        stage_and_launch(new_exe, app_dir())
-    except Exception as exc:
-        log.exception("update staging failed")
-        wx.MessageBox(f"The update could not be installed: {exc}", "Update failed", wx.OK | wx.ICON_ERROR)
-        return
+def _quit_for_update(app, frame):
+    """The updater copy is running: quit so it can swap the exe."""
     if frame is not None:
         frame.Close()
     if app is not None:
@@ -142,9 +173,10 @@ def _install_excepthook():
 
 
 def main():
+    configure_logging(is_frozen(), app_dir())
     # The updater copy of the exe only swaps the app's exe and restarts it.
     if is_frozen() and Path(sys.executable).name.lower() == UPDATER_EXE.lower():
-        sys.exit(run_updater_mode(sys.argv, Path(sys.executable)))
+        sys.exit(updater_entry(sys.argv, Path(sys.executable)))
     if len(sys.argv) >= 3 and sys.argv[1] == "--self-test":
         sys.exit(self_test(sys.argv[2]))
 
@@ -219,8 +251,4 @@ def main():
 
 
 if __name__ == "__main__":
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-    )
-    main()
+    main()  # logging is configured first thing in main()
