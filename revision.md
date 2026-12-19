@@ -2,6 +2,27 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-19 — wxhud t1 fixes
+
+Moved from `review-inbox.md` (gitignored); the reviewer wrote the failing
+tests first (branch `wxhud-t1-fixes-tests`):
+
+- [x] **74. (important) Every painter is kept alive for good** — fixed in 3129c9e.
+  The atexit registry is a `weakref.WeakSet`: a painter a paint handler
+  made and dropped is freed with it; only painters still held at shutdown
+  are released by the handler. A paint-per-paint window (task 6) can never
+  leak painters or their graphics contexts.
+- [x] **75. (minor) The painter and helper interfaces drifted from the plan** — fixed in 3129c9e.
+  The plan's Interfaces block now rules: `rect(..., sw=1.0, radius=0.0)`
+  (rounded corners via `DrawRoundedRectangle`), `line(..., color, sw)`,
+  `text(..., color, weight, align)`, `count(..., tol=24)`,
+  `render(draw, size, theme=DEFAULT_THEME, renderer="default")` clearing to
+  the theme's background, `measuring_painter(theme=DEFAULT_THEME)` cached
+  per theme, and `RGB = tuple[int, int, int]` exported by `theme.py`.
+- [x] **76. (nit) README and file endings** — fixed in 3129c9e.
+  The README points at plan 4 of the five for the install and CI, and every
+  package file ends with a newline.
+
 ## 2026-12-19 — wxhud task 1
 
 Moved from `review-inbox.md` (gitignored); the task item, executed under the
