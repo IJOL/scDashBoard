@@ -6,7 +6,6 @@ git is a recording fake and every repo is a temp dir holding a copy of
 src/version.py: nothing is committed, tagged or pushed for real.
 """
 
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -65,10 +64,32 @@ class RecordingGit:
         raise AssertionError(f"unexpected git call {args}")
 
 
+# A fixed version.py, not the repo's: the repo's moves with every release,
+# and the expectations below are pinned to v0.1.0.
+FIXED_VERSION = '''"""Version (test fixture)."""
+
+MAJOR = 0
+MINOR = 1
+RELEASE = 0
+MATURITY = "quartz"
+PATCH = "1782d56"
+
+VERSION = f"v{MAJOR}.{MINOR}.{RELEASE}-{PATCH}-{MATURITY}"
+__version__ = VERSION
+
+
+def get_version():
+    return VERSION
+
+
+COMMIT_MESSAGES = []
+'''
+
+
 def temp_repo(parent, name):
     repo = Path(parent) / name
     (repo / "src").mkdir(parents=True)
-    shutil.copyfile(ROOT / "src" / "version.py", repo / "src" / "version.py")
+    (repo / "src" / "version.py").write_text(FIXED_VERSION, encoding="utf-8")
     return repo
 
 

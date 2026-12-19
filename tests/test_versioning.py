@@ -6,6 +6,7 @@ Pure functions over version.py text and a fake git; nothing is committed.
 """
 
 import ast
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -116,9 +117,10 @@ check("release tag", tag_name("v0.1.1-a-quartz") == "v0.1.1-a-quartz")
 check("test tag", tag_name("v0.1.1-a-quartz", test=True) == "test-v0.1.1-a-quartz")
 
 repo_version = (ROOT / "src" / "version.py").read_text(encoding="utf-8")
-check("the repo's version.py parses as quartz",
-      format_version(read_fields(repo_version)).startswith("v0.1.0-")
-      and format_version(read_fields(repo_version)).endswith("-quartz"))
+# The repo's version moves with every release: check its form, not its value.
+check("the repo's version.py parses in the vM.m.r-hash-maturity form",
+      re.fullmatch(r"v\d+\.\d+\.\d+-[0-9a-f]{4,40}-[a-z]+", format_version(read_fields(repo_version))) is not None,
+      format_version(read_fields(repo_version)))
 namespace = {}
 exec(compile(repo_version, "version.py", "exec"), namespace)
 check("the repo's version.py exposes VERSION and get_version",
