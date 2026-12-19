@@ -170,9 +170,19 @@ class Surface:
         if widget is None:
             self._set_focused(None)
             return
-        if not widget.focusable or not widget.is_active() or widget is self._focused:
-            return
+        if (not widget.focusable or not widget.is_active() or widget is self._focused
+                or not self._in_tree(widget)):
+            return  # a removed widget is no longer on screen: never focused
         self._set_focused(widget)
+
+    def _in_tree(self, widget):
+        """Whether `widget` is still under this surface's root."""
+        node = widget
+        while node is not None:
+            if node is self.root:
+                return True
+            node = node.parent
+        return False
 
     def _set_focused(self, widget):
         old = self._focused
