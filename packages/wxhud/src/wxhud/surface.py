@@ -195,6 +195,15 @@ class Surface:
         if widget is not None:
             widget.focused = True
             widget.on_focus(True)
+            # A scroll view ancestor brings the focused widget into view, as
+            # little as possible; an inner scroll view moves the rect, so
+            # each step reads it again.
+            node = widget
+            while node is not None:
+                ensure = getattr(node, "ensure_visible", None)
+                if ensure is not None:
+                    ensure(widget.rect)
+                node = node.parent
 
     def focus_next(self, backwards=False):
         """Tab / Shift+Tab walk the active focusable widgets in tree order
