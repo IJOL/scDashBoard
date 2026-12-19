@@ -2,6 +2,29 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-19 — wxhud task 5
+
+Moved from `review-inbox.md` (gitignored); the reviewer wrote the failing
+tests first (branch `wxhud-t5-tests`). Commits carry no item numbers (user
+convention); the numbers live here.
+
+- [x] **94. (nit) A disabled Segmented keeps its full tint and border** — fixed in 2d0a2e8.
+  The 20 % tint and the 50 % border go through `_colour`, so a disabled
+  control halves them like every other colour.
+- [x] **95. (task) wxhud core, task 5: Tabs and Section** — fixed in c754459.
+  `containers.py` with `Tabs` (upper-case 11 px bold labels, the current
+  one CYAN with a 2 px underline as wide as it, 12 px from the left and 16
+  px gaps; every page but the current one hidden so the surface drops the
+  hover, capture and focus they hold; the click mapped with the same label
+  spans the paint uses; `select(i)` calls back only on a change) and
+  `Section` (a crisp 1 px filled separator in CYAN at 12 %, the upper-case
+  10 px bold DIM title, the right-aligned "ADVANCED ▸"/"▾" link as one
+  text call, clickable where it is drawn; expanding relayouts the whole
+  tree and invalidates it, because the natural height changes). Both
+  exported from `wxhud/__init__.py`. The reviewer's `test_containers.py`
+  prints FAILURES: none and exits 0; the five other wxhud tests and the
+  app's 17 suites stay green.
+
 ## 2026-12-19 — wxhud t4 fixes
 
 Moved from `review-inbox.md` (gitignored); the reviewer's checks are section
