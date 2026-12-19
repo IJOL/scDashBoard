@@ -1,14 +1,17 @@
 """The simple widgets of the overlay's visual language.
 
 Label, Note, StatusDot, Bar, Button, Toggle and Segmented: the look the
-approved mockups fix (cut-free pills, 1 px borders, bold captions), the
-colours taken from the painter's theme while painting and from the
-measuring painter's theme while measuring, and a half-alpha look when the
-widget is not active. Every change of look invalidates the widget's own
-rect, so nothing repaints on its own.
+approved mockups fix (slate pills and tracks, one 50 % CYAN border around a
+segmented control with the selected segment tinted 20 %, 1 px borders and
+bold captions), the constructors the plan fixes, the colours taken from the
+painter's theme while painting and from the measuring painter's theme while
+measuring, and a half-alpha look when the widget is not active. Every
+change of look invalidates the widget's own rect, so nothing repaints on
+its own.
 """
 
-from .theme import with_alpha
+from .painter import measuring_painter
+from .theme import DEFAULT_THEME, with_alpha
 from .widget import Widget
 
 
@@ -17,12 +20,29 @@ def _baseline(rect, size):
     return rect[1] + rect[3] / 2 + size * 0.35
 
 
+def _slate(theme):
+    """The mockups' slate (the pill #2a3a48, the track #1c2a36): DIM at a
+    quarter over the window background, opaque so a disabled widget can
+    halve it again."""
+    dim, background = theme.dim, theme.background
+    return tuple(round(dim[i] * 0.25 + background[i] * 0.75) for i in range(3))
+
+
 class _Themed(Widget):
     """Shared look helpers: half alpha when not active, one text call."""
 
     def _colour(self, colour):
-        """The colour at full strength, or half of it when disabled."""
-        return colour if self.is_active() else with_alpha(colour, 0.5)
+        """The colour at full strength, or half of it when disabled: an RGBA
+        colour keeps its own alpha, halved."""
+        if self.is_active():
+            return colour
+        if len(colour) == 4:
+            return (*colour[:3], colour[3] // 2)
+        return with_alpha(colour, 0.5)
+
+    def _theme_of(self):
+        """The surface's theme, or the default when not attached."""
+        return self.surface.theme if self.surface is not None else DEFAULT_THEME
 
     def _draw_text(self, painter, text, size, colour, weight=400, align="l"):
         x, y, w, h = self.rect
@@ -33,18 +53,22 @@ class _Themed(Widget):
 class Label(_Themed):
     """One line of text; too long for its rect, it ends in an ellipsis."""
 
-    def __init__(self, text="", color=None, weight=400, upper=False, align="l"):
+    def __init__(self, text="", size=None, color=None, weight=400, upper=False, align="l"):
         super().__init__()
         self.text = text
+        self.size = size  # None: the theme's body size
         self.color = color
         self.weight = weight
         self.upper = upper
         self.align = align
 
+    def _size(self, theme):
+        return self.size or theme.size_body
+
     def measure(self, painter, width):
         theme = painter.theme
         text = self.text.upper() if self.upper else self.text
-        return (painter.text_width(text, theme.size_body, self.weight), theme.row_h)
+        return (painter.text_width(text, self._size(theme), self.weight), theme.row_h)
 
     def set_text(self, text):
         if text != self.text:
@@ -53,7 +77,7 @@ class Label(_Themed):
 
     def paint(self, painter):
         theme = painter.theme
-        size = theme.size_body
+        size = self._size(theme)
         colour = self._colour(self.color or theme.text)
         text = self.text.upper() if self.upper else self.text
         fitted = painter.fit(text, size, self.rect[2], self.weight)
@@ -87,11 +111,11 @@ class Note(_Themed):
 
 
 class StatusDot(_Themed):
-    """An 8 px dot: ok, warn, error, busy or off."""
+    """An 8 px dot: ok, warn, error, busy or off; off until its part reports."""
 
     STATES = {"ok": "green", "warn": "amber", "error": "red", "busy": "cyan", "off": "dim"}
 
-    def __init__(self, state="ok"):
+    def __init__(self, state="off"):
         super().__init__()
         self.state = state
 
@@ -111,7 +135,7 @@ class StatusDot(_Themed):
 
 
 class Bar(_Themed):
-    """A small bar on a dark track: hull, health, any 0..1 value."""
+    """A small bar on a slate track: hull, health, any 0..1 value."""
 
     def __init__(self, value=0.0, color=None):
         super().__init__()
@@ -120,8 +144,13 @@ class Bar(_Themed):
 
     @staticmethod
     def _clamp(value):
-        value = float(value)
-        if value != value:  # NaN draws an empty bar
+        """Anything that is not a finite number (None from telemetry that
+        does not have the value yet, NaN) draws empty."""
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            return 0.0
+        if value != value or value in (float("inf"), float("-inf")):
             return 0.0
         return min(max(0.0, value), 1.0)
 
@@ -137,7 +166,7 @@ class Bar(_Themed):
     def paint(self, painter):
         theme = painter.theme
         x, y, w, h = self.rect
-        painter.rect(x, y, w, h, fill=self._colour(theme.dark))
+        painter.rect(x, y, w, h, fill=self._colour(_slate(theme)))
         if self.value > 0:
             painter.rect(x, y, w * self.value, h, fill=self._colour(self.color or theme.cyan))
 
@@ -147,11 +176,11 @@ class Button(_Themed):
 
     focusable = True
 
-    def __init__(self, text="", kind="normal", on_click=None):
+    def __init__(self, text="", on_click=None, kind="normal"):
         super().__init__()
         self.text = text
-        self.kind = kind
         self.on_click = on_click
+        self.kind = kind
 
     def _bold_colour(self, theme):
         return theme.red if self.kind == "danger" else theme.cyan
@@ -183,11 +212,15 @@ class Button(_Themed):
         x, y, w, h = self.rect
         size = theme.size_body
         bold = self._bold_colour(theme)
+        hot = (self.hovered or self.pressed) and self.is_active()
         if self.kind == "primary":
             painter.rect(x, y, w, h, fill=self._colour(theme.cyan))
+            if hot:
+                # a translucent look over the fill, like the normal kind
+                painter.rect(x, y, w, h, fill=with_alpha(theme.text, 0.12))
             colour = self._colour(theme.dark)
         else:
-            if (self.hovered or self.pressed) and self.is_active():
+            if hot:
                 painter.rect(x, y, w, h, fill=with_alpha(bold, 0.15))
             painter.rect(x, y, w - 1, h - 1, stroke=self._colour(bold), sw=1)
             colour = self._colour(bold)
@@ -198,14 +231,14 @@ class Button(_Themed):
 
 
 class Toggle(_Themed):
-    """A 30 x 14 pill: CYAN with a dark knob on the right when on, dark with
-    a DIM knob on the left when off."""
+    """A 30 x 14 pill: CYAN with a dark knob on the right when on, slate
+    with a DIM knob on the left when off."""
 
     focusable = True
 
-    def __init__(self, on=False, on_change=None):
+    def __init__(self, value=False, on_change=None):
         super().__init__()
-        self._value = bool(on)
+        self._value = bool(value)
         self.on_change = on_change
 
     @property
@@ -254,7 +287,7 @@ class Toggle(_Themed):
             knob = self._colour(theme.dark)
             cx = x + w - radius
         else:
-            painter.rect(x, y, w, h, fill=self._colour(theme.dark), radius=radius)
+            painter.rect(x, y, w, h, fill=self._colour(_slate(theme)), radius=radius)
             knob = self._colour(theme.dim)
             cx = x + radius
         painter.circle(cx, y + h / 2, radius - 3, fill=knob)
@@ -263,8 +296,9 @@ class Toggle(_Themed):
 
 
 class Segmented(_Themed):
-    """A row of options inside one CYAN border; the selected one in CYAN
-    text, the others DIM."""
+    """A row of options inside one 50 % CYAN border; the selected segment is
+    tinted 20 % CYAN with CYAN text, the others DIM text. Each segment gets
+    its natural share of the width, so a long option is never cut."""
 
     focusable = True
 
@@ -277,6 +311,21 @@ class Segmented(_Themed):
     @property
     def index(self):
         return self._index
+
+    def _shares(self, painter, theme):
+        """Each option's natural share of the width: its text plus padding."""
+        return [painter.text_width(option, theme.size_small, 400) + 16 for option in self.options]
+
+    def _bounds(self, theme):
+        """The segment edges inside the rect, in surface coordinates: each
+        segment takes its natural share, so a long option is never cut."""
+        shares = self._shares(measuring_painter(theme), theme)
+        total = sum(shares)
+        x, y, w, h = self.rect
+        edges = [x]
+        for share in shares:
+            edges.append(edges[-1] + w * share / total)
+        return edges
 
     def set_index(self, index):
         self._select(index, notify=False)
@@ -295,10 +344,15 @@ class Segmented(_Themed):
         elif event.kind == "move" and self.surface is not None and self.surface.captured is self:
             self.invalidate()
         if event.kind == "click":
-            x, y, w, h = self.rect
-            per = w / len(self.options)
-            self._select(int((event.x - x) / per), notify=True)
+            self._select(self._segment_at(event.x), notify=True)
         return False
+
+    def _segment_at(self, x):
+        edges = self._bounds(self._theme_of())
+        for i in range(len(self.options) - 1):
+            if x < edges[i + 1]:
+                return i
+        return len(self.options) - 1
 
     def on_key(self, event):
         if event.key == "right":
@@ -314,22 +368,26 @@ class Segmented(_Themed):
 
     def measure(self, painter, width):
         theme = painter.theme
-        total = sum(painter.text_width(option, theme.size_small, 400) for option in self.options)
-        return (total + 8 * (len(self.options) + 1), theme.row_h)
+        total = sum(self._shares(painter, theme))
+        return (total + 2, theme.row_h)
 
     def paint(self, painter):
         theme = painter.theme
         x, y, w, h = self.rect
-        per = w / len(self.options)
         size = theme.size_small
-        # A border per segment in its own colour: a whole-control CYAN
-        # border would drop CYAN pixels into every unselected third.
+        edges = self._bounds(painter.theme)
         for i, option in enumerate(self.options):
-            colour = self._colour(theme.cyan if i == self._index else theme.dim)
-            bx = x + per * i
-            painter.rect(bx, y, per - 1, h - 1, stroke=colour, sw=1)
-            fitted = painter.fit(option, size, per - 8, 400)
-            painter.text(bx + per / 2, _baseline(self.rect, size), fitted, size,
+            bx, bw = edges[i], edges[i + 1] - edges[i]
+            if i == self._index:
+                painter.rect(bx, y, bw, h, fill=with_alpha(theme.cyan, 0.2))
+                colour = self._colour(theme.cyan)
+            else:
+                colour = self._colour(theme.dim)
+            fitted = painter.fit(option, size, bw - 8, 400)
+            painter.text(bx + bw / 2, _baseline(self.rect, size), fitted, size,
                          colour, 400, "c")
+        # one border at half CYAN around the whole control: a full-strength
+        # one would count as CYAN in every third of the control
+        painter.rect(x, y, w - 1, h - 1, stroke=with_alpha(theme.cyan, 0.5), sw=1)
         if self.focused:
             painter.rect(x + 1, y + 1, w - 3, h - 3, stroke=theme.cyan, sw=1)
