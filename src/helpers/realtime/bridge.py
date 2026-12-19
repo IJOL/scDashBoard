@@ -44,11 +44,12 @@ from ..core.channels import FRAME_CHANNEL, PARTICIPANTS_CHANNEL, REALTIME_STATUS
 from ..core.config_utils import ConfigManager
 from ..overlay.state import Tracker
 from .payload import (
+    is_publishable_key,
     merge_participants,
     participant_from_envelope,
     player_state_payload,
     presence_payload,
-    supabase_url_from_key,
+    resolve_supabase_url,
 )
 
 log = logging.getLogger(__name__)
@@ -149,10 +150,18 @@ class RealtimeBridge:
         channel and the realtime client are always closed cleanly: the
         server then sees presence leave on time instead of a timeout.
         """
-        url = self._url_override or supabase_url_from_key(self._key)
-        if not self._key or not url:
-            log.warning("realtime: missing supabase_key (or url); not connecting")
+        url = resolve_supabase_url(self._key, self._url_override)
+        if not self._key:
+            log.warning("realtime: missing supabase_key; not connecting")
             self._status("disabled", detail="no supabase_key configured")
+            return False, False
+        if not url:
+            if is_publishable_key(self._key):
+                detail = "set realtime.supabase_url (publishable keys carry no project URL)"
+            else:
+                detail = "no project URL: set realtime.supabase_url"
+            log.warning("realtime: %s; not connecting", detail)
+            self._status("disabled", detail=detail)
             return False, False
 
         handle = await self._wait_for_handle()

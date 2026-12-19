@@ -186,6 +186,67 @@ bridge._on_presence()
 check("a peer that left presence does not trigger a reconnect",
       not bridge._silence_exceeded(t0 + bridge._stale_after + 10))
 
+
+# publishable keys (new projects, supabase-py 2.34) ---------------------------
+# A new project's client key is sb_publishable_..., not a JWT: it carries no
+# project URL, so the URL must come from realtime.supabase_url.
+
+import asyncio  # noqa: E402
+
+from helpers.realtime.bridge import PLAYER_STATE_TYPE  # noqa: E402
+from helpers.realtime.payload import is_publishable_key, resolve_supabase_url  # noqa: E402
+
+LEGACY_KEY = key  # the fake JWT of section 1, ref abcdefghijklmnopqrst
+
+
+class FakeConfig:
+    def __init__(self, values):
+        self._values = values
+
+    def get(self, path, default=None):
+        return self._values.get(path, default)
+
+
+class StatusBus:
+    """Records what the bridge publishes; enough for _session's early exits."""
+
+    def __init__(self, sink):
+        self._sink = sink
+
+    def publish(self, channel, content, *args, **kwargs):
+        self._sink.append(content)
+
+    def subscribe(self, *args, **kwargs):
+        return None
+
+    def unsubscribe(self, *args, **kwargs):
+        pass
+
+
+check("override wins and loses its trailing slash",
+      resolve_supabase_url("sb_publishable_x", " https://abc.supabase.co/ ") == "https://abc.supabase.co")
+check("publishable key alone has no URL", resolve_supabase_url("sb_publishable_x") is None)
+check("legacy JWT still yields its URL",
+      resolve_supabase_url(LEGACY_KEY) == "https://abcdefghijklmnopqrst.supabase.co")
+check("publishable prefix detected",
+      is_publishable_key("sb_publishable_x") and not is_publishable_key(LEGACY_KEY))
+
+# 2.34 delivers broadcasts as a TypedDict {"event", "payload", "meta"}.
+typed = RealtimeBridge(StatusBus([]), FakeConfig({"realtime.supabase_key": "sb_publishable_x"}))
+typed._handle = "Me"
+typed._on_broadcast({"event": "scdashboard-event", "meta": {"id": "1"},
+                     "payload": {"username": "Other", "event_data": {"type": PLAYER_STATE_TYPE}}})
+check("TypedDict broadcast reaches the participant table", "Other" in typed._states)
+
+# Review Focus 4: a publishable key without a URL must say what is missing.
+statuses = []
+quiet = RealtimeBridge(StatusBus(statuses), FakeConfig({"realtime.supabase_key": "sb_publishable_x"}))
+result = asyncio.run(quiet._session())
+check("publishable key without URL disables with a clear detail",
+      result == (False, False) and statuses and statuses[-1]["state"] == "disabled"
+      and "realtime.supabase_url" in statuses[-1].get("detail", ""),
+      repr(statuses[-1:] if statuses else None))
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

@@ -3,6 +3,7 @@
 grpcio==1.86.1
 protobuf==7.37.0
 wxPython==4.4.0
-# Supabase realtime client (broadcast + presence); same pin SCLogAnalyzer
-# verified on this interpreter.
-supabase==2.15.3
+# Supabase realtime client (broadcast + presence). New API keys
+# (sb_publishable_) need >= 2.34; 2.15.3 rejects them as "Invalid API key".
+# Verified 2026-12-19.
+supabase==2.34.3

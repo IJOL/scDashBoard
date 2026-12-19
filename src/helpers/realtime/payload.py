@@ -49,6 +49,27 @@ def supabase_url_from_key(api_key: str):
         return None
 
 
+PUBLISHABLE_PREFIX = "sb_publishable_"
+
+
+def is_publishable_key(api_key: str) -> bool:
+    """True for a new-style client key (sb_publishable_...), which is not a JWT."""
+    return bool(api_key) and api_key.strip().startswith(PUBLISHABLE_PREFIX)
+
+
+def resolve_supabase_url(api_key: str, url_override: str = ""):
+    """The project URL: the configured one, else the legacy JWT's ref.
+
+    A publishable key carries no project URL, so with one of those the URL
+    must be configured (realtime.supabase_url); only a legacy anon JWT can
+    still be decoded for its ref.
+    """
+    override = (url_override or "").strip().rstrip("/")
+    if override:
+        return override
+    return supabase_url_from_key(api_key)
+
+
 def participant_status(S) -> str:
     """The participant-row status word for one panel state."""
     if S.dead:
