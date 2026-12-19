@@ -312,6 +312,11 @@ class RealtimeBridge:
                         # a close inside the library). Alone in the channel
                         # the silence check never fires, and broadcasting
                         # would reach nobody: reconnect (review item 58).
+                        if listen is not None and not listen.cancelled():
+                            cause = listen.exception()  # also silences asyncio
+                            if cause is not None:
+                                log.warning("realtime: the receive loop ended: %s: %s",
+                                            type(cause).__name__, cause)
                         log.warning("realtime: the receive loop ended; reconnecting")
                         self._status("error", detail="receive loop ended; reconnecting")
                         return True, True
@@ -451,8 +456,14 @@ class RealtimeBridge:
                 del self._states[handle]
         excess = len(self._states) - self.MAX_STATE_ROWS
         if excess > 0:
-            oldest = sorted(self._states, key=lambda handle: self._states[handle][0])[:excess]
-            for handle in oldest:
+            # Evict offline rows first, oldest out: a flood of invented
+            # names must not evict the real online friends (item 63).
+            ordered = sorted(self._states, key=lambda handle: self._states[handle][0])
+            evict = [handle for handle in ordered if handle not in self._online][:excess]
+            if len(evict) < excess:
+                evict += [handle for handle in ordered
+                          if handle in self._online and handle not in evict][:excess - len(evict)]
+            for handle in evict:
                 del self._states[handle]
 
     def _receive(self, payload):

@@ -645,6 +645,68 @@ check("a dead receive loop reconnects even in a solo session (item 58)",
       and "receive loop" in dead_statuses[-1].get("detail", ""),
       (dead_result, dead_statuses[-1:] if dead_statuses else None))
 
+# Item 63: the cap evicts offline rows before online ones.
+pruned = RealtimeBridge(MessageBus())
+pruned._handle = "me"
+prune_t = time.monotonic()
+for i in range(1000):
+    pruned._states[f"off{i}"] = (prune_t + i, {"handle": f"off{i}"})
+for i in range(2):
+    pruned._states[f"on{i}"] = (prune_t + i, {"handle": f"on{i}"})
+pruned._online = {"on0", "on1"}
+pruned._prune_states(prune_t + 1000 + pruned._stale_after + 1)
+check("offline stale rows go, online stale stay (item 63)",
+      set(pruned._states) == {"on0", "on1"}, sorted(pruned._states))
+flooded = RealtimeBridge(MessageBus())
+flooded._handle = "me"
+for i in range(5):
+    flooded._states[f"on{i}"] = (prune_t + 5, {"handle": f"on{i}"})
+for i in range(64):
+    flooded._states[f"off{i}"] = (prune_t + 100 + i, {"handle": f"off{i}"})
+flooded._online = {f"on{i}" for i in range(5)}
+flooded._prune_states(prune_t + 200)
+check("the cap evicts offline rows before online ones (item 63)",
+      all(f"on{i}" in flooded._states for i in range(5))
+      and len(flooded._states) == flooded.MAX_STATE_ROWS, len(flooded._states))
+
+# Item 65: a live receive loop never reconnects, and the guard attribute
+# still exists on the pinned realtime client.
+import threading  # noqa: E402
+
+alive_statuses = []
+alive = RealtimeBridge(StatusBus(alive_statuses), FakeConfig({
+    "realtime.supabase_key": "x", "realtime.supabase_url": "https://abc.supabase.co"}))
+alive_frame = frame()
+alive_frame["actor"]["state"]["player_name"] = "Solo"
+alive._frame = alive_frame
+
+
+async def pending_connect(_url, _key):
+    task = asyncio.get_running_loop().create_future()  # pending: loop alive
+    return FakeClient(task)
+
+
+stopper = threading.Timer(5.5, alive._stop.set)
+stopper.start()
+real_refresh = bridge_module.refresh_shared
+bridge_module.refresh_shared = lambda _config: "defaults"  # no network in tests
+try:
+    alive_result = asyncio.run(alive._session(connect=pending_connect))
+finally:
+    stopper.cancel()
+    bridge_module.refresh_shared = real_refresh
+check("a live receive loop never reconnects (item 65 guard)",
+      alive_result == (False, True)
+      and not any("receive loop" in (s.get("detail") or "") for s in alive_statuses),
+      (alive_result, alive_statuses[-2:]))
+
+from realtime._async.client import AsyncRealtimeClient  # noqa: E402
+
+guard_client = AsyncRealtimeClient("https://example.invalid", token="x", auto_reconnect=False)
+check("the realtime client still exposes _listen_task (item 65 guard)",
+      hasattr(guard_client, "_listen_task") and guard_client._listen_task is None,
+      getattr(guard_client, "_listen_task", "<missing>"))
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))
