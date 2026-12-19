@@ -24,12 +24,17 @@ Threading and rates, after review items 10-12:
   the last frame as if it were live. 2026-12-19 (user): it used to hide or
   stay empty, so with the game closed the connection error only reached
   the log ("no se ve el error de conexión"; "me refiero al overlay").
+- 2026-12-19 (user): Ctrl+Alt held with the cursor over the overlay grabs
+  it (polled on the tick, nothing hooked): it takes the mouse without ever
+  taking focus, a drag moves it and saves its top-left, and a button on it
+  switches between the full panel and the 420 px compact layout.
 
 Configuration (src/config.json.template):
 
     overlay.enabled     create the overlay at startup (default true)
     overlay.position    "auto" (bottom-right of the primary display) or
-                        "x,y" in physical pixels
+                        "x,y" in physical pixels; a drag writes it
+    overlay.compact     the compact layout (default false); the button writes it
     overlay.refresh_hz  redraw rate cap, 1..30 (default 10)
 """
 
@@ -41,12 +46,18 @@ import wx
 from ..core.channels import FRAME_CHANNEL, STATUS_CHANNEL
 from ..core.config_utils import ConfigManager
 from .canvas import GdipCanvas
+from .grab import Win32Input, clamp_position, drag_position, hit, wants_grab
 from .layered_window import LayeredWindow
 from .panel import (
+    CW,
     HMAX,
+    STATUS_H,
     W,
     Changes,
+    compact_height,
+    compact_panel,
     height,
+    mode_button_rect,
     panel,
     status_height,
     status_panel,
@@ -82,9 +93,15 @@ class _Tick(wx.Timer):
 class Overlay:
     """Owns the overlay window; one instance per application."""
 
-    def __init__(self, bus, config: ConfigManager | None = None):
+    def __init__(self, bus, config: ConfigManager | None = None, input=None):
         self._bus = bus
         self._config = config or ConfigManager.get_instance()
+        self._input = input or Win32Input()  # modifier keys, cursor, virtual screen
+        self._compact = bool(self._config.get("overlay.compact", False))
+        self._grabbing = False
+        self._dragging = False
+        self._drag_offset = (0, 0)    # cursor offset from the window's top-left at the click
+        self._drawn = None            # what the bitmap holds: ("live"|"status", ...), None = redraw
         self._tracker = Tracker()
         self._changes = Changes()
         self._state = None            # latest PanelState, main thread only
@@ -97,7 +114,6 @@ class Overlay:
         self._timer = None
         self._window_shown = False
         self._status = None           # latest telemetry status (a retry keeps the last error)
-        self._drawn_status = None     # status lines on screen; None while the live panel is
         hz = int(self._config.get("overlay.refresh_hz", 10))
         self._interval_ms = max(10, int(1000 / max(1, min(30, hz))) - 4)
         self._subscription = bus.subscribe(FRAME_CHANNEL, self._on_frame_message)
@@ -117,6 +133,7 @@ class Overlay:
         self._canvas = GdipCanvas(
             W, HMAX, scale, buffer=self._window.bits, stride=self._window.stride
         )
+        self._window.on_mouse = self._on_mouse
         self._timer = _Tick(self._on_tick)
         self._window.show()
         self._window_shown = True
@@ -170,18 +187,22 @@ class Overlay:
             pass
         width = int(round(W * scale))
         window_height = int(round(HMAX * scale))
+        auto_x = client.GetRight() - width - DEFAULT_MARGIN_PX
+        auto_y = client.GetBottom() - window_height - DEFAULT_MARGIN_PX
         if position == "auto" or not position:
-            x = client.GetRight() - width - DEFAULT_MARGIN_PX
-            y = client.GetBottom() - window_height - DEFAULT_MARGIN_PX
-        else:
-            try:
-                x_text, y_text = position.split(",")
-                x, y = int(x_text), int(y_text)
-            except ValueError:
-                log.warning("invalid overlay.position %r, using auto", position)
-                x = client.GetRight() - width - DEFAULT_MARGIN_PX
-                y = client.GetBottom() - window_height - DEFAULT_MARGIN_PX
-        return max(0, x), max(0, y), scale
+            return max(0, auto_x), max(0, auto_y), scale
+        try:
+            x_text, y_text = position.split(",")
+            x, y = int(x_text), int(y_text)
+        except ValueError:
+            log.warning("invalid overlay.position %r, using auto", position)
+            return max(0, auto_x), max(0, auto_y), scale
+        # A saved top-left (a drag wrote it) may come from another monitor
+        # layout: keep at least the narrowest panel on the virtual screen.
+        # Monitors left of or above the primary one have negative coordinates.
+        visible = (int(round((CW if self._compact else W) * scale)), int(round(STATUS_H * scale)))
+        x, y = clamp_position(x, y, visible, self._input.bounds())
+        return x, y, scale
 
     # -- bus callback (worker thread -> wx main thread) ------------------------
 
@@ -222,6 +243,7 @@ class Overlay:
         none too), so requiring it would raise on every tick."""
         if self._window is None:
             return
+        self._poll_grab()
         now = time.perf_counter()
         if self._state is None or now - self._last_frame_at > STALE_AFTER_S:
             # No live data: show the telemetry status, never the last frame
@@ -234,30 +256,82 @@ class Overlay:
         state = self._state
         # The tick's own time, so blink and pulse keep running between frames.
         state.t = now - self._started_at
-        if self._drawn_status is not None:
-            # Back from the status panel: the bitmap no longer holds the live
-            # panel, so draw it even when its values did not change.
-            self._drawn_status = None
+        drawn = ("live", self._compact, self._grabbing)
+        if self._drawn != drawn:
+            # Back from the status panel, or another layout or grab state:
+            # the bitmap does not hold this panel, so draw it even when its
+            # values did not change.
+            self._drawn = drawn
             self._changes = Changes()
         if not self._changes.visible(state):
             return
         self._canvas.begin()
-        panel(self._canvas, state)
+        if self._compact:
+            compact_panel(self._canvas, state, grab=self._grabbing)
+            rows, width = compact_height(state), CW
+        else:
+            panel(self._canvas, state, grab=self._grabbing)
+            rows, width = height(state), W
         self._canvas.end()
         # Present only the part of the bitmap in use (the panel grows with
-        # participants and event lines).
-        self._window.present(int(height(state) * self._scale) + 1)
+        # participants and event lines; the compact layout is narrower).
+        self._window.present(int(rows * self._scale) + 1, int(round(width * self._scale)))
 
     def _draw_status(self):
-        """Draw the telemetry status panel, only when what it says changed."""
-        lines = telemetry_status_lines(self._status)
-        if lines == self._drawn_status:
+        """Draw the telemetry status panel, only when what it shows changed."""
+        drawn = ("status", telemetry_status_lines(self._status), self._compact, self._grabbing)
+        if drawn == self._drawn:
             return
-        self._drawn_status = lines
+        self._drawn = drawn
+        width = CW if self._compact else W
         self._canvas.begin()
-        status_panel(self._canvas, self._status)
+        status_panel(self._canvas, self._status, width=width, grab=self._grabbing)
         self._canvas.end()
         if not self._window_shown:
             self._window.show()
             self._window_shown = True
-        self._window.present(int(status_height(self._status) * self._scale) + 1)
+        self._window.present(int(status_height(self._status) * self._scale) + 1,
+                             int(round(width * self._scale)))
+
+    # -- grab, drag and the layout switch (wx main thread) ----------------------
+
+    def _poll_grab(self):
+        """Ctrl+Alt held over the window grabs it; letting go, or the cursor
+        leaving, releases it, never in the middle of a drag."""
+        ctrl, alt = self._input.keys()
+        grab = wants_grab(ctrl, alt, self._input.cursor(), self._window.rect(), self._dragging)
+        if grab == self._grabbing:
+            return
+        self._grabbing = grab
+        self._window.set_click_through(not grab)
+        self._window.grab_cursor = grab
+        self._drawn = None  # draw or remove the grab marks now
+
+    def _on_mouse(self, kind: str, x: int, y: int):
+        """Mouse on the grabbed window, in client pixels: a click on the mode
+        button switches the layout, a click anywhere else starts a drag."""
+        if kind == "down":
+            s = self._scale
+            bx, by, bw, bh = mode_button_rect(CW if self._compact else W)
+            if hit((bx * s, by * s, bw * s, bh * s), x, y):
+                self._toggle_compact()
+                return
+            self._dragging = True
+            self._drag_offset = (x, y)
+            self._window.capture(True)
+        elif kind == "move" and self._dragging:
+            _x, _y, w, h = self._window.rect()
+            self._window.move(*drag_position(self._input.cursor(), self._drag_offset, (w, h),
+                                             self._input.bounds()))
+        elif kind in ("up", "lost") and self._dragging:
+            # Not dragging before releasing: ReleaseCapture sends "lost" at once.
+            self._dragging = False
+            if kind == "up":
+                self._window.capture(False)
+            left, top, _w, _h = self._window.rect()
+            self._config.set("overlay.position", f"{left},{top}")
+
+    def _toggle_compact(self):
+        self._compact = not self._compact
+        self._config.set("overlay.compact", self._compact)
+        self._drawn = None  # redraw now, in the other layout

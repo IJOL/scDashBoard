@@ -98,6 +98,150 @@ finally:
     window.destroy()
 check("a destroyed window leaves the procedure's table", hwnd not in lw.LayeredWindow._windows)
 
+# 4. the overlay: grab, drag, drop and the layout switch ----------------------------
+import wx  # noqa: E402
+
+from helpers.core.message_bus import MessageBus  # noqa: E402
+from helpers.overlay.canvas import GdipCanvas  # noqa: E402
+from helpers.overlay.overlay import Overlay  # noqa: E402
+from helpers.overlay.panel import CW, HMAX, W, mode_button_rect  # noqa: E402
+
+
+class FakeConfig:
+    def __init__(self, values=None):
+        self.values = dict(values or {})
+        self.saved = []
+
+    def get(self, path, default=None):
+        return self.values.get(path, default)
+
+    def set(self, path, value, save=True):
+        self.values[path] = value
+        self.saved.append((path, value))
+
+
+class FakeInput:
+    def __init__(self, screen=(0, 0, 2560, 1440)):
+        self.ctrl = self.alt = False
+        self.at = (-10_000, -10_000)
+        self.screen = screen
+
+    def keys(self):
+        return self.ctrl, self.alt
+
+    def cursor(self):
+        return self.at
+
+    def bounds(self):
+        return self.screen
+
+
+class FakeWindow:
+    """Records what the overlay does to its window; no Win32 window is created."""
+
+    def __init__(self, x=1000, y=600):
+        self.x, self.y = x, y
+        self.size = (W, HMAX)
+        self.click_through = True
+        self.grab_cursor = False
+        self.on_mouse = None
+        self.captured = False
+        self.shown = False
+        self.presented = []
+
+    def show(self):
+        self.shown = True
+
+    def hide(self):
+        self.shown = False
+
+    def present(self, height=None, width=None):
+        self.size = (width or W, height or HMAX)
+        self.presented.append(self.size)
+
+    def move(self, x, y):
+        self.x, self.y = x, y
+
+    def rect(self):
+        return (self.x, self.y) + self.size
+
+    def set_click_through(self, enabled):
+        self.click_through = enabled
+
+    def capture(self, on):
+        self.captured = on
+
+
+def windowed(values=None, screen=(0, 0, 2560, 1440)):
+    config, keys = FakeConfig(values), FakeInput(screen)
+    overlay = Overlay(MessageBus(), config, input=keys)
+    overlay._window = FakeWindow()
+    overlay._canvas = GdipCanvas(W, HMAX)
+    overlay._window.on_mouse = overlay._on_mouse
+    return overlay, config, keys
+
+
+ov, cfg, keys = windowed()
+ov._on_status({"state": "error", "code": "UNAVAILABLE", "hint": "The game is not reachable."})
+ov._on_tick()  # no frames: the status panel
+check("not grabbed by default: the mouse passes through", ov._window.click_through and not ov._grabbing)
+keys.ctrl = keys.alt = True
+keys.at = (1100, 610)
+ov._on_tick()
+check("Ctrl+Alt over the overlay grabs it: it takes the mouse and shows the move arrows",
+      ov._window.click_through is False and ov._window.grab_cursor is True and ov._grabbing)
+ov._on_mouse("down", 50, 30)  # not on the mode button
+keys.at = (1500, 900)
+ov._on_mouse("move", 0, 0)
+check("dragging moves the window with the cursor, keeping the grab offset",
+      (ov._window.x, ov._window.y) == (1450, 870), (ov._window.x, ov._window.y))
+keys.ctrl = keys.alt = False
+ov._on_tick()
+check("a drag keeps the grab when the keys are let go", ov._grabbing is True)
+ov._on_mouse("up", 0, 0)
+check("dropping saves the position and frees the mouse",
+      ("overlay.position", "1450,870") in cfg.saved and not ov._window.captured, cfg.saved)
+ov._on_tick()
+check("dropped and let go, the mouse passes through again", ov._window.click_through is True and not ov._grabbing)
+
+keys.ctrl = keys.alt = True
+keys.at = (ov._window.x + 10, ov._window.y + 10)
+ov._on_tick()
+ov._on_mouse("down", 10, 10)
+keys.at = (9000, 9000)
+ov._on_mouse("move", 0, 0)
+x, y, w, h = ov._window.rect()
+check("a drag past the screen's edge keeps the overlay on screen", x + w <= 2560 and y + h <= 1440, (x, y, w, h))
+ov._on_mouse("lost", 0, 0)  # e.g. Alt-Tab took the mouse
+check("losing the mouse mid-drag ends the drag and saves the position",
+      not ov._dragging and cfg.saved[-1] == ("overlay.position", f"{x},{y}"), cfg.saved[-1:])
+
+bx, by, bw, bh = mode_button_rect(W)
+ov._on_mouse("down", bx + 5, by + 5)
+check("a click on the button switches to the compact layout and saves it",
+      ov._compact is True and ("overlay.compact", True) in cfg.saved and not ov._dragging)
+ov._on_tick()
+check("the compact layout presents 420 px wide", ov._window.presented[-1][0] == CW, ov._window.presented[-1:])
+bx, by, bw, bh = mode_button_rect(CW)
+ov._on_mouse("down", bx + 5, by + 5)
+check("the compact layout's button switches back", ov._compact is False and cfg.saved[-1] == ("overlay.compact", False))
+
+live, _cfg, _keys = windowed({"overlay.compact": True})
+check("the saved layout is read at startup", live._compact is True)
+live._on_frame({"header": {"sequence": "1"}, "game": {"state": "GAME_STATE_IN_GAME"},
+                "actor": {"vitals": {"health": {"current": 100.0}}, "state": {"player_name": "N"}}})
+live._on_tick()
+check("live data in the compact layout presents 420 px wide", live._window.presented[-1][0] == CW,
+      live._window.presented[-1:])
+
+wx_app = wx.App(False)  # _placement asks wx for the primary display
+far = Overlay(MessageBus(), FakeConfig({"overlay.position": "9000,-500", "overlay.compact": True}), input=FakeInput())
+fx, fy, _scale = far._placement()
+check("a saved position off the screen comes back on it", 0 <= fx <= 2560 - CW and fy == 0, (fx, fy))
+left = Overlay(MessageBus(), FakeConfig({"overlay.position": "-1500,200"}), input=FakeInput((-1920, 0, 4480, 1440)))
+check("a saved position on a monitor at negative coordinates stays", left._placement()[:2] == (-1500, 200),
+      left._placement()[:2])
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

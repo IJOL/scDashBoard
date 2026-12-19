@@ -17,6 +17,7 @@
   "overlay": {
     "enabled": true,
     "position": "auto",
+    "compact": false,
     "refresh_hz": 10
   },
   "gamelog": {

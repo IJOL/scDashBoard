@@ -92,6 +92,15 @@ the client's hint, e.g. `GAME NOT REACHABLE (UNAVAILABLE)` or
 `WRONG OR MISSING PASSPHRASE (UNAUTHENTICATED)`. A retry keeps the error on
 screen; the first frame brings the live panel back.
 
+Hold Ctrl+Alt with the cursor over the overlay to grab it: it takes the
+mouse (it still never takes focus from the game), shows a bright edge and a
+button over the flight mode, and lets clicks through again when you let go.
+Drag it to move it; where you drop it is saved (`overlay.position`). The
+button switches between the full panel and a compact one, 420 px wide with
+the same font sizes (`overlay.compact`): the own line and status, location,
+mission, one short line per participant (handle, status, location, tags,
+shard) and the event line.
+
 The main window also carries the other half of the panel design: a mission
 tracker (title, objectives with done marks, progress) fed by the tracked
 contract, and a participants list (handle, ship, status, hull/health,

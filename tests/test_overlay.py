@@ -520,6 +520,8 @@ class FakeWindow:
     def __init__(self):
         self.shown = False
         self.presented = []
+        self.on_mouse = None
+        self.grab_cursor = False
 
     def show(self):
         self.shown = True
@@ -527,8 +529,27 @@ class FakeWindow:
     def hide(self):
         self.shown = False
 
-    def present(self, height=None):
+    def present(self, height=None, width=None):
         self.presented.append(height)
+
+    def rect(self):
+        return 1000, 600, W, self.presented[-1] if self.presented else HMAX
+
+    def set_click_through(self, enabled):
+        pass
+
+
+class NoKeys:
+    """Input with no key held and the cursor far away: the overlay is never grabbed."""
+
+    def keys(self):
+        return False, False
+
+    def cursor(self):
+        return -10_000, -10_000
+
+    def bounds(self):
+        return 0, 0, 2560, 1440
 
 
 def check_shown(name, cond, detail):
@@ -536,7 +557,7 @@ def check_shown(name, cond, detail):
     check(name, cond, "" if cond else detail)
 
 
-blank = Overlay(MessageBus())
+blank = Overlay(MessageBus(), input=NoKeys())
 blank._window = FakeWindow()
 blank._canvas = GdipCanvas(W, HMAX)
 blank._on_status(UNAVAILABLE)
