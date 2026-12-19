@@ -112,7 +112,9 @@ class Painter:
             self._gc.SetPen(wx.TRANSPARENT_PEN)
             self._rectangle(x, y, w, h, radius)
         if stroke is not None:
-            self._gc.SetBrush(wx.Brush(wx.TRANSPARENT_COLOUR))
+            # wx.TRANSPARENT_COLOUR does not exist in wxPython 4.4; the
+            # brush constant does (review item 88).
+            self._gc.SetBrush(wx.TRANSPARENT_BRUSH)
             self._gc.SetPen(self._pen(stroke, sw))
             self._rectangle(x, y, w, h, radius)
 
@@ -151,7 +153,7 @@ class Painter:
             self._gc.SetPen(wx.TRANSPARENT_PEN)
             self._gc.DrawEllipse(cx - r, cy - r, 2 * r, 2 * r)
         if stroke is not None:
-            self._gc.SetBrush(wx.Brush(wx.TRANSPARENT_COLOUR))
+            self._gc.SetBrush(wx.TRANSPARENT_BRUSH)
             self._gc.SetPen(self._pen(stroke, sw))
             self._gc.DrawEllipse(cx - r, cy - r, 2 * r, 2 * r)
 
