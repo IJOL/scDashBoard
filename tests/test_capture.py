@@ -363,13 +363,17 @@ race_bus = FakeBus()
 race = capture.CapturePlayer(race_bus, [(0.0, frame(1)), (0.1, frame(2))], "tape.jsonl")
 entered = threading.Event()
 release = threading.Event()
-race._status_hook = lambda: (entered.set(), release.wait(5.0))
 status_thread = threading.Thread(target=race._status, kwargs={"force": True})
+# Block only the status thread's call: pause()'s own must run free, or the
+# race is a coin toss (review item 62).
+race._status_hook = lambda: (entered.set(), release.wait(5.0)) \
+    if threading.current_thread() is status_thread else None
 status_thread.start()
 check("the status hook blocks inside the lock", entered.wait(5.0))
 pause_thread = threading.Thread(target=race.pause)
 pause_thread.start()
-time.sleep(0.05)  # pause() waits for the lock the hook holds
+time.sleep(0.05)  # pause() must still be waiting for the lock
+check("pause waits for the lock the status thread holds", pause_thread.is_alive())
 release.set()
 status_thread.join(5.0)
 pause_thread.join(5.0)
@@ -393,6 +397,29 @@ with tempfile.TemporaryDirectory() as tmp:
     rec.stop()
     check("a failed final write is kept in the error, not silent",
           bool(rec.error) and "disk full" in rec.error, rec.error)
+    class BadWrite:
+        def write(self, _line):
+            raise OSError("write boom")
+
+        def close(self):
+            raise OSError("disk full")
+
+    rec2 = capture.CaptureRecorder(FakeBus(), folder=tmp)
+    rec2.start()
+    rec2._handle = BadWrite()
+    rec2._on_frame(types.SimpleNamespace(content={"header": {"sequence": "1"}}))
+    check("the write failure keeps its cause when the close fails too (item 64)",
+          rec2.error == "write boom", rec2.error)
+    rec2.stop()
+
+with tempfile.TemporaryDirectory() as tmp:
+    huge = Path(tmp) / "huge.jsonl"
+    # A JSON integer of hundreds of digits: float(int) raises OverflowError.
+    huge.write_text(json.dumps({"t": 1.0, "frame": frame(1)}) + "\n"
+                    + json.dumps({"t": int("9" * 400), "frame": frame(2)}) + "\n", encoding="utf-8")
+    records = capture.load_capture(huge)
+    check("a hundreds-of-digits t is skipped, not fatal (item 59)",
+          len(records) == 1 and records[0][0] == 1.0, len(records))
 
 print()
 if failures:

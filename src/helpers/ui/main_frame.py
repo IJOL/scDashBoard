@@ -185,7 +185,6 @@ class MainFrame(wx.Frame):
         self._held_value = None        # where the held time bar was put, seeked on release
         self._was_recording = False
         self._loading_capture = False  # a capture is being read off the thread
-        self._play_was_recording = False
         self._lines: list[str] = []
         self._max_lines = int(self._config.get("ui.frame_log_max_lines", 200))
         self._mission_cache = MissionCache()
@@ -491,10 +490,14 @@ class MainFrame(wx.Frame):
         captures = self._captures
         playing = bool(captures is not None and captures.playing)
         recording = bool(captures is not None and captures.recording)
+        # A capture being read off the thread holds Record and Play out: a
+        # second Play during the load is dropped, and a recording started
+        # during it would end with no Saved line (review item 60).
+        loading = self._loading_capture
         playback = self._playback or {}
         self._record.SetLabel(STOP_RECORD_LABEL if recording else RECORD_LABEL)
-        self._record.Enable(captures is not None and not playing)
-        self._play.Enable(captures is not None)
+        self._record.Enable(captures is not None and not playing and not loading)
+        self._play.Enable(captures is not None and not loading)
         self._pause.SetLabel(RESUME_LABEL if playback.get("state") == "paused" else PAUSE_LABEL)
         # At the end Resume has nothing to play: the time bar seeks back first.
         self._pause.Enable(playing and not playback.get("ended"))
@@ -528,8 +531,8 @@ class MainFrame(wx.Frame):
     def _refresh_capture(self):
         """The recording line, on a timer: the frame count, or the error when
         the disk stopped the recording."""
-        if self._captures is None:
-            return
+        if self._captures is None or self._loading_capture:
+            return  # the Loading line must not be overwritten (item 60)
         recorder = self._captures.recorder
         if self._captures.recording:
             self._was_recording = True
@@ -562,14 +565,16 @@ class MainFrame(wx.Frame):
         if self._captures is None or self._loading_capture:
             return
         self._loading_capture = True
-        self._play_was_recording = self._captures.recording
         self._capture_text.SetLabel(f"Loading {Path(path).name}...")
+        self._sync_capture_controls()
         threading.Thread(target=self._load_capture_worker, args=(path,), daemon=True).start()
 
     def _load_capture_worker(self, path):
         try:
             records = load_capture(path)
-        except (OSError, ValueError) as exc:  # unreadable, or not text
+        except Exception as exc:  # anything unreadable, even exotic (item 59):
+            # a worker that dies here would leave the window loading forever
+            # and every later Play ignored.
             wx.CallAfter(self._fail_capture_load, path, exc)
             return
         if not records:
@@ -580,16 +585,21 @@ class MainFrame(wx.Frame):
     def _fail_capture_load(self, path, exc):
         self._loading_capture = False
         self._capture_text.SetLabel(f"Cannot play {Path(path).name}: {exc}")
+        self._sync_capture_controls()
 
     def _finish_capture_load(self, path, records):
         """On the wx main thread, once the load finished."""
         self._loading_capture = False
+        # The recording state is read now, not at click time: a recording
+        # started during the load ends here, and its Saved line shows (60).
+        was_recording = self._captures.recording
         try:
             self._captures.play_records(records, Path(path).name)
         except (OSError, ValueError) as exc:
             self._capture_text.SetLabel(f"Cannot play {Path(path).name}: {exc}")
+            self._sync_capture_controls()
             return
-        if self._play_was_recording:
+        if was_recording:
             recorder = self._captures.recorder
             label = f"Saved {Path(recorder.path).name} ({recorder.frames} frames)"
             if recorder.error:

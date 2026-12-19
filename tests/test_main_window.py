@@ -306,17 +306,62 @@ try:
     check("a live frame without details keeps the live mission, not the replayed one",
           window._mission_title.GetLabel() == "Live A", window._mission_title.GetLabel())
 
-    # Review item 53: a big capture loads off the wx main thread; Play returns
-    # at once and the controls switch only when the load completes.
+    # Review item 64: Stop keeps a write failure in the label.
+    window._on_record(None)
+    captures.recorder.error = "disk full"
+    window._on_record(None)
+    check("Stop keeps a write failure in the label",
+          "last write failed" in window._capture_text.GetLabel()
+          and "disk full" in window._capture_text.GetLabel(),
+          window._capture_text.GetLabel())
+    captures.recorder.error = None
+
+    # Review items 53, 59, 60 and 61: a big capture loads off the wx main
+    # thread; Play returns at once, Record and Play stay out during the load,
+    # and the controls switch only when the load completes.
     gate = threading.Event()
-    main_frame_module.load_capture = lambda _path: (gate.wait(5.0), FAST_RECORDS)[1]
+    loader_threads = []
+
+    def gated_loader(_path):
+        loader_threads.append(threading.current_thread())
+        gate.wait(5.0)
+        return FAST_RECORDS
+
+    main_frame_module.load_capture = gated_loader
     window._play_file(Path("slow.jsonl"))
+    started = time.monotonic()
     check("Play returns at once while the load blocks",
           window._loading_capture and not captures.playing, window._capture_text.GetLabel())
+    check("Play returns in well under a second", time.monotonic() - started < 0.5,
+          time.monotonic() - started)
+    check("the load runs off the wx main thread (item 61)",
+          loader_threads and loader_threads[0] is not threading.main_thread(),
+          threading.current_thread())
+    check("Record and Play stay out during the load (item 60)",
+          not window._play.IsEnabled() and not window._record.IsEnabled())
+    window._on_record(None)  # a recording started during the load
     gate.set()
     settle()
     check("the controls switch when the load completes",
           captures.playing and not window._loading_capture)
+    check("a recording started during the load ends with its Saved line (item 60)",
+          window._capture_text.GetLabel().startswith("Saved"), window._capture_text.GetLabel())
+
+    # Review item 59: an exotic loader error must not leave Play dead.
+    def exploding_loader(_path):
+        raise RuntimeError("boom")
+
+    main_frame_module.load_capture = exploding_loader
+    window._on_stop_playback(None)
+    window._play_file(Path("boom.jsonl"))
+    settle()
+    check("an exotic loader error says so and frees Play (item 59)",
+          not window._loading_capture and "Cannot play" in window._capture_text.GetLabel(),
+          window._capture_text.GetLabel())
+    main_frame_module.load_capture = lambda _path: list(FAST_RECORDS)
+    window._play_file(Path("again.jsonl"))
+    settle()
+    check("a later good Play works after an exotic failure (item 59)", captures.playing)
     main_frame_module.load_capture = real_load_capture
 finally:
     main_frame_module.load_capture = real_load_capture

@@ -64,7 +64,8 @@ def load_capture(path) -> list:
                 try:
                     entry = json.loads(line)
                     frame, t = entry["frame"], float(entry["t"])
-                except (ValueError, TypeError, KeyError):
+                except (ValueError, TypeError, KeyError, OverflowError):
+                    # OverflowError: a "t" of hundreds of digits (item 59).
                     skipped += 1
                     continue
                 if isinstance(frame, dict):
@@ -196,7 +197,9 @@ class CaptureRecorder:
                 self._handle.write(line + "\n")
                 self.frames += 1
             except OSError as exc:
-                self.error = str(exc)
+                # The close that follows usually fails with the same error;
+                # the first one is the cause worth showing (item 64).
+                self.error = self.error or str(exc)
                 log.warning("recording stopped: %s", exc)
                 self._close_locked()
 
@@ -207,8 +210,9 @@ class CaptureRecorder:
             except OSError as exc:
                 # The last buffered lines may never have reached the disk:
                 # the window shows this instead of counting them as saved
-                # (review item 52).
-                self.error = str(exc)
+                # (review item 52). A write failure already stored keeps
+                # its cause (item 64).
+                self.error = self.error or str(exc)
                 log.warning("recording file close failed: %s", exc)
             self._handle = None
 
