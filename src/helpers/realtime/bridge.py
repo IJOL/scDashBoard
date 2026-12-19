@@ -370,9 +370,12 @@ class RealtimeBridge:
         return self._fallback_handle
 
     def _handle_from_frame(self):
-        # A capture's pilot is whoever recorded it: never connect under that name.
         if not broadcastable(self._frame):
-            return None
+            # No frame yet: wait for one. A capture playing: its pilot is
+            # whoever recorded it, so a reconnect keeps the handle this bridge
+            # already knew instead of joining (and, after Stop, broadcasting)
+            # under the fallback; with none known yet, it names nobody.
+            return self._handle if isinstance(self._frame, dict) else None
         state = (self._frame.get("actor") or {}).get("state") or {}
         handle = (state.get("player_name") or "").strip()
         return handle or None

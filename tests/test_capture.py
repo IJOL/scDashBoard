@@ -151,6 +151,40 @@ with tempfile.TemporaryDirectory() as tmp:
         check("a failing write stops the recording and is reported, never raised", False, repr(exc))
     failing.stop()
 
+# Final review: Record again after a disk error writes each frame once, and two
+# recordings started in the same second never overwrite each other.
+SAME_SECOND = lambda: datetime.datetime(2026, 12, 19, 21, 0, 0)  # noqa: E731
+with tempfile.TemporaryDirectory() as tmp:
+    restart_bus = FakeBus()
+    restarted = capture.CaptureRecorder(restart_bus, folder=tmp, now=SAME_SECOND)
+    restarted.start()
+    restarted._handle = BrokenFile()
+    restart_bus.publish(FRAME_CHANNEL, frame(1))  # the disk fails: the recording stops
+    restarted.start()                             # Record again
+    restart_bus.publish(FRAME_CHANNEL, frame(2))
+    restart_bus.publish(FRAME_CHANNEL, frame(3))
+    restarted_path, restarted_count = restarted.stop()
+    sequences = [json.loads(line)["frame"]["header"]["sequence"]
+                 for line in Path(restarted_path).read_text(encoding="utf-8").splitlines()]
+    left = [key for key, (channel, _callback) in restart_bus._subscribers.items() if channel == FRAME_CHANNEL]
+check("Record again after a disk error writes each frame once",
+      sequences == ["2", "3"] and restarted_count == 2, (sequences, restarted_count))
+check("... and stop leaves no frame subscription behind", left == [], left)
+
+with tempfile.TemporaryDirectory() as tmp:
+    same_bus = FakeBus()
+    same = capture.CaptureRecorder(same_bus, folder=tmp, now=SAME_SECOND)
+    first_path = same.start()
+    same_bus.publish(FRAME_CHANNEL, frame(1))
+    same.stop()
+    second_path = same.start()
+    same_bus.publish(FRAME_CHANNEL, frame(2))
+    same.stop()
+    first_lines = Path(first_path).read_text(encoding="utf-8").splitlines()
+check("two recordings in the same second get two files, the first one kept",
+      Path(first_path) != Path(second_path) and len(first_lines) == 1, (first_path, second_path, len(first_lines)))
+check("the second one is named with -2", Path(second_path).name == "20261219-210000-2.jsonl", Path(second_path).name)
+
 # 4. playing ------------------------------------------------------------------------
 tape = [(10.0, frame(1, "GAME_STATE_FRONT_END", tracked=False)),
         (10.001, frame(2, details=DETAILS, revision=3)),
@@ -289,6 +323,26 @@ with tempfile.TemporaryDirectory() as tmp:
     except OSError:
         check("a capture that cannot be read changes nothing",
               not unreadable.playing and kept.is_running and kept.stops == 0)
+
+    # Final review: a capture without frames (the replay tool's <capture>.sent.jsonl
+    # sits in captures\ too) and a file that is not text are refused up front.
+    untouched = FakeService(running=True)
+    refusing = capture.CaptureController(FakeBus(), untouched, folder=tmp)
+    try:
+        refusing.play(write_capture(tmp, "empty.jsonl", count=0))
+        check("a capture without frames is refused before anything changes", False, "no error")
+    except ValueError as exc:
+        check("a capture without frames is refused before anything changes",
+              not refusing.playing and untouched.is_running and untouched.stops == 0 and "no frames" in str(exc),
+              str(exc))
+    binary = Path(tmp) / "binary.jsonl"
+    binary.write_bytes(b"\xff\xfe\x00 not a capture\n")
+    try:
+        refusing.play(binary)
+        check("a file that is not text is refused before anything changes", False, "no error")
+    except ValueError:
+        check("a file that is not text is refused before anything changes",
+              not refusing.playing and untouched.is_running and untouched.stops == 0)
 
     leaving = FakeService(running=True)
     closing = capture.CaptureController(FakeBus(), leaving, folder=tmp)

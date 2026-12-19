@@ -48,6 +48,7 @@ import wx
 
 from ..core.channels import FRAME_CHANNEL, PLAYBACK_CHANNEL, STATUS_CHANNEL
 from ..core.config_utils import ConfigManager
+from ..services.capture import REPLAY_KEY
 from .canvas import GdipCanvas
 from .grab import Win32Input, clamp_position, drag_position, hit, wants_grab
 from .layered_window import LayeredWindow
@@ -107,6 +108,10 @@ class Overlay:
         self._drag_origin = None      # top-left at "down"; saved only if it changed
         self._drawn = None            # what the bitmap holds: ("live"|"status", ...), None = redraw
         self._tracker = Tracker()
+        # A capture played in the app gets its own tracker, so a replay never
+        # leaves its mission, shard or location in the live caches.
+        self._replay_tracker = None
+        self._participants = []
         self._changes = Changes()
         self._state = None            # latest PanelState, main thread only
         self._last_sequence = None    # duplicate-delivery key (header.sequence)
@@ -148,7 +153,10 @@ class Overlay:
 
     def set_participants(self, participants):
         """Replace the participant rows (realtime layer feeds this)."""
-        self._tracker.set_participants(list(participants))
+        self._participants = list(participants)
+        for tracker in (self._tracker, self._replay_tracker):
+            if tracker is not None:
+                tracker.set_participants(self._participants)
 
     def add_event(self, kind: str, text: str):
         """Append a Game.log event (helpers.gamelog) to the event line."""
@@ -238,6 +246,7 @@ class Overlay:
         screen at once; the live telemetry, or its status, follows."""
         if (status or {}).get("state") == "stopped":
             self._playback = None
+            self._replay_tracker = None  # the live tracker was never touched
             if self._state is not None and self._state.replay:
                 self._state = None
                 self._last_sequence = None
@@ -262,7 +271,13 @@ class Overlay:
             return  # the same frame delivered twice
         self._last_sequence = sequence
         self._last_frame_at = now
-        self._state = self._tracker.update(frame, now - self._started_at)
+        tracker = self._tracker
+        if frame.get(REPLAY_KEY):
+            if self._replay_tracker is None:
+                self._replay_tracker = Tracker()
+                self._replay_tracker.set_participants(self._participants)
+            tracker = self._replay_tracker
+        self._state = tracker.update(frame, now - self._started_at)
         if self._window is not None and not self._window_shown:
             self._window.show()
             self._window_shown = True

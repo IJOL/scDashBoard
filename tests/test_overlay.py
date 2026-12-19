@@ -775,6 +775,37 @@ for seq in ("5", "6", "7", "5"):  # the last one: a seek back to the start
     seeking._on_frame(dict(with_header(seq), _replay=True))
 check("a seek back to an earlier frame is shown, not dropped as a duplicate", seeking._last_sequence == "5")
 
+
+# Final review: a replay never leaves its state in the live caches. The tracked
+# contract is revision-gated, so a live frame after Stop that carries the
+# contract without details must show the live mission, not the replayed one.
+def with_contract(seq, title=None, replay=False):
+    built = with_header(seq)
+    tracked = {"revision": "1"}
+    if title:
+        tracked["details"] = {"title": title, "objectives_total": 2, "objectives_completed": 0,
+                              "current_objective": {"text": "Go"}}
+    built["actor"]["state"]["tracked_contract"] = tracked
+    if replay:
+        built["_replay"] = True
+    return built
+
+
+def mission_title(overlay):
+    return ((overlay._state.mission or {}).get("title")) if overlay._state is not None else None
+
+
+carry = replay_overlay()
+carry._on_frame(with_contract("50", "Live mission A"))
+carry.set_participants([participant()])
+carry._on_frame(with_contract("60", "Replayed mission B", replay=True))
+check("a replay shows its own mission", mission_title(carry) == "Replayed mission B", mission_title(carry))
+check("participants still show during a replay", len(carry._state.participants) == 1)
+carry._on_playback(dict(PAUSED, state="stopped"))
+carry._on_frame(with_contract("51"))  # live again: the tracked contract, no details
+check("after a replay the live mission comes back, not the replayed one",
+      mission_title(carry) == "Live mission A", mission_title(carry))
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

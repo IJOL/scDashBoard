@@ -22,7 +22,7 @@ from ..core.channels import (
     PLAYBACK_CHANNEL,
     STATUS_CHANNEL,
 )
-from ..services.capture import SPEEDS, captures_dir
+from ..services.capture import REPLAY_KEY, SPEEDS, captures_dir
 from ..core.config_utils import ConfigManager
 from ..overlay.state import MissionCache
 
@@ -181,10 +181,12 @@ class MainFrame(wx.Frame):
         self._captures = captures      # helpers.services.capture.CaptureController
         self._playback = None          # the player's latest state while a capture plays
         self._dragging = False         # the time bar is under the mouse
+        self._held_value = None        # where the held time bar was put, seeked on release
         self._was_recording = False
         self._lines: list[str] = []
         self._max_lines = int(self._config.get("ui.frame_log_max_lines", 200))
         self._mission_cache = MissionCache()
+        self._replay_missions = None  # a capture's own mission cache while it plays
         self._log_mission = None  # Game.log objective list, when available
         self._saw_contract = False  # a tracked contract was seen this session
         self._participants: list[dict] = []
@@ -289,9 +291,14 @@ class MainFrame(wx.Frame):
         sizer.Add(row, 0, wx.EXPAND | wx.ALL, 6)
         bar = wx.BoxSizer(wx.HORIZONTAL)
         self._slider = wx.Slider(box, value=0, minValue=0, maxValue=SLIDER_STEPS)
-        # Dragging only marks the bar as held; the seek happens when the
-        # scroll ends (thumb released, a click on the track, a key).
-        self._slider.Bind(wx.EVT_SCROLL_THUMBTRACK, self._on_drag)
+        # Every scroll step (thumb drag, a click on the track, a key, the
+        # wheel) holds the bar where it was put; the seek happens when the
+        # scroll ends. A playback state landing in between must not move it
+        # back (final review: track clicks were lost while playing).
+        for event in (wx.EVT_SCROLL_THUMBTRACK, wx.EVT_SCROLL_LINEUP, wx.EVT_SCROLL_LINEDOWN,
+                      wx.EVT_SCROLL_PAGEUP, wx.EVT_SCROLL_PAGEDOWN, wx.EVT_SCROLL_TOP,
+                      wx.EVT_SCROLL_BOTTOM):
+            self._slider.Bind(event, self._on_drag)
         self._slider.Bind(wx.EVT_SCROLL_CHANGED, self._on_seek)
         bar.Add(self._slider, 1, wx.RIGHT | wx.ALIGN_CENTER_VERTICAL, 8)
         self._time_text = wx.StaticText(box, label="")
@@ -331,8 +338,12 @@ class MainFrame(wx.Frame):
         self._refresh_mission_view()
 
     def _refresh_mission_view(self):
-        """Render the best mission available without destroying stored state."""
-        mission, detailed = select_mission(self._log_mission, self._mission_cache.mission)
+        """Render the best mission available without destroying stored state.
+        While a capture plays, its mission; the live one comes back on Stop."""
+        if self._replay_missions is not None:
+            mission, detailed = self._replay_missions.mission, False
+        else:
+            mission, detailed = select_mission(self._log_mission, self._mission_cache.mission)
         title = mission["title"] if mission else "No mission"
         if self._mission_title.GetLabel() != title:
             self._mission_title.SetLabel(title)
@@ -416,15 +427,22 @@ class MainFrame(wx.Frame):
             LOCOMOTION.get(locomotion, str(locomotion) if locomotion is not None else "-")
         )
 
-        self._mission_cache.update(frame)
-        if self._mission_cache.mission is not None:
-            self._saw_contract = True
-        elif game.get("state") == "GAME_STATE_IN_GAME" and self._saw_contract:
-            # Positive evidence the tracked contract ended (review item 28):
-            # only now is the stored log mission dropped. Without frames
-            # (telemetry off, menus, startup) nothing is wiped.
-            self._log_mission = None
-            self._saw_contract = False
+        if frame.get(REPLAY_KEY):
+            # A capture playing: its own mission cache, so a replay never
+            # leaves its contract in the live one nor drops the Game.log list.
+            if self._replay_missions is None:
+                self._replay_missions = MissionCache()
+            self._replay_missions.update(frame)
+        else:
+            self._mission_cache.update(frame)
+            if self._mission_cache.mission is not None:
+                self._saw_contract = True
+            elif game.get("state") == "GAME_STATE_IN_GAME" and self._saw_contract:
+                # Positive evidence the tracked contract ended (review item 28):
+                # only now is the stored log mission dropped. Without frames
+                # (telemetry off, menus, startup) nothing is wiped.
+                self._log_mission = None
+                self._saw_contract = False
         self._refresh_mission_view()
 
         sequence = (frame.get("header") or {}).get("sequence", "?")
@@ -534,7 +552,7 @@ class MainFrame(wx.Frame):
         was_recording = self._captures.recording
         try:
             self._captures.play(path)
-        except OSError as exc:
+        except (OSError, ValueError) as exc:  # unreadable, not text, or no frames
             self._capture_text.SetLabel(f"Cannot play {Path(path).name}: {exc}")
             return
         if was_recording:
@@ -562,6 +580,7 @@ class MainFrame(wx.Frame):
 
     def _on_drag(self, evt):
         self._dragging = True
+        self._held_value = evt.GetPosition()
         evt.Skip()
 
     def _on_seek(self, evt=None):
@@ -569,7 +588,9 @@ class MainFrame(wx.Frame):
         player = self._player()
         if player is not None:
             duration = float((self._playback or {}).get("duration_s") or 0.0)
-            player.seek(slider_seconds(self._slider.GetValue(), duration))
+            value = self._held_value if self._held_value is not None else self._slider.GetValue()
+            player.seek(slider_seconds(value, duration))
+        self._held_value = None
         if evt is not None:
             evt.Skip()
 
@@ -582,8 +603,12 @@ class MainFrame(wx.Frame):
     def _clear_playback(self):
         self._playback = None
         self._dragging = False
+        self._held_value = None
         self._time_text.SetLabel("")
         self._slider.SetValue(0)
+        if self._replay_missions is not None:
+            self._replay_missions = None  # the live mission and the Game.log list come back
+            self._refresh_mission_view()
         self._sync_capture_controls()
 
     def _handle_playback(self, status: dict):

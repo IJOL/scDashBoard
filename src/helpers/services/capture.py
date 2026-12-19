@@ -55,21 +55,24 @@ def load_capture(path) -> list:
     timestamps that are not numbers are skipped."""
     records = []
     skipped = 0
-    with open(path, encoding="utf-8") as handle:
-        for line in handle:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                entry = json.loads(line)
-                frame, t = entry["frame"], float(entry["t"])
-            except (ValueError, TypeError, KeyError):
-                skipped += 1
-                continue
-            if isinstance(frame, dict):
-                records.append((t, frame))
-            else:
-                skipped += 1
+    try:
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    entry = json.loads(line)
+                    frame, t = entry["frame"], float(entry["t"])
+                except (ValueError, TypeError, KeyError):
+                    skipped += 1
+                    continue
+                if isinstance(frame, dict):
+                    records.append((t, frame))
+                else:
+                    skipped += 1
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{Path(path).name} is not a capture (not UTF-8 text)") from exc
     if skipped:
         log.warning("capture %s: skipped %d unreadable line(s)", Path(path).name, skipped)
     return records
@@ -155,10 +158,20 @@ class CaptureRecorder:
                 return self.path
             folder = Path(self._folder) if self._folder else captures_dir()
             folder.mkdir(parents=True, exist_ok=True)
-            path = folder / capture_name(self._now())
-            self._handle = open(path, "w", encoding="utf-8")
+            # Never overwrite: a second recording in the same second gets -2, -3...
+            stem = capture_name(self._now())[:-len(".jsonl")]
+            path, number = folder / f"{stem}.jsonl", 2
+            while True:
+                try:
+                    self._handle = open(path, "x", encoding="utf-8")
+                    break
+                except FileExistsError:
+                    path, number = folder / f"{stem}-{number}.jsonl", number + 1
             self.path, self.frames, self.error = path, 0, None
-        self._subscription = self._bus.subscribe(FRAME_CHANNEL, self._on_frame)
+        # A disk error closes the file but leaves the subscription: reuse it,
+        # or each Record after an error would write every frame once more.
+        if self._subscription is None:
+            self._subscription = self._bus.subscribe(FRAME_CHANNEL, self._on_frame)
         log.info("recording to %s", self.path)
         return self.path
 
@@ -396,9 +409,13 @@ class CaptureController:
 
     def play(self, path) -> CapturePlayer:
         """Play a capture instead of the live telemetry. The capture is read
-        first, so one that cannot be read (OSError) changes nothing. A
-        recording in progress ends; a capture already playing is replaced."""
+        first, so one that cannot be read (OSError), is not text or holds no
+        frames (ValueError) changes nothing. A recording in progress ends; a
+        capture already playing is replaced."""
         records = load_capture(path)
+        if not records:
+            # e.g. the replay tool's <capture>.sent.jsonl, which sits in captures\ too
+            raise ValueError(f"no frames in {Path(path).name}")
         if self.recording:
             self.stop_recording()
         if self._player is not None:

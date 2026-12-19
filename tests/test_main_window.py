@@ -140,6 +140,8 @@ class FakeCaptures:
         return self.recorder.path, self.recorder.frames
 
     def play(self, path):
+        if getattr(self, "refuse", None) is not None:
+            raise self.refuse
         self.calls.append(("play", Path(path).name))
         self.recording = False
         self.playing = True
@@ -212,6 +214,68 @@ try:
           and not any(c.IsEnabled() for c in (window._pause, window._speed, window._stop_play, window._slider)))
     check("the telemetry switch follows the service after Stop", window._toggle.GetLabel() == "Stop telemetry",
           window._toggle.GetLabel())
+
+    # Final review: a click on the time bar's track while a capture plays. The
+    # native slider moves on mouse-down; a playback state can land before the
+    # mouse is let go, and must not move it back before the seek reads it.
+    window._play_file(Path("y.jsonl"))
+    window._handle_playback({"state": "playing", "file": "y.jsonl", "position_s": 30.0, "duration_s": 120.0,
+                             "speed": 1.0, "ended": False})
+    window._slider.SetValue(SLIDER_STEPS * 3 // 4)  # the native page step on mouse-down
+    page = wx.ScrollEvent(wx.wxEVT_SCROLL_PAGEDOWN, window._slider.GetId(), SLIDER_STEPS * 3 // 4)
+    page.SetEventObject(window._slider)
+    window._slider.GetEventHandler().ProcessEvent(page)
+    window._handle_playback({"state": "playing", "file": "y.jsonl", "position_s": 31.0, "duration_s": 120.0,
+                             "speed": 1.0, "ended": False})
+    changed = wx.ScrollEvent(wx.wxEVT_SCROLL_CHANGED, window._slider.GetId(), window._slider.GetValue())
+    changed.SetEventObject(window._slider)
+    window._slider.GetEventHandler().ProcessEvent(changed)
+    check("a click on the time bar's track seeks there, even with a playback state before the mouse is let go",
+          captures.calls[-1] == ("seek", 90.0), captures.calls[-1])
+    window._on_stop_playback(None)
+
+    # Final review: a capture the controller refuses (no frames, not text) is
+    # said in the window and changes nothing.
+    captures.refuse = ValueError("no frames in empty.jsonl")
+    try:
+        window._play_file(Path("empty.jsonl"))
+        check("a refused capture is said in the window, never raised",
+              "no frames" in window._capture_text.GetLabel() and not captures.playing,
+              window._capture_text.GetLabel())
+    except Exception as exc:
+        check("a refused capture is said in the window, never raised", False, repr(exc))
+    captures.refuse = None
+
+    # Final review: a replay's mission never replaces the live one, nor drops the
+    # Game.log list, once the replay stops.
+    def mission_frame(title=None, replay=False, tracked=True):
+        state = {"player_name": "N"}
+        if tracked:
+            contract = {"revision": "1"}
+            if title:
+                contract["details"] = {"title": title, "objectives_total": 2, "objectives_completed": 0,
+                                       "current_objective": {"text": "Go"}}
+            state["tracked_contract"] = contract
+        built = {"header": {"sequence": "1"}, "game": {"state": "GAME_STATE_IN_GAME"}, "actor": {"state": state}}
+        if replay:
+            built["_replay"] = True
+        return built
+
+    window.set_log_mission({"title": "Live A", "objectives": [("Go", False)]})
+    window._handle_frame(mission_frame("Live A"))
+    window._play_file(Path("z.jsonl"))
+    window._handle_frame(mission_frame("Replayed B", replay=True))
+    check("a replay shows its own mission", window._mission_title.GetLabel() == "Replayed B",
+          window._mission_title.GetLabel())
+    window._handle_frame(mission_frame(tracked=False, replay=True))  # the replayed contract ends
+    window._on_stop_playback(None)
+    window._handle_playback({"state": "stopped"})
+    check("after a replay the live mission comes back, Game.log list included",
+          window._mission_title.GetLabel() == "Live A" and window._log_mission is not None,
+          (window._mission_title.GetLabel(), window._log_mission))
+    window._handle_frame(mission_frame())  # live: the tracked contract without details
+    check("a live frame without details keeps the live mission, not the replayed one",
+          window._mission_title.GetLabel() == "Live A", window._mission_title.GetLabel())
 finally:
     window.Destroy()
 

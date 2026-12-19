@@ -509,7 +509,14 @@ check("the own state goes out from live data",
       envelope)
 replaying._frame = replayed_frame
 check("nothing goes out while a capture plays", replaying._own_envelope(1.0) is None)
-check("the capture's pilot never becomes the presence handle", replaying._handle_from_frame() is None)
+check("the capture's pilot never becomes the presence handle", replaying._handle_from_frame() != "Hippoman")
+# Final review: a reconnect during a replay keeps the handle the bridge already
+# knew, instead of joining (and, after Stop, broadcasting) under the fallback.
+check("a reconnect during a replay keeps the handle already known", replaying._handle_from_frame() == "Nacho",
+      replaying._handle_from_frame())
+newcomer = RealtimeBridge(StatusBus([]), FakeConfig({"realtime.supabase_key": "sb_publishable_x"}))
+newcomer._frame = replayed_frame
+check("with no handle known yet, a replay names nobody", newcomer._handle_from_frame() is None)
 replaying._frame = live_frame
 check("live data names the handle again", replaying._handle_from_frame() == "Nacho")
 
