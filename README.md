@@ -95,6 +95,9 @@ screen; the first frame brings the live panel back.
 Hold Ctrl+Alt with the cursor over the overlay to grab it: it takes the
 mouse (it still never takes focus from the game), shows a bright edge and a
 button over the flight mode, and lets clicks through again when you let go.
+On keyboards where AltGr counts as Ctrl+Alt (the Spanish one among them),
+typing `@` or `#` with the cursor over the overlay grabs it for an instant;
+nothing moves without a click.
 Drag it to move it; where you drop it is saved (`overlay.position`). The
 button switches between the full panel and a compact one, 420 px wide with
 the same font sizes (`overlay.compact`): the own line and status, location,

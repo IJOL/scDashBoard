@@ -174,11 +174,16 @@ class FakeWindow:
 
     def capture(self, on):
         self.captured = on
+        if not on and self.on_mouse is not None:
+            # The real ReleaseCapture delivers WM_CAPTURECHANGED at once
+            # (review item 46), so the tests exercise the "not dragging
+            # before releasing" ordering through the same path.
+            self.on_mouse("lost", 0, 0)
 
 
 def windowed(values=None, screen=(0, 0, 2560, 1440)):
     config, keys = FakeConfig(values), FakeInput(screen)
-    overlay = Overlay(MessageBus(), config, input=keys)
+    overlay = Overlay(MessageBus(), config, inputs=keys)
     overlay._window = FakeWindow()
     overlay._canvas = GdipCanvas(W, HMAX)
     overlay._window.on_mouse = overlay._on_mouse
@@ -243,10 +248,10 @@ check("live data in the compact layout presents 420 px wide", live._window.prese
       live._window.presented[-1:])
 
 wx_app = wx.App(False)  # _placement asks wx for the primary display
-far = Overlay(MessageBus(), FakeConfig({"overlay.position": "9000,-500", "overlay.compact": True}), input=FakeInput())
+far = Overlay(MessageBus(), FakeConfig({"overlay.position": "9000,-500", "overlay.compact": True}), inputs=FakeInput())
 fx, fy, _scale = far._placement()
 check("a saved position off the screen comes back on it", 0 <= fx <= 2560 - CW and fy == 0, (fx, fy))
-left = Overlay(MessageBus(), FakeConfig({"overlay.position": "-1500,200"}), input=FakeInput((-1920, 0, 4480, 1440)))
+left = Overlay(MessageBus(), FakeConfig({"overlay.position": "-1500,200"}), inputs=FakeInput((-1920, 0, 4480, 1440)))
 check("a saved position on a monitor at negative coordinates stays", left._placement()[:2] == (-1500, 200),
       left._placement()[:2])
 
@@ -307,13 +312,30 @@ lc_keys.at = (1100, 1439)
 low_compact._on_mouse("move", 0, 0)
 check("the compact layout leaves room for its own full height",
       low_compact._window.y == 1440 - COMPACT_MAX_H, low_compact._window.y)
-bottom = Overlay(MessageBus(), FakeConfig({"overlay.position": "100,1400"}), input=FakeInput())
+bottom = Overlay(MessageBus(), FakeConfig({"overlay.position": "100,1400"}), inputs=FakeInput())
 check("a saved position near the bottom leaves room for the full panel at startup",
       bottom._placement()[:2] == (100, 1440 - FULL_MAX_H), bottom._placement()[:2])
 bottom_compact = Overlay(MessageBus(), FakeConfig({"overlay.position": "100,1400", "overlay.compact": True}),
-                         input=FakeInput())
+                         inputs=FakeInput())
 check("... and for the compact panel's full height",
       bottom_compact._placement()[:2] == (100, 1440 - COMPACT_MAX_H), bottom_compact._placement()[:2])
+
+# Review item 43: the auto corner hugs the work area with the layout's size.
+from helpers.overlay.overlay import DEFAULT_MARGIN_PX  # noqa: E402
+from helpers.overlay.panel import CHMAX  # noqa: E402
+
+auto_compact = Overlay(MessageBus(), FakeConfig({"overlay.position": "auto", "overlay.compact": True}),
+                       inputs=FakeInput())
+auto_x, auto_y, auto_scale = auto_compact._placement()
+_primary = next((wx.Display(i) for i in range(wx.Display.GetCount()) if wx.Display(i).IsPrimary()),
+                wx.Display(0))
+_client = _primary.GetClientArea()
+check("auto placement in compact mode hugs the work area with the compact width",
+      auto_x == _client.GetRight() - int(round(CW * auto_scale)) - DEFAULT_MARGIN_PX,
+      (auto_x, _client.GetRight()))
+check("... and the bottom with the compact tallest height",
+      auto_y == _client.GetBottom() - (int(round(CHMAX * auto_scale)) + 1) - DEFAULT_MARGIN_PX,
+      (auto_y, _client.GetBottom()))
 
 # Important 3: the button release never reaches the window (another process took
 # the mouse, a desktop switch): no "up", no "lost".
@@ -338,6 +360,25 @@ held._on_mouse("down", 50, 10)
 held_keys.ctrl = held_keys.alt = False
 held._on_tick()
 check("a drag with the button still held goes on", held._dragging and held._grabbing)
+
+# Review items 42 and 45: a late grab release must not swallow a game click,
+# and a drop that never moved must not rewrite the config.
+stale, _stale_cfg, stale_keys = grabbed()
+stale_keys.ctrl = stale_keys.alt = False
+stale_keys.pressed = True
+stale._on_mouse("down", 50, 10)  # no tick in between: the grab poll is late
+check("a click just after letting go of Ctrl+Alt does not start a drag",
+      not stale._dragging and not stale._grabbing
+      and stale._window.click_through is True,
+      (stale._dragging, stale._grabbing, stale._window.click_through))
+stale_keys.pressed = False
+
+quiet, quiet_cfg, quiet_keys = grabbed()
+quiet_keys.pressed = True
+quiet._on_mouse("down", 50, 10)
+quiet._on_mouse("up", 0, 0)  # no "move" in between
+check("a click without moving saves no position",
+      not any(path == "overlay.position" for path, _value in quiet_cfg.saved), quiet_cfg.saved)
 
 
 class RefusingWindow(FakeWindow):

@@ -264,9 +264,46 @@ def telemetry_status_lines(status):
     return "WAITING FOR TELEMETRY", DIM, ""
 
 
-def status_height(status):
-    """Height of the status panel: one line, plus one for the hint."""
-    return STATUS_H + (STATUS_HINT_H if telemetry_status_lines(status)[2] else 0)
+_measure_canvas = None
+
+
+def _measure():
+    """A canvas used only to measure text widths; created lazily."""
+    global _measure_canvas
+    if _measure_canvas is None:
+        from .canvas import GdipCanvas  # lazy: the panel stays toolkit-free
+        _measure_canvas = GdipCanvas(W, HMAX)
+    return _measure_canvas
+
+
+def hint_lines(c, hint, width):
+    """The hint wrapped to `width`: one line at the full layout, up to two
+    at the compact one, never an ellipsis (review item 44)."""
+    if not hint:
+        return []
+    limit = width - 37
+    if c.text_width(hint, 11, 400) <= limit:
+        return [hint]
+    lines, current = [], ""
+    for word in hint.split():
+        candidate = f"{current} {word}".strip()
+        if current and c.text_width(candidate, 11, 400) > limit:
+            lines.append(current)
+            current = word
+        else:
+            current = candidate
+    if current:
+        lines.append(current)
+    if len(lines) > 2:
+        lines = [fit(c, line, 11, limit) for line in lines[:2]]
+    return lines
+
+
+def status_height(status, width=W):
+    """Height of the status panel: one line, plus one per hint line."""
+    _title, _color, hint = telemetry_status_lines(status)
+    lines = hint_lines(_measure(), hint, width) if hint else []
+    return STATUS_H + STATUS_HINT_H * len(lines)
 
 
 class Changes:
@@ -697,8 +734,8 @@ def status_panel(c, status, width=W, grab=False):
     c.poly(_outline(panel_height, width, cut), A(DARK, 0.68), edge, 1, True)
     c.circle(14, 13, 3.5, A(color))
     c.text(25, 17.5, fit(c, title, 12.5, width - 37, 700), 12.5, A(color), "l", 700)
-    if hint:
-        c.text(25, 35, fit(c, hint, 11, width - 37), 11, A(DIM), "l", 400)
+    for i, line in enumerate(hint_lines(c, hint, width)):
+        c.text(25, 35 + i * STATUS_HINT_H, line, 11, A(DIM), "l", 400)
     if grab:
         _grab_marks(c, panel_height, width, compact=width < W, cut=cut)
 

@@ -557,7 +557,7 @@ def check_shown(name, cond, detail):
     check(name, cond, "" if cond else detail)
 
 
-blank = Overlay(MessageBus(), input=NoKeys())
+blank = Overlay(MessageBus(), inputs=NoKeys())
 blank._window = FakeWindow()
 blank._canvas = GdipCanvas(W, HMAX)
 blank._on_status(UNAVAILABLE)
@@ -628,21 +628,33 @@ check("compact height: own block, location, mission and one line per participant
 check("the tallest compact panel fits the window's bitmap", compact_height(eight_with_event) <= HMAX)
 
 
-def drawn_beyond_compact(draw):
-    """Whether `draw` paints any pixel at x >= CW + 2."""
+def drawn_beyond_compact(draw, max_glow_alpha=0):
+    """Whether `draw` paints a pixel at x >= CW that is not faint glow.
+
+    The under-fire glow reaches a few px past the presented width (review
+    item 46): the window presents only CW, so faint glow there is invisible,
+    but real drawing at 420..421 must be caught. `max_glow_alpha` accepts
+    the glow explicitly when the draw is hot."""
     canvas = GdipCanvas(W, HMAX)
     canvas.begin()
     draw(canvas)
     data = bytes(canvas.buffer)
-    return any(data[(y * W + x) * 4 + 3] for y in range(HMAX) for x in range(CW + 2, W))
+    return any(data[(y * W + x) * 4 + 3] > max_glow_alpha
+               for y in range(HMAX) for x in range(CW, W))
 
 
-check("the compact panel draws nothing beyond 420 px (eight long rows, an event)",
-      not drawn_beyond_compact(lambda c: compact_panel(c, eight_with_event)))
-check("the compact panel with the grab highlight stays within 420 px",
-      not drawn_beyond_compact(lambda c: compact_panel(c, eight_with_event, grab=True)))
+check("the compact panel draws nothing solid beyond 420 px (eight long rows, an event)",
+      not drawn_beyond_compact(lambda c: compact_panel(c, eight_with_event), max_glow_alpha=128))
+hot_compact = Tracker().update(frame(), 42.0)
+hot_compact.participants = [participant("Pilot_2", status="UNDER FIRE"),
+                            participant("Pilot_3", "TITAN")]
+check("the under-fire glow beyond 420 px is faint and accepted explicitly",
+      not drawn_beyond_compact(lambda c: compact_panel(c, hot_compact), max_glow_alpha=128))
+check("the compact panel with the grab highlight stays within 420 px (glow accepted)",
+      not drawn_beyond_compact(lambda c: compact_panel(c, hot_compact, grab=True), max_glow_alpha=128))
 check("the compact status panel draws nothing beyond 420 px",
-      not drawn_beyond_compact(lambda c: status_panel(c, UNAVAILABLE, width=CW, grab=True)))
+      not drawn_beyond_compact(lambda c: status_panel(c, UNAVAILABLE, width=CW, grab=True),
+                               max_glow_alpha=128))
 
 
 def button_area(draw, width):
@@ -664,6 +676,21 @@ check("grabbing draws the mode button on the compact panel",
 check("grabbing draws the mode button on the status panel",
       button_area(lambda c: status_panel(c, UNAVAILABLE, grab=True), W)
       != button_area(lambda c: status_panel(c, UNAVAILABLE), W))
+# Review item 44: the compact status panel wraps the hint instead of cutting it.
+from helpers.overlay.panel import STATUS_HINT_H, hint_lines, status_height  # noqa: E402
+
+hint_canvas = GdipCanvas(W, HMAX)
+unavailable_hint = STATUS_HINTS["UNAVAILABLE"]
+check("the UNAVAILABLE hint fits one line at the full layout",
+      hint_lines(hint_canvas, unavailable_hint, W) == [unavailable_hint])
+compact_hint_lines = hint_lines(hint_canvas, unavailable_hint, CW)
+check("... and wraps to two readable lines at the compact one",
+      len(compact_hint_lines) == 2 and all("…" not in line for line in compact_hint_lines)
+      and " ".join(compact_hint_lines) == unavailable_hint)
+_unavailable = {"state": "error", "code": "UNAVAILABLE", "hint": unavailable_hint}
+check("the compact status panel is taller by exactly the hint line",
+      status_height(_unavailable, CW) - status_height(_unavailable, W) == STATUS_HINT_H)
+
 on_foot = Tracker().update(frame(vehicle=None), 41.0)
 try:
     canvas = GdipCanvas(W, HMAX)

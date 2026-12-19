@@ -93,14 +93,15 @@ class _Tick(wx.Timer):
 class Overlay:
     """Owns the overlay window; one instance per application."""
 
-    def __init__(self, bus, config: ConfigManager | None = None, input=None):
+    def __init__(self, bus, config: ConfigManager | None = None, inputs=None):
         self._bus = bus
         self._config = config or ConfigManager.get_instance()
-        self._input = input or Win32Input()  # modifier keys, cursor, virtual screen
+        self._input = inputs or Win32Input()  # modifier keys, cursor, virtual screen
         self._compact = bool(self._config.get("overlay.compact", False))
         self._grabbing = False
         self._dragging = False
         self._drag_offset = (0, 0)    # cursor offset from the window's top-left at the click
+        self._drag_origin = None      # top-left at "down"; saved only if it changed
         self._drawn = None            # what the bitmap holds: ("live"|"status", ...), None = redraw
         self._tracker = Tracker()
         self._changes = Changes()
@@ -185,8 +186,10 @@ class Overlay:
                 scale = float(factor)
         except Exception:
             pass
-        width = int(round(W * scale))
-        window_height = int(round(HMAX * scale))
+        # The auto corner hugs the work area with the layout's own size: the
+        # compact panel sits at the right edge with the compact width, not
+        # the full one (review item 43).
+        width, window_height = self._max_size(scale)
         auto_x = client.GetRight() - width - DEFAULT_MARGIN_PX
         auto_y = client.GetBottom() - window_height - DEFAULT_MARGIN_PX
         if position == "auto" or not position:
@@ -297,7 +300,7 @@ class Overlay:
         if not self._window_shown:
             self._window.show()
             self._window_shown = True
-        self._window.present(int(status_height(self._status) * self._scale) + 1,
+        self._window.present(int(status_height(self._status, width) * self._scale) + 1,
                              int(round(width * self._scale)))
 
     # -- grab, drag and the layout switch (wx main thread) ----------------------
@@ -322,6 +325,14 @@ class Overlay:
         """Mouse on the grabbed window, in client pixels: a click on the mode
         button switches the layout, a click anywhere else starts a drag."""
         if kind == "down":
+            ctrl, alt = self._input.keys()
+            if not (ctrl and alt):
+                # Ctrl+Alt was let go less than one tick ago and the grab
+                # poll has not run yet: the window still takes the mouse.
+                # Release the grab and let this click through instead of
+                # starting a drag (review item 42).
+                self._poll_grab()
+                return
             s = self._scale
             bx, by, bw, bh = mode_button_rect(CW if self._compact else W)
             if hit((bx * s, by * s, bw * s, bh * s), x, y):
@@ -330,6 +341,7 @@ class Overlay:
             self._drag_offset = (x, y)
             self._window.capture(True)
             self._dragging = True  # only once the window holds the mouse
+            self._drag_origin = self._window.rect()[:2]
         elif kind == "move" and self._dragging:
             self._window.move(*drag_position(self._input.cursor(), self._drag_offset,
                                              self._max_size(self._scale), self._input.bounds()))
@@ -343,7 +355,11 @@ class Overlay:
         if release:
             self._window.capture(False)
         left, top, _w, _h = self._window.rect()
-        self._config.set("overlay.position", f"{left},{top}")
+        # A click without moving rewrites config.json for nothing (review
+        # item 45): save only when the drop actually moved the window.
+        if self._drag_origin is not None and (left, top) != self._drag_origin:
+            self._config.set("overlay.position", f"{left},{top}")
+        self._drag_origin = None
 
     def _toggle_compact(self):
         """Switch the layout. The other layout may be wider or taller: move the
