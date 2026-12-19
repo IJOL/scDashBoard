@@ -2,6 +2,29 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-19 — wxhud task 4
+
+Moved from `review-inbox.md` (gitignored); the reviewer wrote the failing
+tests first (branch `wxhud-t4-tests`). Commits carry no item numbers (user
+convention); the numbers live here.
+
+- [x] **88. (important) `Painter.rect` and `Painter.circle` crash on a shape with a stroke and no fill** — fixed in 09e9bb9.
+  wxPython 4.4 has `TRANSPARENT_BRUSH`, not `TRANSPARENT_COLOUR`: both now
+  set the empty brush with the constant that exists, so every outline
+  without a fill (button borders, focus rings, segmented frames) draws.
+- [x] **89. (task) wxhud core, task 4: the simple widgets** — fixed in d032717.
+  `widgets.py` with Label, Note, StatusDot, Bar, Button, Toggle and
+  Segmented, exported from `wxhud/__init__.py`: the mockups' look (30 x 14
+  pill, 8 px dot, 40 x 6 bar, 1 px borders and bold captions), colours
+  from `painter.theme` while painting and the measuring theme while
+  measuring, half-alpha disabled look with no callbacks and no hover,
+  invalidation on every change of look (hover, press, focus, value, text,
+  state, enabled — the base `set_enabled` included), captions drawn
+  through `painter.fit`, borders and rings on whole pixels inside the
+  rect, and per-segment borders so no CYAN drops into an unselected
+  third. The reviewer's `test_widgets.py` prints FAILURES: none and exits
+  0; the other four wxhud tests and the app's 17 suites stay green.
+
 ## 2026-12-19 — wxhud t3 fixes round 2
 
 Moved from `review-inbox.md` (gitignored); the reviewer's checks are section
