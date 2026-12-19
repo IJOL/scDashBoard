@@ -216,6 +216,31 @@ check_peer("a malformed mission is dropped or completed, never a crash",
            [peer_row(mission="text"), peer_row(mission=[5, 6]), peer_row(mission=["Only a title"])])
 check_peer("a non-text handle reads as Unknown", peer_row(7).get("handle") == "Unknown", peer_row(7))
 
+# 3d. a peer's numbers are validated and kept in range ----------------------------
+# A value that is not a number, not finite, or out of range must neither
+# raise (realtime runs the callback inside its receive loop: one exception
+# stops every later broadcast) nor draw outside its bar or column.
+
+junk = peer_row(faces="abc", hull="x", health=[1])
+check_peer("non-numbers read as empty, not an error",
+           junk.get("faces") == [] and junk.get("hull") == 0.0 and junk.get("health") == 0.0, junk)
+mixed = peer_row(faces=[0.5, "x", None, True, 2.0, -1.0, float("nan")])
+check_peer("each shield face is a number in 0..1",
+           mixed.get("faces") == [0.5, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0], mixed)
+check_peer("at most 8 shield faces are kept",
+           len(peer_row(faces=[1.0] * 1000).get("faces") or []) == 8, peer_row(faces=[1.0] * 3).get("faces"))
+ranges = [peer_row(hull=1.7, health=250), peer_row(hull=-0.2, health=-5),
+          peer_row(hull=float("inf"), health=float("nan")), peer_row(hull=10 ** 400, health=True)]
+check_peer("hull is clamped to 0..1 and health to 0..100",
+           [(r.get("hull"), r.get("health")) for r in ranges]
+           == [(1.0, 100.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0)], ranges)
+check_peer("CrimeStat is capped at 9 and non-finite reads as 0",
+           peer_row(crime_stat=10 ** 12).get("crime_stat") == 9
+           and peer_row(crime_stat=float("inf")).get("crime_stat") == 0
+           and peer_row(crime_stat=float("nan")).get("crime_stat") == 0
+           and peer_row(crime_stat=5).get("crime_stat") == 5,
+           [peer_row(crime_stat=v) for v in (10 ** 12, float("inf"), float("nan"), 5)])
+
 
 # 4. the merge drops self, offline and stale rows ------------------------------
 
@@ -260,6 +285,62 @@ bridge._channel.presence.state = {"me": []}  # the peer closed their app
 bridge._on_presence()
 check("a peer that left presence does not trigger a reconnect",
       not bridge._silence_exceeded(t0 + bridge._stale_after + 10))
+
+# 5b. a malformed broadcast is dropped and reception goes on ---------------------
+# realtime 2.34.3 calls the broadcast callback inside its receive loop
+# (_listen -> channel._handle_message) with no try/except: one exception
+# from _on_broadcast ends the loop, and no later broadcast arrives until
+# the session reconnects. A broken or foreign client must not cause that.
+import logging  # noqa: E402
+
+drop_records = []
+
+
+class DropHandler(logging.Handler):
+    def emit(self, record):
+        drop_records.append(record)
+
+
+bridge_log = logging.getLogger("helpers.realtime.bridge")
+drop_handler = DropHandler(level=logging.WARNING)
+bridge_log.addHandler(drop_handler)
+hardened = RealtimeBridge(MessageBus())
+hardened._handle = "me"
+malformed = [
+    "not a dict",
+    {"payload": "text"},
+    {"payload": {"username": "P", "event_data": ["x"]}},
+    {"payload": {"username": ["unhashable"], "event_data": {"type": "ping"}}},
+    {"payload": {"username": {"x": 1}, "event_data": {"type": "player_state"}}},
+    {"payload": {"username": "P", "event_data": {"type": "player_state", "faces": "abc", "hull": "x"}}},
+]
+escaped = []
+for message in malformed:
+    try:
+        hardened._on_broadcast(message)
+    except Exception as exc:  # what realtime's receive loop would die of
+        escaped.append(f"{str(message)[:60]} -> {exc!r}")
+check("a malformed broadcast never raises out of the callback", not escaped, escaped)
+hardened._on_broadcast({"payload": {"username": "Good", "event_data": {"type": "player_state", "hull": 0.5}}})
+check("the next good broadcast still lands",
+      "Good" in hardened._states and hardened._states["Good"][1]["hull"] == 0.5)
+bridge_log.removeHandler(drop_handler)
+warnings = [r.getMessage() for r in drop_records if r.levelno >= logging.WARNING]
+check("dropped broadcasts are logged once, not once per message",
+      len(warnings) == 1, "" if len(warnings) == 1 else warnings)
+# The table key must stay the raw handle: it is matched against the peer's
+# presence key, which arrives unnormalized (a configured realtime.username
+# may hold two spaces in a row). Only the drawn handle is normalized.
+spaced = RealtimeBridge(MessageBus())
+spaced._handle = "me"
+spaced._channel = FakeChannel()
+spaced._channel.presence.state = {"me": [], "Pepe  Navarro": []}
+spaced._on_presence()
+spaced._on_broadcast({"payload": {"username": "Pepe  Navarro", "event_data": {"type": "player_state"}}})
+spaced_rows = merge_participants(spaced._states, spaced._online, time.monotonic(), 120.0, "me")
+spaced_ok = [row["handle"] for row in spaced_rows] == ["Pepe Navarro"]
+check("a handle with odd spacing still matches its presence key",
+      spaced_ok, "" if spaced_ok else list(spaced._states))
 
 
 # publishable keys (new projects, supabase-py 2.34) ---------------------------

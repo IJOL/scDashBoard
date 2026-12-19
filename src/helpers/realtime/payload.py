@@ -18,6 +18,7 @@ SCLogAnalyzer users on the same Supabase project (code map §8 warning).
 
 import base64
 import json
+import math
 
 # Panel status vocabulary (helpers.overlay.panel STATUS_COLORS keys).
 STATUS_DOWN = "DOWN"
@@ -138,6 +139,11 @@ def _text(value) -> str:
     return " ".join(value.split())[:PEER_TEXT_MAX]
 
 
+def peer_handle(value) -> str:
+    """A peer's handle as one bounded line; "Unknown" when it is missing or not text."""
+    return _text(value) or "Unknown"
+
+
 def _mission(value):
     """(title, objective) from a peer's mission pair, or None without a usable title."""
     if not isinstance(value, (list, tuple)) or not value:
@@ -149,13 +155,43 @@ def _mission(value):
     return title, objective
 
 
+# Numbers from other clients are kept in the range the row draws: a value
+# that is not a number, not finite, or out of range must neither raise
+# (realtime runs our callback inside its receive loop) nor draw outside its
+# bar or column. Real ships send 1 or 4 shield faces; real CrimeStat is 0-5,
+# and one digit keeps the CS tag inside its column.
+PEER_FACES_MAX = 8
+PEER_CRIME_STAT_MAX = 9
+
+
+def _number(value, low: float, high: float) -> float:
+    """A peer number clamped to [low, high]; text, bools, None, NaN and
+    infinities read as `low`."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return low
+    try:
+        number = float(value)
+    except OverflowError:  # an int too large for a float
+        return low
+    if not math.isfinite(number):
+        return low
+    return min(high, max(low, number))
+
+
+def _faces(value) -> list:
+    """Shield face levels in 0..1, at most PEER_FACES_MAX of them."""
+    if not isinstance(value, (list, tuple)):
+        return []
+    return [_number(level, 0.0, 1.0) for level in value[:PEER_FACES_MAX]]
+
+
 def _crime_stat(value) -> int:
-    """A sane CrimeStat from any sender: a non-negative int, else 0."""
+    """A sane CrimeStat from any sender: 0..PEER_CRIME_STAT_MAX, else 0."""
     if isinstance(value, bool):
         return 0
     try:
-        return max(0, int(value or 0))
-    except (TypeError, ValueError):
+        return min(PEER_CRIME_STAT_MAX, max(0, int(value or 0)))
+    except (TypeError, ValueError, OverflowError):  # NaN, infinity, text
         return 0
 
 
@@ -164,17 +200,17 @@ def participant_from_envelope(handle: str, event_data: dict) -> dict:
 
     Clients older than the location fields send none of them: those rows
     get an unknown location, CrimeStat 0 and no armistice. Every text the
-    row draws goes through _text, so whatever a peer sends stays one
-    bounded line.
+    row draws goes through _text and every number through _number, so
+    whatever a peer sends stays one bounded line with bars in range.
     """
     from ..overlay.state import ship_name  # local import: keeps this module dependency-light
     return {
-        "handle": _text(handle) or "Unknown",
+        "handle": peer_handle(handle),
         "shard": _text(event_data.get("shard")),
         "ship": ship_name(_text(event_data.get("cls"))),
-        "faces": [float(v) for v in (event_data.get("faces") or [])],
-        "hull": float(event_data.get("hull") or 0.0),
-        "health": float(event_data.get("health") or 0.0),
+        "faces": _faces(event_data.get("faces")),
+        "hull": _number(event_data.get("hull"), 0.0, 1.0),
+        "health": _number(event_data.get("health"), 0.0, 100.0),
         "status": _text(event_data.get("status")) or STATUS_FLYING,
         "mission": _mission(event_data.get("mission")),
         "location": _text(event_data.get("location")),

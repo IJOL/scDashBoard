@@ -62,6 +62,9 @@ PLAYER_STATE_TYPE = "player_state"
 # with the configured fallback handle (the presence key must be stable).
 FIRST_FRAME_WAIT_S = 60.0
 MAX_BACKOFF_S = 30.0
+# A broken or foreign client may send a malformed broadcast every second:
+# the drops are counted and logged at most this often, not one per message.
+DROP_LOG_INTERVAL_S = 60.0
 
 
 class RealtimeBridge:
@@ -87,6 +90,8 @@ class RealtimeBridge:
         self._online = set()
         self._last_ping = {}        # handle -> monotonic
         self._dirty = False
+        self._dropped = 0                 # malformed broadcasts since the last log
+        self._drop_logged_at = -DROP_LOG_INTERVAL_S
 
     def _load_settings(self):
         """Read the realtime settings; shared (group) values win (shared_config)."""
@@ -321,8 +326,28 @@ class RealtimeBridge:
     # -- callbacks (worker thread) ---------------------------------------------
 
     def _on_broadcast(self, payload):
+        """realtime calls this inside its receive loop (_listen ->
+        channel._handle_message) with no try/except: one exception here would
+        end the loop and no later broadcast would arrive until the session
+        reconnects. A malformed broadcast is dropped instead."""
+        try:
+            self._receive(payload)
+        except Exception as exc:
+            self._dropped += 1
+            now = time.monotonic()
+            if now - self._drop_logged_at >= DROP_LOG_INTERVAL_S:
+                self._drop_logged_at = now
+                log.warning("realtime: dropped %d malformed broadcast(s); last: %s: %s",
+                            self._dropped, type(exc).__name__, exc)
+                self._dropped = 0
+
+    def _receive(self, payload):
         data = payload.get("payload") or payload
-        handle = data.get("username") or "Unknown"
+        username = data.get("username")
+        # The raw text is the table key: it is matched against the peer's
+        # presence key, which arrives as sent. Only the drawn handle is
+        # normalized (participant_from_envelope); a non-text one is "Unknown".
+        handle = username if isinstance(username, str) and username else "Unknown"
         if handle == self._handle:
             return  # our own echo (broadcast self is on)
         event_data = data.get("event_data") or data
