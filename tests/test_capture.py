@@ -290,6 +290,18 @@ with tempfile.TemporaryDirectory() as tmp:
         check("a capture that cannot be read changes nothing",
               not unreadable.playing and kept.is_running and kept.stops == 0)
 
+    leaving = FakeService(running=True)
+    closing = capture.CaptureController(FakeBus(), leaving, folder=tmp)
+    closing.play(recorded)
+    closing_player = closing.player
+    closing.close()
+    check("closing the app ends the player without starting the live telemetry",
+          not closing.playing and not closing_player.alive() and not leaving.is_running and leaving.starts == 0)
+    taped = capture.CaptureController(FakeBus(), FakeService(running=False), folder=tmp)
+    taped.record()
+    taped.close()
+    check("closing the app closes a recording", not taped.recording)
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

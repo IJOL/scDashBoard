@@ -219,6 +219,7 @@ def main():
 
     from helpers.core.config_utils import ConfigManager
     from helpers.core.message_bus import MessageBus
+    from helpers.services.capture import CaptureController
     from helpers.services.telemetry_service import TelemetryService
     from helpers.ui.main_frame import MainFrame
     from version import VERSION
@@ -241,7 +242,9 @@ def main():
     if config.get("telemetry.auto_connect", True):
         service.start()
 
-    frame = MainFrame(bus, config, service)
+    # Recording and playing captures in the app (2026-12-19, user).
+    captures = CaptureController(bus, service)
+    frame = MainFrame(bus, config, service, captures=captures)
     frame.Show()
     start_updater(is_frozen(), VERSION, app, frame)
 
@@ -281,6 +284,7 @@ def main():
         realtime_bridge.stop()
     if overlay is not None:
         overlay.stop()
+    captures.close()  # a recording is closed cleanly; a playback never restarts the live client
     service.stop()
     bus.stop()
 

@@ -420,3 +420,13 @@ class CaptureController:
         if self._resume_live:
             self._service.start()
         self._resume_live = False
+
+    def close(self):
+        """The app is closing: end a recording and a playback, and leave the
+        live telemetry alone (the app stops it next)."""
+        if self.recording:
+            self.stop_recording()
+        if self._player is not None:
+            self._player.stop()
+            self._player = None
+        self._resume_live = False

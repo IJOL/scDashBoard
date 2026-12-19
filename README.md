@@ -133,6 +133,26 @@ recorded data:
 
 Captures live in `captures/` and are never committed (game data).
 
+### Recording and playing in the app
+
+The main window's **Captures** box does the same without the tools:
+
+- **● Record** writes every frame the app receives to
+  `captures\YYYYMMDD-HHMMSS.jsonl` (next to the exe when frozen), in the
+  tools' format, so `tools\replay_server.py` plays app recordings and the
+  app plays tool recordings. **■ Stop recording** closes the file; the line
+  beside it shows the frame count, or why the disk stopped the recording.
+- **▶ Play…** picks a capture. The live telemetry stops and the capture
+  plays from its first in-game frame (menus and loading skipped), with the
+  mission seeded as a client connected all along would see it. **Pause**,
+  the speed (1×, 2×, 4×) and the time bar (drag to seek) control it; at the
+  end it pauses on the last frame. **■ Stop** brings the live telemetry
+  back if it was running before Play.
+- While a capture plays the overlay shows a **REPLAY** tag (with the speed
+  and the pause), recording is off, and realtime does not broadcast your
+  own state: you still see the group and the group still sees you online,
+  but never a recording as if you were playing.
+
 ### Realtime without the group
 
 `tools\realtime_tester.py` keeps fake pilots on the real Supabase realtime,

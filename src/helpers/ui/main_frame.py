@@ -1,10 +1,17 @@
-"""Main window: connection status, key live values and a raw frame log.
+"""Main window: connection status, key live values, a raw frame log, and
+recording and playing captures.
 
 All bus callbacks arrive on the bus worker thread; every UI update is
 marshalled with wx.CallAfter.
+
+2026-12-19 (user): record and play captures inside the app, from this
+window: Record/Stop, Play..., pause, speed 1x/2x/4x and a time bar. The
+controls drive a helpers.services.capture.CaptureController; the player's
+state comes back on PLAYBACK_CHANNEL.
 """
 
 import json
+from pathlib import Path
 
 import wx
 
@@ -12,8 +19,10 @@ from ..core.channels import (
     FRAME_CHANNEL,
     GAMELOG_MISSION_CHANNEL,
     PARTICIPANTS_CHANNEL,
+    PLAYBACK_CHANNEL,
     STATUS_CHANNEL,
 )
+from ..services.capture import SPEEDS, captures_dir
 from ..core.config_utils import ConfigManager
 from ..overlay.state import MissionCache
 
@@ -105,6 +114,45 @@ VALUE_FIELDS = (
 NO_DATA_FLOAT = 1e38
 
 
+SLIDER_STEPS = 1000        # the time bar's resolution
+CAPTURE_REFRESH_MS = 500   # how often the recording line is refreshed
+
+
+def format_clock(seconds) -> str:
+    """m:ss, or h:mm:ss past one hour."""
+    seconds = max(0, int(seconds))
+    hours, rest = divmod(seconds, 3600)
+    minutes, secs = divmod(rest, 60)
+    return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
+
+
+def slider_value(position, duration) -> int:
+    """The time bar's value for a position in a capture of `duration` seconds."""
+    if duration <= 0:
+        return 0
+    return max(0, min(SLIDER_STEPS, round(position / duration * SLIDER_STEPS)))
+
+
+def slider_seconds(value, duration) -> float:
+    """The position in seconds the time bar's value stands for."""
+    return duration * value / SLIDER_STEPS if duration > 0 else 0.0
+
+
+def playback_text(status) -> str:
+    """The playback line: file, position / duration, the speed when it is not
+    1x, and whether the capture is paused or ended."""
+    text = (f"{status.get('file') or '?'}  {format_clock(status.get('position_s') or 0)}"
+            f" / {format_clock(status.get('duration_s') or 0)}")
+    speed = float(status.get("speed") or 1.0)
+    if speed != 1:
+        text += f"  {speed:g}\u00d7"
+    if status.get("ended"):
+        text += "  ended"
+    elif status.get("state") == "paused":
+        text += "  paused"
+    return text
+
+
 def _fmt(value, suffix=""):
     if value is None:
         return "-"
@@ -115,15 +163,25 @@ def _fmt(value, suffix=""):
     return f"{value}{suffix}"
 
 
+RECORD_LABEL = "\u25cf Record"
+STOP_RECORD_LABEL = "\u25a0 Stop recording"
+PAUSE_LABEL = "Pause"
+RESUME_LABEL = "\u25b6 Resume"
+
+
 class MainFrame(wx.Frame):
-    def __init__(self, bus, config: ConfigManager | None = None, service=None):
+    def __init__(self, bus, config: ConfigManager | None = None, service=None, captures=None):
         from version import VERSION
 
-        super().__init__(None, title=f"scDashBoard {VERSION}", size=(860, 620))
+        super().__init__(None, title=f"scDashBoard {VERSION}", size=(860, 700))
         self._bus = bus
         self._config = config or ConfigManager.get_instance()
         self._service = service
         self._running = bool(service.is_running) if service is not None else False
+        self._captures = captures      # helpers.services.capture.CaptureController
+        self._playback = None          # the player's latest state while a capture plays
+        self._dragging = False         # the time bar is under the mouse
+        self._was_recording = False
         self._lines: list[str] = []
         self._max_lines = int(self._config.get("ui.frame_log_max_lines", 200))
         self._mission_cache = MissionCache()
@@ -136,7 +194,13 @@ class MainFrame(wx.Frame):
             self._bus.subscribe(STATUS_CHANNEL, self._on_status_message),
             self._bus.subscribe(PARTICIPANTS_CHANNEL, self._on_participants_message),
             self._bus.subscribe(GAMELOG_MISSION_CHANNEL, self._on_mission_message),
+            self._bus.subscribe(PLAYBACK_CHANNEL, self._on_playback_message),
         ]
+        # The recording line (frame count, a write the disk refused) is read
+        # from the recorder on a timer, not on every frame.
+        self._capture_timer = wx.Timer(self)
+        self.Bind(wx.EVT_TIMER, lambda _evt: self._refresh_capture(), self._capture_timer)
+        self._capture_timer.Start(CAPTURE_REFRESH_MS)
         self.Bind(wx.EVT_CLOSE, self._on_close)
 
     # -- UI construction ----------------------------------------------------
@@ -198,7 +262,42 @@ class MainFrame(wx.Frame):
         buttons.Add(clear, 0)
         sizer.Add(buttons, 0, wx.ALL, 4)
 
+        sizer.Add(self._create_capture_controls(panel), 0, wx.EXPAND | wx.ALL, 4)
         panel.SetSizer(sizer)
+        self._sync_capture_controls()
+
+    def _create_capture_controls(self, panel):
+        """Record, Play..., pause, speed, Stop and the time bar."""
+        box = wx.StaticBox(panel, label="Captures")
+        sizer = wx.StaticBoxSizer(box, wx.VERTICAL)
+        row = wx.BoxSizer(wx.HORIZONTAL)
+        self._record = wx.Button(box, label=RECORD_LABEL)
+        self._record.Bind(wx.EVT_BUTTON, self._on_record)
+        self._play = wx.Button(box, label="\u25b6 Play\u2026")
+        self._play.Bind(wx.EVT_BUTTON, self._on_play)
+        self._pause = wx.Button(box, label=PAUSE_LABEL)
+        self._pause.Bind(wx.EVT_BUTTON, self._on_pause)
+        self._speed = wx.Choice(box, choices=[f"{speed:g}\u00d7" for speed in SPEEDS])
+        self._speed.SetSelection(0)
+        self._speed.Bind(wx.EVT_CHOICE, self._on_speed)
+        self._stop_play = wx.Button(box, label="\u25a0 Stop")
+        self._stop_play.Bind(wx.EVT_BUTTON, self._on_stop_playback)
+        for control in (self._record, self._play, self._pause, self._speed, self._stop_play):
+            row.Add(control, 0, wx.RIGHT | wx.ALIGN_CENTER_VERTICAL, 6)
+        self._capture_text = wx.StaticText(box, label="")
+        row.Add(self._capture_text, 1, wx.LEFT | wx.ALIGN_CENTER_VERTICAL, 6)
+        sizer.Add(row, 0, wx.EXPAND | wx.ALL, 6)
+        bar = wx.BoxSizer(wx.HORIZONTAL)
+        self._slider = wx.Slider(box, value=0, minValue=0, maxValue=SLIDER_STEPS)
+        # Dragging only marks the bar as held; the seek happens when the
+        # scroll ends (thumb released, a click on the track, a key).
+        self._slider.Bind(wx.EVT_SCROLL_THUMBTRACK, self._on_drag)
+        self._slider.Bind(wx.EVT_SCROLL_CHANGED, self._on_seek)
+        bar.Add(self._slider, 1, wx.RIGHT | wx.ALIGN_CENTER_VERTICAL, 8)
+        self._time_text = wx.StaticText(box, label="")
+        bar.Add(self._time_text, 0, wx.ALIGN_CENTER_VERTICAL)
+        sizer.Add(bar, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 6)
+        return sizer
 
     # -- bus callbacks (worker thread → wx main thread) ----------------------
 
@@ -213,6 +312,9 @@ class MainFrame(wx.Frame):
 
     def _on_mission_message(self, message):
         wx.CallAfter(self.set_log_mission, message.content)
+
+    def _on_playback_message(self, message):
+        wx.CallAfter(self._handle_playback, message.content)
 
     # -- mission and participants ---------------------------------------------
 
@@ -357,7 +459,152 @@ class MainFrame(wx.Frame):
         self._running = self._service.is_running
         self._toggle.SetLabel("Stop telemetry" if self._running else "Start telemetry")
 
+    # -- captures ---------------------------------------------------------------
+
+    def _player(self):
+        return self._captures.player if self._captures is not None else None
+
+    def _sync_capture_controls(self):
+        """Enable what applies: recording and the telemetry switch while no
+        capture plays, the playback controls while one does."""
+        captures = self._captures
+        playing = bool(captures is not None and captures.playing)
+        recording = bool(captures is not None and captures.recording)
+        playback = self._playback or {}
+        self._record.SetLabel(STOP_RECORD_LABEL if recording else RECORD_LABEL)
+        self._record.Enable(captures is not None and not playing)
+        self._play.Enable(captures is not None)
+        self._pause.SetLabel(RESUME_LABEL if playback.get("state") == "paused" else PAUSE_LABEL)
+        # At the end Resume has nothing to play: the time bar seeks back first.
+        self._pause.Enable(playing and not playback.get("ended"))
+        for control in (self._speed, self._stop_play, self._slider):
+            control.Enable(playing)
+        self._toggle.Enable(self._service is not None and not playing)
+        if self._service is not None:
+            self._running = bool(self._service.is_running)
+            self._toggle.SetLabel("Stop telemetry" if self._running else "Start telemetry")
+
+    def _on_record(self, _evt):
+        if self._captures is None:
+            return
+        if self._captures.recording:
+            path, frames = self._captures.stop_recording()
+            self._capture_text.SetLabel(f"Saved {Path(path).name} ({frames} frames)")
+        else:
+            try:
+                path = self._captures.record()
+            except (OSError, RuntimeError) as exc:
+                self._capture_text.SetLabel(f"Cannot record: {exc}")
+            else:
+                self._capture_text.SetLabel(f"Recording {Path(path).name}")
+        self._was_recording = self._captures.recording
+        self._sync_capture_controls()
+
+    def _refresh_capture(self):
+        """The recording line, on a timer: the frame count, or the error when
+        the disk stopped the recording."""
+        if self._captures is None:
+            return
+        recorder = self._captures.recorder
+        if self._captures.recording:
+            self._was_recording = True
+            text = f"Recording {Path(recorder.path).name}  {recorder.frames} frames"
+            if self._capture_text.GetLabel() != text:
+                self._capture_text.SetLabel(text)
+        elif self._was_recording:
+            self._was_recording = False
+            if recorder.error:
+                self._capture_text.SetLabel(f"Recording stopped: {recorder.error}")
+            self._sync_capture_controls()
+
+    def _on_play(self, _evt):
+        folder = captures_dir()
+        with wx.FileDialog(self, "Play a capture", defaultDir=str(folder) if folder.is_dir() else "",
+                           wildcard="Captures (*.jsonl)|*.jsonl|All files (*.*)|*.*",
+                           style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST) as dialog:
+            if dialog.ShowModal() != wx.ID_OK:
+                return
+            path = Path(dialog.GetPath())
+        self._play_file(path)
+
+    def _play_file(self, path):
+        """Play `path` instead of the live telemetry (a recording in progress ends)."""
+        if self._captures is None:
+            return
+        was_recording = self._captures.recording
+        try:
+            self._captures.play(path)
+        except OSError as exc:
+            self._capture_text.SetLabel(f"Cannot play {Path(path).name}: {exc}")
+            return
+        if was_recording:
+            recorder = self._captures.recorder
+            self._capture_text.SetLabel(f"Saved {Path(recorder.path).name} ({recorder.frames} frames)")
+        self._was_recording = False
+        self._playback = None
+        self._speed.SetSelection(0)
+        self._time_text.SetLabel(Path(path).name)
+        self._sync_capture_controls()
+
+    def _on_pause(self, _evt):
+        player = self._player()
+        if player is None:
+            return
+        if (self._playback or {}).get("state") == "paused":
+            player.resume()
+        else:
+            player.pause()
+
+    def _on_speed(self, _evt):
+        player = self._player()
+        if player is not None:
+            player.set_speed(SPEEDS[max(0, self._speed.GetSelection())])
+
+    def _on_drag(self, evt):
+        self._dragging = True
+        evt.Skip()
+
+    def _on_seek(self, evt=None):
+        self._dragging = False
+        player = self._player()
+        if player is not None:
+            duration = float((self._playback or {}).get("duration_s") or 0.0)
+            player.seek(slider_seconds(self._slider.GetValue(), duration))
+        if evt is not None:
+            evt.Skip()
+
+    def _on_stop_playback(self, _evt):
+        if self._captures is None:
+            return
+        self._captures.stop_playback()
+        self._clear_playback()
+
+    def _clear_playback(self):
+        self._playback = None
+        self._dragging = False
+        self._time_text.SetLabel("")
+        self._slider.SetValue(0)
+        self._sync_capture_controls()
+
+    def _handle_playback(self, status: dict):
+        """The player's state: the time line, the time bar (never under the
+        mouse) and the controls."""
+        if status.get("state") == "stopped":
+            # A player that ended; when another capture already plays, its
+            # own state follows and the controls stay on.
+            self._clear_playback()
+            return
+        self._playback = status
+        self._time_text.SetLabel(playback_text(status))
+        if not self._dragging:
+            self._slider.SetValue(slider_value(status.get("position_s") or 0.0, status.get("duration_s") or 0.0))
+        speed = float(status.get("speed") or 1.0)
+        if speed in SPEEDS and self._speed.GetSelection() != SPEEDS.index(speed):
+            self._speed.SetSelection(SPEEDS.index(speed))
+        self._sync_capture_controls()
+
     def _on_close(self, _evt):
+        self._capture_timer.Stop()
         for subscription_id in self._subs:
             self._bus.unsubscribe(subscription_id)
         self.Destroy()
