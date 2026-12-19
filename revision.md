@@ -2,6 +2,38 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-19 — wxhud t3 fixes round 2
+
+Moved from `review-inbox.md` (gitignored); the reviewer's checks are section
+4 of `test_layout_scroll.py` on branch `wxhud-t3-fixes-tests`. Commits carry
+no item numbers (user convention); the numbers live here.
+
+- [x] **81. (important) The thumb and the track compare a viewport-relative position with surface coordinates** — fixed in a996c43.
+  A press compares its local y (`event.y - ry`) with the thumb; the drag
+  maps the local y back; a free track of zero no longer divides by zero.
+- [x] **82. (important) `ensure_visible` sends a widget that is partly above the viewport to the bottom edge** — fixed in a996c43.
+  Partly above goes to the top edge (`top < vy`), partly below to the
+  bottom edge; a half-visible top row is brought in at the top and still
+  clicks.
+- [x] **83. (important) The layout never clamps the offset** — fixed in a996c43.
+  `layout` clamps the offset to the new maximum after measuring the
+  content: shrunken content or a taller viewport never leaves a blank view.
+- [x] **84. (minor) `align="start"` acts as "center", and nothing holds a child larger than the cross room** — fixed in 721047e.
+  A "start" branch sits at the cross base, and "start"/"center"/"end" hold
+  the cross size to the room, so an over-wide child ends in "…" instead of
+  past the edges.
+- [x] **85. (minor) The wheel ignores the notch count, scrolls up on zero notches, and a view that fits swallows it** — fixed in a996c43.
+  The scroll is `offset - event.wheel * step` (one event may carry several
+  notches); a view whose content fits returns False so the wheel reaches
+  the parent scroll view.
+- [x] **86. (minor) `content_height` measures the whole content on every access** — fixed in a996c43.
+  The content height is measured once in `layout` and kept; hit-testing,
+  painting and the thumb read the kept value.
+- [x] **87. (nit) The scroll view and the stacks use DEFAULT_THEME instead of the surface's theme** — fixed in a996c43 and 721047e.
+  The wheel step follows the surface's theme, the thumb takes the
+  painter's theme while painting, and the stacks measure with the surface
+  theme; `Painter.theme` is public for the widgets to come.
+
 ## 2026-12-19 — wxhud t3 fixes
 
 Moved from `review-inbox.md` (gitignored); the reviewer wrote the failing
