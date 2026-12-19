@@ -592,7 +592,9 @@ class MainFrame(wx.Frame):
         self._loading_capture = False
         # The recording state is read now, not at click time: a recording
         # started during the load ends here, and its Saved line shows (60).
-        was_recording = self._captures.recording
+        # A recording the disk stopped during the load has already gone:
+        # _was_recording keeps its place until the end is reported (66).
+        was_recording = self._captures.recording or self._was_recording
         try:
             self._captures.play_records(records, Path(path).name)
         except (OSError, ValueError) as exc:
@@ -606,6 +608,10 @@ class MainFrame(wx.Frame):
                 # The last buffered lines never reached the disk (item 52).
                 label += f", last write failed: {recorder.error}"
             self._capture_text.SetLabel(label)
+        else:
+            # Nothing was recording: the Loading line must not stay on for
+            # the whole playback (item 68).
+            self._capture_text.SetLabel("")
         self._was_recording = False
         self._playback = None
         self._speed.SetSelection(0)

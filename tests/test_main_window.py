@@ -268,7 +268,8 @@ try:
         window._play_file(Path("empty.jsonl"))
         settle()
         check("a refused capture is said in the window, never raised",
-              "no frames" in window._capture_text.GetLabel() and not captures.playing,
+              "no frames" in window._capture_text.GetLabel() and not captures.playing
+              and window._play.IsEnabled() and window._record.IsEnabled(),
               window._capture_text.GetLabel())
     except Exception as exc:
         check("a refused capture is said in the window, never raised", False, repr(exc))
@@ -328,8 +329,8 @@ try:
         return FAST_RECORDS
 
     main_frame_module.load_capture = gated_loader
+    started = time.monotonic()  # before the call: a synchronous load must fail this (item 69)
     window._play_file(Path("slow.jsonl"))
-    started = time.monotonic()
     check("Play returns at once while the load blocks",
           window._loading_capture and not captures.playing, window._capture_text.GetLabel())
     check("Play returns in well under a second", time.monotonic() - started < 0.5,
@@ -356,12 +357,32 @@ try:
     window._play_file(Path("boom.jsonl"))
     settle()
     check("an exotic loader error says so and frees Play (item 59)",
-          not window._loading_capture and "Cannot play" in window._capture_text.GetLabel(),
+          not window._loading_capture and "Cannot play" in window._capture_text.GetLabel()
+          and window._play.IsEnabled() and window._record.IsEnabled(),
           window._capture_text.GetLabel())
     main_frame_module.load_capture = lambda _path: list(FAST_RECORDS)
     window._play_file(Path("again.jsonl"))
     settle()
     check("a later good Play works after an exotic failure (item 59)", captures.playing)
+
+    # Review items 66 and 68: a recording the disk stops around a load is
+    # reported, and a plain load leaves no Loading line.
+    window._on_stop_playback(None)
+    window._on_record(None)
+    gate2 = threading.Event()
+    main_frame_module.load_capture = lambda _path: (gate2.wait(5.0), FAST_RECORDS)[1]
+    window._play_file(Path("slow2.jsonl"))
+    captures.recording = False
+    captures.recorder.error = "disk full"
+    gate2.set()
+    settle()
+    check("a recording the disk stops around a load is reported (item 66)",
+          "disk full" in window._capture_text.GetLabel(), window._capture_text.GetLabel())
+    window._on_stop_playback(None)
+    window._play_file(Path("plain.jsonl"))
+    settle()
+    check("a plain load leaves no Loading line (item 68)",
+          not window._capture_text.GetLabel().startswith("Loading"), window._capture_text.GetLabel())
     main_frame_module.load_capture = real_load_capture
 finally:
     main_frame_module.load_capture = real_load_capture
