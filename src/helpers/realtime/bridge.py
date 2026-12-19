@@ -204,10 +204,7 @@ class RealtimeBridge:
                 {"config": {"presence": {"key": handle}, "broadcast": {"self": True}}},
             )
             self._channel = channel
-            channel.on_presence_sync(lambda: self._on_presence())
-            channel.on_presence_join(lambda key, current, new: self._on_presence())
-            channel.on_presence_leave(lambda key, current, left: self._on_presence())
-            channel.on_broadcast(event=self._event, callback=self._on_broadcast)
+            self._wire_channel(channel)
 
             subscribed = asyncio.Event()
             subscribe_failed = []
@@ -292,6 +289,38 @@ class RealtimeBridge:
             self._channel = None
         return False, True
 
+    def _wire_channel(self, channel):
+        """Register this bridge's presence and broadcast callbacks on `channel`
+        and guard its message dispatch."""
+        channel.on_presence_sync(lambda: self._on_presence())
+        channel.on_presence_join(lambda key, current, new: self._on_presence())
+        channel.on_presence_leave(lambda key, current, left: self._on_presence())
+        channel.on_broadcast(event=self._event, callback=self._on_broadcast)
+        self._guard_channel(channel)
+
+    def _guard_channel(self, channel):
+        """Drop, instead of raising, any message this channel fails to handle.
+
+        realtime 2.34.3 dispatches every message with channel._handle_message
+        inside its receive loop (client._listen), which catches nothing but
+        ConnectionClosedError: one exception there ends reception until the
+        session reconnects. Our broadcast callback guards itself, but the
+        library's own presence code can raise too: it copies a peer's tracked
+        meta over the server's presence_ref, so a non-hashable presence_ref
+        breaks its set comprehensions. The bound method is wrapped on this
+        channel instance only; tests/test_realtime.py drives the real receive
+        loop, so a library update that reroutes the dispatch fails there.
+        """
+        handle_message = channel._handle_message
+
+        def guarded(message):
+            try:
+                handle_message(message)
+            except Exception as exc:
+                self._note_drop(getattr(message, "event", type(message).__name__), exc)
+
+        channel._handle_message = guarded
+
     def _silence_exceeded(self, now) -> bool:
         """True when every peer that is in presence right now has been
         silent for more than `stale_after_s`.
@@ -326,20 +355,22 @@ class RealtimeBridge:
     # -- callbacks (worker thread) ---------------------------------------------
 
     def _on_broadcast(self, payload):
-        """realtime calls this inside its receive loop (_listen ->
-        channel._handle_message) with no try/except: one exception here would
-        end the loop and no later broadcast would arrive until the session
-        reconnects. A malformed broadcast is dropped instead."""
+        """Receive one broadcast; a malformed one is dropped (see _guard_channel)."""
         try:
             self._receive(payload)
         except Exception as exc:
-            self._dropped += 1
-            now = time.monotonic()
-            if now - self._drop_logged_at >= DROP_LOG_INTERVAL_S:
-                self._drop_logged_at = now
-                log.warning("realtime: dropped %d malformed broadcast(s); last: %s: %s",
-                            self._dropped, type(exc).__name__, exc)
-                self._dropped = 0
+            self._note_drop("broadcast", exc)
+
+    def _note_drop(self, kind, exc):
+        """Count a dropped message and log at most once per DROP_LOG_INTERVAL_S,
+        with its traceback, so that a bug of ours still shows in the log."""
+        self._dropped += 1
+        now = time.monotonic()
+        if now - self._drop_logged_at >= DROP_LOG_INTERVAL_S:
+            self._drop_logged_at = now
+            log.warning("realtime: dropped %d malformed message(s); last: %s, %s: %s",
+                        self._dropped, kind, type(exc).__name__, exc, exc_info=exc)
+            self._dropped = 0
 
     def _receive(self, payload):
         data = payload.get("payload") or payload

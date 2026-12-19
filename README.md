@@ -29,8 +29,9 @@ so the message bus is never stalled. The shard rides on GameDebugInfo, so
 it only arrives with the game's "Game Telemetry Debug Info" option on.
 Participant rows in the panel come from it. Nothing another client sends
 is trusted: texts become one line of at most 120 characters, numbers are
-clamped to the range their bar draws, and a malformed broadcast is dropped
-(and logged at most once a minute) instead of stopping reception. It is
+clamped to the range their bar draws, and a malformed broadcast or presence
+message is dropped (and logged at most once a minute) instead of stopping
+reception. It is
 off by default and needs the project URL and publishable key printed by
 `tools/supabase_setup.py`; channel, event and rates come from the
 project's shared settings (see "Group settings (Supabase)"), with

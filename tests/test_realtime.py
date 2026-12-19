@@ -111,6 +111,7 @@ row = participant_from_envelope("IronMike", payload_out)
 check("envelope rebuilds the panel row",
       row["handle"] == "IronMike" and row["ship"] == "CONSTELLATION TAURUS"
       and row["status"] == "FLYING" and row["hull"] == 0.85
+      and row["faces"] == [0.9, 0.8, 1.0, 0.7] and row["health"] == payload_out["health"] > 0
       and row["mission"] == ("A Chance to Impress", "Go to Glaciem Ring")
       and row["shard"] == "Cato")
 
@@ -411,6 +412,80 @@ asyncio.run(reloading._session())
 check("session start publishes the shared refresh result",
       {"state": "shared_config", "result": "no-key"} in statuses, repr(statuses))
 check("session start re-reads the settings", reloading._channel_name == "after")
+
+# 5c. the real receive loop survives malformed messages ---------------------------
+# Drives realtime 2.34.3's own receive loop (client._listen ->
+# channel._handle_message) through a fake websocket, no network, with the
+# bridge wired exactly as _session wires it. Presence is the path the
+# broadcast guard cannot reach: the library copies each tracked meta over
+# the server's presence_ref (presence._transform_state), so a peer that
+# tracks {"presence_ref": [...]} makes the library's own set comprehensions
+# raise. A library update that reroutes the dispatch fails these checks.
+from realtime._async.client import AsyncRealtimeClient  # noqa: E402
+
+TOPIC = "realtime:scdashboard"
+
+
+class FakeSocket:
+    """Async iterator over raw server frames, like a websockets connection."""
+
+    def __init__(self, client, frames):
+        self._client = client
+        self._frames = list(frames)
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        if not self._frames:
+            self._client._ws_connection = None  # _listen then returns quietly
+            raise StopAsyncIteration
+        return self._frames.pop(0)
+
+
+def server_frame(event, payload):
+    return json.dumps({"event": event, "topic": TOPIC, "ref": None, "payload": payload})
+
+
+def peer_broadcast(username, event_data):
+    return server_frame("broadcast", {"type": "broadcast", "event": "scdashboard-event",
+                                      "payload": {"username": username, "event_data": event_data}})
+
+
+async def listen(frames):
+    client = AsyncRealtimeClient("https://example.invalid", token="x", auto_reconnect=False)
+    receiver = RealtimeBridge(StatusBus([]), FakeConfig({}))
+    receiver._handle = "me"
+    channel = client.channel("scdashboard", {"config": {"presence": {"key": "me"}, "broadcast": {"self": True}}})
+    receiver._channel = channel
+    receiver._wire_channel(channel)
+    client._ws_connection = FakeSocket(client, frames)
+    try:
+        await client._listen()
+    except Exception as exc:  # what ends realtime's listen task in production
+        return receiver, exc
+    return receiver, None
+
+
+evil_meta = {"phx_ref": "r2", "presence_ref": ["x"]}
+loop_cases = {
+    "a peer re-tracking with a list presence_ref": [
+        server_frame("presence_state", {"me": {"metas": [{"phx_ref": "r1"}]}, "Evil": {"metas": [evil_meta]}}),
+        server_frame("presence_diff", {"joins": {"Evil": {"metas": [{"phx_ref": "r3", "presence_ref": ["x"]}]}},
+                                       "leaves": {"Evil": {"metas": [evil_meta]}}}),
+    ],
+    "a join under a known key with a dict presence_ref": [
+        server_frame("presence_state", {"me": {"metas": [{"phx_ref": "r1"}]}, "A": {"metas": [{"phx_ref": "r5"}]}}),
+        server_frame("presence_diff", {"joins": {"A": {"metas": [{"phx_ref": "r6", "presence_ref": {"k": 1}}]}},
+                                       "leaves": {}}),
+    ],
+    "a broadcast whose event_data is a list": [peer_broadcast("A", ["x"])],
+}
+for case, frames in loop_cases.items():
+    receiver, error = asyncio.run(listen(frames + [peer_broadcast("Z", {"type": "player_state", "hull": 0.5})]))
+    survived = error is None and "Z" in receiver._states
+    check(f"the receive loop survives {case}, and a later broadcast lands",
+          survived, "" if survived else repr(error))
 
 print()
 if failures:
