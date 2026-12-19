@@ -14,6 +14,8 @@ recordings. The rules shared with tools/replay_server.py live here.
   first in-game frame; it pauses, seeks and pauses at the end. Every frame
   it publishes carries ``"_replay": true``; its state goes on
   PLAYBACK_CHANNEL.
+- CaptureController stops the live telemetry while a capture plays and
+  brings it back on Stop when it ran before; it never records a replay.
 """
 
 import bisect
@@ -349,3 +351,72 @@ class CapturePlayer:
             "state": state, "file": self._name, "position_s": round(self.position(), 3),
             "duration_s": round(self.duration(), 3), "speed": self._speed, "ended": self._ended,
         })
+
+
+# --- the controller -----------------------------------------------------------------
+
+class CaptureController:
+    """Records the live frames, and swaps the live telemetry for a capture
+    player and back. The main window drives it; `player` is there for its
+    pause, speed and time-bar controls."""
+
+    def __init__(self, bus, service, folder=None):
+        self._bus = bus
+        self._service = service
+        self._recorder = CaptureRecorder(bus, folder)
+        self._player = None
+        self._resume_live = False  # whether Stop restarts the live telemetry
+
+    @property
+    def recording(self) -> bool:
+        return self._recorder.recording
+
+    @property
+    def recorder(self) -> CaptureRecorder:
+        return self._recorder
+
+    @property
+    def playing(self) -> bool:
+        return self._player is not None
+
+    @property
+    def player(self):
+        return self._player
+
+    def record(self) -> Path:
+        """Start recording. Refused while a capture plays (RuntimeError): a
+        replay is never recorded. Raises OSError when the file cannot be made."""
+        if self.playing:
+            raise RuntimeError("cannot record while a capture plays")
+        return self._recorder.start()
+
+    def stop_recording(self):
+        """Stop recording; returns (path, frames written)."""
+        return self._recorder.stop()
+
+    def play(self, path) -> CapturePlayer:
+        """Play a capture instead of the live telemetry. The capture is read
+        first, so one that cannot be read (OSError) changes nothing. A
+        recording in progress ends; a capture already playing is replaced."""
+        records = load_capture(path)
+        if self.recording:
+            self.stop_recording()
+        if self._player is not None:
+            self._player.stop()  # keep the decision taken at the first Play
+        else:
+            self._resume_live = self._service.is_running
+            self._service.stop()
+        self._player = CapturePlayer(self._bus, records, Path(path).name)
+        self._player.play()
+        log.info("playing %s (%d frames)", Path(path).name, len(records))
+        return self._player
+
+    def stop_playback(self):
+        """Stop the capture; the live telemetry comes back if it ran before Play."""
+        if self._player is None:
+            return
+        self._player.stop()
+        self._player = None
+        if self._resume_live:
+            self._service.start()
+        self._resume_live = False

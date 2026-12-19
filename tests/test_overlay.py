@@ -700,6 +700,81 @@ try:
 except Exception as exc:
     check("the compact panel draws a pilot on foot", False, repr(exc))
 
+# 11. replays: the REPLAY tag, a replay is held while its capture plays, stop clears it
+# 2026-12-19 (user): record and play captures inside the app; a replayed frame
+# carries "_replay": true.
+from helpers.overlay.panel import Changes  # noqa: E402
+
+replayed = Tracker().update(dict(frame(), _replay=True), 1.0)
+live_state = Tracker().update(frame(), 1.0)
+check("a replayed frame is marked on the state, a live one is not",
+      replayed.replay is True and live_state.replay is False)
+check("the replay state starts at 1x and not paused",
+      replayed.replay_speed == 1.0 and replayed.replay_paused is False)
+
+
+def drawn_bytes(draw, S):
+    canvas = GdipCanvas(W, HMAX)
+    canvas.begin()
+    draw(canvas, S)
+    canvas.end()
+    return bytes(canvas.buffer)
+
+
+plain = drawn_bytes(panel, replayed)
+check("the REPLAY tag shows on the panel", plain != drawn_bytes(panel, live_state))
+check("the REPLAY tag shows on the compact panel",
+      drawn_bytes(compact_panel, replayed) != drawn_bytes(compact_panel, live_state))
+replayed.replay_speed = 2.0
+check("the tag shows the speed when it is not 1x", drawn_bytes(panel, replayed) != plain)
+replayed.replay_speed, replayed.replay_paused = 1.0, True
+check("the tag shows the pause", drawn_bytes(panel, replayed) != plain)
+changes = Changes()
+replayed.replay_paused = False
+changes.visible(replayed)
+replayed.replay_paused = True
+check("pausing redraws the tag", changes.visible(replayed))
+
+
+def replay_overlay():
+    overlay = Overlay(MessageBus(), input=NoKeys())
+    overlay._window = FakeWindow()
+    overlay._canvas = GdipCanvas(W, HMAX)
+    return overlay
+
+
+PAUSED = {"state": "paused", "file": "x.jsonl", "position_s": 3.0, "duration_s": 9.0, "speed": 2.0, "ended": False}
+held = replay_overlay()
+held._on_frame(dict(with_header("20"), _replay=True))
+held._on_playback(PAUSED)
+held._last_frame_at -= STALE_AFTER_S + 60  # paused for a minute
+held._on_tick()
+check_shown("a paused replay keeps its frame on screen, not the telemetry status",
+            bool(held._drawn) and held._drawn[0] == "live", held._drawn)
+check("the overlay hands the speed and the pause to the panel",
+      held._state.replay_speed == 2.0 and held._state.replay_paused is True,
+      (held._state.replay_speed, held._state.replay_paused))
+held._on_playback(dict(PAUSED, state="playing", speed=1.0))
+held._on_tick()
+check_shown("a playing replay is held through a gap in its capture",
+            held._drawn[0] == "live" and held._state.replay_paused is False, held._drawn)
+held._on_playback(dict(PAUSED, state="stopped"))
+held._on_tick()
+check_shown("stopping the replay takes it off the screen at once",
+            held._state is None and held._drawn[0] == "status", held._drawn)
+
+stale_live = replay_overlay()
+stale_live._on_frame(with_header("30"))
+stale_live._on_playback(PAUSED)  # a capture paused while the frame on screen is live
+stale_live._last_frame_at -= STALE_AFTER_S + 1
+stale_live._on_tick()
+check_shown("live data still goes stale", stale_live._drawn[0] == "status", stale_live._drawn)
+
+seeking = replay_overlay()
+for seq in ("5", "6", "7", "5"):  # the last one: a seek back to the start
+    seeking._on_frame(dict(with_header(seq), _replay=True))
+check("a seek back to an earlier frame is shown, not dropped as a duplicate", seeking._last_sequence == "5")
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

@@ -487,6 +487,32 @@ for case, frames in loop_cases.items():
     check(f"the receive loop survives {case}, and a later broadcast lands",
           survived, "" if survived else repr(error))
 
+# 6. a capture played in the app never goes out as the own state --------------------
+# 2026-12-19 (user): while a capture plays, the own state is not broadcast;
+# presence and pings go on, so the group is still seen and still sees me.
+from helpers.realtime.bridge import broadcastable  # noqa: E402
+
+live_frame = frame()
+live_frame["actor"]["state"]["player_name"] = "Nacho"
+replayed_frame = frame()
+replayed_frame["actor"]["state"]["player_name"] = "Hippoman"  # whoever recorded the capture
+replayed_frame["_replay"] = True
+check("a live frame is broadcastable", broadcastable(live_frame))
+check("a replayed frame is not", not broadcastable(replayed_frame))
+check("no frame yet is not", not broadcastable(None))
+replaying = RealtimeBridge(StatusBus([]), FakeConfig({"realtime.supabase_key": "sb_publishable_x"}))
+replaying._handle = "Nacho"
+replaying._frame = live_frame
+envelope = replaying._own_envelope(0.0)
+check("the own state goes out from live data",
+      bool(envelope) and envelope["username"] == "Nacho" and envelope["event_data"]["type"] == PLAYER_STATE_TYPE,
+      envelope)
+replaying._frame = replayed_frame
+check("nothing goes out while a capture plays", replaying._own_envelope(1.0) is None)
+check("the capture's pilot never becomes the presence handle", replaying._handle_from_frame() is None)
+replaying._frame = live_frame
+check("live data names the handle again", replaying._handle_from_frame() == "Nacho")
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

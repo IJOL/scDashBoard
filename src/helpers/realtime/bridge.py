@@ -44,6 +44,7 @@ from ..core.channels import FRAME_CHANNEL, PARTICIPANTS_CHANNEL, REALTIME_STATUS
 from ..core.config_utils import ConfigManager
 from ..core.shared_config import refresh_shared
 from ..overlay.state import Tracker
+from ..services.capture import REPLAY_KEY
 from .payload import (
     is_publishable_key,
     merge_participants,
@@ -57,6 +58,13 @@ log = logging.getLogger(__name__)
 
 PING_TYPE = "ping"
 PLAYER_STATE_TYPE = "player_state"
+
+
+def broadcastable(frame) -> bool:
+    """Whether the own state from this frame goes to the group. A capture
+    played in the app never does (2026-12-19, user): presence and pings go
+    on, so the group is still seen and still sees me."""
+    return isinstance(frame, dict) and not frame.get(REPLAY_KEY)
 
 # How long the worker waits for the first telemetry frame before joining
 # with the configured fallback handle (the presence key must be stable).
@@ -137,6 +145,19 @@ class RealtimeBridge:
     def _on_frame_message(self, message):
         """Bus thread: store the frame; never touch the network here."""
         self._frame = message.content
+
+    def _own_envelope(self, now: float):
+        """The own player_state envelope from the latest frame, or None when
+        there is nothing to send: no frame yet, or a capture playing."""
+        frame = self._frame
+        if not broadcastable(frame):
+            return None
+        state = self._tracker.update(frame, now)
+        return {
+            "username": self._handle,
+            "timestamp": datetime.datetime.now().isoformat(),
+            "event_data": player_state_payload(state, self._handle),
+        }
 
     # -- worker thread ---------------------------------------------------------
 
@@ -248,15 +269,11 @@ class RealtimeBridge:
             while not self._stop.is_set():
                 now = time.monotonic()
 
-                if now - last_broadcast >= self._broadcast_interval and self._frame is not None:
-                    last_broadcast = now
-                    state = self._tracker.update(self._frame, now)
-                    envelope = {
-                        "username": self._handle,
-                        "timestamp": datetime.datetime.now().isoformat(),
-                        "event_data": player_state_payload(state, self._handle),
-                    }
-                    await channel.send_broadcast(self._event, envelope)
+                if now - last_broadcast >= self._broadcast_interval:
+                    envelope = self._own_envelope(now)
+                    if envelope is not None:
+                        last_broadcast = now
+                        await channel.send_broadcast(self._event, envelope)
 
                 if now - last_heartbeat >= self._heartbeat_interval:
                     last_heartbeat = now
@@ -353,7 +370,8 @@ class RealtimeBridge:
         return self._fallback_handle
 
     def _handle_from_frame(self):
-        if self._frame is None:
+        # A capture's pilot is whoever recorded it: never connect under that name.
+        if not broadcastable(self._frame):
             return None
         state = (self._frame.get("actor") or {}).get("state") or {}
         handle = (state.get("player_name") or "").strip()

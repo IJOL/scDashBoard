@@ -210,6 +210,86 @@ try:
 except Exception as exc:
     check("an empty capture plays nothing and never raises", False, repr(exc))
 
+# 5. the controller: the live telemetry swapped for a capture and back --------------
+
+
+class FakeService:
+    """The live telemetry service: only whether it runs matters here."""
+
+    def __init__(self, running):
+        self.is_running = running
+        self.starts = self.stops = 0
+
+    def start(self):
+        self.is_running = True
+        self.starts += 1
+
+    def stop(self):
+        self.is_running = False
+        self.stops += 1
+
+
+def write_capture(folder, name, count=5):
+    path = Path(folder) / name
+    path.write_text("".join(json.dumps({"t": 100.0 + i, "frame": frame(i + 1)}) + "\n" for i in range(count)),
+                    encoding="utf-8")
+    return path
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    recorded = write_capture(tmp, "recorded.jsonl")
+    bus, live = FakeBus(), FakeService(running=True)
+    controller = capture.CaptureController(bus, live, folder=tmp)
+    check("nothing plays or records at first", not controller.playing and not controller.recording)
+    controller.play(recorded)
+    check("playing stops the live telemetry", controller.playing and not live.is_running and live.stops == 1)
+    check("the capture's frames go out marked as a replay",
+          wait_until(lambda: any(f.get(capture.REPLAY_KEY) for f in bus.on(FRAME_CHANNEL))))
+    try:
+        controller.record()
+        check("recording is refused while a capture plays", False, "no error")
+    except RuntimeError:
+        check("recording is refused while a capture plays", not controller.recording)
+    player = controller.player
+    controller.stop_playback()
+    check("stop ends the player and brings the live telemetry back",
+          not controller.playing and not player.alive() and live.is_running and live.starts == 1,
+          (controller.playing, player.alive(), live.is_running, live.starts))
+
+    idle = FakeService(running=False)
+    quiet = capture.CaptureController(FakeBus(), idle, folder=tmp)
+    quiet.play(recorded)
+    quiet.stop_playback()
+    check("stop leaves the live telemetry off when it was not running before Play",
+          not idle.is_running and idle.starts == 0)
+
+    switching = FakeService(running=True)
+    again = capture.CaptureController(FakeBus(), switching, folder=tmp)
+    again.play(recorded)
+    first_player = again.player
+    again.play(write_capture(tmp, "other.jsonl"))
+    check("playing another capture ends the first player and keeps the live telemetry off",
+          wait_until(lambda: not first_player.alive()) and again.playing and not switching.is_running)
+    again.stop_playback()
+    check("... and stop still brings the live telemetry back",
+          switching.is_running and switching.starts == 1, switching.starts)
+
+    taping = FakeService(running=True)
+    tape = capture.CaptureController(FakeBus(), taping, folder=tmp)
+    tape.record()
+    tape.play(recorded)
+    check("playing ends a recording first", not tape.recording and tape.playing)
+    tape.stop_playback()
+
+    kept = FakeService(running=True)
+    unreadable = capture.CaptureController(FakeBus(), kept, folder=tmp)
+    try:
+        unreadable.play(Path(tmp) / "missing.jsonl")
+        check("a capture that cannot be read changes nothing", False, "no error")
+    except OSError:
+        check("a capture that cannot be read changes nothing",
+              not unreadable.playing and kept.is_running and kept.stops == 0)
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

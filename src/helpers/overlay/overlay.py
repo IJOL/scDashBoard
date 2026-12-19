@@ -28,6 +28,9 @@ Threading and rates, after review items 10-12:
   it (polled on the tick, nothing hooked): it takes the mouse without ever
   taking focus, a drag moves it and saves its top-left, and a button on it
   switches between the full panel and the 420 px compact layout.
+- 2026-12-19 (user): a capture played in the app shows a REPLAY tag (with
+  the speed, and the pause); its frame stays on screen while the capture
+  plays or is paused, and Stop takes it off at once.
 
 Configuration (src/config.json.template):
 
@@ -43,7 +46,7 @@ import time
 
 import wx
 
-from ..core.channels import FRAME_CHANNEL, STATUS_CHANNEL
+from ..core.channels import FRAME_CHANNEL, PLAYBACK_CHANNEL, STATUS_CHANNEL
 from ..core.config_utils import ConfigManager
 from .canvas import GdipCanvas
 from .grab import Win32Input, clamp_position, drag_position, hit, wants_grab
@@ -115,10 +118,12 @@ class Overlay:
         self._timer = None
         self._window_shown = False
         self._status = None           # latest telemetry status (a retry keeps the last error)
+        self._playback = None         # the capture player's latest state while one plays
         hz = int(self._config.get("overlay.refresh_hz", 10))
         self._interval_ms = max(10, int(1000 / max(1, min(30, hz))) - 4)
         self._subscription = bus.subscribe(FRAME_CHANNEL, self._on_frame_message)
         self._status_subscription = bus.subscribe(STATUS_CHANNEL, self._on_status_message)
+        self._playback_subscription = bus.subscribe(PLAYBACK_CHANNEL, self._on_playback_message)
 
     # -- lifecycle -----------------------------------------------------------
 
@@ -164,6 +169,9 @@ class Overlay:
         if self._status_subscription is not None:
             self._bus.unsubscribe(self._status_subscription)
             self._status_subscription = None
+        if self._playback_subscription is not None:
+            self._bus.unsubscribe(self._playback_subscription)
+            self._playback_subscription = None
 
     # -- placement -----------------------------------------------------------
 
@@ -222,6 +230,20 @@ class Overlay:
     def _on_status_message(self, message):
         wx.CallAfter(self._on_status, message.content)
 
+    def _on_playback_message(self, message):
+        wx.CallAfter(self._on_playback, message.content)
+
+    def _on_playback(self, status: dict):
+        """Keep the capture player's state. Stopping takes the replay off the
+        screen at once; the live telemetry, or its status, follows."""
+        if (status or {}).get("state") == "stopped":
+            self._playback = None
+            if self._state is not None and self._state.replay:
+                self._state = None
+                self._last_sequence = None
+            return
+        self._playback = status
+
     def _on_status(self, status: dict):
         """Keep the latest telemetry status. A retry ("connecting" right after
         an error) keeps the error: the client retries every few seconds, and
@@ -255,7 +277,10 @@ class Overlay:
             return
         self._poll_grab()
         now = time.perf_counter()
-        if self._state is None or now - self._last_frame_at > STALE_AFTER_S:
+        # A replay is held while its capture plays or is paused: a pause, or a
+        # gap in the capture, is not the game going quiet.
+        replaying = self._playback is not None and self._state is not None and self._state.replay
+        if self._state is None or (now - self._last_frame_at > STALE_AFTER_S and not replaying):
             # No live data: show the telemetry status, never the last frame
             # as if it were live and never an empty window.
             self._draw_status()
@@ -266,6 +291,8 @@ class Overlay:
         state = self._state
         # The tick's own time, so blink and pulse keep running between frames.
         state.t = now - self._started_at
+        state.replay_speed = float(self._playback.get("speed") or 1.0) if replaying else 1.0
+        state.replay_paused = replaying and self._playback.get("state") == "paused"
         drawn = ("live", self._compact, self._grabbing)
         if self._drawn != drawn:
             # Back from the status panel, or another layout or grab state:

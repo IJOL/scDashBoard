@@ -19,6 +19,8 @@ import re
 import time
 from collections import deque
 
+from ..services.capture import REPLAY_KEY
+
 # --- annunciators ---------------------------------------------------------
 
 ANNUNCIATORS = ["pwr", "wpn", "thr", "shld", "cool", "qdrv", "radr", "prox", "hit", "misl"]
@@ -355,6 +357,11 @@ class Tracker:
         )
         S.mission = self._mission_cache.update(frame)
         S.participants = self._participants
+        # A capture played in the app (helpers.services.capture). The overlay
+        # sets the speed and the pause from the player's state on each tick.
+        S.replay = bool(get(REPLAY_KEY))
+        S.replay_speed = 1.0
+        S.replay_paused = False
         self._last_t = t
         self._last_faces = S.faces
         return S

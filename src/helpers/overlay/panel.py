@@ -181,6 +181,17 @@ def tags(armistice: bool, crime_stat: int, short: bool = False):
     return out
 
 
+def replay_tag(S) -> str:
+    """The REPLAY tag while a capture plays in the app, with the speed when it
+    is not 1x; "" for live data. The pause is drawn as two bars after it."""
+    if not S.replay:
+        return ""
+    return "REPLAY" if S.replay_speed == 1 else f"REPLAY {S.replay_speed:g}\u00d7"
+
+
+PAUSE_W = 9  # the two pause bars after the REPLAY tag
+
+
 def status_line(S):
     """The one sentence that matters right now, and its colour."""
     if S.dead:
@@ -355,6 +366,7 @@ class Changes:
              round(max(0.0, event[2] - 7) * 4)) if event else None,
             str(S.mission),
             S.location, S.shard, S.crime_stat, S.armistice, S.missile,
+            S.replay, S.replay_speed, S.replay_paused,
             tuple(
                 (p["handle"], p["ship"],
                  tuple(round(v * 20) for v in p["faces"]),
@@ -521,10 +533,23 @@ def _location_line(c, S, y, width=W):
         c.text(right, base, shard, 11, A(DIM), "r", 600)
         right -= c.text_width(shard, 11, 600) + 16
     own_tags = tags(S.armistice, S.crime_stat)
-    tags_width = sum(c.text_width(text, 10, 700) + 8 for text, _ in own_tags)
+    replay = replay_tag(S)
+    replay_width = 0
+    if replay:
+        replay_width = c.text_width(replay, 10, 700) + (PAUSE_W if S.replay_paused else 0) + 14
+    tags_width = replay_width + sum(c.text_width(text, 10, 700) + 8 for text, _ in own_tags)
     location = fit(c, S.location or "-", 12, right - 25 - 10 - tags_width, 600)
     c.text(25, base, location, 12, A(TEXT if S.location else DIM), "l", 600)
     x = 25 + c.text_width(location, 12, 600) + 10
+    if replay:
+        # A chip, so a replay is never taken for live data.
+        c.rect(x, y + 3, replay_width - 8, 13, A(CYAN, 0.16), r=2)
+        c.text(x + 3, base, replay, 10, A(CYAN), "l", 700)
+        if S.replay_paused:
+            bars = x + 3 + c.text_width(replay, 10, 700) + 3
+            c.rect(bars, y + 5, 2, 9, A(CYAN))
+            c.rect(bars + 4, y + 5, 2, 9, A(CYAN))
+        x += replay_width
     for text, color in own_tags:
         c.text(x, base, text, 10, A(color), "l", 700)
         x += c.text_width(text, 10, 700) + 8
