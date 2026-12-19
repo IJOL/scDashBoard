@@ -2,6 +2,34 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-19 — overlay-compact-fixes
+
+Moved from `review-inbox.md` (gitignored):
+
+- [x] **42. (minor) A click just after letting go of Ctrl+Alt still starts a drag** — fixed in c554c4b.
+  On "down" the keys are re-read; when Ctrl+Alt are no longer both held the
+  grab is released via `_poll_grab()` and the click is ignored, so a click
+  meant for the game lands on the game.
+- [x] **43. (minor) "auto" placement uses the full width in compact mode** — fixed in c554c4b.
+  `auto_x` / `auto_y` come from `_max_size(scale)`, the layout's own size.
+- [x] **44. (minor) The compact status panel cuts the useful end of the hint** — fixed in c554c4b.
+  `hint_lines(c, hint, width)` word-wraps the hint (one line at W, two at
+  CW, never an ellipsis); `status_height(status, width)` adds a line per
+  hint line and the overlay presents that height.
+- [x] **45. (minor) A click without moving still writes `overlay.position`** — fixed in c554c4b.
+  The top-left at "down" is remembered and saved only when the drop moved it.
+- [x] **46. (nit) Two test gaps in the compact and grab tests** — fixed in c554c4b.
+  The beyond-420 check starts at CW and accepts the under-fire glow
+  explicitly (alpha cap); `FakeWindow.capture(False)` delivers
+  `on_mouse("lost", 0, 0)` synchronously, as the real ReleaseCapture does.
+- [x] **47. (nit) `input` shadows the builtin, and the README misses AltGr** — fixed in c554c4b.
+  The parameter is `inputs`; the README documents that AltGr counts as
+  Ctrl+Alt on keyboards such as the Spanish one.
+
+Overlap note from the reviewer: the record-play branch also touches
+overlay.py and panel.py; whoever merges second rebases. This branch merged
+first (c554c4b), so record-play rebases onto it.
+
 ## 2026-12-18 — replay-seed
 
 Moved from `review-inbox.md` (gitignored):
