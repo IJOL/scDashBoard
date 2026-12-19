@@ -18,15 +18,17 @@ import logging
 import threading
 from pathlib import Path
 
+from .paths import app_dir, resource_dir
 from .shared_config import SHARED_KEYS, shared_defaults, validate_shared
 
 log = logging.getLogger(__name__)
 
 SHARED_CACHE_KEY = "shared_cache"
 
-SRC_DIR = Path(__file__).resolve().parents[2]
-CONFIG_PATH = SRC_DIR / "config.json"
-TEMPLATE_PATH = SRC_DIR / "config.json.template"
+# From source both live in src/; in the exe the template comes from the
+# bundle and config.json sits next to the exe (helpers.core.paths).
+CONFIG_PATH = app_dir() / "config.json"
+TEMPLATE_PATH = resource_dir() / "config.json.template"
 
 
 def _deep_merge(base: dict, override: dict) -> dict:
