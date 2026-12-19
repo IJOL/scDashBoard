@@ -1,6 +1,7 @@
-r"""Acceptance tests for the review of wxhud core task 1 (items 74-76) —
-the painter's lifetime and its interface as the plan fixes it
-(docs/superpowers/plans/2026-12-19-wxhud-core.md, Task 1 "Interfaces").
+r"""Acceptance tests for the review of wxhud core task 1 (items 74-76 and
+88) — the painter's lifetime and its interface as the plan fixes it
+(docs/superpowers/plans/2026-12-19-wxhud-core.md, Task 1 "Interfaces"), and
+shapes drawn with a stroke and no fill.
 
 Written by the reviewer before the fix: implement until this prints
 "FAILURES: none" and exits 0; do not edit these checks (say so in
@@ -143,6 +144,23 @@ check("the README points at plan 4 (not task 4) for the install and CI",
 sources = [ROOT / "README.md", ROOT / "pyproject.toml", *sorted((ROOT / "src" / "wxhud").glob("*.py"))]
 missing = [path.name for path in sources if not path.read_text(encoding="utf-8").endswith("\n")]
 check("every package file ends with a newline", not missing, missing)
+
+# 4. item 88: shapes with a stroke and no fill ------------------------------------------
+def outline_only(renderer):
+    """A stroke-only rect and circle: their edge pixels are drawn, their insides are not."""
+    try:
+        bmp = render(lambda p: (p.rect(10, 10, 20, 20, stroke=T.cyan), p.circle(60, 20, 10, stroke=T.cyan)),
+                     (80, 40), renderer=renderer)
+    except Exception as exc:  # a wx name that does not exist, for instance
+        return False, f"{type(exc).__name__}: {exc}"
+    rect_ok = pixel(bmp, 20, 10) == T.cyan and pixel(bmp, 20, 20) == T.background
+    circle_ok = pixel(bmp, 60, 20) == T.background and count(bmp, (49, 9, 23, 23), T.background, tol=0) < 23 * 23
+    return rect_ok and circle_ok, (pixel(bmp, 20, 10), pixel(bmp, 20, 20), pixel(bmp, 60, 20))
+
+
+for renderer in ("default", "direct2d"):
+    ok, detail = outline_only(renderer)
+    check(f"rect and circle draw a stroke with no fill ({renderer} renderer)", ok, detail)
 
 print()
 if failures:
