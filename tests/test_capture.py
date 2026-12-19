@@ -356,6 +356,44 @@ with tempfile.TemporaryDirectory() as tmp:
     taped.close()
     check("closing the app closes a recording", not taped.recording)
 
+# Review items 51 and 52: the pause race, and a failed final write on Stop.
+import threading
+
+race_bus = FakeBus()
+race = capture.CapturePlayer(race_bus, [(0.0, frame(1)), (0.1, frame(2))], "tape.jsonl")
+entered = threading.Event()
+release = threading.Event()
+race._status_hook = lambda: (entered.set(), release.wait(5.0))
+status_thread = threading.Thread(target=race._status, kwargs={"force": True})
+status_thread.start()
+check("the status hook blocks inside the lock", entered.wait(5.0))
+pause_thread = threading.Thread(target=race.pause)
+pause_thread.start()
+time.sleep(0.05)  # pause() waits for the lock the hook holds
+release.set()
+status_thread.join(5.0)
+pause_thread.join(5.0)
+race_states = race_bus.on(PLAYBACK_CHANNEL)
+check("pause wins the race for the last published state",
+      race_states and race_states[-1]["state"] == "paused"
+      and any(s["state"] == "playing" for s in race_states), race_states)
+
+with tempfile.TemporaryDirectory() as tmp:
+    rec = capture.CaptureRecorder(FakeBus(), folder=tmp)
+    rec.start()
+
+    class BadClose:
+        def write(self, _line):
+            pass
+
+        def close(self):
+            raise OSError("disk full")
+
+    rec._handle = BadClose()
+    rec.stop()
+    check("a failed final write is kept in the error, not silent",
+          bool(rec.error) and "disk full" in rec.error, rec.error)
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

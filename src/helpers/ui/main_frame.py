@@ -11,6 +11,7 @@ state comes back on PLAYBACK_CHANNEL.
 """
 
 import json
+import threading
 from pathlib import Path
 
 import wx
@@ -22,7 +23,7 @@ from ..core.channels import (
     PLAYBACK_CHANNEL,
     STATUS_CHANNEL,
 )
-from ..services.capture import REPLAY_KEY, SPEEDS, captures_dir
+from ..services.capture import REPLAY_KEY, SPEEDS, captures_dir, load_capture
 from ..core.config_utils import ConfigManager
 from ..overlay.state import MissionCache
 
@@ -183,6 +184,8 @@ class MainFrame(wx.Frame):
         self._dragging = False         # the time bar is under the mouse
         self._held_value = None        # where the held time bar was put, seeked on release
         self._was_recording = False
+        self._loading_capture = False  # a capture is being read off the thread
+        self._play_was_recording = False
         self._lines: list[str] = []
         self._max_lines = int(self._config.get("ui.frame_log_max_lines", 200))
         self._mission_cache = MissionCache()
@@ -507,7 +510,11 @@ class MainFrame(wx.Frame):
             return
         if self._captures.recording:
             path, frames = self._captures.stop_recording()
-            self._capture_text.SetLabel(f"Saved {Path(path).name} ({frames} frames)")
+            label = f"Saved {Path(path).name} ({frames} frames)"
+            if self._captures.recorder.error:
+                # The last buffered lines never reached the disk (item 52).
+                label += f", last write failed: {self._captures.recorder.error}"
+            self._capture_text.SetLabel(label)
         else:
             try:
                 path = self._captures.record()
@@ -546,18 +553,49 @@ class MainFrame(wx.Frame):
         self._play_file(path)
 
     def _play_file(self, path):
-        """Play `path` instead of the live telemetry (a recording in progress ends)."""
-        if self._captures is None:
+        """Play `path` instead of the live telemetry (a recording in progress ends).
+
+        The file is loaded in a worker thread: parsing a 66 MiB capture takes
+        about a second on the wx main thread, which also draws the overlay
+        (review item 53). The refusal rules (unreadable, not text, no frames)
+        are validated in the worker, before anything changes."""
+        if self._captures is None or self._loading_capture:
             return
-        was_recording = self._captures.recording
+        self._loading_capture = True
+        self._play_was_recording = self._captures.recording
+        self._capture_text.SetLabel(f"Loading {Path(path).name}...")
+        threading.Thread(target=self._load_capture_worker, args=(path,), daemon=True).start()
+
+    def _load_capture_worker(self, path):
         try:
-            self._captures.play(path)
-        except (OSError, ValueError) as exc:  # unreadable, not text, or no frames
+            records = load_capture(path)
+        except (OSError, ValueError) as exc:  # unreadable, or not text
+            wx.CallAfter(self._fail_capture_load, path, exc)
+            return
+        if not records:
+            wx.CallAfter(self._fail_capture_load, path, ValueError(f"no frames in {Path(path).name}"))
+            return
+        wx.CallAfter(self._finish_capture_load, path, records)
+
+    def _fail_capture_load(self, path, exc):
+        self._loading_capture = False
+        self._capture_text.SetLabel(f"Cannot play {Path(path).name}: {exc}")
+
+    def _finish_capture_load(self, path, records):
+        """On the wx main thread, once the load finished."""
+        self._loading_capture = False
+        try:
+            self._captures.play_records(records, Path(path).name)
+        except (OSError, ValueError) as exc:
             self._capture_text.SetLabel(f"Cannot play {Path(path).name}: {exc}")
             return
-        if was_recording:
+        if self._play_was_recording:
             recorder = self._captures.recorder
-            self._capture_text.SetLabel(f"Saved {Path(recorder.path).name} ({recorder.frames} frames)")
+            label = f"Saved {Path(recorder.path).name} ({recorder.frames} frames)"
+            if recorder.error:
+                # The last buffered lines never reached the disk (item 52).
+                label += f", last write failed: {recorder.error}"
+            self._capture_text.SetLabel(label)
         self._was_recording = False
         self._playback = None
         self._speed.SetSelection(0)

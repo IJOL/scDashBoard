@@ -140,9 +140,12 @@ class FakeCaptures:
         return self.recorder.path, self.recorder.frames
 
     def play(self, path):
+        return self.play_records([(0.0, {})], Path(path).name)
+
+    def play_records(self, records, name):
         if getattr(self, "refuse", None) is not None:
             raise self.refuse
-        self.calls.append(("play", Path(path).name))
+        self.calls.append(("play", name))
         self.recording = False
         self.playing = True
         self.service.stop()
@@ -160,6 +163,28 @@ app = wx.App(False)
 service = FakeService(running=True)
 captures = FakeCaptures(service)
 window = MainFrame(MessageBus(), FakeConfig(), service, captures=captures)
+
+# Review item 53: the capture is read off the wx main thread, so the window
+# tests settle the event loop after every Play and fake the loader.
+import threading  # noqa: E402
+import time  # noqa: E402
+
+import helpers.ui.main_frame as main_frame_module  # noqa: E402
+
+
+def settle(limit=200):
+    """Let the wx loop run the load worker's CallAfter to completion."""
+    for _ in range(limit):
+        wx.SafeYield()
+        if not window._loading_capture:
+            return
+        time.sleep(0.005)
+
+
+FAST_RECORDS = [(0.0, {"header": {"sequence": "1"}})]
+real_load_capture = main_frame_module.load_capture
+main_frame_module.load_capture = lambda _path: list(FAST_RECORDS)
+
 try:
     check("at first Record and Play are on, the playback controls are off",
           window._record.IsEnabled() and window._play.IsEnabled()
@@ -178,6 +203,7 @@ try:
           (window._capture_text.GetLabel(), window._record.GetLabel()))
 
     window._play_file(Path("x.jsonl"))
+    settle()
     check("Play hands the capture to the controller", ("play", "x.jsonl") in captures.calls)
     check("while playing the playback controls are on, Record and the telemetry switch off",
           all(c.IsEnabled() for c in (window._pause, window._speed, window._stop_play, window._slider))
@@ -219,6 +245,7 @@ try:
     # native slider moves on mouse-down; a playback state can land before the
     # mouse is let go, and must not move it back before the seek reads it.
     window._play_file(Path("y.jsonl"))
+    settle()
     window._handle_playback({"state": "playing", "file": "y.jsonl", "position_s": 30.0, "duration_s": 120.0,
                              "speed": 1.0, "ended": False})
     window._slider.SetValue(SLIDER_STEPS * 3 // 4)  # the native page step on mouse-down
@@ -239,6 +266,7 @@ try:
     captures.refuse = ValueError("no frames in empty.jsonl")
     try:
         window._play_file(Path("empty.jsonl"))
+        settle()
         check("a refused capture is said in the window, never raised",
               "no frames" in window._capture_text.GetLabel() and not captures.playing,
               window._capture_text.GetLabel())
@@ -264,6 +292,7 @@ try:
     window.set_log_mission({"title": "Live A", "objectives": [("Go", False)]})
     window._handle_frame(mission_frame("Live A"))
     window._play_file(Path("z.jsonl"))
+    settle()
     window._handle_frame(mission_frame("Replayed B", replay=True))
     check("a replay shows its own mission", window._mission_title.GetLabel() == "Replayed B",
           window._mission_title.GetLabel())
@@ -276,7 +305,21 @@ try:
     window._handle_frame(mission_frame())  # live: the tracked contract without details
     check("a live frame without details keeps the live mission, not the replayed one",
           window._mission_title.GetLabel() == "Live A", window._mission_title.GetLabel())
+
+    # Review item 53: a big capture loads off the wx main thread; Play returns
+    # at once and the controls switch only when the load completes.
+    gate = threading.Event()
+    main_frame_module.load_capture = lambda _path: (gate.wait(5.0), FAST_RECORDS)[1]
+    window._play_file(Path("slow.jsonl"))
+    check("Play returns at once while the load blocks",
+          window._loading_capture and not captures.playing, window._capture_text.GetLabel())
+    gate.set()
+    settle()
+    check("the controls switch when the load completes",
+          captures.playing and not window._loading_capture)
+    main_frame_module.load_capture = real_load_capture
 finally:
+    main_frame_module.load_capture = real_load_capture
     window.Destroy()
 
 print()

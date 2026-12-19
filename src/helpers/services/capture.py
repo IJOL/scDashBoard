@@ -204,8 +204,12 @@ class CaptureRecorder:
         if self._handle is not None:
             try:
                 self._handle.close()
-            except OSError:
-                pass
+            except OSError as exc:
+                # The last buffered lines may never have reached the disk:
+                # the window shows this instead of counting them as saved
+                # (review item 52).
+                self.error = str(exc)
+                log.warning("recording file close failed: %s", exc)
             self._handle = None
 
 
@@ -229,6 +233,7 @@ class CapturePlayer:
         self._seek_to = None      # an index to jump to, set by seek()
         self._thread = None
         self._last_status_at = 0.0
+        self._status_hook = None  # test seam: blocks inside the lock (item 51)
 
     # -- what the controls read ------------------------------------------------
 
@@ -357,13 +362,19 @@ class CapturePlayer:
         now = time.monotonic()
         if not force and now - self._last_status_at < STATUS_EVERY_S:
             return
-        self._last_status_at = now
-        if state is None:
-            state = "paused" if self._paused or self._ended else "playing"
-        self._bus.publish(PLAYBACK_CHANNEL, {
-            "state": state, "file": self._name, "position_s": round(self.position(), 3),
-            "duration_s": round(self.duration(), 3), "speed": self._speed, "ended": self._ended,
-        })
+        # Deciding and publishing under the condition: pause() and the player
+        # thread cannot interleave into a stale last state (review item 51).
+        # bus.publish only queues, so holding the lock across it is safe.
+        with self._cond:
+            self._last_status_at = now
+            if state is None:
+                state = "paused" if self._paused or self._ended else "playing"
+            if self._status_hook is not None:
+                self._status_hook()
+            self._bus.publish(PLAYBACK_CHANNEL, {
+                "state": state, "file": self._name, "position_s": round(self.position(), 3),
+                "duration_s": round(self.duration(), 3), "speed": self._speed, "ended": self._ended,
+            })
 
 
 # --- the controller -----------------------------------------------------------------
@@ -416,6 +427,13 @@ class CaptureController:
         if not records:
             # e.g. the replay tool's <capture>.sent.jsonl, which sits in captures\ too
             raise ValueError(f"no frames in {Path(path).name}")
+        return self.play_records(records, Path(path).name)
+
+    def play_records(self, records, name: str) -> CapturePlayer:
+        """Play already-loaded records: the window loads big captures off the
+        main thread (review item 53) and calls this when the load finishes."""
+        if not records:
+            raise ValueError(f"no frames in {name}")
         if self.recording:
             self.stop_recording()
         if self._player is not None:
@@ -423,9 +441,9 @@ class CaptureController:
         else:
             self._resume_live = self._service.is_running
             self._service.stop()
-        self._player = CapturePlayer(self._bus, records, Path(path).name)
+        self._player = CapturePlayer(self._bus, records, name)
         self._player.play()
-        log.info("playing %s (%d frames)", Path(path).name, len(records))
+        log.info("playing %s (%d frames)", name, len(records))
         return self._player
 
     def stop_playback(self):
