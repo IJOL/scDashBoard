@@ -91,6 +91,111 @@ with tempfile.TemporaryDirectory() as tmp:
                                                    "realtime.event": "cached"}}), encoding="utf-8")
     check("a bad cached value is dropped on load", ConfigManager().shared_values() == {"realtime.event": "cached"})
 
+# fetching the group values from PostgREST -----------------------------------
+
+from urllib.error import HTTPError, URLError  # noqa: E402
+
+from helpers.core.shared_config import SharedConfigError, fetch_shared, refresh_shared  # noqa: E402
+
+KEY = "sb_publishable_k"
+URL = "https://p.supabase.co"
+
+
+class FakeResponse:
+    def __init__(self, body):
+        self._body = body
+
+    def read(self):
+        return self._body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+class FakeOpener:
+    """Stands in for urllib.request.urlopen: records the request."""
+
+    def __init__(self, response=None, error=None):
+        self._response = response
+        self._error = error
+        self.request = None
+
+    def __call__(self, request, timeout=None):
+        self.request = request
+        if self._error is not None:
+            raise self._error
+        return FakeResponse(self._response)
+
+
+def make_cm(tmp, name, local):
+    path = Path(tmp) / name
+    path.write_text(json.dumps(local), encoding="utf-8")
+    config_utils.CONFIG_PATH = path
+    return ConfigManager()
+
+
+rows = [{"key": "realtime.channel", "value": "group"}, {"key": "x.y", "value": 1}]
+opener = FakeOpener(json.dumps(rows).encode())
+check("rows fetched as a dict",
+      fetch_shared(URL, KEY, opener) == {"realtime.channel": "group", "x.y": 1})
+check("GET on the config table",
+      opener.request.full_url == "https://p.supabase.co/rest/v1/config?select=key,value"
+      and opener.request.get_method() == "GET")
+check("apikey header only",
+      opener.request.get_header("Apikey") == KEY and opener.request.get_header("Authorization") is None)
+
+caught_error = None
+try:
+    fetch_shared(URL, KEY, FakeOpener(b"{not json"))
+except SharedConfigError as exc:
+    caught_error = exc
+check("a non-JSON body raises SharedConfigError", caught_error is not None)
+try:
+    fetch_shared(URL, KEY, FakeOpener(error=HTTPError(f"{URL}?apikey={KEY}", 401, "Unauthorized", {}, None)))
+except SharedConfigError as exc:
+    caught_error = exc
+check("error text never contains the key", caught_error is not None and KEY not in str(caught_error),
+      str(caught_error))
+try:
+    fetch_shared(URL, KEY, FakeOpener(json.dumps({"rows": []}).encode()))
+    not_a_list = None
+except SharedConfigError as exc:
+    not_a_list = exc
+check("a non-list body raises SharedConfigError", not_a_list is not None)
+
+with tempfile.TemporaryDirectory() as tmp:
+    TEMPLATE_FILE = Path(tmp) / "config.json.template"
+    TEMPLATE_FILE.write_text(json.dumps(TEMPLATE), encoding="utf-8")
+    config_utils.TEMPLATE_PATH = TEMPLATE_FILE
+    realtime = {"realtime": {"supabase_key": KEY, "supabase_url": URL}}
+
+    for name, err in (("401", HTTPError(URL, 401, "Unauthorized", {}, None)),  # Review Focus 3
+                      ("404", HTTPError(URL, 404, "Not Found", {}, None)),
+                      ("offline", URLError("down"))):
+        cm_without_cache = make_cm(tmp, f"{name}.json", realtime)
+        check(f"{name} keeps defaults",
+              refresh_shared(cm_without_cache, FakeOpener(error=err)) == "defaults"
+              and cm_without_cache.get("realtime.channel") == "scdashboard")
+
+    cm_with_cache = make_cm(tmp, "cached.json", {**realtime, "shared_cache": {"realtime.channel": "cached-group"}})
+    check("failure with a cache keeps the cache",
+          refresh_shared(cm_with_cache, FakeOpener(error=URLError("down"))) == "cached"
+          and cm_with_cache.get("realtime.channel") == "cached-group")
+
+    cm_no_key = make_cm(tmp, "nokey.json", {})
+    check("no key, no request", refresh_shared(cm_no_key, FakeOpener(error=AssertionError("called"))) == "no-key")
+    cm_no_url = make_cm(tmp, "nourl.json", {"realtime": {"supabase_key": KEY}})
+    check("publishable key without URL, no request",
+          refresh_shared(cm_no_url, FakeOpener(error=AssertionError("called"))) == "no-key")
+
+    cm = make_cm(tmp, "ok.json", realtime)
+    check("ok applies the values",
+          refresh_shared(cm, FakeOpener(json.dumps(rows).encode())) == "ok"
+          and cm.get("realtime.channel") == "group" and cm.get("x.y") is None)
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

@@ -247,6 +247,15 @@ check("publishable key without URL disables with a clear detail",
       and "realtime.supabase_url" in statuses[-1].get("detail", ""),
       repr(statuses[-1:] if statuses else None))
 
+# Every session starts by refreshing the group settings and re-reading them.
+values = {"realtime.supabase_key": "sb_publishable_x", "realtime.channel": "before"}
+reloading = RealtimeBridge(StatusBus(statuses := []), FakeConfig(values))
+values["realtime.channel"] = "after"  # what a shared refresh would change
+asyncio.run(reloading._session())
+check("session start publishes the shared refresh result",
+      {"state": "shared_config", "result": "no-key"} in statuses, repr(statuses))
+check("session start re-reads the settings", reloading._channel_name == "after")
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

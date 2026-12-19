@@ -42,6 +42,7 @@ import time
 
 from ..core.channels import FRAME_CHANNEL, PARTICIPANTS_CHANNEL, REALTIME_STATUS_CHANNEL
 from ..core.config_utils import ConfigManager
+from ..core.shared_config import refresh_shared
 from ..overlay.state import Tracker
 from .payload import (
     is_publishable_key,
@@ -68,15 +69,8 @@ class RealtimeBridge:
 
     def __init__(self, bus, config: ConfigManager | None = None):
         self._bus = bus
-        config = config or ConfigManager.get_instance()
-        self._key = (config.get("realtime.supabase_key", "") or "").strip()
-        self._url_override = (config.get("realtime.supabase_url", "") or "").strip()
-        self._channel_name = (config.get("realtime.channel", "") or "").strip() or "scdashboard"
-        self._event = (config.get("realtime.event", "") or "").strip() or "scdashboard-event"
-        self._fallback_handle = (config.get("realtime.username", "") or "").strip() or "Unknown"
-        self._broadcast_interval = float(config.get("realtime.broadcast_interval_s", 1.0))
-        self._heartbeat_interval = float(config.get("realtime.heartbeat_interval_s", 30))
-        self._stale_after = float(config.get("realtime.stale_after_s", 120))
+        self._config = config or ConfigManager.get_instance()
+        self._load_settings()
 
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -93,6 +87,18 @@ class RealtimeBridge:
         self._online = set()
         self._last_ping = {}        # handle -> monotonic
         self._dirty = False
+
+    def _load_settings(self):
+        """Read the realtime settings; shared (group) values win (shared_config)."""
+        config = self._config
+        self._key = (config.get("realtime.supabase_key", "") or "").strip()
+        self._url_override = (config.get("realtime.supabase_url", "") or "").strip()
+        self._channel_name = (config.get("realtime.channel", "") or "").strip() or "scdashboard"
+        self._event = (config.get("realtime.event", "") or "").strip() or "scdashboard-event"
+        self._fallback_handle = (config.get("realtime.username", "") or "").strip() or "Unknown"
+        self._broadcast_interval = float(config.get("realtime.broadcast_interval_s", 1.0))
+        self._heartbeat_interval = float(config.get("realtime.heartbeat_interval_s", 30))
+        self._stale_after = float(config.get("realtime.stale_after_s", 120))
 
     # -- lifecycle -----------------------------------------------------------
 
@@ -150,6 +156,12 @@ class RealtimeBridge:
         channel and the realtime client are always closed cleanly: the
         server then sees presence leave on time instead of a timeout.
         """
+        # The group settings come first: they may rename the channel or
+        # change the rates. A failed fetch keeps the cached or default ones.
+        result = await asyncio.to_thread(refresh_shared, self._config)
+        self._load_settings()
+        self._status("shared_config", result=result)
+
         url = resolve_supabase_url(self._key, self._url_override)
         if not self._key:
             log.warning("realtime: missing supabase_key; not connecting")
