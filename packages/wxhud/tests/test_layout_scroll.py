@@ -28,10 +28,27 @@ Rules these checks pin, beyond the plan's list:
   visible one does not move — so a press on a half-visible focusable widget
   scrolls it into view and still clicks it.
 
+Rules added by the review of task 3 (section 4, items 81-87):
+- Event coordinates are surface coordinates wherever the view sits: the
+  thumb and the track work in a view below a header too (item 81).
+- A widget partly above the viewport comes in at the top edge, at either
+  edge only as far as needed (item 82).
+- Every layout clamps the offset to the new range: content that shrank or a
+  viewport that grew never leaves the view scrolled past its end (item 83).
+- `align="start"` puts children at the start of the cross axis, and a child
+  larger than the cross room is held to it (item 84).
+- The wheel scrolls `notches x step` (zero notches do nothing); a view whose
+  content fits does not take the wheel, so it reaches the parent (item 85).
+- Hit-testing and painting measure nothing: the layout computes
+  `content_height` and keeps it (item 86).
+- The wheel step comes from the surface's theme, not from DEFAULT_THEME
+  (item 87).
+
 Run from the repo root:
     .venv\Scripts\python.exe -B packages\wxhud\tests\test_layout_scroll.py
 """
 
+import dataclasses
 import sys
 from pathlib import Path
 
@@ -238,6 +255,115 @@ click(option_surface, 40, 195)
 check("a press on a half-visible focusable widget scrolls it into view and still clicks it",
       option_scroll.offset == 20 and options[10].clicks == 1 and option_surface.focused is options[10],
       (option_scroll.offset, [o.name for o in options if o.clicks]))
+
+# 4. review of task 3: a view below a header, edges, shrinking content, wheel, measuring ----------
+def scrolled(count, size, header=0, focusable=False):
+    """A ScrollView of `count` 20 px boxes below a `header` px spacer, filling `size`."""
+    boxes = [Box(50, 20, focusable=focusable, name=f"box{i}") for i in range(count)]
+    view = ScrollView(Column(*boxes))
+    view.flex = 1
+    surface = laid_out(Column(*([Spacer(h=header)] if header else []), view), size)
+    return boxes, view, surface
+
+
+boxes, view, surface = scrolled(50, (200, 300), header=100)
+check("below a header, the viewport starts under it", view.rect == (0, 100, 200, 200), view.rect)
+surface.dispatch_mouse(MouseEvent("move", 197, 105))
+surface.dispatch_mouse(MouseEvent("down", 197, 105))           # on the thumb as drawn: y 100..140
+surface.dispatch_mouse(MouseEvent("move", 197, 185))
+surface.dispatch_mouse(MouseEvent("up", 197, 185))
+check("below a header, dragging the thumb as drawn scrolls it (it does not page)",
+      360 <= view.offset <= 440, view.offset)
+view.scroll_to(400)                                              # the thumb is drawn at y 180..220
+click(surface, 197, 150)                                         # the track above it
+check("below a header, a click on the track above the thumb pages up", view.offset == 200, view.offset)
+
+boxes, view, surface = scrolled(20, (200, 200), focusable=True)
+view.scroll_to(110)                                              # box5 spans viewport y -10..10
+click(surface, 40, 5)
+check("a press on the half-visible top row brings it in at the top edge and clicks it",
+      view.offset == 100 and boxes[5].clicks == 1, (view.offset, [b.name for b in boxes if b.clicks]))
+
+boxes = [Box(50, 20) for _ in range(50)]
+content = Column(*boxes)
+view = ScrollView(content)
+view.flex = 1
+surface = laid_out(Column(view), (200, 200))
+view.scroll_to(800)
+for box in boxes[30:]:
+    content.remove(box)                                          # 600 px of content left
+surface.relayout()
+check("content that shrank below the offset is clamped by the relayout (no blank view)",
+      view.offset == 400 and boxes[29].rect[1] + boxes[29].rect[3] == 200, (view.offset, boxes[29].rect))
+surface.resize(200, 500)
+check("... and so is a viewport that grew", view.offset == 100, view.offset)
+
+box = Box(50, 20)
+laid_out(Column(box, align="start", padding=10), (200, 100))
+check("align='start' puts a child at the left of a Column", box.rect == (10, 10, 50, 20), box.rect)
+box = Box(40, 10)
+laid_out(Row(box, align="start"), (200, 30))
+check("align='start' puts a child at the top of a Row", box.rect[1] == 0, box.rect)
+box = Box(300, 20)
+laid_out(Column(box, align="center"), (200, 100))
+check("a child wider than its column is held to the column, never past its edges",
+      box.rect[0] >= 0 and box.rect[0] + box.rect[2] <= 200, box.rect)
+
+boxes, view, surface = scrolled(50, (200, 200))
+surface.dispatch_mouse(MouseEvent("wheel", 40, 40, wheel=-2))
+check("one wheel event of two notches scrolls two steps", view.offset == 2 * 3 * T.row_h, view.offset)
+before = view.offset
+surface.dispatch_mouse(MouseEvent("wheel", 40, 40, wheel=0))
+check("a wheel event of zero notches does not scroll", view.offset == before, (before, view.offset))
+
+
+class WheelCatcher(Column):
+    """Counts the wheel events that reach it."""
+
+    def __init__(self, *children):
+        super().__init__(*children)
+        self.wheels = 0
+
+    def on_mouse(self, event):
+        if event.kind == "wheel":
+            self.wheels += 1
+            return True
+        return False
+
+
+fits = ScrollView(Column(*[Box(50, 20) for _ in range(3)]))      # 60 px: it fits
+fits.flex = 1
+catcher = WheelCatcher(fits)
+wheel(laid_out(catcher, (200, 200)), 40, 40, -1)
+check("a view whose content fits lets the wheel go on to its parent", catcher.wheels == 1, catcher.wheels)
+
+
+class Counted(Box):
+    measures = 0
+
+    def measure(self, painter, width):
+        Counted.measures += 1
+        return super().measure(painter, width)
+
+
+view = ScrollView(Column(*[Counted(50, 20) for _ in range(300)]))
+view.flex = 1
+surface = laid_out(Column(view), (200, 400))
+Counted.measures = 0
+for i in range(20):
+    surface.dispatch_mouse(MouseEvent("move", 40, 10 + i))
+check("pointer moves over a long list measure nothing (hit-testing uses the layout)",
+      Counted.measures == 0, Counted.measures)
+Counted.measures = 0
+paint(surface)
+check("a paint measures nothing (content_height is kept from the layout)", Counted.measures == 0, Counted.measures)
+
+view = ScrollView(Column(*[Box(50, 20) for _ in range(50)]))
+view.flex = 1
+themed = Surface(Column(view), theme=dataclasses.replace(T, row_h=10))
+themed.resize(200, 200)
+wheel(themed, 40, 40, -1)
+check("the wheel step follows the surface's theme (3 x its row_h)", view.offset == 30, view.offset)
 
 print()
 if failures:
