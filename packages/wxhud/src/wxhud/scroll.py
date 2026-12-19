@@ -4,6 +4,9 @@ Rects stay in surface coordinates: the child is laid out at `y - offset`, so
 hit-testing and events need no translation. The natural height of the view
 is zero — the viewport decides the height, never the content — so a scroll
 view in a column takes its flex share instead of swallowing the column.
+The content height is measured once per layout and kept: hit-testing and
+painting must not measure the content again (the least-CPU goal). The thumb
+lives in viewport coordinates, so a press compares its own local y.
 """
 
 from .painter import measuring_painter
@@ -22,7 +25,8 @@ class ScrollView(Widget):
         self.add(child)
         self.step = step
         self.offset = 0.0
-        self._grab = None  # grab offset inside the thumb, while dragging
+        self._grab = None    # grab offset inside the thumb, while dragging
+        self._content = 0.0  # the content height, kept from the layout
 
     @property
     def child(self):
@@ -34,21 +38,26 @@ class ScrollView(Widget):
 
     @property
     def content_height(self):
-        return self.child.measure(measuring_painter(), self.rect[2])[1]
+        return self._content
+
+    def _theme(self):
+        """The surface's theme, or the default when not attached."""
+        return self.surface.theme if self.surface is not None else DEFAULT_THEME
 
     def max_offset(self):
-        return max(0.0, self.content_height - self.rect[3])
+        return max(0.0, self._content - self.rect[3])
 
     def _step_px(self):
-        return self.step if self.step is not None else 3 * DEFAULT_THEME.row_h
+        return self.step if self.step is not None else 3 * self._theme().row_h
 
     def _thumb_len(self):
-        return max(self.THUMB_MIN, self.rect[3] * self.rect[3] / max(1.0, self.content_height))
+        return max(self.THUMB_MIN, self.rect[3] * self.rect[3] / max(1.0, self._content))
 
     def _free_track(self):
         return self.rect[3] - self._thumb_len()
 
     def _thumb_top(self):
+        """Viewport-relative, like the paint and the press test."""
         if self.max_offset() <= 0:
             return 0.0
         return self.offset / self.max_offset() * self._free_track()
@@ -64,7 +73,11 @@ class ScrollView(Widget):
 
     def layout(self, x, y, w, h):
         self.rect = (float(x), float(y), float(w), float(h))
-        self.child.layout(x, y - self.offset, w, max(h, self.content_height))
+        # The content height is measured once here and kept; content that
+        # shrank, or a viewport that grew, clamps the offset (no blank view).
+        self._content = self.child.measure(measuring_painter(self._theme()), w)[1]
+        self.offset = min(self.offset, self.max_offset())
+        self.child.layout(x, y - self.offset, w, max(h, self._content))
 
     def hit(self, x, y):
         if not contains(self.rect, x, y):
@@ -76,12 +89,16 @@ class ScrollView(Widget):
     def on_mouse(self, event):
         rx, ry, rw, rh = self.rect
         if event.kind == "wheel":
-            self.scroll_to(self.offset + (self._step_px() if event.wheel < 0
-                                          else -self._step_px()))
+            if self.max_offset() <= 0:
+                return False  # the content fits: the wheel goes on to the parent
+            # One event may carry several notches (a fast spin on Windows).
+            self.scroll_to(self.offset - event.wheel * self._step_px())
             return True
         if self._grab is not None:
             if event.kind == "move":
-                self.scroll_to((event.y - self._grab) / self._free_track() * self.max_offset())
+                free = self._free_track()
+                if free > 0:  # a viewport exactly THUMB_MIN tall has no track
+                    self.scroll_to((event.y - ry - self._grab) / free * self.max_offset())
                 return True
             if event.kind == "up":
                 self._grab = None
@@ -89,9 +106,10 @@ class ScrollView(Widget):
         if (event.kind == "down" and self.max_offset() > 0
                 and event.x >= rx + rw - self.THUMB_W):
             top = self._thumb_top()
-            if top <= event.y < top + self._thumb_len():
-                self._grab = event.y - top  # keep the grab offset while dragging
-            elif event.y < top:
+            local_y = event.y - ry  # the thumb lives in viewport coordinates
+            if top <= local_y < top + self._thumb_len():
+                self._grab = local_y - top  # keep the grab offset while dragging
+            elif local_y < top:
                 self.scroll_to(self.offset - rh)  # page up
             else:
                 self.scroll_to(self.offset + rh)  # page down
@@ -100,13 +118,13 @@ class ScrollView(Widget):
 
     def ensure_visible(self, rect):
         """Scroll as little as possible so `rect` (surface coordinates) is
-        inside the viewport: a widget below ends at the bottom edge, one
-        above at the top edge, a visible one never moves."""
+        inside the viewport: partly above goes to the top edge, partly
+        below to the bottom edge, a visible one never moves."""
         vy, vh = self.rect[1], self.rect[3]
         top, bottom = rect[1], rect[1] + rect[3]
         if top >= vy and bottom <= vy + vh:
             return
-        if bottom < vy:
+        if top < vy:
             self.scroll_to(self.offset + (top - vy))
         else:
             self.scroll_to(self.offset + (bottom - vy - vh))
@@ -117,4 +135,4 @@ class ScrollView(Widget):
         if self.max_offset() > 0:
             rx, ry, rw, _rh = self.rect
             painter.rect(rx + rw - self.THUMB_W, ry + self._thumb_top(),
-                         self.THUMB_W, self._thumb_len(), fill=DEFAULT_THEME.cyan)
+                         self.THUMB_W, self._thumb_len(), fill=painter.theme.cyan)

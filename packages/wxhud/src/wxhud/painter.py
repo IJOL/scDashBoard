@@ -63,6 +63,11 @@ class Painter:
         self._gc = None
         _LIVE.discard(self)
 
+    @property
+    def theme(self):
+        """The theme the painter draws with."""
+        return self._theme
+
     # -- fonts and measuring ----------------------------------------------------
 
     def _font(self, size, weight, colour):
