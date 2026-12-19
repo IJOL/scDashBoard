@@ -81,12 +81,18 @@ class Widget:
     # -- state --------------------------------------------------------------------
 
     def set_visible(self, visible):
-        self.visible = bool(visible)
-        self._notify_state()
+        visible = bool(visible)
+        if visible != self.visible:
+            self.visible = visible
+            self._notify_state()
+            self.invalidate()  # the look of what holds this rect changes
 
     def set_enabled(self, enabled):
-        self.enabled = bool(enabled)
-        self._notify_state()
+        enabled = bool(enabled)
+        if enabled != self.enabled:
+            self.enabled = enabled
+            self._notify_state()
+            self.invalidate()  # every widget draws its disabled look at half alpha
 
     def _notify_state(self):
         if self.surface is not None:
