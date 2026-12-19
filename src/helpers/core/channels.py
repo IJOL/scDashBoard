@@ -16,3 +16,7 @@ REALTIME_STATUS_CHANNEL = "realtime.status"
 # Game.log residual analyzer: events and the mission snapshot.
 GAMELOG_CHANNEL = "gamelog.event"
 GAMELOG_MISSION_CHANNEL = "gamelog.mission"
+
+# Capture player (helpers.services.capture): playing, paused, stopped,
+# position and speed of the capture being replayed into FRAME_CHANNEL.
+PLAYBACK_CHANNEL = "playback.status"

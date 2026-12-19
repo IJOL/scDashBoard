@@ -1,0 +1,217 @@
+r"""Regression tests for recording and playing captures inside the app.
+
+Run from the project root:  .venv\Scripts\python.exe tests\test_capture.py
+"""
+
+import datetime
+import json
+import sys
+import tempfile
+import time
+import types
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+failures = []
+
+
+def check(name, cond, detail=""):
+    print(("OK   " if cond else "FAIL ") + name + (f"  [{detail}]" if detail else ""))
+    if not cond:
+        failures.append(name)
+
+
+def wait_until(condition, timeout=3.0):
+    """Poll `condition` until it holds or `timeout` seconds pass; returns whether it held."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if condition():
+            return True
+        time.sleep(0.005)
+    return condition()
+
+
+class FakeBus:
+    """A synchronous bus: subscribers run inside publish(), on the caller's thread."""
+
+    def __init__(self):
+        self._subscribers = {}
+        self.published = []
+
+    def subscribe(self, channel, callback):
+        key = f"{channel}#{len(self._subscribers)}"
+        self._subscribers[key] = (channel, callback)
+        return key
+
+    def unsubscribe(self, key):
+        self._subscribers.pop(key, None)
+
+    def publish(self, channel, content, *args, **kwargs):
+        self.published.append((channel, content))
+        for subscribed, callback in list(self._subscribers.values()):
+            if subscribed == channel:
+                callback(types.SimpleNamespace(content=content))
+
+    def on(self, channel):
+        return [content for published, content in self.published if published == channel]
+
+
+# 1. names, folders and loading -----------------------------------------------------
+# 2026-12-19 (user): "la app tiene que tener un modo record y play igual que la
+# tool que has creado pero integrado en la app principal, grabar y reproducir".
+from helpers.core.channels import FRAME_CHANNEL, PLAYBACK_CHANNEL  # noqa: E402
+from helpers.services import capture  # noqa: E402
+
+check("capture names carry the date and time",
+      capture.capture_name(datetime.datetime(2026, 12, 19, 20, 5, 9)) == "20261219-200509.jsonl")
+check("from source, captures go to the repo's captures folder", capture.captures_dir() == ROOT / "captures")
+
+
+def frame(seq, state="GAME_STATE_IN_GAME", details=None, revision=None, tracked=True):
+    built = {"header": {"sequence": str(seq)}, "game": {"state": state}}
+    if tracked:
+        contract = {}
+        if details is not None:
+            contract["details"] = details
+        if revision is not None:
+            contract["revision"] = revision
+        built["actor"] = {"state": {"tracked_contract": contract}}
+    return built
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    damaged = Path(tmp) / "damaged.jsonl"
+    damaged.write_text("\n".join([
+        json.dumps({"t": 100.0, "frame": frame(1, "GAME_STATE_FRONT_END", tracked=False)}),
+        "",
+        '{"t": 101.0, "frame": {"header": {"seq',  # an app killed in the middle of a write
+        json.dumps({"t": 101.5, "frame": frame(2)}),
+        json.dumps({"no": "frame"}),
+        json.dumps({"t": "x", "frame": frame(3)}),
+    ]) + "\n", encoding="utf-8")
+    loaded = capture.load_capture(damaged)
+check("loading keeps the good lines and skips blank, broken and odd ones",
+      [f["header"]["sequence"] for _t, f in loaded] == ["1", "2"], loaded)
+
+# 2. the rules shared with the replay tool ----------------------------------------
+DETAILS = {"title": "Bounty Hunt", "objectives_completed": 0}
+records = [(0.0, frame(1, details=DETAILS, revision=7)), (1.0, frame(2, revision=7)), (2.0, frame(3, tracked=False))]
+seeded = capture.seeded_frame(records, 1)
+check("a frame without contract details gets the last ones seen before it",
+      seeded["actor"]["state"]["tracked_contract"].get("details") == DETAILS
+      and seeded["actor"]["state"]["tracked_contract"].get("revision") == 7)
+check("seeding never changes the loaded records", "details" not in records[1][1]["actor"]["state"]["tracked_contract"])
+check("a frame without a tracked contract is left as it is", capture.seeded_frame(records, 2) is records[2][1])
+check("a frame with its own details is left as it is", capture.seeded_frame(records, 0) is records[0][1])
+menu_then_game = [(0.0, frame(1, "GAME_STATE_FRONT_END", tracked=False)),
+                  (1.0, frame(2, "GAME_STATE_LOADING", tracked=False)), (2.0, frame(3))]
+check("playback starts at the first in-game frame", capture.first_in_game(menu_then_game) == 2)
+check("a capture with no in-game frame starts at its first frame", capture.first_in_game(menu_then_game[:2]) == 0)
+
+# 3. recording ---------------------------------------------------------------------
+bus = FakeBus()
+with tempfile.TemporaryDirectory() as tmp:
+    recorder = capture.CaptureRecorder(bus, folder=tmp, clock=lambda: 1234.5,
+                                       now=lambda: datetime.datetime(2026, 12, 19, 21, 0, 0))
+    path = recorder.start()
+    bus.publish(FRAME_CHANNEL, frame(1))
+    bus.publish(FRAME_CHANNEL, dict(frame(2), _replay=True))  # a replay is never recorded
+    bus.publish(FRAME_CHANNEL, frame(3))
+    written, count = recorder.stop()
+    lines = [json.loads(line) for line in Path(written).read_text(encoding="utf-8").splitlines()]
+    bus.publish(FRAME_CHANNEL, frame(4))  # after stop: nothing more
+    after = Path(written).read_text(encoding="utf-8").count("\n")
+check("a recording is a timestamped file in the captures folder",
+      path == written and Path(path).name == "20261219-210000.jsonl" and Path(path).parent == Path(tmp))
+check("each live frame becomes one line in the tools' format",
+      count == 2 and [line["frame"]["header"]["sequence"] for line in lines] == ["1", "3"]
+      and all(set(line) == {"t", "frame"} and line["t"] == 1234.5 for line in lines), lines)
+check("nothing is written after stop", after == 2 and not recorder.recording)
+
+
+class BrokenFile:
+    def write(self, text):
+        raise OSError("disk full")
+
+    def close(self):
+        pass
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    failing = capture.CaptureRecorder(bus, folder=tmp)
+    failing.start()
+    failing._handle = BrokenFile()  # the disk fails in the middle of a recording
+    try:
+        bus.publish(FRAME_CHANNEL, frame(5))
+        check("a failing write stops the recording and is reported, never raised",
+              not failing.recording and "disk full" in (failing.error or ""), failing.error)
+    except Exception as exc:
+        check("a failing write stops the recording and is reported, never raised", False, repr(exc))
+    failing.stop()
+
+# 4. playing ------------------------------------------------------------------------
+tape = [(10.0, frame(1, "GAME_STATE_FRONT_END", tracked=False)),
+        (10.001, frame(2, details=DETAILS, revision=3)),
+        (10.002, frame(3, revision=3)),
+        (10.003, frame(4, revision=3)),
+        (10.004, frame(5, revision=3))]
+bus = FakeBus()
+player = capture.CapturePlayer(bus, tape, "tape.jsonl")
+check("the duration and the start position come from the capture",
+      abs(player.duration() - 0.004) < 1e-9 and abs(player.position() - 0.001) < 1e-9)
+player.play()
+ended = wait_until(lambda: any(s.get("ended") for s in bus.on(PLAYBACK_CHANNEL)))
+frames = bus.on(FRAME_CHANNEL)
+check("playing publishes the capture from the first in-game frame to the end",
+      ended and [f["header"]["sequence"] for f in frames] == ["2", "3", "4", "5"],
+      [f["header"]["sequence"] for f in frames])
+check("every published frame is marked as a replay", all(f.get("_replay") is True for f in frames))
+last = bus.on(PLAYBACK_CHANNEL)[-1]
+check("at the end it pauses on the last frame",
+      last["state"] == "paused" and last["ended"] and last["file"] == "tape.jsonl", last)
+player.seek(0.002)  # back to frame 3, which has no details of its own
+wait_until(lambda: bus.on(FRAME_CHANNEL)[-1]["header"]["sequence"] == "3")
+jumped = bus.on(FRAME_CHANNEL)[-1]
+check("a seek publishes the frame at that point, with the contract details seeded",
+      jumped["header"]["sequence"] == "3" and jumped["actor"]["state"]["tracked_contract"].get("details") == DETAILS
+      and jumped.get("_replay") is True, jumped)
+player.stop()
+check("stop ends the player thread", wait_until(lambda: not player.alive()))
+check("stop is announced", bus.on(PLAYBACK_CHANNEL)[-1]["state"] == "stopped")
+count_after_stop = len(bus.on(FRAME_CHANNEL))
+time.sleep(0.05)
+check("nothing is published after stop", len(bus.on(FRAME_CHANNEL)) == count_after_stop)
+
+slow = [(0.0, frame(1)), (30.0, frame(2)), (60.0, frame(3))]
+bus = FakeBus()
+paced = capture.CapturePlayer(bus, slow, "slow.jsonl")
+check("the delay to the next frame is the recorded gap", paced.next_delay() == 30.0)
+paced.set_speed(4)
+check("the speed divides the delay", paced.next_delay() == 7.5)
+paced.set_speed(5)
+check("only 1x, 2x and 4x are speeds: 5 becomes 4", paced.speed() == 4.0)
+paced.play()
+wait_until(lambda: len(bus.on(FRAME_CHANNEL)) == 1)
+paced.pause()
+check("pause is announced", wait_until(lambda: bus.on(PLAYBACK_CHANNEL)[-1]["state"] == "paused"))
+paced.seek(59.0)  # a seek while paused shows the frame at that point and stays paused
+check("a seek while paused shows that point and stays paused",
+      wait_until(lambda: bus.on(FRAME_CHANNEL)[-1]["header"]["sequence"] == "2")
+      and bus.on(PLAYBACK_CHANNEL)[-1]["state"] == "paused")
+paced.stop()
+check("a paused player stops too", wait_until(lambda: not paced.alive()))
+empty = capture.CapturePlayer(FakeBus(), [], "empty.jsonl")
+try:
+    empty.play()
+    empty.stop()
+    check("an empty capture plays nothing and never raises", wait_until(lambda: not empty.alive()))
+except Exception as exc:
+    check("an empty capture plays nothing and never raises", False, repr(exc))
+
+print()
+if failures:
+    print(f"FAILURES: {len(failures)}: " + ", ".join(failures))
+    sys.exit(1)
+print("FAILURES: none")

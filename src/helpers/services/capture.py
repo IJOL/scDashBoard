@@ -1,0 +1,351 @@
+"""Captures: recording the telemetry the app receives, and playing it back.
+
+2026-12-19 (user): "la app tiene que tener un modo record y play igual que la
+tool que has creado pero integrado en la app principal, grabar y
+reproducir". A capture holds one JSON line per frame,
+``{"t": <unix seconds>, "frame": {...}}`` — the format of
+tools/record_telemetry.py — so the tools and the app play each other's
+recordings. The rules shared with tools/replay_server.py live here.
+
+- CaptureRecorder writes every live frame the bus carries to a timestamped
+  file; a replayed frame is never recorded.
+- CapturePlayer publishes a capture's frames on the frame channel, as the
+  game would, with their recorded timing divided by the speed, from the
+  first in-game frame; it pauses, seeks and pauses at the end. Every frame
+  it publishes carries ``"_replay": true``; its state goes on
+  PLAYBACK_CHANNEL.
+"""
+
+import bisect
+import copy
+import datetime
+import json
+import logging
+import threading
+import time
+from pathlib import Path
+
+from ..core.channels import FRAME_CHANNEL, PLAYBACK_CHANNEL
+from ..core.paths import app_dir, is_frozen
+
+log = logging.getLogger(__name__)
+
+REPLAY_KEY = "_replay"
+SPEEDS = (1.0, 2.0, 4.0)
+DEFAULT_GAP_S = 0.05      # between two records with the same timestamp
+STATUS_EVERY_S = 0.25     # how often the position reaches the time bar
+
+
+# --- the format and the rules shared with the replay tool ------------------------
+
+def captures_dir() -> Path:
+    """Where captures go: next to the exe when frozen, the repo's captures/ from source."""
+    return app_dir() / "captures" if is_frozen() else app_dir().parent / "captures"
+
+
+def capture_name(now: datetime.datetime) -> str:
+    return now.strftime("%Y%m%d-%H%M%S") + ".jsonl"
+
+
+def load_capture(path) -> list:
+    """[(t, frame)] from a capture. Blank lines, broken JSON (a recording cut
+    by a crash ends with a half-written line), lines without a frame and
+    timestamps that are not numbers are skipped."""
+    records = []
+    skipped = 0
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                entry = json.loads(line)
+                frame, t = entry["frame"], float(entry["t"])
+            except (ValueError, TypeError, KeyError):
+                skipped += 1
+                continue
+            if isinstance(frame, dict):
+                records.append((t, frame))
+            else:
+                skipped += 1
+    if skipped:
+        log.warning("capture %s: skipped %d unreadable line(s)", Path(path).name, skipped)
+    return records
+
+
+def _tracked(frame: dict):
+    return ((frame.get("actor") or {}).get("state") or {}).get("tracked_contract")
+
+
+def seeded_frame(records, index: int) -> dict:
+    """Frame `index` as a client connected all along would see it.
+
+    The game sends ActorContract.details only when the revision changes, so a
+    replay that starts or jumps mid-capture would show "No mission" until the
+    next change. When the frame's tracked contract lacks details, the last
+    ones seen before it are copied in (review item 41). Returns a copy when
+    it seeds; the records themselves are never changed.
+    """
+    frame = records[index][1]
+    tracked = _tracked(frame)
+    if tracked is None or "details" in tracked:
+        return frame
+    seed = None
+    for _t, earlier in records[:index]:
+        earlier_tracked = _tracked(earlier) or {}
+        if earlier_tracked.get("details"):
+            seed = earlier_tracked
+    if seed is None:
+        return frame
+    frame = copy.deepcopy(frame)
+    tracked = _tracked(frame)
+    tracked["details"] = seed["details"]
+    tracked["revision"] = seed.get("revision")
+    return frame
+
+
+def apply_start_offset(records, start_seconds):
+    """The tool's --start-seconds: drop the records before the offset and seed
+    the first kept one. Returns (records, seeded)."""
+    if start_seconds <= 0 or not records:
+        return records, False
+    base = records[0][0]
+    cut = next((i for i, record in enumerate(records) if record[0] - base >= start_seconds), len(records))
+    if cut >= len(records):
+        return [], False
+    first = seeded_frame(records, cut)
+    return [(records[cut][0], first)] + records[cut + 1:], first is not records[cut][1]
+
+
+def first_in_game(records) -> int:
+    """Index of the first frame with the game loaded (menus and loading
+    skipped), or 0 when the capture has none."""
+    return next((i for i, (_t, frame) in enumerate(records)
+                 if (frame.get("game") or {}).get("state") == "GAME_STATE_IN_GAME"), 0)
+
+
+# --- recording ----------------------------------------------------------------------
+
+class CaptureRecorder:
+    """Writes every live frame the bus carries to a capture file."""
+
+    def __init__(self, bus, folder=None, clock=time.time, now=datetime.datetime.now):
+        self._bus = bus
+        self._folder = folder
+        self._clock = clock
+        self._now = now
+        self._lock = threading.Lock()
+        self._handle = None
+        self._subscription = None
+        self.path = None
+        self.frames = 0
+        self.error = None
+
+    @property
+    def recording(self) -> bool:
+        return self._handle is not None
+
+    def start(self) -> Path:
+        """Open a new capture and record from now on. Raises OSError when the
+        file cannot be created."""
+        with self._lock:
+            if self._handle is not None:
+                return self.path
+            folder = Path(self._folder) if self._folder else captures_dir()
+            folder.mkdir(parents=True, exist_ok=True)
+            path = folder / capture_name(self._now())
+            self._handle = open(path, "w", encoding="utf-8")
+            self.path, self.frames, self.error = path, 0, None
+        self._subscription = self._bus.subscribe(FRAME_CHANNEL, self._on_frame)
+        log.info("recording to %s", self.path)
+        return self.path
+
+    def stop(self):
+        """Stop recording; returns (path, frames written)."""
+        if self._subscription is not None:
+            self._bus.unsubscribe(self._subscription)
+            self._subscription = None
+        with self._lock:
+            self._close_locked()
+            return self.path, self.frames
+
+    def _on_frame(self, message):
+        frame = message.content
+        if not isinstance(frame, dict) or frame.get(REPLAY_KEY):
+            return  # a replay is never recorded
+        line = json.dumps({"t": self._clock(), "frame": frame}, separators=(",", ":"))
+        with self._lock:
+            if self._handle is None:
+                return
+            try:
+                self._handle.write(line + "\n")
+                self.frames += 1
+            except OSError as exc:
+                self.error = str(exc)
+                log.warning("recording stopped: %s", exc)
+                self._close_locked()
+
+    def _close_locked(self):
+        if self._handle is not None:
+            try:
+                self._handle.close()
+            except OSError:
+                pass
+            self._handle = None
+
+
+# --- playing ------------------------------------------------------------------------
+
+class CapturePlayer:
+    """Publishes a capture's frames on the frame channel, as the game would."""
+
+    def __init__(self, bus, records, name: str):
+        self._bus = bus
+        self._records = records
+        self._times = [t for t, _frame in records]
+        self._name = name
+        self._base = records[0][0] if records else 0.0
+        self._cond = threading.Condition()
+        self._index = first_in_game(records)
+        self._speed = 1.0
+        self._paused = False
+        self._ended = False
+        self._stopped = False
+        self._seek_to = None      # an index to jump to, set by seek()
+        self._thread = None
+        self._last_status_at = 0.0
+
+    # -- what the controls read ------------------------------------------------
+
+    def duration(self) -> float:
+        return self._records[-1][0] - self._base if self._records else 0.0
+
+    def position(self) -> float:
+        if not self._records:
+            return 0.0
+        return self._records[min(self._index, len(self._records) - 1)][0] - self._base
+
+    def speed(self) -> float:
+        return self._speed
+
+    def alive(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
+    def next_delay(self) -> float:
+        """Seconds until the next frame at the current speed."""
+        if self._index + 1 >= len(self._records):
+            return 0.0
+        gap = self._records[self._index + 1][0] - self._records[self._index][0]
+        return (gap if gap > 0 else DEFAULT_GAP_S) / self._speed
+
+    # -- the controls -------------------------------------------------------------
+
+    def play(self):
+        if self._thread is not None:
+            return
+        self._thread = threading.Thread(target=self._run, name="capture-player", daemon=True)
+        self._thread.start()
+
+    def pause(self):
+        with self._cond:
+            self._paused = True
+            self._cond.notify_all()
+        self._status(force=True)
+
+    def resume(self):
+        with self._cond:
+            if self._ended:
+                return  # at the end: seek back first
+            self._paused = False
+            self._cond.notify_all()
+        self._status(force=True)
+
+    def set_speed(self, speed: float):
+        """1x, 2x or 4x; any other value picks the nearest of them."""
+        with self._cond:
+            self._speed = min(SPEEDS, key=lambda allowed: abs(allowed - float(speed)))
+            self._cond.notify_all()
+        self._status(force=True)
+
+    def seek(self, seconds: float):
+        """Jump to `seconds` into the capture: the frame that was on screen at
+        that moment, the last one recorded at or before it."""
+        if not self._records:
+            return
+        target = self._base + max(0.0, float(seconds))
+        index = max(0, bisect.bisect_right(self._times, target) - 1)
+        with self._cond:
+            self._seek_to = index
+            self._cond.notify_all()
+
+    def stop(self):
+        with self._cond:
+            self._stopped = True
+            self._cond.notify_all()
+        thread = self._thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(5.0)
+
+    # -- the thread ---------------------------------------------------------------
+
+    def _run(self):
+        if self._records:
+            self._publish(seed=True)
+        else:
+            self._ended = self._paused = True
+        while True:
+            with self._cond:
+                while (self._paused or self._ended) and not self._stopped and self._seek_to is None:
+                    self._cond.wait()
+                if self._stopped:
+                    break
+                if self._seek_to is not None:
+                    self._index, self._seek_to = self._seek_to, None
+                    self._ended = False
+                    jumped = True
+                else:
+                    jumped = False
+                    delay = self.next_delay()
+            if jumped:
+                self._publish(seed=True)
+                continue
+            with self._cond:
+                interrupted = self._cond.wait_for(
+                    lambda: self._stopped or self._paused or self._seek_to is not None, timeout=delay)
+            if interrupted:
+                continue
+            self._advance()
+        self._status(force=True, state="stopped")
+
+    def _advance(self):
+        with self._cond:
+            if self._index + 1 >= len(self._records):
+                self._ended = self._paused = True
+            else:
+                self._index += 1
+        if self._ended:
+            self._status(force=True)
+        else:
+            self._publish(seed=False)
+
+    def _publish(self, seed: bool):
+        frame = seeded_frame(self._records, self._index) if seed else self._records[self._index][1]
+        self._bus.publish(FRAME_CHANNEL, dict(frame, **{REPLAY_KEY: True}))
+        if self._index + 1 >= len(self._records):
+            with self._cond:
+                self._ended = self._paused = True
+            self._status(force=True)
+        else:
+            self._status(force=seed)
+
+    def _status(self, force=False, state=None):
+        now = time.monotonic()
+        if not force and now - self._last_status_at < STATUS_EVERY_S:
+            return
+        self._last_status_at = now
+        if state is None:
+            state = "paused" if self._paused or self._ended else "playing"
+        self._bus.publish(PLAYBACK_CHANNEL, {
+            "state": state, "file": self._name, "position_s": round(self.position(), 3),
+            "duration_s": round(self.duration(), 3), "speed": self._speed, "ended": self._ended,
+        })

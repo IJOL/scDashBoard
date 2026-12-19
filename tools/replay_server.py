@@ -39,6 +39,10 @@ from google.protobuf.json_format import ParseDict  # noqa: E402
 
 from sc.game.telemetry.v1 import api_pb2, api_pb2_grpc  # noqa: E402
 
+# The capture format and the start-offset seeding are shared with the app's
+# own player (helpers.services.capture); this tool only serves them over gRPC.
+from helpers.services.capture import apply_start_offset, load_capture  # noqa: E402
+
 DEFAULT_GAP_S = 0.05  # used when two records carry the same timestamp
 
 # float32 maximum. MessageToDict writes float32 values with the shortest text
@@ -63,52 +67,6 @@ def frame_to_response(frame: dict) -> api_pb2.TelemetryStreamResponse:
     response = api_pb2.TelemetryStreamResponse()
     ParseDict(clamp_floats(frame), response, ignore_unknown_fields=True)
     return response
-
-
-def load_capture(path: Path):
-    """Return [(t, frame_dict), ...] with t the arrival timestamp in seconds."""
-    records = []
-    with open(path, encoding="utf-8") as handle:
-        for line in handle:
-            line = line.strip()
-            if not line:
-                continue
-            entry = json.loads(line)
-            if "frame" in entry:
-                records.append((float(entry["t"]), entry["frame"]))
-    return records
-
-
-def apply_start_offset(records, start_seconds):
-    """Drop the records before `start_seconds` and seed the first kept one.
-
-    The game sends ActorContract.details only when the revision changes, so
-    a replay that starts mid-capture would show "No mission" until the next
-    revision change. Seeding the first replayed frame with the last details
-    seen before the offset (same revision) makes it behave like a client
-    that has been connected all along (review item 41). Returns
-    (records, seeded).
-    """
-    if start_seconds <= 0:
-        return records, False
-    base = records[0][0]
-    cut = next((i for i, r in enumerate(records) if r[0] - base >= start_seconds),
-               len(records))
-    kept = records[cut:]
-    if not kept:
-        return kept, False
-    seed = None
-    for _t, frame in records[:cut]:
-        tracked = ((frame.get("actor") or {}).get("state") or {}).get("tracked_contract") or {}
-        if tracked.get("details"):
-            seed = tracked
-    state = (kept[0][1].get("actor") or {}).get("state") or {}
-    tracked = state.get("tracked_contract")
-    if seed and tracked is not None and "details" not in tracked:
-        tracked["details"] = seed["details"]
-        tracked["revision"] = seed.get("revision")
-        return kept, True
-    return kept, False
 
 
 class ReplayServicer(api_pb2_grpc.GameTelemetryServiceServicer):
