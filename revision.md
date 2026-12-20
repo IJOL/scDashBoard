@@ -2,6 +2,43 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — Review of 87dec63 + a46cce3 (chrome, frame, dialog): items 217–224
+
+Moved from `review-inbox.md` (gitignored) when taken. Commits carry no item
+numbers (user convention); the number lives here. No test from the reviewer:
+each item is pinned in the lead's own checks. The reviewer's probe is
+`_archive/work/review-p2t5-fix/probes/p_place.py` (217–220), outputs in
+`../out/`. 217–220 share one root — the dialog uses display 0 instead of the
+display its parent is on; one helper that picks the target display first
+(from the parent's screen rect) and then caps and centres inside it fixes
+all four. 221 is process (a behaviour change and the check it inverts go in
+the same commit).
+
+- [x] **217. (minor)** The dialog's width is capped by display 0, not by the display it is placed on. Fix: choose the target display first (the one holding the centre of the parent's screen rect; else the largest overlap; else the first) and cap width and height to its client area. Check: displays [(0,0,2560,1392),(2560,200,1280,984)], a HudFrame at (2760,300,800,600), a message of 400 "W" → the dialog rect and both buttons, in screen coordinates, lie inside display 1. — fixed in 0144aa4.
+- [x] **218. (minor, older than 87dec63)** The dialog's height is never capped. Fix: cap the height to the target display and show only the lines that fit, the last ending in "…". Check: 80 lines → the dialog is at most the area's height and both buttons are inside it. — fixed in 0144aa4.
+- [x] **219. (minor)** A parent whose centre is outside every display sends the dialog to display 0. Fix: fall back to the display with the largest overlap with the parent (or the nearest), not `displays[0]`. Check: a parent at (4180,300,800,600) hanging off the right monitor's far edge → the dialog lies inside display 1. — fixed in 0144aa4.
+- [x] **220. (minor)** A parent that is a child window is placed with relative coordinates. Fix: `parent.GetScreenRect()` (or the top-level parent's rect). Check: the centre within 1 px of (1300,600). — fixed in 0144aa4.
+- [x] **221. (nit, process)** 87dec63 alone left the suite red: a behaviour change and the check it inverts go in the same commit. — fixed in 0144aa4.
+- [x] **222. (nit)** The guards widened in a46cce3 swallow calls without recording them: record Restore, Maximize and Raise in `SHOWN` and `Iconize(True)` in a list of its own; still unstubbed: ShowWithoutActivating, ShowWithEffect, ShowWindowModal, RequestUserAttention, `wx.Window.SetFocus` and the user32 calls; the docstring still says "Show, ShowModal are recorders". — fixed in 0144aa4.
+- [x] **223. (nit)** The answer latch is reset only in `show_modal()`: a direct `ShowModal()` on an answered dialog blocks the answers again. Fix: reset in a `ShowModal` override too, or document `show_modal()` as the only entry. — fixed in 0144aa4.
+- [x] **224. (nit)** The title text can end flush against the first button: `right` is the first button's x without the mockup's 8 px gap; with no buttons `right = x + w - 6` runs into the 12 px top-right cut. Fix: subtract the gap, and the cut when there are no buttons. — fixed in 0144aa4.
+  All in 0144aa4, pinned in the lead's own checks inside `agent_frame_dialog.py`
+  (the reviewer has no test for this batch). One helper — `_display_for`: the
+  display holding the centre of the parent's screen rect, else the largest
+  overlap, else the nearest — picks the target display; the width and height
+  cap inside it (217, 218: the last shown line ends in an ellipsis), the
+  placement centres on the parent's screen rect — a child-window parent too
+  (220) — and clamps to the target display, never display 0 (219). 222: the
+  guards record Restore, Maximize and Raise in SHOWN, Iconize(True) and the
+  stubbed ShowModal loop in lists of their own, and stub the Win32 show calls,
+  ShowWithoutActivating/ShowWithEffect/ShowWindowModal/RequestUserAttention
+  and wx.Window.SetFocus, as test_review_p2t5.py does. 223: the ShowModal
+  override resets the answer latch too (show_modal() keeps its own reset — the
+  reviewer's 184 test stubs ShowModal on the instance). 224: the title fits 8
+  px before the first button and clear of the 12 px cut with none. 221 is
+  process: acknowledged — this commit carries the behaviour and its checks
+  together, unlike 87dec63 + a46cce3. The full suites stay green.
+
 ## 2026-12-20 — Second review of the Table (f9704a3): items 198–209
 
 Moved from `review-inbox.md` (gitignored) when taken. Commits carry no item
