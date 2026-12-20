@@ -31,7 +31,8 @@ Rules these checks pin, beyond the plan's list:
   printable characters come from EVT_CHAR as KeyEvent("char", mods, char).
 - The gallery (`packages/wxhud/examples/gallery.py`) shows nothing when it
   is imported: `make_frame()` builds its framed wx.Frame, laid out but not
-  shown, holding a SurfaceWindow whose root is a Tabs, with every widget
+  shown, holding a SurfaceWindow whose tree holds a Tabs (its root in plan
+  1, inside the HudFrame's Chrome since plan 2 task 6), with every widget
   kind of the plan in it (a disabled Button among them); running the file
   calls `make_frame()`, shows the frame and runs the app.
 - Nothing here ever shows a window: frames are created, driven through
@@ -310,8 +311,9 @@ if gallery_path.exists():
         FRAMES.append(frame)
         check("make_frame() returns a wx.Frame, not shown", isinstance(frame, wx.Frame) and not frame.IsShown())
         hosts = [child for child in wx_descendants(frame) if isinstance(child, SurfaceWindow)]
-        check("... holding a SurfaceWindow whose root is a Tabs",
-              len(hosts) == 1 and isinstance(hosts[0].surface.root, Tabs), hosts)
+        check("... holding a SurfaceWindow whose tree holds a Tabs",
+              len(hosts) == 1 and any(isinstance(w, Tabs) for w in descendants(hosts[0].surface.root)),
+              hosts)
         if hosts:
             kinds = {type(widget) for widget in descendants(hosts[0].surface.root)}
             wanted = {Label, Note, StatusDot, Bar, Button, Toggle, Segmented, Section, ScrollView}
