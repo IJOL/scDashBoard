@@ -711,6 +711,22 @@ class Table(_Themed):
             self.remove(field)  # the surface drops the focus it held
         self.invalidate()
 
+    def remove(self, widget):
+        """Detach `widget`: the rename field is an overlay with no layout
+        effect, so it leaves cheaply — the table's own rect repaints and no
+        relayout runs (item 269); every other child is a structural removal,
+        which Widget.remove relays out and repaints. The field is matched by
+        its type, not by this table's current rename: _end_rename clears the
+        field before removing it."""
+        if isinstance(widget, _RenameField) and any(c is widget for c in self.children):
+            self.children = [child for child in self.children if child is not widget]
+            widget.parent = None
+            self.invalidate()
+            if widget.surface is not None:
+                widget.surface._widget_state_changed(widget)
+            return
+        super().remove(widget)
+
     def _place_rename_field(self):
         """The rename field over its row's rename column cell: the cell's
         own text is not drawn under it."""
