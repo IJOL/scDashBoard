@@ -8,7 +8,8 @@ Piece 2 of the design in `docs/superpowers/specs/2026-12-19-piece2-wxhud-design.
 The plan `docs/superpowers/plans/2026-12-19-wxhud-core.md` builds it in six
 tasks; the package provides the theme, the painter and offscreen rendering,
 the widget tree and the surface, the stacks and the scroll view, the widgets
-and the containers, and the window adapter.
+and the containers, the window chrome, the frame and the dialog, and the
+window adapter.
 
 ## Layout
 
@@ -25,6 +26,16 @@ packages/wxhud/
     scroll.py           the vertical scroll view
     widgets.py          the simple widgets (the list below)
     containers.py       Tabs and Section
+    icons.py            the icon glyphs as path data
+    clipboard.py        the clipboard helpers (paste, copy)
+    textfield.py        TextField: caret, selection, masked mode
+    pathfield.py        PathField: a text field with a folder button
+    slider.py           Slider: the 0..1 press-drag-release bar
+    table.py            Table and TableColumn: the capture table
+    chrome.py           Chrome: the drawn window chrome around a tree
+    frame.py            HudFrame: the borderless main-window frame
+    dialog.py           ConfirmDialog and confirm(): the modal confirm
+    tray.py             TrayIcon and MenuItem: the tray icon
     window.py           SurfaceWindow, the wx window adapter
     testing.py          headless helpers: offscreen render, pixel reads, input
   examples/
@@ -58,6 +69,11 @@ packages/wxhud/
 - `Column`, `Row` — the stacks; `Spacer` — fixed empty space between widgets.
 - `ScrollView` — a vertical scroll view: wheel, thumb drag, track click.
 - `SurfaceWindow` — the wx window that hosts and paints a widget tree (below).
+- `Chrome` — the drawn window chrome: cut corners, title row, status dot, icon buttons.
+- `HudFrame` — the borderless main window: the chrome around a tree, the native caption stripped, drag to move.
+- `ConfirmDialog` — the modal confirm: a message, Cancel and OK; `confirm()` builds one, shows it and returns the answer.
+- `TrayIcon` — the tray icon: a tooltip, a menu built fresh from items, a left click, balloons.
+- `MenuItem` — one tray-menu entry: label, callback, check state, enabled.
 
 ## Running the tests
 
@@ -102,6 +118,8 @@ From the repository root, with the project virtual environment:
 .venv\Scripts\python.exe -B packages\wxhud\tests\agent_exceptions2.py
 .venv\Scripts\python.exe -B packages\wxhud\tests\test_review_p2t4b.py
 .venv\Scripts\python.exe -B packages\wxhud\tests\agent_table2.py
+.venv\Scripts\python.exe -B packages\wxhud\tests\test_tray_gallery.py
+.venv\Scripts\python.exe -B packages\wxhud\tests\agent_t6.py
 ```
 
 Each test inserts `packages/wxhud/src` on `sys.path`, so no install is needed

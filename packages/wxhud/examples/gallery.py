@@ -1,4 +1,4 @@
-"""wxhud gallery: every widget of the toolkit in one framed window.
+"""wxhud gallery: every widget of the toolkit in one HudFrame.
 
 A plain script, run by hand with the project venv from the repository root:
 
@@ -19,8 +19,10 @@ if str(_SRC) not in sys.path:
 
 import wx  # noqa: E402
 
-from wxhud import (Bar, Button, Label, Note, Section, Segmented, StatusDot,  # noqa: E402
-                   SurfaceWindow, Tabs, Toggle)
+import wxhud  # noqa: E402
+from wxhud import (Bar, Button, HudFrame, Label, Note, PathField, Section,  # noqa: E402
+                   Segmented, Slider, StatusDot, Table, TableColumn, Tabs, TextField,
+                   Toggle)
 from wxhud.layout import Column, Row, Spacer  # noqa: E402
 from wxhud.scroll import ScrollView  # noqa: E402
 
@@ -88,13 +90,56 @@ def _settings_page():
     )
 
 
+def _input_page():
+    """INPUT: the text fields, the path field and the slider as a time bar."""
+    return Column(
+        Label("Input", upper=True, weight=700),
+        Label("Target name"),
+        TextField("BOEY-9"),
+        Spacer(h=6),
+        Label("Access key"),
+        TextField("s3cret", masked=True),
+        Spacer(h=6),
+        Label("Capture folder"),
+        PathField("C:\\Users\\nacho\\Videos"),
+        Spacer(h=6),
+        Label("Playback position"),
+        Slider(0.35),
+        padding=12,
+        gap=6,
+    )
+
+
 def _captures_page():
-    """CAPTURES: a scroll view over a long column of log lines."""
+    """CAPTURES: the sample capture table with its actions, over the log
+    scroll view. Delete asks through wxhud.confirm — the module's attribute
+    at call time — and a False answer keeps the row."""
+    rows = [("cap-01", ["cap-01", "128 MB", "2026-12-20"]),
+            ("cap-02", ["cap-02", "256 MB", "2026-12-20"]),
+            ("cap-03", ["cap-03", "64 MB", "2026-12-19"])]
+
+    def _play(key):
+        print("[gallery] play " + str(key))
+
+    def _rename(key):
+        table.start_rename(key)
+
+    def _delete(key):
+        nonlocal rows
+        if wxhud.confirm(None, "Delete capture",
+                         "Delete " + str(key) + "? This cannot be undone.", danger=True):
+            rows = [row for row in rows if row[0] != key]
+            table.set_rows(rows)
+
+    table = Table([TableColumn("Capture", 120), TableColumn("Size", 80), TableColumn("Date", 100)],
+                  rows=rows, actions=[("play", _play), ("rename", _rename), ("delete", _delete)])
     view = ScrollView(Column(*[Label("capture %02d ok" % i) for i in range(30)],
                              gap=4, padding=4))
     view.flex = 1  # the view takes the leftover height, never its content
     return Column(
         Label("Captures", upper=True, weight=700),
+        table,
+        Spacer(h=6),
         view,
         padding=12,
         gap=6,
@@ -102,17 +147,14 @@ def _captures_page():
 
 
 def make_frame():
-    """Build (do not show) the gallery frame: one SurfaceWindow hosting a
-    three-page Tabs, inside a sizer, laid out so it has a real size."""
+    """Build (do not show) the gallery frame: a HudFrame hosting the plan 1
+    tabs plus the new widgets, laid out so it has a real size."""
     _ensure_app()  # a wx.Window needs an app; __main__ creates one too
-    frame = wx.Frame(None, title="wxhud gallery")
-    frame.SetSize((560, 460))
     root = Tabs([("STATUS", _status_page()),
                  ("SETTINGS", _settings_page()),
+                 ("INPUT", _input_page()),
                  ("CAPTURES", _captures_page())])
-    sizer = wx.BoxSizer(wx.VERTICAL)
-    sizer.Add(SurfaceWindow(frame, root), 1, wx.EXPAND)
-    frame.SetSizer(sizer)
+    frame = HudFrame("wxhud gallery", root, size=(560, 460), min_size=(400, 320))
     frame.Layout()  # give the SurfaceWindow its real client size
     return frame
 
