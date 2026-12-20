@@ -67,9 +67,30 @@ def _check_keys(rows):
         raise ValueError("duplicate row keys")
 
 
+# The fitted cell texts, cached per text, room, size, renderer and weight:
+# every paint measured them again (item 208).
+_FITTED = {}
+
+
+def _fitted_cell(painter, text, room, size, weight=400):
+    """The text fitted to its room, cached: the fit is a pure function of
+    text, room, size, renderer and weight."""
+    key = (text, room, size, painter.renderer, weight)
+    fitted = _FITTED.get(key)
+    if fitted is None:
+        fitted = _FITTED[key] = painter.fit(text, size, room, weight)
+    return fitted
+
+
 def _same_cell(a, b):
     """Cell equality: two NaNs are the same no-fill value, so an identical
-    update of a NaN bar changes nothing."""
+    update of a NaN bar changes nothing — and a (value, colour) pair
+    compares element by element, so a NaN bar in pair form still compares
+    equal to itself (item 206)."""
+    if isinstance(a, tuple) or isinstance(b, tuple):
+        if not (isinstance(a, tuple) and isinstance(b, tuple)):
+            return False
+        return len(a) == len(b) and all(_same_cell(x, y) for x, y in zip(a, b))
     if isinstance(a, float) and isinstance(b, float) and a != a and b != b:
         return True
     return a == b
@@ -204,14 +225,29 @@ class Table(_Themed):
     def focus_rect(self):
         """What a focus of this table wants brought into view: nothing while
         the press that brought it owns the pointer — the rows must not move
-        under it — otherwise the selected row's rect, so a Tab into the table
-        brings its selection into view."""
+        under it (item 165); the selected row's rect otherwise; with no
+        selection, the header plus the first row — enough for an enclosing
+        view to bring the table in, which the table's own ensure_visible
+        leaves alone (item 199)."""
         if self.pressed:
             return None
         index = self._index_of(self._selected)
         if index is None:
-            return None
+            x, y, w, _h = self.rect
+            return (x, y, w, HEADER + ROW)
         return self._row_rect(index)
+
+    def hit(self, x, y):
+        """The deepest shown widget containing the point. The rename field
+        is hit only inside the rows' viewport: clipped out of it — over the
+        header band — it takes no press (item 207)."""
+        if not self.contains(x, y):
+            return None
+        field = self._rename_field
+        if (field is not None and field.is_shown() and field.contains(x, y)
+                and self._view_top() <= y < self._view_bottom()):
+            return field
+        return self
 
     # -- geometry ------------------------------------------------------------------
 
@@ -247,6 +283,19 @@ class Table(_Themed):
 
     def _clamp_scroll(self):
         self._scroll_y = min(max(0.0, self._scroll_y), self._max_scroll())
+
+    def _set_scroll(self, value):
+        """The one scroll setter: clamp, place the rename field, refresh the
+        hover and invalidate the whole table. Every scroll goes through it,
+        so the screen always matches the model — a scroll that changed
+        nothing repaints nothing (items 198, 200)."""
+        clamped = min(max(0.0, float(value)), self._max_scroll())
+        if clamped == self._scroll_y:
+            return
+        self._scroll_y = clamped
+        self._place_rename_field()
+        self._refresh_hover()
+        self.invalidate()
 
     def _row_rect(self, index):
         x, y, w, _h = self.rect
@@ -339,17 +388,28 @@ class Table(_Themed):
             self.on_select(self._selected)
 
     def _ensure_row_visible(self, index):
-        """Scroll by the smallest amount that keeps row `index` fully inside
-        the viewport."""
+        """Scroll by the smallest amount that keeps row `index` inside the
+        viewport. A table taller than its room and with nothing to scroll
+        itself hands the row's rect up the ensure walk to an enclosing
+        scroll view (item 209)."""
         if index is None:
             return
         viewport = max(0.0, self.rect[3] - HEADER)
         top = index * ROW - self._scroll_y
         if top < 0:
-            self._scroll_y = float(index * ROW)
+            self._set_scroll(float(index * ROW))
         elif top + ROW > viewport:
-            self._scroll_y = float((index + 1) * ROW - viewport)
-        self._clamp_scroll()
+            self._set_scroll(float((index + 1) * ROW - viewport))
+        elif self._max_scroll() <= 0:
+            # the table itself cannot scroll: an enclosing scroll view
+            # brings the row into view instead
+            row_rect = self._row_rect(index)
+            node = self.parent
+            while node is not None:
+                ensure = getattr(node, "ensure_visible", None)
+                if ensure is not None:
+                    ensure(row_rect)
+                node = node.parent
 
     def _ensure_selected_visible(self):
         self._ensure_row_visible(self._index_of(self._selected))
@@ -358,17 +418,18 @@ class Table(_Themed):
 
     def ensure_visible(self, rect):
         """The surface brings a focused descendant into view: scroll the
-        rows until its rect is inside the viewport, by as little as possible."""
+        rows until its rect is inside the viewport, by as little as possible.
+        A rect reaching the table's top is the no-selection focus rect — for
+        an enclosing view: the table's own rows do not move (item 199)."""
         if not self._rows:
             return
         _rx, ry, _rw, rh = rect
+        if ry <= self.rect[1]:
+            return  # an enclosing view's rect, not a row to bring in
         if ry < self._view_top():
-            self._scroll_y -= self._view_top() - ry
+            self._set_scroll(self._scroll_y - (self._view_top() - ry))
         elif ry + rh > self._view_bottom():
-            self._scroll_y += ry + rh - self._view_bottom()
-        self._clamp_scroll()
-        self._place_rename_field()
-        self.invalidate()
+            self._set_scroll(self._scroll_y + (ry + rh - self._view_bottom()))
 
     # -- keys ----------------------------------------------------------------------
 
@@ -423,7 +484,7 @@ class Table(_Themed):
         if kind == "down":
             return self._press(event)
         if kind == "click":
-            return self._click()
+            return self._click(event)
         return False
 
     def _wheel(self, event):
@@ -432,28 +493,21 @@ class Table(_Themed):
         if not self._rows or event.wheel == 0:
             return False
         before = self._scroll_y
-        self._scroll_y = before - event.wheel * 40.0
-        self._clamp_scroll()
-        if self._scroll_y != before:
-            self._place_rename_field()
-            self._refresh_hover()  # the rows moved under the still pointer
-            self.invalidate()
-            return True
-        return False
+        self._set_scroll(before - event.wheel * 40.0)
+        return self._scroll_y != before
 
     def _press(self, event):
-        """A press records what the release will do: an action icon's
-        callback with the row's key, or the row's key to select and activate.
-        The surface sends the "click" only when the release lands inside, so
-        a press dragged out of the table and released there does nothing."""
+        """A press records what the release will do: the row's key with the
+        icon's index, or the row's key to select and activate. The surface
+        sends the "click" only when the release lands inside, so a press
+        dragged out of the table and released there does nothing."""
         x, y, w, h = self.rect
         if not (x <= event.x < x + w and y <= event.y < y + h):
             self._pressed = None
             return False
         index, icon = self._pointer_state(event.x, event.y)
         if index is not None and icon is not None:
-            _rect, _name, callback = self._action_geometry(index)[icon]
-            self._pressed = ("action", self._rows[index][0], callback)
+            self._pressed = ("action", self._rows[index][0], icon)
             return True
         if index is not None:
             self._pressed = ("row", self._rows[index][0])
@@ -461,17 +515,33 @@ class Table(_Themed):
         self._pressed = None
         return False
 
-    def _click(self):
-        """The release inside: do what the press recorded."""
+    def _click(self, event):
+        """The release inside: do what the press recorded — only when the
+        release's pointer state still matches it and the row's key still
+        exists: a row that vanished mid-press, or a release that landed
+        elsewhere, fires nothing (item 203)."""
         pressed, self._pressed = self._pressed, None
         if pressed is None:
             return False
         if pressed[0] == "action":
-            _kind, key, callback = pressed
+            _kind, key, icon_index = pressed
+            index = self._index_of(key)
+            if index is None or icon_index >= len(self.actions):
+                return False  # the row or the icon vanished mid-press
+            row_state, icon_state = self._pointer_state(event.x, event.y)
+            if row_state != index or icon_state != icon_index:
+                return False  # the release landed somewhere else
+            callback = self.actions[icon_index][1]
             if callback is not None:
                 callback(key)
         else:
             key = pressed[1]
+            index = self._index_of(key)
+            if index is None:
+                return False  # the row vanished mid-press
+            row_state, _icon = self._pointer_state(event.x, event.y)
+            if row_state != index:
+                return False  # the release landed on another row
             self._selected = key
             self._ensure_selected_visible()
             if self.on_select is not None:
@@ -503,7 +573,16 @@ class Table(_Themed):
             if self._renaming not in keys:
                 self._end_rename()  # the row is gone: the rename ends, renaming nothing
             else:
-                self._ensure_row_visible(self._index_of(self._renaming))
+                old_index = None
+                for i, (old_key, _cells) in enumerate(old):
+                    if old_key == self._renaming:
+                        old_index = i
+                        break
+                new_index = self._index_of(self._renaming)
+                if old_index is not None and new_index != old_index:
+                    # keep the renamed row's slot: shift the scroll by the
+                    # index change (item 198)
+                    self._set_scroll(self._scroll_y + (new_index - old_index) * ROW)
                 self._place_rename_field()  # the same field over the key's new row
         if count_changed:
             self._natural_size_changed()  # the room below the table follows
@@ -546,9 +625,14 @@ class Table(_Themed):
         """The rename field ended: Enter and Escape leave the keyboard on the
         table; focus loss and removal leave the surface's decision alone.
         Whether it renamed is the commit's doing."""
+        renamed = self._renaming
         self._end_rename()
         if ended_by in ("enter", "escape") and self.surface is not None:
             self.surface.focus(self)
+            # the focus back jumps to the selection; bring the renamed row
+            # back into view instead (item 201)
+            if renamed is not None:
+                self._ensure_row_visible(self._index_of(renamed))
 
     def _rename_committed(self, text):
         """The field's text changed on Enter or focus loss: rename when the
@@ -611,8 +695,12 @@ class Table(_Themed):
         size = theme.size_small
         spans = self._column_spans()
         active = self.is_active()
-        hover_index, hover_icon = (self._pointer_state(*self._hover_pos)
-                                   if self._hover_pos else (None, None))
+        # 205: the hover is derived only while the surface hovers the table —
+        # a disable or a hide drops it, and an enable must not resurrect a
+        # stale slot
+        hover_index, hover_icon = (None, None)
+        if self.hovered and self._hover_pos is not None:
+            hover_index, hover_icon = self._pointer_state(*self._hover_pos)
         top, bottom = ((region[1], region[1] + region[3]) if region
                        else (y, y + h))
         # the rows draw inside the viewport, under the header that stays
@@ -644,30 +732,34 @@ class Table(_Themed):
             return
         # the rows the region reaches, under a header that stays put
         first, last = self._row_range(row_top, row_bottom)
-        for index in range(first, last + 1):
-            key, cells = self._rows[index]
-            row_rect = self._row_rect(index)
-            # the tint: the selected row CYAN at 10 %, the hovered one at 5 %
-            if active:
+        # 204: the rows clip to the viewport — a row scrolled partly under
+        # the header paints nothing over the header band
+        with painter.clip(x, y + HEADER, w, max(0.0, h - HEADER)):
+            for index in range(first, last + 1):
+                key, cells = self._rows[index]
+                row_rect = self._row_rect(index)
+                # the tint: the selected row CYAN at 10 % — even on a disabled
+                # table, at the half alpha every colour draws at — the hovered
+                # one at 5 %, and the hover alone needs the table active (202)
                 if key == self._selected:
                     painter.rect(*row_rect,
                                  fill=self._colour(_blend(theme.cyan, 0.10, theme.background)))
-                elif index == hover_index:
+                elif active and index == hover_index:
                     painter.rect(*row_rect,
                                  fill=self._colour(_blend(theme.cyan, 0.05, theme.background)))
-            baseline = row_rect[1] + ROW / 2 + size * 0.35
-            for ci, ((cx, cw), col) in enumerate(zip(spans, self.columns)):
-                if ci >= len(cells):
-                    continue
-                self._paint_cell(painter, theme, col, cells[ci], cx, cw, row_rect[1], baseline,
-                                 skip=(key == self._renaming and ci == self.rename_column))
-            if active and (index == hover_index or key == self._selected):
-                # the actions at the row's right end, in their list order:
-                # the icon under the pointer CYAN, the others DIM
-                for i, (rect, name, _callback) in enumerate(self._action_geometry(index)):
-                    hot = index == hover_index and i == hover_icon
-                    painter.icon(rect[0] + rect[2] / 2, rect[1] + rect[3] / 2, name, ICON_SIZE,
-                                 self._colour(theme.cyan if hot else theme.dim))
+                baseline = row_rect[1] + ROW / 2 + size * 0.35
+                for ci, ((cx, cw), col) in enumerate(zip(spans, self.columns)):
+                    if ci >= len(cells):
+                        continue
+                    self._paint_cell(painter, theme, col, cells[ci], cx, cw, row_rect[1], baseline,
+                                     skip=(key == self._renaming and ci == self.rename_column))
+                if active and (index == hover_index or key == self._selected):
+                    # the actions at the row's right end, in their list order:
+                    # the icon under the pointer CYAN, the others DIM
+                    for i, (rect, name, _callback) in enumerate(self._action_geometry(index)):
+                        hot = index == hover_index and i == hover_icon
+                        painter.icon(rect[0] + rect[2] / 2, rect[1] + rect[3] / 2, name, ICON_SIZE,
+                                     self._colour(theme.cyan if hot else theme.dim))
 
     def _paint_cell(self, painter, theme, col, cell, cx, cw, row_y, baseline, skip):
         if skip:
@@ -697,7 +789,7 @@ class Table(_Themed):
                 text = "" if value is None else str(value)
                 room = cw - 2 * PAD
                 if room > 0 and text:
-                    text = painter.fit(text, theme.size_small, room, 400)
+                    text = _fitted_cell(painter, text, room, theme.size_small, 400)
                 if not text:
                     return
                 if col.align == "r":
