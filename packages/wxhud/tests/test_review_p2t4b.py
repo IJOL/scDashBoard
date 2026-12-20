@@ -42,9 +42,11 @@ Rules these checks pin:
 - The hover follows every scroll of the rows, not only a wheel or a
   layout. The pointer resting on slot 2 of the table wheeled five notches:
   after Up from the top slot's selected row, after Home, after Escape ends
-  a rename while a row far above is selected, and after start_rename of a
-  row above the viewport, each of which scrolls the rows, a move one slot
-  down leaves the screen equal to a full paint.
+  a rename whose row three more notches took out of view while a row far
+  above is selected (item 255: a renamed row still on screen does not
+  move), and after start_rename of a row above the viewport, each of which
+  scrolls the rows, a move one slot down leaves the screen equal to a full
+  paint.
 
 Run from the repo root:
     .venv\Scripts\python.exe -B packages\wxhud\tests\test_review_p2t4b.py
@@ -574,21 +576,31 @@ def hover_after_scrolls():
     move_after(s, screen, before, "Home")
 
     s, screen, texts = wheeled_with_pointer()
-    before = s.drawn_rows(texts)
     s.table.select("k2")
     screen.flush()
     target = key_of(s.row_in_slot(texts, 3))
     s.table.start_rename(target)
     screen.flush()
     check("(precondition) a rename of a row in view opens and moves no row",
-          s.table.renaming == target and s.drawn_rows(snapshot(s.surface)[1]).keys() <= before.keys(),
+          s.table.renaming == target and s.drawn_rows(snapshot(s.surface)[1]).keys() <= s.drawn_rows(texts).keys(),
           (s.table.renaming, target))
+    # item 255: Escape leaves a renamed row that is on screen where it is, so
+    # three more notches first take the renamed row out of view: the Escape
+    # that brings it back is what scrolls the rows here
+    wheel(s.surface, SAMPLE_X, s.slot_mid(2), -3)
+    screen.flush()
+    _image, texts = snapshot(s.surface)
+    before = s.drawn_rows(texts)
+    check("(precondition) three more wheel notches take the renamed row out of view, the rename still open",
+          s.table.renaming == target and f"row {int(target[1:]):02d}" not in before,
+          (s.table.renaming, sorted(before)))
     press(s.surface, "escape")
     screen.flush()
     check("(precondition) Escape ends the rename and leaves the focus on the table",
           s.table.renaming is None and s.surface.focused is s.table,
           (s.table.renaming, type(s.surface.focused).__name__))
-    move_after(s, screen, before, "Escape from a rename while k2, far above, is selected")
+    move_after(s, screen, before, "Escape from a rename whose row the wheel took out of view, while k2, far above, "
+               "is selected")
 
     s, screen, texts = wheeled_with_pointer()
     before = s.drawn_rows(texts)
