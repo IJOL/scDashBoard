@@ -2,6 +2,40 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — wxhud plan 2, task 1 (item 128)
+
+Moved from `review-inbox.md` (gitignored); the reviewer's test is
+`test_icons_buttons.py` on branch `wxhud2-t1-tests`. Commits carry no item
+numbers (user convention); the number lives here.
+
+- [x] **128. (task) wxhud plan 2, task 1: fonts, icons and small buttons** — fixed in 1e9c10a.
+  `icons.py` with the plan's twenty glyphs by name; `Theme` gains
+  `font_mono`, `font_icons` and `size_tiny` after its existing fields;
+  `Painter.text`, `text_width` and `fit` take a `face` keyword (the font
+  cache keys on it, so the icon font is a face like any other) and
+  `Painter.icon(cx, cy, name, size, color)` centres the named glyph on the
+  point (its own extent box, half width and half height back from it),
+  raising `KeyError` on an unknown name; `Button` gains `small` (the
+  mockups' `.mini`: 10 px bold, 6 px each side); `IconButton(icon,
+  on_click=None, kind="plain")` is focusable — plain DIM turning CYAN on
+  hover, close turning RED, normal the `.mini` border around a CYAN glyph,
+  22×22 for plain and close, click/Space/Enter calling back, disabled at
+  half alpha with no callback; `testing.type_text` and `testing.shortcut`
+  send "char" events; `IconButton` is exported. The reviewer's
+  `test_icons_buttons.py` prints FAILURES: none and exits 0; every other
+  wxhud test file and the app's suites stay green.
+  Cases pinned in the lead's own `agent_icons_buttons.py` beyond the
+  reviewer's test (its hints asked for these): the IconButton's disabled
+  look (still drawn, clearly fainter than enabled, no callback on click,
+  Space or Enter) and its focus ring (pixels change when focused, nothing
+  drawn outside the rect); `fit` passed a `face` on a string that needs
+  cutting (ends in an ellipsis, fits the width in that face, and the
+  default face cuts the same string at a different point — Segoe UI's M is
+  wider than Consolas's — so the face is really used); and icon geometry
+  edge cases (a fractional centre still centres the ink, a size-8 glyph
+  stays inside its box). A subagent implemented `widgets.py` and the
+  export in parallel with the lead's foundation and checks, split by file.
+
 ## 2026-12-20 — wxhud real paint (item 127)
 
 Moved from `review-inbox.md` (gitignored); the reviewer's test is
