@@ -2,6 +2,31 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — Review of 0144aa4 (dialog placement, 217–224): items 237–241
+
+Moved from `review-inbox.md` (gitignored) when taken. Commits carry no item
+numbers (user convention); the number lives here. No test from the reviewer:
+each item is pinned in the lead's own checks. The reviewer's probes are in
+`_archive/work/review-p2t5b/probes/`.
+
+- [x] **237. (minor, test quality)** The guard rewrite stopped asserting modal loops: `MODAL` records but nothing asserts it. Fix: at the end, `check("no modal loop ran but item 223's", MODAL == ["ConfirmDialog"], MODAL)`. — fixed in 13dae84.
+- [x] **238. (minor, test quality)** No check pins 218's height cap to the display the dialog is placed on. Fix: a check with displays [(0,0,2560,1392),(2560,200,1280,984)], a HudFrame at (2760,300,800,600) and 80 lines → the dialog at most 984 tall, it and both buttons inside display 1; repeat 217 and 218 at 1.5. — fixed in 13dae84.
+- [x] **239. (nit)** Item 222 not fully done: user32 `SetFocus` and `SetCapture` still not stubbed; the comment says `wx.Window.SetFocus` records into SHOWN while the code uses SET_FOCUS. — fixed in 13dae84.
+- [x] **240. (nit)** `title_room` ignores the chrome's new 8 px gap (stale comment). Fix: add `chrome.GAP` to `title_room`. — fixed in 13dae84.
+- [x] **241. (nit, older than 0144aa4)** A child-window parent of a minimized frame puts the dialog in a corner (the child's `GetScreenRect()` is (-32000,-32000,…)). Fix: when `wx.GetTopLevelParent(parent).IsIconized()`, use that frame's `GetRect()`. — fixed in 13dae84.
+  All in 13dae84, pinned in the lead own agent_frame_dialog.py: 237 — the final
+  checks assert MODAL == ["ConfirmDialog"] (the deliberate call of item 223 and
+  nothing else) and SET_FOCUS == []; 238 — a check with the two-display layout,
+  a HudFrame on the secondary display and 80 lines pins the height cap to that
+  display (dialog at most 984 tall, itself and both buttons inside it), and 217
+  and 218 are repeated at 1.5; 239 — user32 SetFocus and SetCapture are stubbed
+  and the guards comment corrected; 240 — the dialog title_room gained the
+  chrome 8 px gap, checked by the drawn title ending the gap before the close
+  icon; 241 — a child-window parent of a minimized frame is placed by the
+  frame own rect (a stubbed (-32000, -32000) child screen rect and IsIconized
+  pin it: the centre within 1 px of the frame centre). The full suites stay
+  green.
+
 ## 2026-12-20 — Plan 2 task 6: tray icon, gallery, README (item 133)
 
 Moved from `review-inbox.md` (gitignored) when taken. The reviewer's tests
