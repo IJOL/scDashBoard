@@ -38,7 +38,9 @@ class _Stack(Widget):
     def measure(self, painter, width):
         top, right, bottom, left = self.padding
         inner = width - left - right
-        shown = [child for child in self.children if child.is_shown()]
+        # the child's OWN visible flag: a hidden page must still measure its
+        # content, or the Tabs' natural size ignores it (item 106)
+        shown = [child for child in self.children if child.visible]
         sizes = [child.measure(painter, inner) for child in shown]
         gaps = self.gap * max(0, len(shown) - 1)
         if self.horizontal:
@@ -54,7 +56,8 @@ class _Stack(Widget):
     def layout(self, x, y, w, h):
         self.rect = (float(x), float(y), float(w), float(h))
         top, right, bottom, left = self.padding
-        shown = [child for child in self.children if child.is_shown()]
+        # as in measure: a hidden page's children are laid out like the rest
+        shown = [child for child in self.children if child.visible]
         ix, iy = x + left, y + top
         iw, ih = w - left - right, h - top - bottom
         theme = self.surface.theme if self.surface is not None else DEFAULT_THEME
