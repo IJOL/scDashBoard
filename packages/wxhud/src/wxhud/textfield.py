@@ -297,9 +297,11 @@ class TextField(_Themed):
             # selection would have caused
             self._anchor = 0
             self._caret = len(self.text)
-        else:
-            self._commit()  # losing the focus commits the edit
+        # the repaint before the commit: a raising on_commit must still leave
+        # the field's caret and border repainted
         self.invalidate()
+        if not gained:
+            self._commit()  # losing the focus commits the edit
 
     # -- mouse ---------------------------------------------------------------------
 

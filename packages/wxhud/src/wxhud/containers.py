@@ -101,11 +101,15 @@ class Tabs(Widget):
         if not 0 <= index < len(self.pages) or index == self._index:
             return
         self._index = index
-        for i, (_label, page) in enumerate(self.pages):
-            page.set_visible(i == index)
-        self.invalidate()
-        if self.on_change is not None:
-            self.on_change(index)
+        try:
+            for i, (_label, page) in enumerate(self.pages):
+                page.set_visible(i == index)
+            self.invalidate()
+        finally:
+            # the callback runs even when hiding a page raised its focus's
+            # commit: the page has switched, the callback must fire
+            if self.on_change is not None:
+                self.on_change(index)
 
     def on_mouse(self, event):
         if event.kind == "click":

@@ -101,9 +101,14 @@ class Surface:
         if event.kind == "down" and target is not None:
             self._captured = target
             target.pressed = True
-            if target.focusable:
-                self.focus(target)
-        if target is not None:
+            try:
+                if target.focusable:
+                    self.focus(target)
+            finally:
+                # the press lands even when the focus it brings raises: a
+                # blur commit must not skip it
+                target.on_mouse(event)
+        elif target is not None:
             target.on_mouse(event)
 
     def _dispatch_captured(self, event):
@@ -111,13 +116,16 @@ class Surface:
         follows inside and outside, there is no enter/leave, and a click
         comes only from an up inside it. The "up" state changes run in a
         finally: a raising on_mouse leaves no capture and no pressed widget
-        behind."""
+        behind. The click runs after the try: a raising "up" is not followed
+        by one."""
         captured = self._captured
         inside = captured.contains(event.x, event.y)
         if event.kind == "move":
             captured.pressed = inside
+        click_after = False
         try:
             captured.on_mouse(event)
+            click_after = event.kind == "up" and inside
         finally:
             if event.kind == "up":
                 captured.pressed = False
@@ -126,9 +134,9 @@ class Surface:
                 # not the one that was captured (the drag may have ended
                 # elsewhere).
                 self._hover_at(event.x, event.y)
-                if inside:
-                    captured.on_mouse(MouseEvent("click", event.x, event.y,
-                                                 button=event.button, mods=event.mods))
+        if click_after:
+            captured.on_mouse(MouseEvent("click", event.x, event.y,
+                                         button=event.button, mods=event.mods))
 
     def _hover_at(self, x, y):
         """Move the hover to the deepest active widget under (x, y), with
@@ -210,23 +218,29 @@ class Surface:
             old.focused = False
         if widget is not None:
             widget.focused = True
-        if old is not None:
-            old.on_focus(False)
-        if widget is not None:
-            widget.on_focus(True)
-            # A scroll view ancestor brings the focused widget into view, as
-            # little as possible; the widget says which rect via focus_rect
-            # (None: nothing to bring — a press owns the rows under it), and
-            # an inner scroll view moves the rect, so each step reads it again.
-            node = widget
-            while node is not None:
-                ensure = getattr(node, "ensure_visible", None)
-                if ensure is not None:
-                    rect = widget.focus_rect()
-                    if rect is None:
-                        break
-                    ensure(rect)
-                node = node.parent
+        try:
+            if old is not None:
+                old.on_focus(False)
+        finally:
+            # the new widget's hook and its scroll-into-view run even when
+            # the blur raised — but only while this widget still holds the
+            # focus: the blur commit may have moved it elsewhere
+            if self._focused is widget and widget is not None:
+                widget.on_focus(True)
+                # A scroll view ancestor brings the focused widget into view,
+                # as little as possible; the widget says which rect via
+                # focus_rect (None: nothing to bring — a press owns the rows
+                # under it), and an inner scroll view moves the rect, so each
+                # step reads it again.
+                node = widget
+                while node is not None:
+                    ensure = getattr(node, "ensure_visible", None)
+                    if ensure is not None:
+                        rect = widget.focus_rect()
+                        if rect is None:
+                            break
+                        ensure(rect)
+                    node = node.parent
 
     def focus_next(self, backwards=False):
         """Tab / Shift+Tab walk the active focusable widgets in tree order
@@ -275,13 +289,22 @@ class Surface:
                 else:
                     current.focused = False
                 dropped.append((name, current))
+        first_error = None
         for name, current in dropped:
-            if name == "captured":
-                # the widget never sees an "up": tell it the capture is gone,
-                # so a drag state of its own (a scroll thumb's grab) does not
-                # outlive the capture
-                lost = getattr(current, "capture_lost", None)
-                if lost is not None:
-                    lost()
-            elif name == "focused":
-                current.on_focus(False)
+            # each hook in its own try: a raising one must not skip the
+            # others; the first error is re-raised after all have run
+            try:
+                if name == "captured":
+                    # the widget never sees an "up": tell it the capture is
+                    # gone, so a drag state of its own (a scroll thumb's
+                    # grab) does not outlive the capture
+                    lost = getattr(current, "capture_lost", None)
+                    if lost is not None:
+                        lost()
+                elif name == "focused":
+                    current.on_focus(False)
+            except Exception as error:  # noqa: BLE001 - re-raised below
+                if first_error is None:
+                    first_error = error
+        if first_error is not None:
+            raise first_error

@@ -112,9 +112,13 @@ class _RenameField(TextField):
         return taken
 
     def on_focus(self, gained):
-        super().on_focus(gained)
-        if not gained:
-            self._on_end(None)
+        try:
+            super().on_focus(gained)
+        finally:
+            # the rename ends even when the commit raised: the field is
+            # leaving, the rename must not stay open
+            if not gained:
+                self._on_end(None)
 
 
 class Table(_Themed):

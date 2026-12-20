@@ -214,6 +214,15 @@ class Painter:
         # half its height back from it
         self._gc.DrawText(glyph, cx - width / 2, cy - height / 2)
 
+    def glyph_box(self, s, size, color, face=None):
+        """The measured extent (width, height) of a glyph in the font it
+        would be drawn with — the same numbers Painter.icon centres on its
+        point. A widget clips a glyph only when its rect is smaller than
+        this box."""
+        self._gc.SetFont(self._font(size, 400, color, face))
+        width, height, _descent, _leading = self._gc.GetFullTextExtent(s)
+        return width, height
+
     # -- context managers -----------------------------------------------------------
 
     @contextlib.contextmanager

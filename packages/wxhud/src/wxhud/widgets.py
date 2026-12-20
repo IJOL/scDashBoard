@@ -403,9 +403,17 @@ class IconButton(_Themed):
             else:
                 colour = theme.dim
             colour = self._colour(colour)
-        # clipped to the rect: a button narrower than the glyph must not draw
-        # it outside its own area
-        with painter.clip(x, y, w, h):
+        # clipped to the rect only when the rect is smaller than the glyph's
+        # measured box (plus the antialiasing halo's room): a clip changes
+        # Direct2D's glyph rendering (grayscale instead of ClearType), so
+        # sizes that fit draw unclipped
+        from .icons import ICONS  # local: icons has no imports of its own
+        glyph_w, glyph_h = painter.glyph_box(ICONS[self.icon], self._GLYPH_SIZE,
+                                             colour, face=theme.font_icons)
+        if w < glyph_w + 2 or h < glyph_h + 2:
+            with painter.clip(x, y, w, h):
+                painter.icon(x + w / 2, y + h / 2, self.icon, self._GLYPH_SIZE, colour)
+        else:
             painter.icon(x + w / 2, y + h / 2, self.icon, self._GLYPH_SIZE, colour)
         if self.focused:
             # the focus ring Button draws, just inside the rect: for the
