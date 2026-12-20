@@ -2,6 +2,36 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — wxhud plan 2 task 1 review (items 134-137)
+
+Moved from `review-inbox.md` (gitignored); the reviewer's test is
+`test_review_p2t1.py` on branch `wxhud2-review-t1`. Commits carry no item
+numbers (user convention); the numbers live here.
+
+- [x] **134. (important) A small Button laid out at its natural width cuts its caption or drops it** — fixed in eab99a3.
+  `measure` returns the 10 px bold caption rounded up (`math.ceil`) plus 12,
+  and `paint` fits it in `w - 10`, so a pixel of each side's padding absorbs
+  the whole-pixel layout snap and Direct2D measuring wider than GDI+ (item
+  108 again, for the `.mini` kind). The reviewer's `test_review_p2t1.py`
+  section 134 (18 captions in a Row, both renderers) prints no cut and no
+  missing caption.
+- [x] **135. (minor) A normal IconButton has no hover or press look** — fixed in eab99a3.
+  The `normal` branch fills 15 % CYAN while hot, like the small Button's
+  `.mini`, so PathField's row lights up as a whole.
+- [x] **136. (minor) An unknown icon name fails only when drawn, and takes the whole surface paint down** — fixed in eab99a3.
+  `IconButton.__init__` looks the name up and raises `KeyError` there, so a
+  bad name fails where the button is made, never mid-paint.
+- [x] **137. (nit) The IconButton docstring says the normal glyph is "CYAN at 60 %"** — fixed in eab99a3.
+  The docstring now reads "a CYAN glyph in a 1 px CYAN 60 % border", matching
+  the code (full CYAN glyph, 60 % border) and the plan.
+  Cases pinned in the lead's own `agent_review_p2t1.py` beyond the reviewer's
+  test: a small Button laid out at exactly its measured width (outside a Row,
+  the tightest case) on both renderers keeps its whole caption, including the
+  short "OK" and "W"; the small Button and the normal IconButton light up
+  together on hover (the `.mini` look the review was about); and a valid
+  IconButton constructs and measures while an unknown name raises `KeyError`
+  at construction.
+
 ## 2026-12-20 — wxhud plan 2, task 1 (item 128)
 
 Moved from `review-inbox.md` (gitignored); the reviewer's test is

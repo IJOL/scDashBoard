@@ -69,6 +69,8 @@ From the repository root, with the project virtual environment:
 .venv\Scripts\python.exe -B packages\wxhud\tests\test_real_paint.py
 .venv\Scripts\python.exe -B packages\wxhud\tests\test_icons_buttons.py
 .venv\Scripts\python.exe -B packages\wxhud\tests\agent_icons_buttons.py
+.venv\Scripts\python.exe -B packages\wxhud\tests\test_review_p2t1.py
+.venv\Scripts\python.exe -B packages\wxhud\tests\agent_review_p2t1.py
 ```
 
 Each test inserts `packages/wxhud/src` on `sys.path`, so no install is needed
