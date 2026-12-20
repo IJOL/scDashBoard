@@ -25,7 +25,7 @@ Rule: **the reviewer never edits a tracked file, and the coding agent never edit
 
 ## Reviewer rules
 
-1. **Read-only on the repository.** Every git command uses `git --no-optional-locks` so it never takes `.git/index.lock` while the coding agent works. The reviewer never commits, edits tracked files, touches worktrees, or runs the app in a way that changes the user's state.
+1. **Read-only on the agent's work.** Every git command uses `git --no-optional-locks` so it never takes `.git/index.lock` while the coding agent works. The reviewer never edits the agent's branches or worktrees, and never runs the app in a way that changes the user's state. Since plan 1 of piece 2 the reviewer does commit, but only its own failing tests and plan or protocol changes, in its own worktree `C:\Users\nacho\git\scDashBoard-worktrees\reviewer`, on its own branches (`wxhud…-tests`), fast-forwarded into `main` when they carry no failing test.
 2. **Watch continuously.** A background monitor polls every 20 s for new commits on any branch, new or removed worktrees, and uncommitted files in the main checkout. Every new commit is reviewed with `git show`, whether it is on a feature branch or already merged.
 3. **Verify before reporting.** A finding states how it was checked: a reproduction, a minimal test in a scratch directory with the project's `.venv` (read-only, no visible windows), a protobuf round trip, a proto field lookup. When something was only read and not run, the finding says so.
 4. **Write each finding** at the top of `review-inbox.md`, inside a dated section that names the commits reviewed, using the format below.
@@ -53,9 +53,11 @@ Rule: **the reviewer never edits a tracked file, and the coding agent never edit
 
 1. When the user says there are new findings, read `review-inbox.md`.
 2. For each item you take: **move** it into `revision.md` under its number, keeping the text, and delete it from the inbox. Delete **only the moved items, with a targeted edit — never rewrite the inbox from an older read; read it again right before editing.** (Items 22–23 were lost this way on 2026-12-18; see item 25 in `revision.md`.) The same applies to the reviewer.
-3. Fix it on a feature branch in a worktree (project rules: `git worktree add`, rebase onto `main` often). Make one commit per item, or per small group of related items, with the message `Fix review item N: <what changed>`.
+3. Fix it on a feature branch in **your own** worktree (project rules: `git worktree add`, rebase onto `main` often). Commit messages describe the change and carry no item numbers (HANDOVER rule 13); one commit per item or per small group of related items.
+   - **The reviewer's worktree `C:\Users\nacho\git\scDashBoard-worktrees\reviewer` is not yours:** never run git in it, never edit files in it, never remove it. (On 2026-12-20 the agent rebased a tests branch inside it, then worked in it and removed it at the finish.)
+   - **Starting from a reviewer's tests branch:** create your own branch from it in your own worktree, `git worktree add -b <your branch> <your path> <tests branch>`, then rebase **your** branch onto `main`. Never rebase, commit on or delete the reviewer's tests branch itself. If git refuses because a branch is checked out elsewhere, say so under the item in `revision.md` and wait.
 4. Mark the item done in `revision.md`: `- [x] **N. …** — fixed in <hash>.`
-5. Finish as usual: `git rebase main`, then `git merge --ff-only`, then `git worktree remove`.
+5. Finish as usual: `git rebase main`, then `git merge --ff-only`, then `git worktree remove` — **of your own worktree only**.
 6. **Disagreeing:** do not delete the item. Note it under the item in `revision.md` as `Won't fix: <reason>`. The user decides.
 
 ## Before coding a task item
