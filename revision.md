@@ -2,6 +2,48 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — wxhud plan 2, task 2 (item 129)
+
+Moved from `review-inbox.md` (gitignored); the reviewer's test is
+`test_textfield.py` on branch `wxhud2-t2-tests`. Commits carry no item
+numbers (user convention); the number lives here.
+
+- [x] **129. (task) wxhud plan 2, task 2: TextField** — fixed in 518d6bd.
+  `clipboard.py` with `SystemClipboard` (get_text / set_text over
+  `wx.TheClipboard`, a failure giving "" or doing nothing, behind the
+  two-method seam every field takes) and `textfield.py` with `TextField(text,
+  on_commit, on_change, masked, placeholder, clipboard)`: focusable, the
+  mockup's `.field` look (CYAN at 5 % inside, a 1 px bottom border CYAN at
+  45 % — full CYAN focused — the text in Consolas 11 px, the selection CYAN
+  at 30 %, a 1 px TEXT caret on a whole pixel column only while focused, the
+  placeholder in DIM, nothing drawn outside the rect, a long text scrolled so
+  the caret stays inside). Keys: a char without ctrl or alt inserts (Shift and
+  IME included), the named key "space" inserts a space, Left / Right / Home /
+  End move and Shift extends, Backspace / Delete remove, Ctrl+A / C / X / V,
+  Enter commits, Escape restores; Tab, Up and Down are not taken and the
+  taken keys never reach the parent even when they change nothing. A press
+  places the caret on the nearest boundary (the scroll included), a drag
+  extends, a plain move after the release does nothing. Gaining the focus
+  selects all, a press that brings it then places the caret, losing it
+  commits; commit fires only when the text differs from the last committed
+  value. Masked: one "•" per character in the monospace face, a SHOW / HIDE
+  10 px bold caption toggles `revealed`, copy and cut do nothing while hidden,
+  paste works, a long secret keeps its caret left of the caption. A disabled
+  field takes no keys. Typing never lays the tree out (the natural size is
+  fixed), every look change invalidates the field's rect. The reviewer's
+  `test_textfield.py` prints FAILURES: none (160 checks) and exits 0; every
+  other wxhud test file and the app's suites stay green.
+  Cases pinned in the lead's own `agent_textfield.py` beyond the reviewer's
+  test (the reviewer's docstring leaves these free): the caret sits at the end
+  of the text at construction and select_all holds it at the far end (an empty
+  field's caret is 0); Enter and Escape are taken, they do not bubble; a click
+  on SHOW reveals and the field keeps the focus, a click on HIDE masks again;
+  moving and deleting on an empty field keep the caret at 0; copy and cut with
+  no selection leave the clipboard and text alone; paste replaces the selection
+  and cut removes it; and every edit, caret move and `set_text` invalidates the
+  rect while laying the tree out never. A subagent implemented `clipboard.py`
+  in parallel with the lead's `textfield.py`, split by file.
+
 ## 2026-12-20 — wxhud plan 2 task 1 review (items 134-137)
 
 Moved from `review-inbox.md` (gitignored); the reviewer's test is

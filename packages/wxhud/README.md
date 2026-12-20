@@ -39,9 +39,13 @@ packages/wxhud/
   timing stays with the caller.
 - `StatusDot` — one dot: ok, warn, error, busy or off.
 - `Bar` — a small value bar, 0..1 (hull, health).
-- `Button` — normal, primary or danger; click, Space and Enter call back.
+- `Button` — normal, primary or danger; click, Space and Enter call back. `small=True` is the
+  mockups' `.mini`.
+- `IconButton` — a named icon glyph (icons.ICONS) as a click: plain, close or the `.mini` normal.
 - `Toggle` — a switch; click and Space flip it.
 - `Segmented` — a segmented choice; click and Left/Right select.
+- `TextField` — a single-line editable field: caret, selection, paste, commit on Enter or focus
+  loss, and a masked mode with a SHOW / HIDE toggle.
 - `Tabs` — a header row of upper-case labels above the selected page.
 - `Section` — a titled separator with a collapsible ADVANCED part.
 - `Column`, `Row` — the stacks; `Spacer` — fixed empty space between widgets.
@@ -71,6 +75,8 @@ From the repository root, with the project virtual environment:
 .venv\Scripts\python.exe -B packages\wxhud\tests\agent_icons_buttons.py
 .venv\Scripts\python.exe -B packages\wxhud\tests\test_review_p2t1.py
 .venv\Scripts\python.exe -B packages\wxhud\tests\agent_review_p2t1.py
+.venv\Scripts\python.exe -B packages\wxhud\tests\test_textfield.py
+.venv\Scripts\python.exe -B packages\wxhud\tests\agent_textfield.py
 ```
 
 Each test inserts `packages/wxhud/src` on `sys.path`, so no install is needed
