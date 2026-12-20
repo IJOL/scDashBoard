@@ -7,8 +7,12 @@ the list has None, a checkable entry for checked not None (checked with
 it), disabled entries for enabled False. Every entry binds its own
 item's callback — the binding is per entry, never a late closure over the
 loop's variable — so an entry always calls its own callback. A left click
-calls on_activate; hide() and destroy() take the icon back out, and
-destroy() removes the icon before destroying the object.
+calls on_activate; note that the Win32 double-click sequence (DOWN, UP,
+DCLICK, UP) delivers two LEFT_UP events, so on_activate runs twice —
+fine for "show", wrong for a toggle. hide() and destroy() take the icon
+back out; destroy() is final — it removes the icon, then destroys the
+object, and every later call is a no-op, because a second native Destroy
+corrupts the heap and kills the process at the next idle.
 """
 
 import dataclasses
@@ -56,9 +60,11 @@ class TrayIcon(wx.adv.TaskBarIcon):
                 menu.AppendSeparator()
                 continue
             if item.checked is None:
-                entry = menu.Append(wx.ID_ANY, item.label)
+                # "&" is wx's mnemonic marker and "\t" an accelerator
+                # separator: escape "&" so a label carries its data (267)
+                entry = menu.Append(wx.ID_ANY, item.label.replace("&", "&&"))
             else:
-                entry = menu.AppendCheckItem(wx.ID_ANY, item.label)
+                entry = menu.AppendCheckItem(wx.ID_ANY, item.label.replace("&", "&&"))
                 entry.Check(bool(item.checked))
             if not item.enabled:
                 entry.Enable(False)
@@ -86,19 +92,35 @@ class TrayIcon(wx.adv.TaskBarIcon):
             self.on_activate()
 
     def show(self, icon: wx.Icon):
-        """Put the icon in the tray with the tooltip. Returns wx's bool."""
+        """Put the icon in the tray with the tooltip. Returns wx's bool.
+        After destroy() it is a no-op (item 262)."""
+        if getattr(self, "_destroyed", False):
+            return False
         return self.SetIcon(icon, self._tooltip)
 
     def hide(self):
-        """Take the icon out of the tray."""
+        """Take the icon out of the tray. After destroy() it is a no-op
+        (item 262)."""
+        if getattr(self, "_destroyed", False):
+            return False
         return self.RemoveIcon()
 
     def balloon(self, title: str, text: str):
-        """A balloon notification above the tray."""
+        """A balloon notification above the tray. After destroy() it is a
+        no-op (item 262)."""
+        if getattr(self, "_destroyed", False):
+            return False
         return self.ShowBalloon(title, text)
 
     def destroy(self):
         """Remove the icon, then destroy the object: no tray entry outlives
-        the icon, and nothing runs after the destroy."""
+        the icon, and nothing runs after the destroy. destroy() is final:
+        a second call raises nothing and reaches no tray call, because a
+        second native Destroy corrupts the heap and kills the process at
+        the next idle — Quit from the tray menu and the frame's close path
+        may both tear the tray down (item 262)."""
+        if getattr(self, "_destroyed", False):
+            return
+        self._destroyed = True
         self.RemoveIcon()
         self.Destroy()

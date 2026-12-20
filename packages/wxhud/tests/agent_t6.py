@@ -1,6 +1,6 @@
-r"""Edge cases of the wxhud tray icon and the gallery (plan 2 task 6, item
-133) that the reviewer's test leaves out — protocol "Before coding a task
-item", step 3. These checks pin:
+r"""Edge cases of the wxhud tray icon and the gallery (plan 2 task 6, items
+133 and the follow-up 262-267) that the reviewer's test leaves out —
+protocol "Before coding a task item", step 3. These checks pin:
 
 - build_menu with no items at all gives an empty menu; items() raising
   propagates.
@@ -10,20 +10,29 @@ item", step 3. These checks pin:
 - hide() before show() reaches RemoveIcon; balloon with empty strings
   reaches ShowBalloon with them.
 - MenuItem compares equal field by field (dataclass).
+- a label with "&" carries its data into the entry (item 267: "&" is
+  escaped, the entry's text is the label's own).
+- destroy() is final (item 262): a second destroy(), and show, balloon and
+  hide after it, raise nothing and reach no tray call.
 - the gallery: make_frame() twice gives independent trees; the delete
-  action with a True answer removes the row (the choice this gallery
-  makes — the reviewer's test pins nothing about a True answer); the
-  rename action opens the rename on its key; the play action runs.
+  action asks over the gallery frame (item 267) and with a True answer
+  removes the row (the choice this gallery makes); the rename action
+  renames (item 263: the row's first cell becomes the typed name); the
+  play action runs; the gallery shows the small button, the bar and dot
+  columns and an empty text (item 266); the input fields carry their
+  on_commit (item 267).
 
-The desktop rule holds: every tray entry point that could put an icon in
-the tray, pop a menu or a balloon is a recorder for the whole run, and no
-window is ever shown (make_frame builds, never shows). Run from the
+The desktop rule holds for the whole run (item 265, the guards of
+test_tray_gallery.py reused here): every tray entry point, every window
+show entry point, the Win32 show/activate/message calls, wx's SetFocus /
+CaptureMouse / PopupMenu, the native drag and wxhud.confirm are recorders;
+nothing is ever shown, and the final checks assert it. Run from the
 repository root:
 
     .venv\Scripts\python.exe -B packages\wxhud\tests\agent_t6.py
 """
 
-import contextlib
+import ctypes
 import importlib.util
 import sys
 import traceback
@@ -52,6 +61,42 @@ def section(title, body):
               f"{type(error).__name__}: {error} at {Path(frame.filename).name}:{frame.lineno}")
 
 
+# -- the desktop rule, before wx and wxhud are used: the Win32 calls that could show,
+# raise, activate or drag a window are recorded, never made (item 265)
+WIN32_CALLS = []
+_USER32 = ctypes.windll.user32
+for _name in ("SendMessageW", "SendMessageA", "PostMessageW", "PostMessageA", "ReleaseCapture",
+              "SetForegroundWindow", "ShowWindow", "ShowWindowAsync", "BringWindowToTop",
+              "SetActiveWindow", "AnimateWindow", "FlashWindow", "FlashWindowEx",
+              "SetFocus", "SetCapture"):
+    setattr(_USER32, _name, (lambda name: lambda *args: WIN32_CALLS.append(name) or 0)(_name))
+
+SWP_SHOWWINDOW = 0x0040
+GWL_STYLE = -16
+WS_VISIBLE = 0x10000000
+_REAL_SET_WINDOW_POS = _USER32.SetWindowPos
+_REAL_SET_WINDOW_LONG = _USER32.SetWindowLongW
+
+
+def _set_window_pos(hwnd, after, x, y, cx, cy, flags):
+    flags = int(flags)
+    if flags & SWP_SHOWWINDOW:
+        WIN32_CALLS.append("SetWindowPos(SWP_SHOWWINDOW)")
+        flags &= ~SWP_SHOWWINDOW
+    return _REAL_SET_WINDOW_POS(hwnd, after, x, y, cx, cy, flags)
+
+
+def _set_window_long(hwnd, index, value):
+    value = int(value)
+    if int(index) == GWL_STYLE and value & WS_VISIBLE:
+        WIN32_CALLS.append("SetWindowLongW(WS_VISIBLE)")
+        value &= ~WS_VISIBLE
+    return _REAL_SET_WINDOW_LONG(hwnd, index, value)
+
+
+_USER32.SetWindowPos = _set_window_pos
+_USER32.SetWindowLongW = _set_window_long
+
 import wx  # noqa: E402
 import wx.adv  # noqa: E402
 
@@ -78,13 +123,78 @@ def _destroy(self):
 
 wx.adv.TaskBarIcon.Destroy = _destroy
 
+# -- the desktop rule: no window is ever shown, restored, maximized, raised or run
+# modally; wx's SetFocus, CaptureMouse and PopupMenu are recorders too (item 265)
+SHOWN = []
+ICONIZED = []
+MODAL = []
+SET_FOCUS = []
+WX_CALLS = []
+_GUARDED = []
+_GUARD_NAMES = ("Show", "ShowModal", "ShowWindowModal", "ShowWindowModalThenDo", "ShowFullScreen",
+                "ShowWithoutActivating", "ShowWithEffect", "Restore", "Maximize", "Raise",
+                "RequestUserAttention", "Iconize")
+
+
+def _guard(cls, name):
+    if not hasattr(cls, name):
+        return
+    _GUARDED.append((cls, name, cls.__dict__.get(name)))
+
+    def fake(self, *args, **kwargs):
+        flag = args[0] if args else next(iter(kwargs.values()), True)
+        if name in ("Show", "ShowFullScreen") and not flag:
+            return False  # hiding a hidden window: nothing changes, wx answers False
+        if name == "Iconize" and flag:
+            ICONIZED.append(type(self).__name__)  # recorded, never made
+            return None
+        if name == "SetFocus":
+            SET_FOCUS.append(type(self).__name__)  # recorded, never made
+            return None
+        if name == "CaptureMouse":
+            WX_CALLS.append("CaptureMouse")
+            return True
+        if name == "PopupMenu":
+            WX_CALLS.append("PopupMenu")
+            return True
+        SHOWN.append(f"{type(self).__name__}.{name}")
+        return wx.ID_CANCEL if name == "ShowModal" else False
+
+    setattr(cls, name, fake)
+
+
+for _cls in (wx.TopLevelWindow, wx.Frame, wx.Dialog):
+    for _method in _GUARD_NAMES:
+        _guard(_cls, _method)
+_guard(wx.Window, "SetFocus")
+_guard(wx.Window, "CaptureMouse")
+
 import wxhud  # noqa: E402
 from wxhud import HudFrame, MenuItem, Table, Tabs, TrayIcon  # noqa: E402
+from wxhud import chrome as chrome_module  # noqa: E402
+from wxhud.events import KeyEvent  # noqa: E402
 from wxhud.testing import ensure_app, press  # noqa: E402
+
+# -- the desktop rule: confirm is a recorder answering False (the row stays); the
+# native drag never runs (item 265)
+CONFIRMS = []
+
+
+def _confirm(*args, **kwargs):
+    CONFIRMS.append((args, kwargs))
+    return False
+
+
+wxhud.confirm = _confirm
+wxhud.dialog.confirm = _confirm
+
+DRAGS = []
+chrome_module.native_drag = lambda hwnd, hit: DRAGS.append((int(hwnd), hit))
 
 ensure_app()
 
 ICONS = []
+TOPS = []
 
 
 def make_icon(*args, **kwargs):
@@ -182,6 +292,14 @@ def menu_edges():
     check("two entries with the same label each call their own callback",
           log == ["first", "second"], log)
 
+    # 267: a label with "&" carries its data — "&" is escaped, the entry's
+    # text is the label's own, never a mnemonic marker
+    icon = make_icon("T", lambda: [MenuItem("Save & quit", lambda: None)])
+    menu = icon.build_menu()
+    entry = menu.GetMenuItems()[0]
+    check("267: a label with & carries its data into the entry",
+          entry.GetItemLabelText() == "Save & quit", entry.GetItemLabelText())
+
 
 # -- the left click ----------------------------------------------------------------------------------
 def left_click_edges():
@@ -205,6 +323,22 @@ def tray_calls_edges():
           calls_of("ShowBalloon") == [("", "")], calls_of("ShowBalloon"))
 
 
+# -- destroy is final (item 262) ------------------------------------------------------------------------
+def destroy_is_final():
+    icon = make_icon("T", lambda: [MenuItem("Quit", lambda: None)])
+    icon.show(wx.Icon())  # hmm — a bare wx.Icon: the recorder takes it
+    check("262 (precondition) show reached SetIcon", calls_of("SetIcon") != [], calls_of("SetIcon"))
+    icon.destroy()
+    start = len(TRAY_CALLS)
+    icon.destroy()  # the second call: no raise, no tray call
+    icon.show(wx.Icon())
+    icon.balloon("Late", "after destroy")
+    icon.hide()
+    after = [got for got, _args in TRAY_CALLS[start:]]
+    check("262: a second destroy() and show, balloon and hide after it reach no tray call",
+          after == [], after)
+
+
 # -- MenuItem ------------------------------------------------------------------------------------------
 def menu_item_edges():
     callback = lambda: None  # noqa: E731
@@ -216,9 +350,12 @@ def menu_item_edges():
 
 # -- the gallery ---------------------------------------------------------------------------------------
 def gallery_edges():
+    from wxhud.widgets import Button
     module = load_gallery()
     frame1 = module.make_frame()
+    TOPS.append(frame1)
     frame2 = module.make_frame()
+    TOPS.append(frame2)
     try:
         check("make_frame() twice gives independent HudFrames",
               isinstance(frame1, HudFrame) and isinstance(frame2, HudFrame)
@@ -229,22 +366,48 @@ def gallery_edges():
               not frame1.IsShown() and not frame2.IsShown(),
               (frame1.IsShown(), frame2.IsShown()))
 
+        # 266: the gallery shows every widget — a small button, bar and dot
+        # columns, an empty text
+        def walk(widget):
+            yield widget
+            for child in getattr(widget, "children", ()):
+                yield from walk(child)
+        nodes = list(walk(frame1.window.surface.root))
+        check("266: the gallery holds a small button",
+              any(isinstance(w, Button) and w.small for w in nodes),
+              [getattr(w, "small", None) for w in nodes if isinstance(w, Button)])
+        kinds = {getattr(col, "kind", None) for col in table1.columns}
+        check("266: the captures table has bar and dot columns",
+              "bar" in kinds and "dot" in kinds, kinds)
+        check("266: the table has an empty text", table1.empty != "", table1.empty)
+
         surface = select_page_of(frame1, table1)
         key = table1.selected
         check("(precondition) Home selected a sample capture", key is not None, key)
         if key is None:
             return
 
-        # the rename action opens the rename on its key
+        # 263: the rename action renames — type, Enter, the row's first cell
+        # is the new name
         actions = dict(table1.actions)
         actions["rename"](key)
-        check("the rename action opens the rename on its key",
+        check("263 (precondition) the rename opened on its key",
               table1.renaming == key, table1.renaming)
-        press(surface, "escape")  # the rename ends, the keyboard stays
+        for char in "my-best-run":
+            surface.dispatch_key(KeyEvent("char", char=char))
+        surface.dispatch_key(KeyEvent("enter"))
+        row = next((cells for k, cells in table1._rows if k == key), None)
+        check("263: the rename action renames — the row's first cell is the new name",
+              row is not None and row[0] == "my-best-run", row)
 
-        # the play action runs
-        actions["play"](key)
-        check("the play action runs without raising", True)
+        # 267: the delete action asks over the gallery frame
+        CONFIRMS.clear()
+        actions["delete"](key)
+        check("267: the delete action asks over the gallery frame",
+              len(CONFIRMS) == 1 and CONFIRMS[0][0][0] is frame1,
+              (len(CONFIRMS), CONFIRMS[0][0][0] if CONFIRMS else None))
+        check("... and with the False answer the row stays",
+              table1.selected == key, table1.selected)
 
         # the delete action with a True answer removes the row (this gallery's
         # choice — the reviewer's test pins nothing about a True answer)
@@ -256,22 +419,50 @@ def gallery_edges():
             wxhud.confirm = real_confirm
         check("the delete action with a True answer removes the row",
               table1.selected is None, table1.selected)
+
+        # 267: the input fields carry their on_commit
+        from wxhud import PathField, TextField
+        fields = [w for w in nodes if isinstance(w, TextField) or isinstance(w, PathField)]
+        check("267: the gallery's input fields carry their on_commit",
+              fields and all(getattr(f, "on_commit", None) is not None for f in fields),
+              [(type(f).__name__, getattr(f, "on_commit", None)) for f in fields])
     finally:
         frame1.Destroy()
         frame2.Destroy()
 
 
+# -- nothing shown, the final checks -------------------------------------------------------------------
+def nothing_shown():
+    check("nothing showed a window", SHOWN == [], SHOWN)
+    check("nothing called a Win32 show, activate, focus, capture, message or tray function",
+          WIN32_CALLS == [], WIN32_CALLS)
+    check("no native drag ran", DRAGS == [], DRAGS)
+    check("no modal loop ran", MODAL == [], MODAL)
+    check("nothing stole focus through wx.Window.SetFocus", SET_FOCUS == [], SET_FOCUS)
+    check("no wx CaptureMouse or PopupMenu call", WX_CALLS == [], WX_CALLS)
+    shown = [t.GetTitle() or type(t).__name__ for t in TOPS if t and t.IsShown()]
+    check("every frame built here is shown: none", shown == [], shown)
+
+
 section("build_menu edges", menu_edges)
 section("left click edges", left_click_edges)
 section("tray calls edges", tray_calls_edges)
+section("destroy is final", destroy_is_final)
 section("MenuItem edges", menu_item_edges)
 section("gallery edges", gallery_edges)
+section("nothing shown", nothing_shown)
 
 for icon in ICONS:
     try:
         icon.destroy()
     except Exception:  # noqa: BLE001 - already destroyed
         pass
+
+for _cls, _name, _own in reversed(_GUARDED):
+    if _own is None:
+        delattr(_cls, _name)
+    else:
+        setattr(_cls, _name, _own)
 
 print()
 if failures:

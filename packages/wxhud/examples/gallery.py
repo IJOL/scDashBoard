@@ -74,6 +74,7 @@ def _settings_page():
         Row(Button("Save", on_click=_say("save")),
             Button("Apply", on_click=_say("apply"), kind="primary"),
             Button("Reset", on_click=_say("reset"), kind="danger"),
+            Button("Mini", small=True, on_click=_say("mini")),
             disabled,
             gap=8),
         Spacer(h=6),
@@ -95,44 +96,55 @@ def _input_page():
     return Column(
         Label("Input", upper=True, weight=700),
         Label("Target name"),
-        TextField("BOEY-9"),
+        TextField("BOEY-9", on_commit=lambda text: print("[gallery] target: " + text)),
         Spacer(h=6),
         Label("Access key"),
-        TextField("s3cret", masked=True),
+        TextField("s3cret", masked=True,
+                  on_commit=lambda text: print("[gallery] access key changed")),
         Spacer(h=6),
         Label("Capture folder"),
-        PathField("C:\\Users\\nacho\\Videos"),
+        PathField("C:\\Games", on_commit=lambda text: print("[gallery] folder: " + text)),
         Spacer(h=6),
         Label("Playback position"),
-        Slider(0.35),
+        Slider(0.35, on_commit=lambda value: print("[gallery] position %.2f" % value)),
         padding=12,
         gap=6,
     )
 
 
-def _captures_page():
+def _captures_page(holder):
     """CAPTURES: the sample capture table with its actions, over the log
     scroll view. Delete asks through wxhud.confirm — the module's attribute
-    at call time — and a False answer keeps the row."""
-    rows = [("cap-01", ["cap-01", "128 MB", "2026-12-20"]),
-            ("cap-02", ["cap-02", "256 MB", "2026-12-20"]),
-            ("cap-03", ["cap-03", "64 MB", "2026-12-19"])]
+    at call time — over the gallery frame, and a False answer keeps the
+    row."""
+    rows = [("cap-01", ["cap-01", "128 MB", "2026-12-20", 0.62, "ok"]),
+            ("cap-02", ["cap-02", "256 MB", "2026-12-20", 0.31, "warn"]),
+            ("cap-03", ["cap-03", "64 MB", "2026-12-19", 0.88, "ok"])]
 
     def _play(key):
         print("[gallery] play " + str(key))
 
-    def _rename(key):
+    def _rename_action(key):
         table.start_rename(key)
+
+    def _rename(key, new):
+        nonlocal rows
+        rows = [(k, ([new] + list(cells)[1:]) if k == key else list(cells))
+                for k, cells in rows]
+        table.set_rows(rows)
 
     def _delete(key):
         nonlocal rows
-        if wxhud.confirm(None, "Delete capture",
+        if wxhud.confirm(holder.get("frame"), "Delete capture",
                          "Delete " + str(key) + "? This cannot be undone.", danger=True):
             rows = [row for row in rows if row[0] != key]
             table.set_rows(rows)
 
-    table = Table([TableColumn("Capture", 120), TableColumn("Size", 80), TableColumn("Date", 100)],
-                  rows=rows, actions=[("play", _play), ("rename", _rename), ("delete", _delete)])
+    table = Table([TableColumn("Capture", 120), TableColumn("Size", 80),
+                   TableColumn("Date", 100), TableColumn("Health", 60, kind="bar"),
+                   TableColumn("State", 50, kind="dot")],
+                  rows=rows, empty="No captures yet", on_rename=_rename,
+                  actions=[("play", _play), ("rename", _rename_action), ("delete", _delete)])
     view = ScrollView(Column(*[Label("capture %02d ok" % i) for i in range(30)],
                              gap=4, padding=4))
     view.flex = 1  # the view takes the leftover height, never its content
@@ -150,11 +162,13 @@ def make_frame():
     """Build (do not show) the gallery frame: a HudFrame hosting the plan 1
     tabs plus the new widgets, laid out so it has a real size."""
     _ensure_app()  # a wx.Window needs an app; __main__ creates one too
+    holder = {}  # the frame, for the pages that ask over it
     root = Tabs([("STATUS", _status_page()),
                  ("SETTINGS", _settings_page()),
                  ("INPUT", _input_page()),
-                 ("CAPTURES", _captures_page())])
+                 ("CAPTURES", _captures_page(holder))])
     frame = HudFrame("wxhud gallery", root, size=(560, 460), min_size=(400, 320))
+    holder["frame"] = frame
     frame.Layout()  # give the SurfaceWindow its real client size
     return frame
 

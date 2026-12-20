@@ -5,11 +5,13 @@ cyan accents, small uppercase labels, the overlay palette) as wxPython
 widgets, so the main window never looks like a last-century Windows dialog.
 
 Piece 2 of the design in `docs/superpowers/specs/2026-12-19-piece2-wxhud-design.md`.
-The plan `docs/superpowers/plans/2026-12-19-wxhud-core.md` builds it in six
-tasks; the package provides the theme, the painter and offscreen rendering,
-the widget tree and the surface, the stacks and the scroll view, the widgets
-and the containers, the window chrome, the frame and the dialog, and the
-window adapter.
+The plans `docs/superpowers/plans/2026-12-19-wxhud-core.md` and
+`docs/superpowers/plans/2026-12-20-wxhud-input-window.md` build it; the
+package provides the theme, the painter and offscreen rendering, the icon
+glyphs, the clipboard helpers, the widget tree and the surface, the stacks
+and the scroll view, the widgets and the containers, the text field, the
+path field, the slider, the table, the window chrome, the frame and the
+dialog, the tray icon, and the window adapter.
 
 ## Layout
 
@@ -26,7 +28,7 @@ packages/wxhud/
     scroll.py           the vertical scroll view
     widgets.py          the simple widgets (the list below)
     containers.py       Tabs and Section
-    icons.py            the icon glyphs as path data
+    icons.py            the icon glyphs as Segoe MDL2 Assets glyph characters, by name
     clipboard.py        the clipboard helpers (paste, copy)
     textfield.py        TextField: caret, selection, masked mode
     pathfield.py        PathField: a text field with a folder button
@@ -72,7 +74,7 @@ packages/wxhud/
 - `Chrome` — the drawn window chrome: cut corners, title row, status dot, icon buttons.
 - `HudFrame` — the borderless main window: the chrome around a tree, the native caption stripped, drag to move.
 - `ConfirmDialog` — the modal confirm: a message, Cancel and OK; `confirm()` builds one, shows it and returns the answer.
-- `TrayIcon` — the tray icon: a tooltip, a menu built fresh from items, a left click, balloons.
+- `TrayIcon` — the tray icon: a tooltip, a menu built fresh from items, a left click, balloons. `destroy()` is final: call it once before exit.
 - `MenuItem` — one tray-menu entry: label, callback, check state, enabled.
 
 ## Running the tests
@@ -127,11 +129,12 @@ to run them; the app's editable install and CI come with plan 4 of the five.
 
 ## The window and the gallery
 
-`wxhud.window.SurfaceWindow` is the toolkit's only wx window: a `wx.Window`
+`wxhud.window.SurfaceWindow` is the toolkit's wx window adapter: a `wx.Window`
 child that hosts a widget tree (a `Surface`) and paints it with the overlay's
 look through the chosen renderer. It is the bridge between the drawn widget
-tree and a real `wx.Frame`; give it a sizer slot inside a frame and call
-`frame.Layout()`.
+tree and a real wx window. `HudFrame` and `ConfirmDialog` are the wx windows
+built on it: each hosts its content in a `SurfaceWindow` and does the sizer
+work itself.
 
 The gallery lays every widget of the toolkit out in one framed window. Run it
 from the repository root, with the project virtual environment:
