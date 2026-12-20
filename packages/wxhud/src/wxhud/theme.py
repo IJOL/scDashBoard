@@ -40,6 +40,9 @@ class Theme:
     gap: int = 8
     row_h: int = 22
     cut: int = 12               # cut corners: top-right and bottom-left
+    font_mono: str = "Consolas"          # the mockups' field text
+    font_icons: str = "Segoe MDL2 Assets"  # the icon glyphs (icons.ICONS)
+    size_tiny: float = 9                 # table headers, upper case
 
 
 DEFAULT_THEME = Theme()

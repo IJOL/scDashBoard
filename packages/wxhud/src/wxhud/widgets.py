@@ -1,6 +1,6 @@
 """The simple widgets of the overlay's visual language.
 
-Label, Note, StatusDot, Bar, Button, Toggle and Segmented: the look the
+Label, Note, StatusDot, Bar, Button, IconButton, Toggle and Segmented: the look the
 approved mockups fix (slate pills and tracks, one 50 % CYAN border around a
 segmented control with the selected segment tinted 20 %, 1 px borders and
 bold captions), the constructors the plan fixes, the colours taken from the
@@ -234,22 +234,32 @@ class Bar(_Themed):
 
 
 class Button(_Themed):
-    """A click: normal (border and bold caption), primary (filled) or danger."""
+    """A click: normal (border and bold caption), primary (filled) or danger;
+    `small` is the mockups' `.mini`: the 10 px bold caption with 6 px of
+    padding each side."""
 
     focusable = True
 
-    def __init__(self, text="", on_click=None, kind="normal"):
+    def __init__(self, text="", on_click=None, kind="normal", small=False):
         super().__init__()
         self.text = text
         self.on_click = on_click
         self.kind = kind
+        self.small = small
 
     def _bold_colour(self, theme):
         return theme.red if self.kind == "danger" else theme.cyan
 
+    def _caption_size(self, theme):
+        """The caption size: the `.mini` one is the theme's label size
+        (10 px), the normal one the mockups' small size (11 px)."""
+        return theme.size_label if self.small else theme.size_small
+
     def measure(self, painter, width):
         theme = painter.theme
-        return (painter.text_width(self.text, theme.size_small, 700) + 16, theme.row_h)
+        # `.mini`: the caption's own width plus 6 px each side
+        pad = 12 if self.small else 16
+        return (painter.text_width(self.text, self._caption_size(theme), 700) + pad, theme.row_h)
 
     def on_mouse(self, event):
         if event.kind in ("enter", "leave", "down", "up"):
@@ -272,7 +282,7 @@ class Button(_Themed):
     def paint(self, painter):
         theme = painter.theme
         x, y, w, h = self.rect
-        size = theme.size_small  # the mockups' caption size
+        size = self._caption_size(theme)  # the mockups' caption size
         bold = self._bold_colour(theme)
         # while the surface owns the pointer (a press captured), the look
         # follows `pressed` alone: the hover still names the widget during
@@ -294,13 +304,95 @@ class Button(_Themed):
             # the mockups' border: the caption colour at 60 %
             painter.rect(x, y, w - 1, h - 1, stroke=self._colour(with_alpha(bold, 0.6)), sw=1)
             colour = self._colour(bold)
-        fitted = painter.fit(self.text, size, w - 8, 700)
+        # the room the caption may take: `.mini` keeps its 6 px of padding
+        # each side, the normal kind the mockups' slack
+        fitted = painter.fit(self.text, size, w - (12 if self.small else 8), 700)
         self._draw_text(painter, fitted, size, colour, 700, "c")
         if self.focused:
             # on the CYAN fill of the primary kind a CYAN ring would vanish
             # into it: the dark one contrasts with the fill itself
             ring = theme.dark if self.kind == "primary" else theme.cyan
             painter.rect(x + 1, y + 1, w - 3, h - 3, stroke=ring, sw=1)
+
+
+class IconButton(_Themed):
+    """A named icon glyph (icons.ICONS) as a click. "plain" and "close" draw
+    the glyph alone — DIM at rest, CYAN or RED when hovered — for the window
+    title row; "normal" is the mockups' `.mini`: a CYAN glyph at 60 % in a
+    1 px CYAN 60 % border around the rect. The glyph is always drawn at
+    12 px, centred in the rect."""
+
+    focusable = True
+
+    _GLYPH_SIZE = 12.0  # every kind draws its glyph at 12 px
+
+    def __init__(self, icon, on_click=None, kind="plain"):
+        super().__init__()
+        self.icon = icon
+        self.on_click = on_click
+        self.kind = kind
+
+    def _glyph_width(self, painter, theme):
+        """The icon glyph's width at the drawing size in the icon face."""
+        from .icons import ICONS  # local: icons has no imports of its own
+        return painter.text_width(ICONS[self.icon], self._GLYPH_SIZE, 400,
+                                  face=theme.font_icons)
+
+    def measure(self, painter, width):
+        theme = painter.theme
+        if self.kind == "normal":
+            # the `.mini` look: the glyph plus 6 px of padding each side,
+            # one row tall
+            return (self._glyph_width(painter, theme) + 12, theme.row_h)
+        return (22.0, 22.0)  # plain and close: the title row's square
+
+    def on_mouse(self, event):
+        if event.kind in ("enter", "leave", "down", "up"):
+            self.invalidate()
+        elif event.kind == "move" and self.surface is not None and self.surface.captured is self:
+            self.invalidate()
+        if event.kind == "click" and self.is_active() and self.on_click is not None:
+            self.on_click()
+        return False
+
+    def on_key(self, event):
+        if event.key in ("space", "enter") and self.is_active() and self.on_click is not None:
+            self.on_click()
+            return True
+        return False
+
+    def on_focus(self, gained):
+        self.invalidate()
+
+    def paint(self, painter):
+        theme = painter.theme
+        x, y, w, h = self.rect
+        # while the surface owns the pointer (a press captured), the look
+        # follows `pressed` alone: the hover still names the widget during
+        # a drag, and dragging out must show that releasing there does
+        # nothing
+        if self.surface is not None and self.surface.captured is self:
+            hot = self.pressed
+        else:
+            hot = (self.hovered or self.pressed) and self.is_active()
+        if self.kind == "normal":
+            # the mockups' border: the CYAN at 60 % around the rect, on
+            # whole pixels like the Button's
+            painter.rect(x, y, w - 1, h - 1, stroke=self._colour(with_alpha(theme.cyan, 0.6)), sw=1)
+            colour = self._colour(theme.cyan)
+        else:
+            if hot and self.kind == "close":
+                colour = theme.red
+            elif hot:
+                colour = theme.cyan
+            else:
+                colour = theme.dim
+            colour = self._colour(colour)
+        painter.icon(x + w / 2, y + h / 2, self.icon, self._GLYPH_SIZE, colour)
+        if self.focused:
+            # the focus ring Button draws, just inside the rect: for the
+            # `.mini` kind it sits one pixel inside the border
+            painter.rect(x + 1, y + 1, w - 3, h - 3, stroke=theme.cyan, sw=1)
 
 
 class Toggle(_Themed):

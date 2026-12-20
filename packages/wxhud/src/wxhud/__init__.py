@@ -7,8 +7,8 @@ adapter.
 """
 
 from .containers import Section, Tabs
-from .widgets import Bar, Button, Label, Note, Segmented, StatusDot, Toggle
+from .widgets import Bar, Button, IconButton, Label, Note, Segmented, StatusDot, Toggle
 from .window import SurfaceWindow
 
-__all__ = ["Bar", "Button", "Label", "Note", "Segmented", "StatusDot", "Toggle",
+__all__ = ["Bar", "Button", "IconButton", "Label", "Note", "Segmented", "StatusDot", "Toggle",
            "Section", "Tabs", "SurfaceWindow"]

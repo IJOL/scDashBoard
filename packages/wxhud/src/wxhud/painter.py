@@ -70,28 +70,40 @@ class Painter:
 
     # -- fonts and measuring ----------------------------------------------------
 
-    def _font(self, size, weight, colour):
-        key = (size, weight, colour)
+    def _font(self, size, weight, colour, face=None):
+        # the face is part of the cache key: the icon font is a face like
+        # any other, and a cached Segoe UI font must not serve Consolas
+        face = face or self._theme.font_face
+        key = (face, size, weight, colour)
         native = self._fonts.get(key)
         if native is None:
-            info = wx.FontInfo(wx.Size(0, round(size))).FaceName(self._theme.font_face)
+            info = wx.FontInfo(wx.Size(0, round(size))).FaceName(face)
             if weight >= 600:
                 info = info.Bold()
             native = self._gc.CreateFont(wx.Font(info), wx.Colour(*colour))
             self._fonts[key] = native
         return native
 
-    def text_width(self, s, size, weight=400):
-        self._gc.SetFont(self._font(size, weight, self._theme.text))
+    def text_width(self, s, size, weight=400, face=None):
+        self._gc.SetFont(self._font(size, weight, self._theme.text, face))
         return self._gc.GetFullTextExtent(s)[0]
 
-    def fit(self, s, size, width, weight=400):
+    def fit(self, s, size, width, weight=400, face=None):
         """`s` cut with an ellipsis inside `width`, or "" when not even the
-        ellipsis fits."""
+        ellipsis fits. `face` measures in that face (None: the theme's)."""
         ellipsis = "…"
-        if self.text_width(s, size, weight) <= width:
+        # `face` is passed only when it is not None, so a counter stub that
+        # replaces text_width with the old (s, size, weight) signature keeps
+        # working for the common no-face case.
+        if face is None:
+            def measure(text):
+                return self.text_width(text, size, weight)
+        else:
+            def measure(text):
+                return self.text_width(text, size, weight, face=face)
+        if measure(s) <= width:
             return s
-        if self.text_width(ellipsis, size, weight) > width:
+        if measure(ellipsis) > width:
             return ""
         # The longest prefix that fits with the ellipsis, by binary search:
         # about log2 of the length in measurements. Dropping one character
@@ -99,7 +111,7 @@ class Painter:
         low, high = 0, len(s)  # the prefix of length low fits, high does not
         while high - low > 1:
             mid = (low + high) // 2
-            if self.text_width(s[:mid] + ellipsis, size, weight) <= width:
+            if measure(s[:mid] + ellipsis) <= width:
                 low = mid
             else:
                 high = mid
@@ -178,17 +190,29 @@ class Painter:
         self._gc.SetPen(self._pen(color, sw))
         self._gc.StrokeLine(x1, y1, x2, y2)
 
-    def text(self, x, y, s, size, color, weight=400, align="l"):
-        """`y` is the baseline; align is l, c or r."""
+    def text(self, x, y, s, size, color, weight=400, align="l", face=None):
+        """`y` is the baseline; align is l, c or r; `face` draws in that
+        face (None: the theme's)."""
         if not s:
             return
-        self._gc.SetFont(self._font(size, weight, color))
+        self._gc.SetFont(self._font(size, weight, color, face))
         width, height, descent, _leading = self._gc.GetFullTextExtent(s)
         if align == "r":
             x -= width
         elif align == "c":
             x -= width / 2
         self._gc.DrawText(s, x, y - (height - descent))
+
+    def icon(self, cx, cy, name, size, color):
+        """Draw the named glyph of the icon font (icons.ICONS) centred on
+        (cx, cy); an unknown name raises KeyError."""
+        from .icons import ICONS  # local: icons has no imports of its own
+        glyph = ICONS[name]  # KeyError for an unknown name
+        self._gc.SetFont(self._font(size, 400, color, self._theme.font_icons))
+        width, height, _descent, _leading = self._gc.GetFullTextExtent(glyph)
+        # centre the glyph's own extent box on the point: half its width and
+        # half its height back from it
+        self._gc.DrawText(glyph, cx - width / 2, cy - height / 2)
 
     # -- context managers -----------------------------------------------------------
 

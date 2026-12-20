@@ -122,6 +122,17 @@ def press(surface, key, *mods):
     surface.dispatch_key(KeyEvent(key, mods=frozenset(mods)))
 
 
+def type_text(surface, text):
+    """Type `text`: one "char" key event per character, no modifiers."""
+    for char in text:
+        surface.dispatch_key(KeyEvent("char", char=char))
+
+
+def shortcut(surface, char, *mods):
+    """A "char" key event for `char` with the given modifiers."""
+    surface.dispatch_key(KeyEvent("char", frozenset(mods), char))
+
+
 def paint(surface):
     """Render the surface at its size on its own theme's background."""
     return render(lambda painter: surface.paint(painter), surface.size, theme=surface.theme)
