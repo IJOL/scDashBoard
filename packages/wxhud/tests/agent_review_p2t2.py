@@ -196,17 +196,17 @@ def narrow_masked():
         check(f"a masked field {w} px wide: the caption never starts left of "
               f"the text's first cell", field._caption_left(T) >= FX + 2.0,
               round(field._caption_left(T), 2))
-        check(f"... it has no room of its own, so it draws no caption and any "
-              f"press toggles the reveal (items 163, 197)",
+        check(f"... it has no room of its own, so no press toggles SHOW "
+              f"(item 225: the behaviour bends to no check that guesses "
+              f"the caption from pixels)",
               not field._caption_has_room(T), field._caption_has_room(T))
         scene.focus()
-        scene.surface.dispatch_mouse(MouseEvent("down", FX + w / 2, MID_Y))
-        scene.surface.dispatch_mouse(MouseEvent("up", FX + w / 2, MID_Y))
-        check(f"... a press toggles revealed ({w})", field.revealed is True, field.revealed)
-        scene.surface.dispatch_mouse(MouseEvent("down", FX + w / 2, MID_Y))
-        scene.surface.dispatch_mouse(MouseEvent("up", FX + w / 2, MID_Y))
-        check(f"... and a second press masks again ({w})", field.revealed is False,
-              field.revealed)
+        for x in (FX + 1, FX + w / 2, FX + w - 2):
+            scene.surface.dispatch_mouse(MouseEvent("down", x, MID_Y))
+            scene.surface.dispatch_mouse(MouseEvent("up", x, MID_Y))
+        check(f"... and presses across the rect never reveal ({w})",
+              field.revealed is False, field.revealed)
+        check(f"... the caret still works ({w})", field.caret == len("secret"), field.caret)
         scene.render()  # paints without an error
 
     # no ink outside the rect: the caret and the caption stay inside

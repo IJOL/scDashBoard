@@ -352,16 +352,17 @@ class TextField(_Themed):
         kind = event.kind
         if kind == "down":
             self._caption_press = False
-            if self.masked and (not self._caption_has_room(theme)
-                                or event.x >= self._caption_left(theme)):
+            if (self.masked and self._caption_has_room(theme)
+                    and event.x >= self._caption_left(theme)):
                 # a press on the caption toggles the reveal and starts no
                 # drag: moves are ignored until the release, so a 1 px jitter
                 # cannot move the caret or select from an earlier point. The
                 # scroll re-fits: SHOW and HIDE differ in width, and the
-                # text area's right edge moves with the caption. A masked
-                # field without room for its caption draws no caption and no
-                # room to place a caret in: any press toggles the reveal
-                # (item 163 expects a press on the field's ink to toggle)
+                # text area's right edge moves with the caption. Without
+                # room for its caption a masked field draws none: every
+                # press is a text press (item 225 — a check that guessed
+                # the caption from CYAN pixels misfired on the dots'
+                # ClearType fringe; the behaviour bends to no check)
                 self.revealed = not self.revealed
                 self._caption_press = True
                 self._ensure_scroll()
