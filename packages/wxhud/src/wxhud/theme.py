@@ -23,6 +23,7 @@ BACKGROUND = (11, 17, 25)  # mockup C's solid window background
 class Theme:
     """Palette, fonts and metrics; every default is the overlay's."""
 
+    background: tuple = BACKGROUND
     cyan: tuple = CYAN
     amber: tuple = AMBER
     red: tuple = RED
@@ -30,12 +31,11 @@ class Theme:
     text: tuple = TEXT
     dim: tuple = DIM
     dark: tuple = DARK
-    background: tuple = BACKGROUND
     font_face: str = "Segoe UI"
     size_label: float = 10      # section labels, weight 700, upper case
     size_small: float = 11
     size_body: float = 12
-    size_name: float = 12.5
+    size_name: float = 13.0     # whole pixels: wx cannot draw a fractional size
     pad: int = 10
     gap: int = 8
     row_h: int = 22
@@ -45,7 +45,7 @@ class Theme:
 DEFAULT_THEME = Theme()
 
 
-def with_alpha(rgb, alpha):
+def with_alpha(color, alpha):
     """(r, g, b) and 0..1 into (r, g, b, 0..255)."""
-    red, green, blue = rgb
+    red, green, blue = color
     return (red, green, blue, round(alpha * 255))

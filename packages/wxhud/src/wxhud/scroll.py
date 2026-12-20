@@ -5,12 +5,14 @@ hit-testing and events need no translation. The natural height of the view
 is zero — the viewport decides the height, never the content — so a scroll
 view in a column takes its flex share instead of swallowing the column.
 The content height is measured once per layout and kept: hit-testing and
-painting must not measure the content again (the least-CPU goal). The thumb
-lives in viewport coordinates, so a press compares its own local y.
+painting must not measure the content again (the least-CPU goal). A scroll
+step does not measure or lay the child out again either: it shifts the
+rects the layout already made by the delta. The thumb lives in viewport
+coordinates, so a press compares its own local y.
 """
 
 from .painter import measuring_painter
-from .theme import DEFAULT_THEME
+from .theme import DEFAULT_THEME, with_alpha
 from .widget import Widget, contains
 
 
@@ -62,13 +64,26 @@ class ScrollView(Widget):
             return 0.0
         return self.offset / self.max_offset() * self._free_track()
 
+    def _shift(self, dy):
+        """Move the laid-out content by `dy` pixels: a scroll step shifts
+        the rects the layout already made instead of measuring and laying
+        the whole child out again."""
+        stack = [self.child]
+        while stack:
+            widget = stack.pop()
+            x, y, w, h = widget.rect
+            widget.rect = (x, y + dy, w, h)
+            stack.extend(widget.children)
+
     def scroll_to(self, y):
-        """Clamp to the range; only a real change relayouts and invalidates."""
+        """Clamp to the range; only a real change shifts the content and
+        invalidates the viewport (a scroll step measures nothing)."""
         new = min(max(0.0, float(y)), self.max_offset())
         if new == self.offset:
             return
+        delta = new - self.offset
         self.offset = new
-        self.relayout()
+        self._shift(-delta)
         self.invalidate()
 
     def layout(self, x, y, w, h):
@@ -116,6 +131,12 @@ class ScrollView(Widget):
             return True
         return False
 
+    def capture_lost(self):
+        """The surface dropped our capture — the view hidden mid thumb-drag:
+        the grab must not outlive it, or the next plain move over the
+        gutter would scroll the view."""
+        self._grab = None
+
     def ensure_visible(self, rect):
         """Scroll as little as possible so `rect` (surface coordinates) is
         inside the viewport: partly above goes to the top edge, partly
@@ -134,5 +155,12 @@ class ScrollView(Widget):
             super().paint(painter)  # the child, region skipping keeps working
         if self.max_offset() > 0:
             rx, ry, rw, _rh = self.rect
+            colour = painter.theme.cyan
+            if not self.is_active():
+                # the disabled look: half alpha, like the simple widgets
+                if len(colour) == 4:
+                    colour = (*colour[:3], colour[3] // 2)
+                else:
+                    colour = with_alpha(colour, 0.5)
             painter.rect(rx + rw - self.THUMB_W, ry + self._thumb_top(),
-                         self.THUMB_W, self._thumb_len(), fill=painter.theme.cyan)
+                         self.THUMB_W, self._thumb_len(), fill=colour)

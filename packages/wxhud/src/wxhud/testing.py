@@ -54,17 +54,17 @@ def render(draw, size, theme=DEFAULT_THEME, renderer="default"):
     return bitmap
 
 
-def pixel(bitmap, x, y):
+def pixel(bmp, x, y):
     """The RGB of one pixel; alpha is unreliable after dc.Clear()."""
-    image = bitmap.ConvertToImage()
+    image = bmp.ConvertToImage()
     return (image.GetRed(x, y), image.GetGreen(x, y), image.GetBlue(x, y))
 
 
-def count(bitmap, rect, colour, tol=24):
+def count(bmp, rect, color, tol=24):
     """Pixels inside `rect` whose colour is within `tol` per channel."""
     x, y, w, h = rect
-    red, green, blue = colour
-    image = bitmap.ConvertToImage()
+    red, green, blue = color
+    image = bmp.ConvertToImage()
     total = 0
     for py in range(y, y + h):
         for px in range(x, x + w):
@@ -75,11 +75,11 @@ def count(bitmap, rect, colour, tol=24):
     return total
 
 
-def differs(first, second, rect):
+def differs(a, b, rect):
     """Whether any pixel inside `rect` differs between the two bitmaps."""
     x, y, w, h = rect
-    one = first.ConvertToImage()
-    two = second.ConvertToImage()
+    one = a.ConvertToImage()
+    two = b.ConvertToImage()
     for py in range(y, y + h):
         for px in range(x, x + w):
             if ((one.GetRed(px, py), one.GetGreen(px, py), one.GetBlue(px, py))
@@ -123,5 +123,5 @@ def press(surface, key, *mods):
 
 
 def paint(surface):
-    """Render the surface at its size on the theme background."""
-    return render(lambda painter: surface.paint(painter), surface.size)
+    """Render the surface at its size on its own theme's background."""
+    return render(lambda painter: surface.paint(painter), surface.size, theme=surface.theme)

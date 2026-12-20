@@ -91,9 +91,19 @@ class Painter:
         ellipsis = "…"
         if self.text_width(s, size, weight) <= width:
             return s
-        while s and self.text_width(s + ellipsis, size, weight) > width:
-            s = s[:-1]
-        return s.rstrip() + ellipsis if s else ""
+        if self.text_width(ellipsis, size, weight) > width:
+            return ""
+        # The longest prefix that fits with the ellipsis, by binary search:
+        # about log2 of the length in measurements. Dropping one character
+        # per measurement cost a 2000-character string 1971 of them.
+        low, high = 0, len(s)  # the prefix of length low fits, high does not
+        while high - low > 1:
+            mid = (low + high) // 2
+            if self.text_width(s[:mid] + ellipsis, size, weight) <= width:
+                low = mid
+            else:
+                high = mid
+        return s[:low].rstrip() + ellipsis if low else ""
 
     # -- shapes -------------------------------------------------------------------
 
@@ -135,17 +145,24 @@ class Painter:
 
     def _path(self, points, fill=None, stroke=None, sw=1.0, closed=True):
         path = self._gc.CreatePath()
-        path.MoveToPoint(*points[0])
-        for point in points[1:]:
-            path.AddLineToPoint(*point)
-        if closed:
-            path.CloseSubpath()
-        if fill is not None:
-            self._gc.SetBrush(self._brush(fill))
-            self._gc.FillPath(path)
-        if stroke is not None:
-            self._gc.SetPen(self._pen(stroke, sw))
-            self._gc.StrokePath(path)
+        try:
+            path.MoveToPoint(*points[0])
+            for point in points[1:]:
+                path.AddLineToPoint(*point)
+            if closed:
+                path.CloseSubpath()
+            if fill is not None:
+                self._gc.SetBrush(self._brush(fill))
+                self._gc.FillPath(path)
+            if stroke is not None:
+                self._gc.SetPen(self._pen(stroke, sw))
+                self._gc.StrokePath(path)
+        finally:
+            # Drop the path whatever happens: a paint that raises keeps its
+            # frame — and every local — alive in the traceback wx prints,
+            # and a GraphicsPath still alive at interpreter shutdown crashes
+            # the GDI+ renderer (the process exits 139 after the last line).
+            del path
 
     def circle(self, cx, cy, r, fill=None, stroke=None, sw=1.0):
         if fill is not None:
