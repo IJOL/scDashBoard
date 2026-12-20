@@ -6,6 +6,7 @@ git is a recording fake and every repo is a temp dir holding a copy of
 src/version.py: nothing is committed, tagged or pushed for real.
 """
 
+import os
 import subprocess
 import sys
 import tempfile
@@ -102,6 +103,27 @@ check("template and icon bundled, gui.py last",
       f"{ROOT / 'src' / 'config.json.template'};." in args
       and f"{ROOT / 'src' / 'assets' / 'scDashBoard.ico'};assets" in args and args[-1] == str(ROOT / "src" / "gui.py"))
 check("the icon file exists", (ROOT / "src" / "assets" / "scDashBoard.ico").is_file())
+
+
+def search_paths(arguments):
+    """Every folder given to PyInstaller's --paths (either form, ;-joined or repeated)."""
+    found = []
+    for index, argument in enumerate(arguments):
+        if argument == "--paths" and index + 1 < len(arguments):
+            value = arguments[index + 1]
+        elif argument.startswith("--paths="):
+            value = argument[len("--paths="):]
+        else:
+            continue
+        found.extend(Path(part).resolve() for part in value.split(os.pathsep) if part)
+    return found
+
+
+# Plan 4: wxhud is never installed; like src it goes on PyInstaller's path.
+paths = search_paths(args)
+check("src and packages/wxhud/src are on PyInstaller's --paths",
+      (ROOT / "src").resolve() in paths and (ROOT / "packages" / "wxhud" / "src").resolve() in paths,
+      [str(path) for path in paths])
 
 with tempfile.TemporaryDirectory() as tmp:
     # 2. automatic release bump, commit and tag, no push ------------------------
