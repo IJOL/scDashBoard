@@ -57,7 +57,7 @@ Rule: **the reviewer never edits a tracked file, and the coding agent never edit
    - **The reviewer's worktree `C:\Users\nacho\git\scDashBoard-worktrees\reviewer` is not yours:** never run git in it, never edit files in it, never remove it. (On 2026-12-20 the agent rebased a tests branch inside it, then worked in it and removed it at the finish.)
    - **Starting from a reviewer's tests branch:** create your own branch from it in your own worktree, `git worktree add -b <your branch> <your path> <tests branch>`, then rebase **your** branch onto `main`. Never rebase, commit on or delete the reviewer's tests branch itself. If git refuses because a branch is checked out elsewhere, say so under the item in `revision.md` and wait.
 4. Mark the item done in `revision.md`: `- [x] **N. …** — fixed in <hash>.`
-5. Finish as usual: `git rebase main`, then `git merge --ff-only`, then `git worktree remove` — **of your own worktree only**.
+5. Finish as usual: `git rebase main`, then `git merge --ff-only`, then `git worktree remove` — **of your own worktree only** — and then `git branch -d <your branch>`, so merged branches do not pile up (`-d` refuses an unmerged branch, so it is safe). Never delete the reviewer's tests branches: the reviewer deletes those.
 6. **Disagreeing:** do not delete the item. Note it under the item in `revision.md` as `Won't fix: <reason>`. The user decides.
 
 ## Before coding a task item
