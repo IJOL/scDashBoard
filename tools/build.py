@@ -31,11 +31,15 @@ APP_NAME = "scDashBoard"
 def pyinstaller_args(root: Path) -> list:
     """The PyInstaller command line (shared by local builds and the workflow)."""
     src = Path(root) / "src"
+    # wxhud is never installed (plan 4, "wxhud on the path"): like src, it
+    # goes on PyInstaller's search path so the frozen exe can import it.
+    wxhud_src = Path(root) / "packages" / "wxhud" / "src"
     return [
         "--noconfirm", "--onefile", "--windowed", "--clean",
         "--name", APP_NAME,
         "--icon", str(src / "assets" / "scDashBoard.ico"),
         "--paths", str(src),
+        "--paths", str(wxhud_src),
         "--add-data", f"{src / 'config.json.template'};.",
         "--add-data", f"{src / 'assets' / 'scDashBoard.ico'};assets",
         str(src / "gui.py"),

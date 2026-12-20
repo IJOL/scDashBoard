@@ -25,6 +25,14 @@ from helpers.services.updater import (  # noqa: E402
     run_updater_mode,
 )
 
+# wxhud is never installed (plan 4, "wxhud on the path"): like src, it goes
+# on sys.path when the app runs from source; the frozen exe carries it via
+# PyInstaller's --paths (tools/build.py).
+if not is_frozen():
+    WXHUD_SRC = SRC_DIR.parent / "packages" / "wxhud" / "src"
+    if str(WXHUD_SRC) not in sys.path:
+        sys.path.insert(0, str(WXHUD_SRC))
+
 log = logging.getLogger("scdashboard")
 
 LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
@@ -113,6 +121,7 @@ def self_test(out_path) -> int:
             "sc.game.telemetry.v1.api_pb2", "sc.game.telemetry.v1.api_pb2_grpc",
             "supabase", "realtime",
             "helpers.core.config_utils", "helpers.services.telemetry_service",
+            "helpers.core.app_services", "helpers.ui.view_text",
             "helpers.ui.main_frame", "helpers.overlay.overlay", "helpers.realtime.bridge",
             "helpers.gamelog.service", "helpers.services.updater",
         ):
@@ -217,6 +226,7 @@ def main():
 
     import wx
 
+    from helpers.core.app_services import AppServices
     from helpers.core.config_utils import ConfigManager
     from helpers.core.message_bus import MessageBus
     from helpers.services.capture import CaptureController
@@ -232,60 +242,23 @@ def main():
     bus.start()
     config = ConfigManager.get_instance()
 
-    overlay = None
-    if config.get("overlay.enabled", True):
-        from helpers.overlay.overlay import Overlay
-        overlay = Overlay(bus, config)
-        overlay.show()
-
     service = TelemetryService(bus, config)
-    if config.get("telemetry.auto_connect", True):
-        service.start()
-
     # Recording and playing captures in the app (2026-12-19, user).
     captures = CaptureController(bus, service)
+    # AppServices owns the app's parts (telemetry, group, Game.log, overlay);
+    # the switches in the config decide what runs now.
+    services = AppServices(bus, config, service, captures,
+                           channel_override=realtime_channel_override(sys.argv))
+    services.start_configured()
+
     frame = MainFrame(bus, config, service, captures=captures)
     frame.Show()
     start_updater(is_frozen(), VERSION, app, frame)
 
-    realtime_bridge = None
-    realtime_subscription = None
-    if config.get("realtime.enabled", False):
-        from helpers.core.channels import PARTICIPANTS_CHANNEL
-        from helpers.realtime.bridge import RealtimeBridge
-        realtime_bridge = RealtimeBridge(bus, config, channel_override=realtime_channel_override(sys.argv))
-        realtime_bridge.start()
-        if overlay is not None:
-            def _on_participants(message):
-                wx.CallAfter(overlay.set_participants, message.content)
-            realtime_subscription = bus.subscribe(PARTICIPANTS_CHANNEL, _on_participants)
-
-    gamelog_service = None
-    gamelog_subscription = None
-    if config.get("gamelog.enabled", False):
-        from helpers.core.channels import GAMELOG_CHANNEL
-        from helpers.gamelog.service import GameLogService
-        gamelog_service = GameLogService(bus, config)
-        gamelog_service.start()
-        if overlay is not None:
-            def _on_gamelog_event(message):
-                wx.CallAfter(overlay.add_event, message.content["kind"], message.content["text"])
-            gamelog_subscription = bus.subscribe(GAMELOG_CHANNEL, _on_gamelog_event)
-
     app.MainLoop()
 
-    if gamelog_subscription is not None:
-        bus.unsubscribe(gamelog_subscription)
-    if gamelog_service is not None:
-        gamelog_service.stop()
-    if realtime_subscription is not None:
-        bus.unsubscribe(realtime_subscription)
-    if realtime_bridge is not None:
-        realtime_bridge.stop()
-    if overlay is not None:
-        overlay.stop()
+    services.close()
     captures.close()  # a recording is closed cleanly; a playback never restarts the live client
-    service.stop()
     bus.stop()
 
 
