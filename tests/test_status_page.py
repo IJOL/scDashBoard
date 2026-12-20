@@ -1,0 +1,632 @@
+r"""Tests for the STATUS page (helpers.ui.status_page): POWER, ME, MISSION +
+EVENTS and GROUP drawn with wxhud and fed by the message bus.
+
+Run from the project root:  .venv\Scripts\python.exe tests\test_status_page.py
+
+Plan 4, Task 4. The page is built on a headless wxhud Surface and never
+shown; the bus is a real MessageBus, the services, the captures and the
+config are fakes, and the clock is a fake the test moves. Frames are built
+in the MessageToDict shape the game sends, as tests/test_overlay.py builds
+them (no capture file is checked in: captures\ is git-ignored).
+"""
+
+import re
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "packages" / "wxhud" / "src"))
+sys.path.insert(0, str(ROOT / "src"))
+
+failures = []
+
+
+def check(name, cond, detail=""):
+    line = ("OK   " if cond else "FAIL ") + name + (f"  [{detail}]" if detail else "")
+    print(line.encode("ascii", "backslashreplace").decode("ascii"))
+    if not cond:
+        failures.append(name)
+
+
+def finish():
+    print()
+    if failures:
+        print(f"FAILURES: {len(failures)}: " + ", ".join(failures))
+        sys.exit(1)
+    print("FAILURES: none")
+    sys.exit(0)
+
+
+def section(name, body):
+    """Run one group of checks; an unexpected exception is one FAIL line."""
+    try:
+        body()
+    except Exception as exc:  # reported, never a traceback
+        check(f"{name}: runs without an exception", False, f"{type(exc).__name__}: {exc}")
+
+
+import wx  # noqa: E402
+
+app = wx.App(False)
+wx.Log.SetActiveTarget(wx.LogStderr())  # a wx log error never becomes a message box
+
+from wxhud import Bar, Section, StatusDot, Table, Toggle  # noqa: E402
+from wxhud.scroll import ScrollView  # noqa: E402
+from wxhud.surface import Surface  # noqa: E402
+from wxhud.testing import click  # noqa: E402
+
+from helpers.core.app_services import PARTS, SWITCH_KEYS  # noqa: E402
+from helpers.core.channels import (  # noqa: E402
+    FRAME_CHANNEL, GAMELOG_CHANNEL, GAMELOG_MISSION_CHANNEL, PARTICIPANTS_CHANNEL,
+    PLAYBACK_CHANNEL, REALTIME_STATUS_CHANNEL, STATUS_CHANNEL,
+)
+from helpers.core.message_bus import MessageBus  # noqa: E402
+
+try:
+    from helpers.ui import status_page  # noqa: E402
+    from helpers.ui.status_page import StatusPage  # noqa: E402
+except ImportError as exc:
+    check("helpers.ui.status_page imports", False, f"{type(exc).__name__}: {exc}")
+    finish()
+
+AMBER = (255, 176, 0)
+SYNC = "test.sync"
+HINT = "The game is not reachable with telemetry on"
+
+
+# -- fakes --------------------------------------------------------------------------
+
+class RecordingBus(MessageBus):
+    """A real MessageBus that remembers which subscriptions are still live."""
+
+    def __init__(self):
+        super().__init__()
+        self.live = {}
+
+    def subscribe(self, channel, callback):
+        subscription_id = super().subscribe(channel, callback)
+        self.live[subscription_id] = channel
+        return subscription_id
+
+    def unsubscribe(self, subscription_id):
+        self.live.pop(subscription_id, None)
+        return super().unsubscribe(subscription_id)
+
+
+class FakeConfig:
+    """get() over a flat dict of dotted keys; never touches config.json."""
+
+    def __init__(self, values):
+        self.values = dict(values)
+
+    def get(self, key, default=None):
+        return self.values.get(key, default)
+
+
+class FakeServices:
+    """AppServices' reading side plus set_enabled, which records the call,
+    saves the switch and starts or stops the part, as AppServices does."""
+
+    def __init__(self, config, running=None, errors=None):
+        self.config = config
+        self.on = dict(running or {})
+        self.errors = dict(errors or {})
+        self.calls = []
+
+    def running(self, part):
+        return bool(self.on.get(part, False))
+
+    def last_error(self, part):
+        return self.errors.get(part, "")
+
+    def set_enabled(self, part, on):
+        self.calls.append((part, bool(on)))
+        self.config.values[SWITCH_KEYS[part]] = bool(on)
+        self.on[part] = bool(on)
+
+
+class FakeCaptures:
+    def __init__(self, playing=False):
+        self.playing = playing
+
+
+BASE = {
+    "telemetry.auto_connect": True, "realtime.enabled": False, "gamelog.enabled": False,
+    "overlay.enabled": True, "telemetry.target": "127.0.0.1:2942",
+    "realtime.channel": "scdashboard", "game.installs": {}, "game.environment": "auto",
+}
+BUSES = []
+
+
+class Env:
+    def __init__(self, values=None, running=None, errors=None, playing=False):
+        self.bus = RecordingBus()
+        self.bus.start()
+        BUSES.append(self.bus)
+        self.config = FakeConfig(dict(BASE, **(values or {})))
+        self.services = FakeServices(self.config, {"telemetry": True, "overlay": True}
+                                     if running is None else running, errors)
+        self.captures = FakeCaptures(playing)
+        self.now = [1000.0]
+        self.page = StatusPage(self.bus, self.config, self.services, self.captures,
+                               clock=lambda: self.now[0])
+        self.invalidations = 0
+        self.surface = Surface(self.page.widget, on_invalidate=self._invalidated)
+        self.surface.resize(820, 2400)
+
+    def _invalidated(self, _rect):
+        self.invalidations += 1
+
+    def send(self, channel, content):
+        self.bus.publish(channel, content)
+        check_settled = settle(self.bus)
+        if not check_settled:
+            check(f"the bus delivered {channel}", False)
+
+    def line(self, part):
+        return self.page.power[part].line.text
+
+    def dot(self, part):
+        return self.page.power[part].dot.state
+
+
+def pump_until(predicate, timeout=3.0):
+    """Run the wx hops (wx.CallAfter) until `predicate` holds."""
+    end = time.monotonic() + timeout
+    while True:
+        app.ProcessPendingEvents()
+        wx.Yield()
+        if predicate():
+            return True
+        if time.monotonic() > end:
+            return False
+        time.sleep(0.005)
+
+
+def settle(bus):
+    """Wait until the bus delivered everything published so far and every
+    wx.CallAfter its subscribers posted has run (both queues are FIFO)."""
+    arrived = []
+    subscription = bus.subscribe(SYNC, lambda _message: wx.CallAfter(arrived.append, True))
+    bus.publish(SYNC, None)
+    ok = pump_until(lambda: bool(arrived))
+    bus.unsubscribe(subscription)
+    return ok
+
+
+def walk(widget):
+    """Every widget of the tree, in tree order."""
+    out, stack = [], [widget]
+    while stack:
+        node = stack.pop()
+        out.append(node)
+        stack.extend(reversed(node.children))
+    return out
+
+
+def texts(widget):
+    """The non-empty texts of the tree's widgets, in tree order."""
+    return [node.text for node in walk(widget)
+            if isinstance(getattr(node, "text", None), str) and node.text]
+
+
+def centre(widget):
+    x, y, w, h = widget.rect
+    return x + w / 2, y + h / 2
+
+
+_SEQUENCE = [0]
+
+
+def frame(ship=True, location=None, shard=None, crime_stat=0, armistice=False, missile=False,
+          contract=None, replay=False, events=None, speed=120.0, hull=0.9, on_foot=False):
+    """A frame in MessageToDict shape (test_overlay.frame's calm SCM Taurus),
+    each with its own header.sequence."""
+    _SEQUENCE[0] += 1
+    actor_state = {"locomotion": "ACTOR_LOCOMOTION_STATE_ON_FOOT" if on_foot
+                   else "ACTOR_LOCOMOTION_STATE_SEATED", "player_name": "Nachito"}
+    if location or armistice:
+        actor_state["location"] = {"hierarchy": [{"display_name": name} for name in (location or [])]}
+        if armistice:
+            actor_state["location"]["armistice_zone"] = True
+    if crime_stat:
+        actor_state["crime_stat"] = crime_stat
+    if contract:
+        actor_state["tracked_contract"] = {"revision": "1", "details": {
+            "title": contract[0], "objectives_total": 2, "objectives_completed": 0,
+            "current_objective": {"text": contract[1]}}}
+    built = {
+        "header": {"sequence": str(_SEQUENCE[0])},
+        "game": {"state": "GAME_STATE_IN_GAME", "game_mode": "SC_Default"},
+        "actor": {"vitals": {"health": {"current": 100.0, "max": 100.0}}, "state": actor_state},
+    }
+    if shard:
+        built["game"]["debug"] = {"shard_id": shard}
+    if ship:
+        built["vehicle"] = {"state": {
+            "name": "RSI Constellation Taurus GS", "class_name": "RSI_Constellation_Taurus_GS",
+            "health": hull, "shields": {"level": 0.9, "faces": [0.95, 0.9, 1.0, 0.85]},
+            "power": {"powerplants": True, "engines": True, "weapons": True, "coolers": True,
+                      "life_support": True, "sensors": True, "shield_generators": True},
+            "annunciators": ({"misl": "ANNUNCIATOR_STATE_MAJOR_FLASHING"} if missile
+                             else {"pwr": "ANNUNCIATOR_STATE_NOMINAL"}),
+            "master_mode": {"mode": "VEHICLE_MASTER_MODE_SCM", "spooled": True},
+            "flight": {"state": {"is_landed": False}, "instruments": {
+                "speed": speed, "hydrogen_fuel": 0.8, "boost": {"engaged": False, "reserves": 0.7},
+                "g_meter": {"current": 1.1}}},
+        }}
+    if events:
+        built["events"] = {"events": [{"type": kind} for kind in events]}
+    if replay:
+        built["_replay"] = True
+    return built
+
+
+def participant(handle, shard, ship="TAURUS", status="FLYING", mission=None, location="Nyx \u203a Levski",
+                crime_stat=0, armistice=False, hull=0.85):
+    return {"handle": handle, "ship": ship, "faces": [0.9, 0.8, 1.0, 0.7], "hull": hull,
+            "health": 100.0, "status": status, "mission": mission, "location": location,
+            "shard": shard, "crime_stat": crime_stat, "armistice": armistice}
+
+
+# 1. What the page is made of ----------------------------------------------------------
+
+def build_checks():
+    env = Env()
+    page = env.page
+    check("widget is a wxhud ScrollView", isinstance(page.widget, ScrollView), type(page.widget).__name__)
+    titles = [node.title.upper() for node in walk(page.widget) if isinstance(node, Section)]
+    check("sections POWER, ME, MISSION + EVENTS, GROUP in that order",
+          titles == ["POWER", "ME", "MISSION + EVENTS", "GROUP"], titles)
+    check("one POWER row per part", tuple(page.power) == tuple(PARTS), tuple(page.power))
+    check("every POWER row has a dot, a line and a switch",
+          all(isinstance(row.dot, StatusDot) and isinstance(row.switch, Toggle) and hasattr(row.line, "text")
+              for row in page.power.values()))
+    group = page.group
+    check("GROUP is a wxhud Table", isinstance(group, Table), type(group).__name__)
+    check("GROUP has 8 columns", len(group.columns) == 8, len(group.columns))
+    kinds = [column.kind for column in group.columns]
+    check("GROUP's fourth column is the hull bar", kinds[3:4] == ["bar"], kinds)
+    check("GROUP shows at most 8 rows", group.max_rows == 8, group.max_rows)
+    check("GROUP's empty text", group.empty == "Nobody else in the group right now", group.empty)
+    check("ME has a hull Bar", isinstance(page.hull, Bar), type(page.hull).__name__)
+    check("constants: 6 events, 6 objectives",
+          (status_page.MAX_EVENTS, status_page.MAX_OBJECTIVES) == (6, 6),
+          (getattr(status_page, "MAX_EVENTS", None), getattr(status_page, "MAX_OBJECTIVES", None)))
+
+
+# 2. POWER before any message ------------------------------------------------------------
+
+def power_initial_checks():
+    env = Env(values={"realtime.enabled": False, "gamelog.enabled": False})
+    env.page.refresh()
+    switches = {part: env.page.power[part].switch.value for part in PARTS}
+    check("the switches show the saved settings",
+          switches == {"telemetry": True, "realtime": False, "gamelog": False, "overlay": True}, switches)
+    check("telemetry running with no status yet: connecting to the configured target",
+          env.line("telemetry") == "Connecting to 127.0.0.1:2942\u2026", env.line("telemetry"))
+    check("telemetry dot busy while connecting", env.dot("telemetry") == "busy", env.dot("telemetry"))
+    check("group off: 'Off'", env.line("realtime") == "Off" and env.dot("realtime") == "off",
+          (env.line("realtime"), env.dot("realtime")))
+    check("Game.log off: 'Off'", env.line("gamelog") == "Off" and env.dot("gamelog") == "off",
+          (env.line("gamelog"), env.dot("gamelog")))
+    check("overlay running: 'On screen'", env.line("overlay") == "On screen" and env.dot("overlay") == "ok",
+          (env.line("overlay"), env.dot("overlay")))
+    check("title dot busy while telemetry connects", env.page.chrome_state() == "busy", env.page.chrome_state())
+
+
+# 3. The telemetry line, the fps and the title dot --------------------------------------
+
+def telemetry_checks():
+    env = Env()
+    env.send(STATUS_CHANNEL, {"state": "connecting", "target": "127.0.0.1:2942"})
+    env.page.refresh()
+    check("connecting: 'Connecting to 127.0.0.1:2942\u2026'",
+          env.line("telemetry") == "Connecting to 127.0.0.1:2942\u2026", env.line("telemetry"))
+    env.send(STATUS_CHANNEL, {"state": "connected", "target": "127.0.0.1:2942"})
+    base = env.now[0]
+    for i in range(20):
+        env.now[0] = base + i * 0.05
+        env.send(FRAME_CHANNEL, frame())
+    env.now[0] = base + 0.96
+    env.page.refresh()
+    check("20 frames in one second: '\u00b7 20 fps'",
+          env.line("telemetry") == "Connected to 127.0.0.1:2942 \u00b7 20 fps", env.line("telemetry"))
+    check("connected: dot ok, title dot ok", (env.dot("telemetry"), env.page.chrome_state()) == ("ok", "ok"),
+          (env.dot("telemetry"), env.page.chrome_state()))
+    duplicate = frame()
+    env.send(FRAME_CHANNEL, duplicate)
+    env.send(FRAME_CHANNEL, duplicate)
+    env.page.refresh()
+    check("a frame delivered twice counts once", env.line("telemetry").endswith("\u00b7 21 fps"),
+          env.line("telemetry"))
+    env.now[0] = base + 3.0
+    env.page.refresh()
+    check("no frame for a second: '\u00b7 0 fps'", env.line("telemetry").endswith("\u00b7 0 fps"),
+          env.line("telemetry"))
+    env.send(STATUS_CHANNEL, {"state": "error", "code": "UNAVAILABLE", "details": "Connection refused",
+                              "hint": HINT})
+    env.page.refresh()
+    line = env.line("telemetry")
+    check("error: the code first, then the hint", line.startswith("UNAVAILABLE") and HINT in line, line)
+    check("error: dot error, title dot error", (env.dot("telemetry"), env.page.chrome_state()) == ("error", "error"),
+          (env.dot("telemetry"), env.page.chrome_state()))
+    env.send(STATUS_CHANNEL, {"state": "connecting", "target": "127.0.0.1:2942"})
+    env.page.refresh()
+    check("a retry right after an error keeps the error on screen",
+          env.line("telemetry").startswith("UNAVAILABLE") and env.dot("telemetry") == "error",
+          (env.line("telemetry"), env.dot("telemetry")))
+    no_hint = Env()
+    no_hint.send(STATUS_CHANNEL, {"state": "error", "code": "LOCAL", "details": "boom"})
+    no_hint.page.refresh()
+    check("an error without a hint shows its details",
+          no_hint.line("telemetry").startswith("LOCAL") and "boom" in no_hint.line("telemetry"),
+          no_hint.line("telemetry"))
+
+
+def telemetry_stopped_checks():
+    env = Env(running={"telemetry": False, "overlay": True})
+    env.send(STATUS_CHANNEL, {"state": "connected", "target": "127.0.0.1:2942"})
+    env.page.refresh()
+    check("not running: 'Stopped' (a stale status does not count)",
+          env.line("telemetry") == "Stopped" and env.dot("telemetry") == "off",
+          (env.line("telemetry"), env.dot("telemetry")))
+    check("not running: title dot off", env.page.chrome_state() == "off", env.page.chrome_state())
+    failed = Env(running={"telemetry": False}, errors={"telemetry": "could not start: boom"})
+    failed.page.refresh()
+    check("a start that failed shows last_error",
+          failed.line("telemetry") == "could not start: boom" and failed.dot("telemetry") == "error",
+          (failed.line("telemetry"), failed.dot("telemetry")))
+    playing = Env(running={"telemetry": False, "overlay": True}, playing=True)
+    playing.page.refresh()
+    check("while a capture plays: 'Off while a capture plays'",
+          playing.line("telemetry") == "Off while a capture plays", playing.line("telemetry"))
+    check("while a capture plays the telemetry switch is disabled",
+          playing.page.power["telemetry"].switch.enabled is False)
+    click(playing.surface, *centre(playing.page.power["telemetry"].switch))
+    check("a click on the disabled switch calls nothing", playing.services.calls == [], playing.services.calls)
+    playing.captures.playing = False
+    playing.page.refresh()
+    check("the switch comes back when the capture stops", playing.page.power["telemetry"].switch.enabled is True)
+
+
+# 4. The group, Game.log and overlay lines ---------------------------------------------
+
+def group_checks():
+    env = Env(values={"realtime.enabled": True}, running={"telemetry": True, "realtime": True})
+    env.page.refresh()
+    check("group running, no status yet: connecting", env.dot("realtime") == "busy", env.dot("realtime"))
+    env.send(REALTIME_STATUS_CHANNEL, {"state": "connected", "channel": "scdashboard", "handle": "Nachito"})
+    env.send(PARTICIPANTS_CHANNEL, [participant("Pepe", "s1"), participant("Ana", "s1"),
+                                    participant("Luis", "s2")])
+    env.page.refresh()
+    check("connected: channel and participant count", env.line("realtime") == "scdashboard \u00b7 3 online",
+          env.line("realtime"))
+    check("connected: dot ok", env.dot("realtime") == "ok", env.dot("realtime"))
+    env.send(REALTIME_STATUS_CHANNEL, {"state": "shared_config", "result": "fetched"})
+    env.page.refresh()
+    check("the shared-config result does not replace the connection line",
+          env.line("realtime") == "scdashboard \u00b7 3 online", env.line("realtime"))
+    env.send(REALTIME_STATUS_CHANNEL, {"state": "error", "code": "SUBSCRIBE_TIMEOUT"})
+    env.page.refresh()
+    check("error: its code, dot error", "SUBSCRIBE_TIMEOUT" in env.line("realtime") and env.dot("realtime") == "error",
+          (env.line("realtime"), env.dot("realtime")))
+    env.send(REALTIME_STATUS_CHANNEL, {"state": "disabled", "detail": "no supabase_key configured"})
+    env.page.refresh()
+    check("disabled: its detail, dot warn",
+          (env.line("realtime"), env.dot("realtime")) == ("no supabase_key configured", "warn"),
+          (env.line("realtime"), env.dot("realtime")))
+    failed = Env(values={"realtime.enabled": True}, running={"telemetry": True},
+                 errors={"realtime": "no Supabase key"})
+    failed.page.refresh()
+    check("switched on but could not start: the switch on, last_error on the line",
+          failed.page.power["realtime"].switch.value is True and failed.line("realtime") == "no Supabase key"
+          and failed.dot("realtime") == "error",
+          (failed.page.power["realtime"].switch.value, failed.line("realtime"), failed.dot("realtime")))
+
+
+def gamelog_overlay_checks():
+    folder = tempfile.mkdtemp(prefix="scdash-status-")
+    env = Env(values={"gamelog.enabled": True, "game.installs": {"LIVE": folder, "PTU": ""}},
+              running={"telemetry": True, "gamelog": True, "overlay": False})
+    env.page.refresh()
+    check("Game.log running: 'Reading LIVE'", env.line("gamelog") == "Reading LIVE", env.line("gamelog"))
+    check("Game.log running: dot ok", env.dot("gamelog") == "ok", env.dot("gamelog"))
+    check("overlay not running: 'Off'", env.line("overlay") == "Off" and env.dot("overlay") == "off",
+          (env.line("overlay"), env.dot("overlay")))
+
+
+def switch_checks():
+    env = Env(values={"realtime.enabled": False})
+    click(env.surface, *centre(env.page.power["realtime"].switch))
+    check("a click on the group switch calls set_enabled('realtime', True) once",
+          env.services.calls == [("realtime", True)], env.services.calls)
+    click(env.surface, *centre(env.page.power["overlay"].switch))
+    check("a click on the overlay switch calls set_enabled('overlay', False)",
+          env.services.calls[-1:] == [("overlay", False)], env.services.calls)
+    env.page.refresh()
+    check("after the flip the switch shows the saved setting",
+          env.page.power["overlay"].switch.value is False)
+
+
+# 5. ME ------------------------------------------------------------------------------------
+
+def me_checks():
+    env = Env()
+    env.page.refresh()
+    check("before any frame: 'No live data'", "No live data" in texts(env.page.widget))
+    env.send(FRAME_CHANNEL, frame())
+    env.page.refresh()
+    shown = texts(env.page.widget)
+    check("the ship's name", "RSI Constellation Taurus GS" in shown)
+    check("mode and speed: 'SCM \u00b7 120 m/s'", "SCM \u00b7 120 m/s" in shown)
+    check("hull bar at 0.9", abs(env.page.hull.value - 0.9) < 1e-6, env.page.hull.value)
+    check("hull percentage '90%'", "90%" in shown)
+    check("no location: 'Unknown location'", "Unknown location" in shown)
+    env.send(FRAME_CHANNEL, frame(location=["Nyx", "Levski"], shard="pub_euw1b_13459838_230",
+                                  crime_stat=3, armistice=True, missile=True))
+    env.page.refresh()
+    shown = texts(env.page.widget)
+    check("the location from the actor", "Nyx \u203a Levski" in shown, [t for t in shown if "Nyx" in t])
+    check("the shard", any("pub_euw1b_13459838_230" in t for t in shown))
+    check("tags ARMISTICE, CS 3 and MISSILE LOCK",
+          {"ARMISTICE", "CS 3", "MISSILE LOCK"} <= set(shown), [t for t in shown if t.isupper()])
+    env.send(FRAME_CHANNEL, frame(ship=False, on_foot=True))
+    env.page.refresh()
+    shown = texts(env.page.widget)
+    check("without a ship: 'On foot'", "On foot" in shown)
+    check("without a ship: no hull percentage", "90%" not in shown)
+
+
+# 6. MISSION + EVENTS ----------------------------------------------------------------------
+
+def mission_checks():
+    env = Env()
+    env.send(GAMELOG_MISSION_CHANNEL, {"title": "Stop the attack",
+                                       "objectives": [["Go to Kee", False], ["Destroy the ships", False]]})
+    env.page.refresh()
+    shown = texts(env.page.widget)
+    check("the Game.log mission's title", any(t.startswith("Stop the attack") for t in shown),
+          [t for t in shown if "attack" in t])
+    check("its objectives as mission_lines", {"[ ] Go to Kee", "[ ] Destroy the ships"} <= set(shown))
+    env.send(FRAME_CHANNEL, frame(contract=("Stop the attack", "Go to Kee")))
+    env.page.refresh()
+    shown = texts(env.page.widget)
+    check("same title in telemetry: the detailed Game.log list stays",
+          "[ ] Destroy the ships" in shown)
+    env.send(FRAME_CHANNEL, frame(contract=("Patrol Levski", "Go to Levski")))
+    env.page.refresh()
+    shown = texts(env.page.widget)
+    check("another title in telemetry: the tracked contract wins",
+          any(t.startswith("Patrol Levski") for t in shown) and "[ ] Destroy the ships" not in shown,
+          [t for t in shown if "Patrol" in t or "attack" in t])
+    empty = Env()
+    empty.page.refresh()
+    check("no mission: 'No mission tracked'", "No mission tracked" in texts(empty.page.widget))
+
+
+def events_checks():
+    env = Env()
+    for i in range(1, 9):
+        env.send(GAMELOG_CHANNEL, {"kind": "kill", "text": f"event {i}"})
+    env.page.refresh()
+    lines = [t for t in texts(env.page.widget) if re.match(r"^\d\d:\d\d:\d\d  event \d$", t)]
+    order = [line.rsplit(" ", 1)[1] for line in lines]
+    check("the last 6 events, newest first, each with its time",
+          order == ["8", "7", "6", "5", "4", "3"], lines)
+    env.send(FRAME_CHANNEL, frame(events=["GAME_EVENT_TYPE_ACTOR_DOWNED"]))
+    env.page.refresh()
+    newest = [t for t in texts(env.page.widget) if re.match(r"^\d\d:\d\d:\d\d  ", t)]
+    check("a telemetry event joins the list on top", bool(newest) and newest[0].endswith("PILOT DOWN"), newest[:2])
+
+
+# 7. GROUP ---------------------------------------------------------------------------------
+
+def group_table_checks():
+    env = Env(values={"realtime.enabled": True}, running={"telemetry": True, "realtime": True})
+    env.send(FRAME_CHANNEL, frame(shard="pub_euw1b_13459838_230"))
+    env.send(PARTICIPANTS_CHANNEL, [
+        participant("Pepe", "pub_euw1b_13459838_230", mission=("Patrol", "Go to Levski")),
+        participant("Ana", "pub_euw1b_13459838_117", status="LANDED", crime_stat=3, armistice=True, hull=0.5),
+    ])
+    rows_before = list(env.page.group._rows)
+    check("participants change the table only in refresh()", rows_before == [], rows_before)
+    env.page.refresh()
+    rows = dict(env.page.group._rows)
+    check("one row per participant, keyed by handle", list(rows) == ["Pepe", "Ana"], list(rows))
+
+    def value(cell):
+        return cell[0] if isinstance(cell, tuple) else cell
+
+    pepe, ana = rows.get("Pepe", []), rows.get("Ana", [])
+    check("cells: handle, ship, status", [value(c) for c in pepe[:3]] == ["Pepe", "TAURUS", "FLYING"],
+          [value(c) for c in pepe[:3]])
+    check("the hull cell is the hull fraction", abs(float(value(ana[3])) - 0.5) < 1e-9 if len(ana) > 3 else False,
+          ana[3:4])
+    check("mission cell 'Patrol \u203a Go to Levski'", value(pepe[4]) == "Patrol \u203a Go to Levski",
+          pepe[4:5])
+    check("location cell", value(pepe[5]) == "Nyx \u203a Levski", pepe[5:6])
+    check("shard cells short", (value(pepe[6]), value(ana[6])) == ("euw1b-230", "euw1b-117"),
+          (pepe[6:7], ana[6:7]))
+    check("the shard cell is AMBER when it differs from mine",
+          isinstance(ana[6], tuple) and tuple(ana[6][1]) == AMBER, ana[6:7])
+    check("the shard cell is not AMBER on my shard",
+          not (isinstance(pepe[6], tuple) and tuple(pepe[6][1]) == AMBER), pepe[6:7])
+    check("tags cell 'ARM  CS 3'", value(ana[7]) == "ARM  CS 3", ana[7:8])
+    env.send(PARTICIPANTS_CHANNEL, [])
+    env.page.refresh()
+    check("nobody else: the table is empty", list(env.page.group._rows) == [], env.page.group._rows)
+
+
+# 8. refresh() is the only writer, and does nothing when nothing changed ----------------------
+
+def refresh_checks():
+    env = Env()
+    env.send(STATUS_CHANNEL, {"state": "connected", "target": "127.0.0.1:2942"})
+    env.send(FRAME_CHANNEL, frame(location=["Nyx", "Levski"]))
+    check("a frame alone changes no widget", "No live data" in texts(env.page.widget))
+    env.page.refresh()
+    check("refresh() shows it", "RSI Constellation Taurus GS" in texts(env.page.widget))
+    env.invalidations = 0
+    env.page.refresh()
+    check("a second refresh() with nothing new changes nothing", env.invalidations == 0, env.invalidations)
+
+
+def playback_checks():
+    env = Env()
+    env.send(FRAME_CHANNEL, frame())
+    env.page.refresh()
+    env.send(PLAYBACK_CHANNEL, {"state": "playing", "file": "x.jsonl", "position_s": 0.0,
+                                "duration_s": 10.0, "speed": 1.0, "ended": False})
+    env.page.refresh()
+    check("a playback start resets ME", "No live data" in texts(env.page.widget))
+    env.send(FRAME_CHANNEL, frame(replay=True))
+    env.page.refresh()
+    shown = texts(env.page.widget)
+    check("replayed frames show, tagged REPLAY", "RSI Constellation Taurus GS" in shown and "REPLAY" in shown)
+    env.send(PLAYBACK_CHANNEL, {"state": "paused", "file": "x.jsonl", "position_s": 1.0,
+                                "duration_s": 10.0, "speed": 1.0, "ended": False})
+    env.page.refresh()
+    check("a pause is not a new start", "RSI Constellation Taurus GS" in texts(env.page.widget))
+    env.send(PLAYBACK_CHANNEL, {"state": "stopped", "file": "x.jsonl", "position_s": 1.0,
+                                "duration_s": 10.0, "speed": 1.0, "ended": False})
+    env.page.refresh()
+    check("a playback stop resets ME", "No live data" in texts(env.page.widget))
+
+
+def close_checks():
+    env = Env()
+    check("the page subscribes to the seven channels",
+          sorted(set(env.bus.live.values())) == sorted({FRAME_CHANNEL, STATUS_CHANNEL, PARTICIPANTS_CHANNEL,
+                                                         REALTIME_STATUS_CHANNEL, GAMELOG_CHANNEL,
+                                                         GAMELOG_MISSION_CHANNEL, PLAYBACK_CHANNEL}),
+          sorted(set(env.bus.live.values())))
+    env.page.close()
+    check("close() leaves no subscription", env.bus.live == {}, env.bus.live)
+    env.page.close()
+    check("a second close() does nothing", env.bus.live == {})
+    env.send(FRAME_CHANNEL, frame())
+    env.page.refresh()
+    check("after close() a frame changes nothing", "No live data" in texts(env.page.widget))
+
+
+section("build", build_checks)
+section("power before any message", power_initial_checks)
+section("telemetry", telemetry_checks)
+section("telemetry stopped", telemetry_stopped_checks)
+section("group", group_checks)
+section("Game.log and overlay", gamelog_overlay_checks)
+section("switches", switch_checks)
+section("ME", me_checks)
+section("mission", mission_checks)
+section("events", events_checks)
+section("group table", group_table_checks)
+section("refresh", refresh_checks)
+section("playback", playback_checks)
+section("close", close_checks)
+
+for bus in BUSES:
+    bus.stop()
+finish()
