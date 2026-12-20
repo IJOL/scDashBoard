@@ -152,9 +152,11 @@ class ConfirmDialog(wx.Dialog):
         ok_w = math.ceil(ok_button.measure(mp, 1e9)[0])
         cancel_w = math.ceil(cancel_button.measure(mp, 1e9)[0])
         # the title draws whole before the close icon: the width includes
-        # the title row's room up to the first (only) icon button
+        # the title row's room up to the first (only) icon button — with
+        # the chrome's 8 px gap before it, as the chrome's own fit keeps
+        # (item 240)
         title_w = math.ceil(mp.text_width(title, chrome.TITLE_SIZE, 700))
-        title_room = 1 + chrome.PAD + 8 + chrome.GAP + title_w + 6 + chrome.BUTTON
+        title_room = 1 + chrome.PAD + 8 + chrome.GAP + title_w + chrome.GAP + 6 + chrome.BUTTON
         width = max(line_w, cancel_w + GAP + ok_w, title_room) + 2 * MARGIN + 3
         if displays:
             # a long message never makes the dialog wider than the display
@@ -195,7 +197,13 @@ class ConfirmDialog(wx.Dialog):
             return
         w, h = self.GetSize()
         if parent is not None:
-            px, py, pw, ph = tuple(parent.GetScreenRect())
+            top = wx.GetTopLevelParent(parent)
+            if top is not None and top is not parent and top.IsIconized():
+                # a minimized frame's child windows sit at (-32000, -32000):
+                # the frame's own rect is the restored one (item 241)
+                px, py, pw, ph = tuple(top.GetRect())
+            else:
+                px, py, pw, ph = tuple(parent.GetScreenRect())
             cx, cy = px + pw / 2, py + ph / 2
         else:
             ax, ay, aw, ah = displays[target]

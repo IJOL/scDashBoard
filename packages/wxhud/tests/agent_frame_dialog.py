@@ -60,7 +60,8 @@ WIN32_CALLS = []
 _USER32 = ctypes.windll.user32
 for _name in ("SendMessageW", "SendMessageA", "PostMessageW", "PostMessageA", "ReleaseCapture",
               "SetForegroundWindow", "ShowWindow", "ShowWindowAsync", "BringWindowToTop",
-              "SetActiveWindow", "AnimateWindow", "FlashWindow", "FlashWindowEx"):
+              "SetActiveWindow", "AnimateWindow", "FlashWindow", "FlashWindowEx",
+              "SetFocus", "SetCapture"):  # item 239: the two 222 named but not stubbed
     setattr(_USER32, _name, (lambda name: lambda *args: WIN32_CALLS.append(name) or 0)(_name))
 
 SWP_SHOWWINDOW = 0x0040
@@ -97,9 +98,9 @@ import wx  # noqa: E402
 # are not recorded; Iconize(True) records into a list of its own (a check
 # may call it on purpose to see the focus drop), and ShowModal — whose
 # loop is stubbed, so it never shows — records into a list of its own too
-# (item 223's check calls it on purpose); everything else — Restore,
-# Maximize, Raise, the show variants and wx.Window.SetFocus — records into
-# SHOWN (item 222, as test_review_p2t5.py does).
+# (item 223's check calls it on purpose); wx.Window.SetFocus records into
+# SET_FOCUS; everything else — Restore, Maximize, Raise and the show
+# variants — records into SHOWN (item 222, as test_review_p2t5.py does).
 SHOWN = []
 ICONIZED = []
 MODAL = []
@@ -586,7 +587,7 @@ class FakeDisplay:
 
 
 @contextlib.contextmanager
-def fake_displays(areas):
+def fake_displays(areas, scale=1.0):
     """Model the displays and the scale: both are read at call time. The
     scale override goes away completely on the way out — re-assigning the
     inherited wx descriptor onto the subclass would break its binding."""
@@ -595,7 +596,7 @@ def fake_displays(areas):
     real_scale = SurfaceWindow.__dict__.get("GetDPIScaleFactor")
     FakeDisplay.AREAS = list(areas)
     wx.Display = FakeDisplay
-    SurfaceWindow.GetDPIScaleFactor = lambda self: 1.0
+    SurfaceWindow.GetDPIScaleFactor = lambda self: scale
     try:
         yield
     finally:
@@ -752,6 +753,132 @@ def chrome_title_gap():
               x + title_w <= limit + 0.5, (x + title_w, limit))
 
 
+def dialog_title_gap():
+    # 240: the dialog's title keeps the chrome's 8 px gap before the close icon
+    with fake_displays([(0, 0, 2560, 1392)]):
+        from wxhud import painter as painter_module
+        from wxhud.painter import measuring_painter
+        mp = measuring_painter(T)
+        title = "A very long dialog title that must be fitted to its room"
+        dlg = ConfirmDialog(None, title, "msg")
+        try:
+            calls = []
+            original = painter_module.Painter.text
+
+            def text(self, x, y, s, size, color, weight=400, align="l", face=None):
+                calls.append((x, y, s, size, weight))
+                return original(self, x, y, s, size, color,
+                                weight=weight, align=align, face=face)
+
+            painter_module.Painter.text = text
+            try:
+                paint(dlg.window.surface)
+            finally:
+                painter_module.Painter.text = original
+            drawn = next((c for c in calls
+                          if c[3] == chrome_module.TITLE_SIZE and c[4] == 700), None)
+            check("240 (precondition) the dialog's title was drawn", drawn is not None, calls)
+            if drawn is not None:
+                x, _y, s, size, weight = drawn
+                end = x + mp.text_width(s, size, weight)
+                button_x = dlg._chrome._buttons[0].rect[0]
+                check("240: the dialog's title ends the chrome's 8 px gap before "
+                      "the close icon", end <= button_x - chrome_module.GAP + 0.5,
+                      (end, button_x))
+        finally:
+            dlg.Destroy()
+
+
+def dialog_height_on_its_display():
+    # 238: the height cap pins to the display the dialog is placed on, not
+    # display 0: 80 lines over a parent on the secondary display
+    with fake_displays(FAKE_AREAS):
+        frame = hidden_frame_at(2760, 300, 800, 600)
+        try:
+            dlg = ConfirmDialog(frame, "T", "\n".join(f"line {i}" for i in range(80)))
+            try:
+                ax, ay, aw, ah = FAKE_AREAS[1]
+                dx, dy = dlg.GetPosition()
+                dw, dh = dlg.GetSize()
+                check("238: 80 lines over a parent on the secondary display: the "
+                      "dialog is at most that display's height", dh <= ah, dh)
+                check("... and lies inside display 1",
+                      inside_display((dx, dy, dw, dh), FAKE_AREAS[1]),
+                      (dlg.GetPosition(), dlg.GetSize()))
+                body = dlg._chrome.children[0]
+                for btn in (body._cancel, body._ok):
+                    bx, by, bw, bh = btn.rect
+                    check("238: ... and so does the button",
+                          inside_display((dx + bx, dy + by, bw, bh), FAKE_AREAS[1]),
+                          (btn.rect, FAKE_AREAS[1]))
+            finally:
+                dlg.Destroy()
+        finally:
+            frame.Destroy()
+
+
+def dialog_at_scale_15():
+    # 238: 217 and 218 repeated at 1.5 — the caps are physical pixels there
+    with fake_displays(FAKE_AREAS, scale=1.5):
+        frame = hidden_frame_at(2760, 300, 800, 600)
+        try:
+            dlg = ConfirmDialog(frame, "T", "W" * 400)
+            try:
+                ax, ay, aw, ah = FAKE_AREAS[1]
+                dx, dy = dlg.GetPosition()
+                dw, dh = dlg.GetSize()
+                check("217 at 1.5: a wide message over a parent on the secondary "
+                      "display: the dialog lies inside display 1",
+                      inside_display((dx, dy, dw, dh), FAKE_AREAS[1]),
+                      (dlg.GetPosition(), dlg.GetSize()))
+                body = dlg._chrome.children[0]
+                for btn in (body._cancel, body._ok):
+                    bx, by, bw, bh = btn.rect
+                    check("217 at 1.5: ... and so does the button",
+                          inside_display((dx + bx * 1.5, dy + by * 1.5, bw * 1.5, bh * 1.5),
+                                         FAKE_AREAS[1]),
+                          (btn.rect, FAKE_AREAS[1]))
+            finally:
+                dlg.Destroy()
+        finally:
+            frame.Destroy()
+
+    with fake_displays([(0, 0, 1920, 1080)], scale=1.5):
+        dlg = ConfirmDialog(None, "T", "\n".join(f"line {i}" for i in range(80)))
+        try:
+            _w, h = dlg.GetSize()
+            check("218 at 1.5: 80 lines: the dialog is at most the display's height",
+                  h <= 1080, h)
+        finally:
+            dlg.Destroy()
+
+
+def dialog_iconic_parent():
+    # 241: a child-window parent of a minimized frame sits at (-32000, -32000):
+    # the dialog goes by the frame's rect, not that corner
+    with fake_displays([(0, 0, 2560, 1392)]):
+        frame = hidden_frame_at(900, 300, 800, 600)
+        try:
+            frame.window.GetScreenRect = lambda: wx.Rect(-32000, -32000, 800, 600)
+            frame.IsIconized = lambda: True
+            try:
+                dlg = ConfirmDialog(frame.window, "T", "msg")
+                try:
+                    dx, dy = dlg.GetPosition()
+                    dw, dh = dlg.GetSize()
+                    cx, cy = dx + dw / 2, dy + dh / 2
+                    check("241: a child-window parent of a minimized frame is placed "
+                          "by the frame's rect: the centre within 1 px of (1300, 600)",
+                          abs(cx - 1300) <= 1 and abs(cy - 600) <= 1, (cx, cy))
+                finally:
+                    dlg.Destroy()
+            finally:
+                del frame.window.GetScreenRect
+                del frame.IsIconized
+        finally:
+            frame.Destroy()
+
+
 section("the chrome away from (0, 0)", chrome_away)
 section("the chrome's empty subtitle", chrome_empty_subtitle)
 section("the chrome with no buttons", chrome_no_buttons)
@@ -772,9 +899,17 @@ section("the dialog over an offscreen parent", dialog_offscreen_parent)
 section("the dialog over a child-window parent", dialog_child_parent)
 section("the answer latch reset", dialog_latch_reset)
 section("the title's gap", chrome_title_gap)
+section("the dialog's title gap", dialog_title_gap)
+section("the dialog's height on its display", dialog_height_on_its_display)
+section("the dialog at 1.5", dialog_at_scale_15)
+section("the dialog over a minimized frame's child", dialog_iconic_parent)
 
 check("nothing showed a window", SHOWN == [], SHOWN)
 check("nothing called the Win32 drag calls", WIN32_CALLS == [], WIN32_CALLS)
+check("no modal loop ran but item 223's deliberate call (item 237)",
+      MODAL == ["ConfirmDialog"], MODAL)
+check("nothing stole focus through wx.Window.SetFocus (item 239)",
+      SET_FOCUS == [], SET_FOCUS)
 
 for _cls, _name, _own in _GUARDED:
     if _own is None:
