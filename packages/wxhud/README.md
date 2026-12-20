@@ -50,6 +50,9 @@ packages/wxhud/
   and the chosen path becomes the field's committed value.
 - `Slider` — a 0..1 bar you press, drag and release; the keys step it; the overlay's track and
   marker.
+- `Table` — the capture table: header, rows, hover and selection tints, action icons at the
+  row's end, and inline rename with a TextField; `TableColumn` gives a column its width,
+  flex, kind (text, bar, dot) and alignment.
 - `Tabs` — a header row of upper-case labels above the selected page.
 - `Section` — a titled separator with a collapsible ADVANCED part.
 - `Column`, `Row` — the stacks; `Spacer` — fixed empty space between widgets.
@@ -85,6 +88,8 @@ From the repository root, with the project virtual environment:
 .venv\Scripts\python.exe -B packages\wxhud\tests\agent_pathfield_slider.py
 .venv\Scripts\python.exe -B packages\wxhud\tests\test_review_p2t2.py
 .venv\Scripts\python.exe -B packages\wxhud\tests\agent_review_p2t2.py
+.venv\Scripts\python.exe -B packages\wxhud\tests\test_table.py
+.venv\Scripts\python.exe -B packages\wxhud\tests\agent_table.py
 ```
 
 Each test inserts `packages/wxhud/src` on `sys.path`, so no install is needed

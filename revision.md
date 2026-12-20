@@ -2,6 +2,59 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — wxhud plan 2, task 4 (item 131)
+
+Moved from `review-inbox.md` (gitignored); the reviewer's test is
+`test_table.py` on branch `wxhud2-t4-tests`. Commits carry no item numbers
+(user convention); the number lives here.
+
+- [x] **131. (task) wxhud plan 2, task 4: Table with inline rename** — fixed in 2da1d46.
+  `table.py` with `TableColumn(title, width, flex, kind, align)` and `Table(columns, rows,
+  on_select, on_activate, actions, on_rename, rename_column, max_rows, empty)`, focusable and
+  exported with `TableColumn`. A header of upper-case 9 px bold DIM titles over 20 px rows:
+  fixed widths and flex shares filling the table, text cells (`str` or `(str, RGB)`, aligned
+  l/r/c), 40 x 6 bar cells on the slate track with the Bar's clamp, and 8 px StatusDot-state
+  dots. Hover tints a row CYAN at 5 %, the selected one at 10 % (selected wins when both).
+  A click selects and activates; Up / Down / Home / End move the selection with `on_select`
+  only and keep it fully visible; Enter activates; the wheel scrolls the rows under a header
+  that stays put. The actions are DIM icon glyphs at the right end of the hovered and the
+  selected row, drawn in paint and hit-tested by hand (a child IconButton would take the
+  pointer away from its own row); a click on one calls it with the row's key and selects and
+  activates nothing. `set_rows` keeps the selection by key (cleared silently when it is
+  gone), repaints only the rows whose cells changed and calls `Surface.relayout` only when
+  the number of rows changes; hovering and showing actions lay out nothing. Rename puts a
+  TextField over the rename column's cell (the cell's own text not drawn under it): it ends
+  on Enter, Escape and focus loss — a small subclass catches them before the field's own
+  rules, since the field's `on_commit` fires only for changed text — and renames once with
+  the stripped text when it is non-empty and differs; `set_rows` keeps the same field over
+  the key's new row while the key exists and ends the rename, renaming nothing, when it is
+  gone. Natural height = header + `min(len(rows), max_rows)` rows; with no rows and an empty
+  text, header + one row with the text in DIM. The reviewer's `test_table.py` prints
+  FAILURES: none (140 checks) and exits 0; every other wxhud test file and the app's suites
+  stay green.
+  Cases pinned in the lead's own `agent_table.py` beyond the reviewer's test (a subagent
+  drafted them from a gap analysis of the plan against the test; the lead reviewed and
+  validated them): the default `actions=()` draws no icons; four actions keep their list
+  order and an unknown icon name raises `KeyError` at first paint, never silently;
+  `max_rows=1` and `max_rows=0`; a table narrower than its fixed columns' sum and an
+  all-fixed table draw nothing outside the rect; a `flex=0` column takes no room; keys at
+  the ends move nothing and emit no `on_select`, and keys before any selection never
+  activate; clicks on the header and below the rows select and activate nothing;
+  `select()` of an unknown key is a silent no-op; a colour-only cell change repaints only
+  its row; a count change with the selection still present keeps it without `on_select`;
+  ragged rows never crash or leak ink; `rename_column` out of range is a safe no-op and the
+  default 0 places the field over the first column; `on_rename=None` works; switching keys
+  mid-rename cancels the old one; Tab out commits; renaming a `(str, RGB)` cell holds the
+  str; renaming a scrolled-out row brings the field into view; `empty=""` states; the
+  hovered + selected tint is CYAN 10 %; bar 0.0 / 1.5 / −0.5 / NaN follow the Bar's clamp
+  and `(1.0, AMBER)` fills in AMBER; an unknown dot state draws the StatusDot's DIM
+  fallback.
+  Judgement calls left open by the plan: the empty row is conditional on a non-empty empty
+  text (the plan's "with no rows **and** an `empty` text"); the boundary keys emit no
+  `on_select` for a move that did not happen; an all-fixed table narrower than its width
+  leaves the columns where they are (the slack's destination is unspecified); the actions
+  hit-test their whole 20 px box, generous around the 12 px glyph.
+
 ## 2026-12-20 — Review of plan 2 task 2 (items 139–148)
 
 Moved from `review-inbox.md` (gitignored); the reviewer's test is
