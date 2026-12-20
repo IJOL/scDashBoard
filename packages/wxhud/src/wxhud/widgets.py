@@ -257,9 +257,15 @@ class Button(_Themed):
 
     def measure(self, painter, width):
         theme = painter.theme
-        # `.mini`: the caption's own width plus 6 px each side
-        pad = 12 if self.small else 16
-        return (painter.text_width(self.text, self._caption_size(theme), 700) + pad, theme.row_h)
+        caption = painter.text_width(self.text, self._caption_size(theme), 700)
+        if self.small:
+            # `.mini`: the caption's own width rounded up — the layout snaps
+            # widths to whole pixels and Direct2D measures a fraction wider
+            # than GDI+ — plus 6 px each side. The fit then leaves a pixel of
+            # each side's padding to absorb the rounding, so the caption is
+            # never cut at the natural width.
+            return (math.ceil(caption) + 12, theme.row_h)
+        return (caption + 16, theme.row_h)
 
     def on_mouse(self, event):
         if event.kind in ("enter", "leave", "down", "up"):
@@ -305,8 +311,9 @@ class Button(_Themed):
             painter.rect(x, y, w - 1, h - 1, stroke=self._colour(with_alpha(bold, 0.6)), sw=1)
             colour = self._colour(bold)
         # the room the caption may take: `.mini` keeps its 6 px of padding
-        # each side, the normal kind the mockups' slack
-        fitted = painter.fit(self.text, size, w - (12 if self.small else 8), 700)
+        # each side minus the pixel absorbed by the rounded-up measure, the
+        # normal kind the mockups' slack
+        fitted = painter.fit(self.text, size, w - (10 if self.small else 8), 700)
         self._draw_text(painter, fitted, size, colour, 700, "c")
         if self.focused:
             # on the CYAN fill of the primary kind a CYAN ring would vanish
@@ -318,9 +325,9 @@ class Button(_Themed):
 class IconButton(_Themed):
     """A named icon glyph (icons.ICONS) as a click. "plain" and "close" draw
     the glyph alone — DIM at rest, CYAN or RED when hovered — for the window
-    title row; "normal" is the mockups' `.mini`: a CYAN glyph at 60 % in a
-    1 px CYAN 60 % border around the rect. The glyph is always drawn at
-    12 px, centred in the rect."""
+    title row; "normal" is the mockups' `.mini`: a CYAN glyph in a 1 px CYAN
+    60 % border around the rect. The glyph is always drawn at 12 px, centred
+    in the rect."""
 
     focusable = True
 
@@ -328,6 +335,11 @@ class IconButton(_Themed):
 
     def __init__(self, icon, on_click=None, kind="plain"):
         super().__init__()
+        from .icons import ICONS  # local: icons has no imports of its own
+        if icon not in ICONS:
+            # an unknown name fails where the button is made, not at paint
+            # time, where it would take the whole surface paint down
+            raise KeyError(icon)
         self.icon = icon
         self.on_click = on_click
         self.kind = kind
@@ -376,6 +388,9 @@ class IconButton(_Themed):
         else:
             hot = (self.hovered or self.pressed) and self.is_active()
         if self.kind == "normal":
+            if hot:
+                # the `.mini` hover and press tint, like the small Button's
+                painter.rect(x, y, w, h, fill=with_alpha(theme.cyan, 0.15))
             # the mockups' border: the CYAN at 60 % around the rect, on
             # whole pixels like the Button's
             painter.rect(x, y, w - 1, h - 1, stroke=self._colour(with_alpha(theme.cyan, 0.6)), sw=1)
