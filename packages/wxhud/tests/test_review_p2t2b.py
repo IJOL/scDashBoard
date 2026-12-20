@@ -45,8 +45,13 @@ Rules these checks pin:
   rect's right edge; the caption's left edge when masked) keep the caret's
   column between the text's start and the rect's last column (left of the
   caption's box when masked) (item 162).
-- A masked field 30-34 px wide either draws no CYAN caption ink, or a
-  press on that ink toggles `revealed` (item 163).
+- A masked field 30-34 px wide either draws its SHOW caption (a recorded
+  text call, never guessed from pixels: a dot's ClearType fringe reads as
+  CYAN) and a press on it toggles `revealed`, or draws none, and then every
+  press is a text press: the click that brings the focus and any later
+  press leave the secret hidden, a press further right puts the caret on a
+  later boundary, and a drag across the field selects (item 163; the first
+  version of this check read pixels and misfired, see item 225).
 - The widths follow the theme: set_text before the field is attached to a
   surface whose theme has size_small=16, and a switch of surface.theme to
   it after the first layout followed by resize, both put the caret at End
@@ -630,18 +635,31 @@ def narrow_caption():
     for w in (30, 32, 34):
         scene = Scene("secret", masked=True, w=w)
         field = scene.field
-        scene.focus()
-        scene.key("end")
-        image = scene.render().ConvertToImage()
-        ink = [px for px in range(FX, FX + w)
-               if any(near(rgb(image, px, py), T.cyan, 60) for py in range(FY + 1, FY + FH - 1))]
-        if not ink:
-            check(f"a {w} px masked field draws no CYAN caption ink (item 163)", True)
+        call = caption(scene, "SHOW")
+        if call is not None:
+            scene.focus()
+            scene.click(caption_centre(call))
+            check(f"a {w} px masked field that draws its SHOW caption toggles revealed on a press on it "
+                  f"(item 163)", field.revealed, field.revealed)
             continue
-        x = (ink[0] + ink[-1] + 1) / 2
-        scene.click(x)
-        check(f"a {w} px masked field draws CYAN caption ink (columns {ink[0]}-{ink[-1]}), so a press on it "
-              f"toggles revealed (item 163)", field.revealed, (x, field.revealed))
+        # no caption drawn: every press is a text press
+        left, right = FX + 3.0, FX + w - 3.0
+        scene.click(right)  # the click that brings the focus
+        after_focus = (field.focused, field.revealed)
+        at_right = field.caret
+        scene.click(left)
+        at_left = field.caret
+        revealed_later = field.revealed
+        scene.down(left)
+        scene.move(right)
+        scene.up(right)
+        selection = sel(field)
+        check(f"a {w} px masked field without its caption: the click that brings the focus leaves the secret "
+              f"hidden (item 163)", after_focus == (True, False), after_focus)
+        check(f"... and a later press leaves it hidden too (item 163)", not revealed_later, revealed_later)
+        check(f"... a press further right puts the caret on a later boundary (item 163)",
+              at_left < at_right, (at_left, at_right))
+        check(f"... and a drag across the field selects (item 163)", selection[0] != selection[1], selection)
 
 
 attempt("item 163: a narrow masked field's caption", narrow_caption)
