@@ -61,7 +61,7 @@ SHOWN = []
 _GUARDED = []
 
 
-def _guard(cls, name):
+def _guard(cls, name, counts_as_showing=True):
     own = cls.__dict__.get(name)
     resolved = getattr(cls, name)
     _GUARDED.append((cls, name, own))
@@ -70,14 +70,24 @@ def _guard(cls, name):
         show = args[0] if args else kwargs.get("show", True)
         if name == "Show" and not show:
             return resolved(self, False)  # hiding a hidden window is harmless
-        SHOWN.append(f"{type(self).__name__}.{name}")
+        if counts_as_showing:
+            SHOWN.append(f"{type(self).__name__}.{name}")
         return wx.ID_CANCEL if name == "ShowModal" else False
 
     setattr(cls, name, fake)
 
 
-for _cls, _method in ((wx.Frame, "Show"), (wx.Dialog, "Show"), (wx.Dialog, "ShowModal")):
-    _guard(_cls, _method)
+for _cls, _methods in (
+        # nothing here may ever show a window: wx 3.4's Restore shows a hidden
+        # frame, and Iconize/Raise/Maximize/ShowFullScreen all surface it —
+        # every one of them is a stub (review item 183's trap). Show,
+        # ShowModal and ShowFullScreen also record into SHOWN; the others
+        # only keep the real call from running (a check may call Iconize on
+        # purpose to see the focus drop).
+        (wx.Frame, ("Show", "ShowFullScreen", "Restore", "Maximize", "Iconize", "Raise")),
+        (wx.Dialog, ("Show", "ShowModal", "ShowFullScreen", "Restore", "Maximize", "Iconize", "Raise"))):
+    for _method in _methods:
+        _guard(_cls, _method, counts_as_showing=_method in ("Show", "ShowModal", "ShowFullScreen"))
 
 import wxhud  # noqa: E402
 from wxhud import chrome as chrome_module  # noqa: E402
@@ -436,8 +446,9 @@ def dialog_escape_unfocused():
         window, root = _parts(dlg)
         window.surface.focus(None)  # nothing focused
         testing.press(window.surface, "escape")
-        check("Escape with no button focused reaches nothing: result stays None",
-              dlg.result is None, dlg.result)
+        check("Escape with nothing focused answers False: the dialog answers "
+              "wherever the focus is (item 183 inverts the old expectation)",
+              dlg.result is False, dlg.result)
     finally:
         dlg.Destroy()
 
