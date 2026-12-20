@@ -2,6 +2,37 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — Review of 6dea222 (plan 2 task 6: tray, gallery, README): items 262–267
+
+Moved from `review-inbox.md` (gitignored) when taken. Commits carry no item
+numbers (user convention); the number lives here. The reviewer's tests for
+262 are on branch `wxhud2-review-t6` (5a354af, two checks in
+`test_tray_gallery.py`); 263–267 have no test from the reviewer: pinned in
+the lead's own checks. The reviewer's probes are in
+`_archive/work/review-p2t6/probes/`.
+
+- [x] **262. (important)** `destroy()` is not idempotent, and a second call kills the process natively. Fix: `if getattr(self, "_destroyed", False): return` then `self._destroyed = True` before `RemoveIcon()`; make `show`/`hide`/`balloon` no-ops after it too. — fixed in d5ef7f0.
+- [x] **263. (minor)** The gallery's rename action never renames: the Table is built without `on_rename`. Fix: an `on_rename(key, new)` that rewrites that row's first cell and calls `table.set_rows(rows)`. — fixed in d5ef7f0.
+- [x] **264. (minor)** The README is wrong or stale in three places: icons.py's description, the intro (plan 1 only, list leaves out the new modules), "SurfaceWindow is the toolkit's only wx window". — fixed in d5ef7f0.
+- [x] **265. (minor, test quality)** `agent_t6.py` guards nothing but the tray: no window, focus, Win32 or confirm guards and no end-of-run "nothing shown" check. Fix: reuse `test_tray_gallery.py`'s guards and its final checks. — fixed in d5ef7f0.
+- [x] **266. (minor)** The gallery does not show "every widget": no `Button(small=True)`, the Table has only text columns, `empty=""` leaves only the header. Fix: add a small button, a bar and a dot column to the captures table, and an `empty` text. — fixed in d5ef7f0.
+- [x] **267. (nit bundle)** The gallery's `confirm(None, ...)` centres on display 0 — pass the frame; tray labels are passed raw ("&" is a mnemonic, "\t" an accelerator — escape "&" as "&&"); the Win32 double-click sequence calls `on_activate` twice — document it; the gallery hard-codes a personal path; the gallery file has no final newline; the gallery's fields have no `on_commit`; the README does not say `destroy()` must be called once before exit. — fixed in d5ef7f0.
+  All in d5ef7f0. 262: destroy() is final — a _destroyed marker makes a second destroy(),
+  and show, balloon and hide after it, no-ops that reach no tray call (the reviewer's two
+  new checks in test_tray_gallery.py pass: a second Destroy corrupts the heap and kills
+  the process at the next idle). 263: the gallery's Table gained on_rename — the rename
+  action opens the field, the commit rewrites the row's first cell and set_rows shows it
+  (pinned: type, Enter, the first cell is the typed name). 264: the README's icons.py
+  description, intro (plan 2 cited, the full module list) and the SurfaceWindow paragraph
+  (HudFrame and ConfirmDialog are the wx windows built on it) corrected. 265: agent_t6.py
+  reuses test_tray_gallery's guards — Win32 recorders, the show/Iconize/SetFocus stubs,
+  the confirm recorder and the native-drag recorder — and its final nothing-shown checks.
+  266: the gallery shows a small button, bar and dot columns and an empty text. 267: the
+  delete asks over the gallery frame (pinned), tray labels escape "&" (pinned: the entry's
+  text carries the label), the double-click on_activate behaviour is documented, the
+  gallery's path is generic, the fields carry their on_commit (pinned) and the file ends
+  with a newline; the README says destroy() is final. The full suites stay green.
+
 ## 2026-12-20 — Review of 38c774c (focus interruption, 232–236): items 242–251
 
 Moved from `review-inbox.md` (gitignored) when taken. Commits carry no item
