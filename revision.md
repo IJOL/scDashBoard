@@ -2,6 +2,51 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — Review of plan 2 task 3 (items 149–155)
+
+Moved from `review-inbox.md` (gitignored); the reviewer's test is
+`test_review_p2t3.py` on branch `wxhud2-review-t3`. Commits carry no item
+numbers (user convention); the number lives here. All in 3c92e40.
+
+- [x] **149. (important) The focus ring goes stale** — fixed in 3c92e40.
+  `Slider.on_focus` invalidates: gaining, losing or clearing the focus (and
+  Tab onto the slider) all leave its rect dirty, so a partial repaint shows
+  the ring after Tab and none once the focus moves away.
+- [x] **150. (minor) A callback that raises leaves the surface half-updated**
+  — fixed in 3c92e40. `Surface._dispatch_captured` runs the "up" state
+  changes in a `finally` (capture and pressed cleared even when `on_mouse`
+  raises, and a later click under the pointer works);
+  `_widget_state_changed` drops every state first and calls `capture_lost` /
+  `on_focus` last, so a raising hook leaves no state half-updated;
+  `_set_focused` sets every state before the hooks; `Widget.set_visible` /
+  `set_enabled` relayout and invalidate before `_notify_state`; the slider
+  invalidates before calling back (release, capture loss, drag moves).
+- [x] **151. (nit) Keys at the ends commit the unchanged value again** —
+  fixed in 3c92e40. `_key_move` commits only on a change; the key is taken
+  either way (on_key True, nothing reaches the parent).
+- [x] **152. (nit) A key during a drag moves the value and commits mid-hold**
+  — fixed in 3c92e40. While held, Left / Right / PageDown / PageUp / Home /
+  End are taken and do nothing: the drag owns the value until the release.
+- [x] **153. (nit) No repaint and no callback without a change** — fixed in
+  3c92e40. `set_value` and the held moves repaint and call back only when
+  the value changes (a paused player at 5 Hz repaints nothing; moves at the
+  last x or past an already-reached end call `on_drag` no more).
+- [x] **154. (nit) PathField keeps its own copy of the committed value** —
+  fixed in 3c92e40. The copy is gone: the button compares the chooser's
+  answer with the field's own committed value through the new
+  `TextField.committed` property, so `field.set_text(X)` keeps the field's
+  committed value in step and an answer equal to it changes nothing.
+- [x] **155. (nit) A narrow IconButton draws its glyph outside its rect** —
+  fixed in 3c92e40. The glyph draws inside `painter.clip(x, y, w, h)`: at 8,
+  10 and 12 px wide, focused or not, on both renderers, nothing lands
+  outside the rect.
+  Every item carries its own test section: the reviewer's
+  `test_review_p2t3.py` prints FAILURES: none (58 checks) and exits 0; every
+  other wxhud test file and the app's suites stay green. No separate
+  `agent_` checks were added for this batch: each of the seven items has a
+  dedicated section in the reviewer's test, and the fixes are the ones the
+  reviewer stated.
+
 ## 2026-12-20 — wxhud plan 2, task 5 (item 132)
 
 Moved from `review-inbox.md` (gitignored) when taken. Commits carry no item
