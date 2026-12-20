@@ -215,13 +215,17 @@ class Surface:
         if widget is not None:
             widget.on_focus(True)
             # A scroll view ancestor brings the focused widget into view, as
-            # little as possible; an inner scroll view moves the rect, so
-            # each step reads it again.
+            # little as possible; the widget says which rect via focus_rect
+            # (None: nothing to bring — a press owns the rows under it), and
+            # an inner scroll view moves the rect, so each step reads it again.
             node = widget
             while node is not None:
                 ensure = getattr(node, "ensure_visible", None)
                 if ensure is not None:
-                    ensure(widget.rect)
+                    rect = widget.focus_rect()
+                    if rect is None:
+                        break
+                    ensure(rect)
                 node = node.parent
 
     def focus_next(self, backwards=False):

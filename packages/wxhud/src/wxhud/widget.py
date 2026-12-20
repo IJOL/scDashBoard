@@ -140,6 +140,12 @@ class Widget:
                 return found
         return self
 
+    def focus_rect(self):
+        """The rect a focus of this widget wants brought into view: the
+        widget's own. A table overrides it — nothing while pressed, the
+        selected row's rect otherwise (review item 165)."""
+        return self.rect
+
     # -- layout and painting ------------------------------------------------------
 
     def measure(self, painter, width):

@@ -2,15 +2,22 @@
 
 A header row of upper-case 9 px bold DIM titles over 20 px rows: fixed-width
 and flex columns, text cells (str or (str, RGB)), 40 x 6 bar cells on the
-slate track and 8 px StatusDot-state dots. A click selects and activates;
+slate track and 8 px StatusDot-state dots. Cells fit and clip to their
+column. A click selects and activates on the release over what was pressed;
 the keys move the selection and keep it visible; the rows scroll inside
-under a header that stays put. The actions are DIM icon glyphs at the right
-end of the hovered and the selected row, drawn in paint and hit-tested by
-hand — a child IconButton would take the pointer away from its own row.
-Rename puts a TextField over the rename column's cell: it ends on Enter,
-Escape and focus loss whether or not the text changed, and set_rows keeps
-the same field over the key's new row while the key exists.
+under a header that stays put, and a paint draws only its region's rows. The
+hover is the slot under the pointer, never a key a wheel or a reorder would
+stale. The actions are icon glyphs at the right end of the hovered and the
+selected row — the one under the pointer CYAN, the rest DIM — drawn in
+paint and hit-tested by hand: a child IconButton would take the pointer
+away from its own row. A focus never moves the rows under a press. Rename
+puts a TextField over the rename column's cell, drawn only inside the rows'
+viewport: it ends on Enter, Escape and focus loss whether or not the text
+changed — Enter and Escape leave the keyboard on the table — and set_rows
+keeps the same field over the key's new row while the key exists.
 """
+
+import math
 
 from .textfield import TextField
 from .widgets import _Themed, StatusDot
@@ -35,12 +42,13 @@ def _slate(theme):
 
 
 def _clamp01(value):
-    """A bar value: 0..1; NaN and None give 0, anything else clamps."""
+    """A bar value as Bar takes it: 0..1; NaN, None and the infinities give
+    0 (an inf bar draws no fill, as the Bar's clamp draws it)."""
     try:
         value = float(value)
     except (TypeError, ValueError):
         return 0.0
-    if value != value:  # NaN
+    if value != value or value in (float("inf"), float("-inf")):
         return 0.0
     return min(max(0.0, value), 1.0)
 
@@ -50,6 +58,30 @@ def _cell_value(cell):
     if isinstance(cell, tuple):
         return (cell[0] if cell else None), (cell[1] if len(cell) > 1 else None)
     return cell, None
+
+
+def _check_keys(rows):
+    """Duplicate row keys break the selection: they are a ValueError."""
+    keys = [key for key, _cells in rows]
+    if len(set(keys)) != len(keys):
+        raise ValueError("duplicate row keys")
+
+
+def _same_cell(a, b):
+    """Cell equality: two NaNs are the same no-fill value, so an identical
+    update of a NaN bar changes nothing."""
+    if isinstance(a, float) and isinstance(b, float) and a != a and b != b:
+        return True
+    return a == b
+
+
+def _same_row(a, b):
+    return a[0] == b[0] and len(a[1]) == len(b[1]) and all(
+        _same_cell(x, y) for x, y in zip(a[1], b[1]))
+
+
+def _same_rows(a, b):
+    return len(a) == len(b) and all(_same_row(x, y) for x, y in zip(a, b))
 
 
 class TableColumn:
@@ -66,7 +98,8 @@ class TableColumn:
 class _RenameField(TextField):
     """A TextField that ends the table's rename on Enter, Escape and focus
     loss, whether or not the text changed: the field's own on_commit fires
-    only for changed text, but the rename always ends."""
+    only for changed text, but the rename always ends. Enter and Escape tell
+    the table how it ended, so the keyboard can stay on the table."""
 
     def __init__(self, on_end, **kwargs):
         super().__init__(**kwargs)
@@ -75,13 +108,13 @@ class _RenameField(TextField):
     def on_key(self, event):
         taken = super().on_key(event)
         if taken and event.key in ("enter", "escape"):
-            self._on_end()
+            self._on_end(event.key)
         return taken
 
     def on_focus(self, gained):
         super().on_focus(gained)
         if not gained:
-            self._on_end()
+            self._on_end(None)
 
 
 class Table(_Themed):
@@ -94,6 +127,13 @@ class Table(_Themed):
         super().__init__()
         self.columns = list(columns)
         self._rows = [(key, list(cells)) for key, cells in rows]
+        _check_keys(self._rows)
+        from .icons import ICONS  # local: icons has no imports of its own
+        for name, _callback in actions:
+            if name not in ICONS:
+                # an unknown name fails where the table is made, not at paint
+                # time, where it would take the whole surface paint down
+                raise KeyError(name)
         self.on_select = on_select
         self.on_activate = on_activate
         self.actions = list(actions)
@@ -102,7 +142,9 @@ class Table(_Themed):
         self.max_rows = max_rows
         self.empty = empty
         self._selected = None
-        self._hovered_key = None
+        self._hover_pos = None  # the pointer position while over the table
+        self._last_hover = (None, None)  # (row index, icon index) last painted
+        self._pressed = None  # what the press will do, fired on the release
         self._scroll_y = 0.0
         self._renaming = None
         self._rename_field = None
@@ -145,7 +187,21 @@ class Table(_Themed):
 
     def layout(self, x, y, w, h):
         self.rect = (float(x), float(y), float(w), float(h))
+        self._clamp_scroll()  # the rect fixes the scroll's bounds
         self._place_rename_field()  # the field over its row; no other children
+        self._refresh_hover()  # the rows moved under a still pointer
+
+    def focus_rect(self):
+        """What a focus of this table wants brought into view: nothing while
+        the press that brought it owns the pointer — the rows must not move
+        under it — otherwise the selected row's rect, so a Tab into the table
+        brings its selection into view."""
+        if self.pressed:
+            return None
+        index = self._index_of(self._selected)
+        if index is None:
+            return None
+        return self._row_rect(index)
 
     # -- geometry ------------------------------------------------------------------
 
@@ -194,9 +250,20 @@ class Table(_Themed):
         index = int((y - self._view_top() + self._scroll_y) // ROW)
         return index if 0 <= index < len(self._rows) else None
 
-    def _key_at_y(self, y):
-        index = self._row_at_y(y)
-        return self._rows[index][0] if index is not None else None
+    def _row_in_view(self, index):
+        """Whether row `index` intersects the rows' viewport."""
+        _x, row_y, _w, rh = self._row_rect(index)
+        return row_y < self._view_bottom() and row_y + rh > self._view_top()
+
+    def _row_range(self, top, bottom):
+        """The row indices a paint over [top, bottom] must draw: a partial
+        repaint draws its region's rows and no more."""
+        x, y, _w, _h = self.rect
+        a = top - y - HEADER + self._scroll_y
+        b = bottom - y - HEADER + self._scroll_y
+        first = max(0, int(math.floor((a - ROW) / ROW)) + 1)
+        last = min(len(self._rows) - 1, int(math.ceil(b / ROW)) - 1)
+        return first, last
 
     def _action_geometry(self, index):
         """The action icons' hit rects of a row, in their list order: a box
@@ -211,6 +278,45 @@ class Table(_Themed):
                           name, callback))
         return rects
 
+    # -- hover -------------------------------------------------------------------------
+
+    def _pointer_state(self, x, y):
+        """(row index, icon index) under a point: the hover is the slot under
+        the pointer, never a key a wheel or a reorder would stale."""
+        index = self._row_at_y(y)
+        if index is None:
+            return (None, None)
+        for i, (rect, _name, _callback) in enumerate(self._action_geometry(index)):
+            if (rect[0] <= x < rect[0] + rect[2]
+                    and rect[1] <= y < rect[1] + rect[3]):
+                return (index, i)
+        return (index, None)
+
+    def _set_hover_pos(self, x, y):
+        self._hover_pos = (x, y)
+        self._refresh_hover()
+
+    def _refresh_hover(self):
+        """Re-derive the hovered slot from the stored pointer position and
+        repaint the rows whose tint or icons changed."""
+        state = (self._pointer_state(*self._hover_pos) if self._hover_pos
+                 else (None, None))
+        if state == self._last_hover:
+            return
+        old = self._last_hover
+        self._last_hover = state
+        for index in (old[0], state[0]):
+            self._invalidate_row(index)
+
+    def _invalidate_row(self, index):
+        if index is None:
+            return
+        if self.surface is not None:
+            if 0 <= index < len(self._rows):
+                self.surface.invalidate(self._row_rect(index))
+        else:
+            self.invalidate()
+
     # -- selection -------------------------------------------------------------------
 
     def _select_index(self, index):
@@ -222,10 +328,9 @@ class Table(_Themed):
         if self.on_select is not None:
             self.on_select(self._selected)
 
-    def _ensure_selected_visible(self):
-        """Scroll by the smallest amount that keeps the selected row fully
-        inside the viewport."""
-        index = self._index_of(self._selected)
+    def _ensure_row_visible(self, index):
+        """Scroll by the smallest amount that keeps row `index` fully inside
+        the viewport."""
         if index is None:
             return
         viewport = max(0.0, self.rect[3] - HEADER)
@@ -235,6 +340,9 @@ class Table(_Themed):
         elif top + ROW > viewport:
             self._scroll_y = float((index + 1) * ROW - viewport)
         self._clamp_scroll()
+
+    def _ensure_selected_visible(self):
+        self._ensure_row_visible(self._index_of(self._selected))
         self._place_rename_field()
         self.invalidate()
 
@@ -261,6 +369,9 @@ class Table(_Themed):
         if count == 0:
             return False
         key = event.key
+        if self._renaming is not None and key in ("up", "down", "home", "end"):
+            # the rename field owns the keyboard: taken, and nothing moves
+            return True
         index = self._index_of(self._selected)
         if key == "up":
             if index is not None and index == 0:
@@ -293,19 +404,17 @@ class Table(_Themed):
         if kind == "wheel":
             return self._wheel(event)
         if kind in ("enter", "move"):
-            self._set_hovered_key(self._key_at_y(event.y))
+            self._set_hover_pos(event.x, event.y)
             return False
         if kind == "leave":
-            self._set_hovered_key(None)
+            self._hover_pos = None
+            self._refresh_hover()
             return False
         if kind == "down":
             return self._press(event)
+        if kind == "click":
+            return self._click()
         return False
-
-    def _set_hovered_key(self, key):
-        if key != self._hovered_key:
-            self._hovered_key = key
-            self.invalidate()
 
     def _wheel(self, event):
         """A notch over the rows scrolls them under the header that stays
@@ -317,49 +426,61 @@ class Table(_Themed):
         self._clamp_scroll()
         if self._scroll_y != before:
             self._place_rename_field()
+            self._refresh_hover()  # the rows moved under the still pointer
             self.invalidate()
             return True
         return False
 
     def _press(self, event):
-        """A press on an action icon calls it with the row's key, selecting
-        and activating nothing; a press on a row selects and activates it."""
+        """A press records what the release will do: an action icon's
+        callback with the row's key, or the row's key to select and activate.
+        The surface sends the "click" only when the release lands inside, so
+        a press dragged out of the table and released there does nothing."""
         x, y, w, h = self.rect
         if not (x <= event.x < x + w and y <= event.y < y + h):
+            self._pressed = None
             return False
-        for key in (self._hovered_key, self._selected):
-            if key is None:
-                continue
-            index = self._index_of(key)
-            if index is None:
-                continue
-            for rect, _name, callback in self._action_geometry(index):
-                if (rect[0] <= event.x < rect[0] + rect[2]
-                        and rect[1] <= event.y < rect[1] + rect[3]):
-                    if callback is not None:
-                        callback(key)
-                    return True
-        index = self._row_at_y(event.y)
-        if index is None:
+        index, icon = self._pointer_state(event.x, event.y)
+        if index is not None and icon is not None:
+            _rect, _name, callback = self._action_geometry(index)[icon]
+            self._pressed = ("action", self._rows[index][0], callback)
+            return True
+        if index is not None:
+            self._pressed = ("row", self._rows[index][0])
+            return True
+        self._pressed = None
+        return False
+
+    def _click(self):
+        """The release inside: do what the press recorded."""
+        pressed, self._pressed = self._pressed, None
+        if pressed is None:
             return False
-        key = self._rows[index][0]
-        self._selected = key
-        self._ensure_selected_visible()
-        if self.on_select is not None:
-            self.on_select(key)
-        if self.on_activate is not None:
-            self.on_activate(key)
+        if pressed[0] == "action":
+            _kind, key, callback = pressed
+            if callback is not None:
+                callback(key)
+        else:
+            key = pressed[1]
+            self._selected = key
+            self._ensure_selected_visible()
+            if self.on_select is not None:
+                self.on_select(key)
+            if self.on_activate is not None:
+                self.on_activate(key)
         return True
 
     # -- rows --------------------------------------------------------------------------
 
     def set_rows(self, rows):
-        """Replace the rows: the selection follows its key (cleared silently
-        when it is gone), only the rows whose cells changed repaint, and the
-        tree lays out again only when the number of rows changes."""
+        """Replace the rows: duplicate keys are a ValueError, the selection
+        follows its key (cleared silently when it is gone), only the rows in
+        view whose cells changed repaint, and the tree lays out again only
+        when the number of rows changes."""
         new = [(key, list(cells)) for key, cells in rows]
         old = self._rows
-        if new == old:
+        _check_keys(new)
+        if _same_rows(new, old):
             return  # nothing changed: no repaint, no relayout
         count_changed = len(new) != len(old)
         self._rows = new
@@ -367,28 +488,29 @@ class Table(_Themed):
         if self._selected is not None and self._selected not in keys:
             self._selected = None  # the key is gone: cleared silently
         self._clamp_scroll()
-        if self._hovered_key is not None and self._hovered_key not in keys:
-            self._hovered_key = None
+        self._refresh_hover()  # the rows changed under a still pointer
         if self._renaming is not None:
             if self._renaming not in keys:
                 self._end_rename()  # the row is gone: the rename ends, renaming nothing
             else:
+                self._ensure_row_visible(self._index_of(self._renaming))
                 self._place_rename_field()  # the same field over the key's new row
         if count_changed:
             self._natural_size_changed()  # the room below the table follows
             return
         for index in range(max(len(old), len(new))):
-            if index >= len(old) or index >= len(new) or old[index] != new[index]:
-                if index < len(new):
-                    if self.surface is not None:
-                        self.surface.invalidate(self._row_rect(index))
-                    else:
-                        self.invalidate()
+            if (index >= len(old) or index >= len(new)
+                    or not _same_row(old[index], new[index])):
+                if index < len(new) and self._row_in_view(index):
+                    self._invalidate_row(index)
 
     # -- rename --------------------------------------------------------------------------
 
     def start_rename(self, key):
-        """Rename a row's rename column cell; an unknown key does nothing."""
+        """Rename a row's rename column cell; an unknown key, a disabled
+        table, does nothing."""
+        if not self.is_active():
+            return
         index = self._index_of(key)
         if index is None:
             return
@@ -410,10 +532,13 @@ class Table(_Themed):
             self.surface.focus(field)
         self.invalidate()
 
-    def _rename_finished(self):
-        """The rename field ended (Enter, Escape, focus loss, removal): the
-        rename ends; whether it renamed is the commit's doing."""
+    def _rename_finished(self, ended_by=None):
+        """The rename field ended: Enter and Escape leave the keyboard on the
+        table; focus loss and removal leave the surface's decision alone.
+        Whether it renamed is the commit's doing."""
         self._end_rename()
+        if ended_by in ("enter", "escape") and self.surface is not None:
+            self.surface.focus(self)
 
     def _rename_committed(self, text):
         """The field's text changed on Enter or focus loss: rename when the
@@ -460,81 +585,117 @@ class Table(_Themed):
 
     def paint(self, painter):
         x, y, w, h = self.rect
+        region = self.surface._paint_region if self.surface is not None else None
         with painter.clip(x, y, w, h):  # nothing is drawn outside the rect
-            self._paint_body(painter, painter.theme)
-        super().paint(painter)  # the rename field over the body
+            self._paint_body(painter, painter.theme, region)
+        if self._rename_field is not None:
+            # the rename field only inside the rows' viewport: a row wheeled
+            # out of it draws nothing
+            with painter.clip(x, y + HEADER, w, max(0.0, h - HEADER)):
+                super().paint(painter)
+        else:
+            super().paint(painter)  # the rename field over the body
 
-    def _paint_body(self, painter, theme):
+    def _paint_body(self, painter, theme, region):
         x, y, w, h = self.rect
         size = theme.size_small
         spans = self._column_spans()
-        # the header: upper-case 9 px bold DIM titles
-        title_y = y + HEADER / 2 + theme.size_tiny * 0.35
-        for (cx, _cw), col in zip(spans, self.columns):
-            painter.text(cx + PAD, title_y, col.title.upper(), theme.size_tiny,
-                         self._colour(theme.dim), 700, "l")
+        active = self.is_active()
+        hover_index, hover_icon = (self._pointer_state(*self._hover_pos)
+                                   if self._hover_pos else (None, None))
+        top, bottom = ((region[1], region[1] + region[3]) if region
+                       else (y, y + h))
+        # the rows draw inside the viewport, under the header that stays
+        # put: a row scrolled up into the header band draws nothing there
+        row_top = max(top, y + HEADER)
+        row_bottom = min(bottom, y + h)
+        # the header: upper-case 9 px bold DIM titles, aligned as their
+        # column, drawn only when the region reaches the header band
+        if y < bottom and y + HEADER > top:
+            title_y = y + HEADER / 2 + theme.size_tiny * 0.35
+            for (cx, cw), col in zip(spans, self.columns):
+                with painter.clip(cx, y, cw, HEADER):  # a zero-width column draws nothing
+                    title = col.title.upper()
+                    if col.align == "r":
+                        painter.text(cx + cw - PAD, title_y, title, theme.size_tiny,
+                                     self._colour(theme.dim), 700, "r")
+                    elif col.align == "c":
+                        painter.text(cx + cw / 2, title_y, title, theme.size_tiny,
+                                     self._colour(theme.dim), 700, "c")
+                    else:
+                        painter.text(cx + PAD, title_y, title, theme.size_tiny,
+                                     self._colour(theme.dim), 700, "l")
         if not self._rows:
             # the empty text in DIM, on its one row
-            baseline = y + HEADER + ROW / 2 + size * 0.35
-            if self.empty:
+            if y + HEADER < bottom and y + HEADER + ROW > top and self.empty:
+                baseline = y + HEADER + ROW / 2 + size * 0.35
                 painter.text(x + PAD, baseline, self.empty, size,
                              self._colour(theme.dim), 400, "l")
             return
-        # the visible rows, under a header that stays put
-        viewport = max(0.0, h - HEADER)
-        first = max(0, int(self._scroll_y // ROW))
-        last = min(len(self._rows), int((self._scroll_y + viewport) // ROW) + 1)
-        for index in range(first, last):
+        # the rows the region reaches, under a header that stays put
+        first, last = self._row_range(row_top, row_bottom)
+        for index in range(first, last + 1):
             key, cells = self._rows[index]
             row_rect = self._row_rect(index)
             # the tint: the selected row CYAN at 10 %, the hovered one at 5 %
-            if key == self._selected:
-                painter.rect(*row_rect,
-                             fill=self._colour(_blend(theme.cyan, 0.10, theme.background)))
-            elif key == self._hovered_key:
-                painter.rect(*row_rect,
-                             fill=self._colour(_blend(theme.cyan, 0.05, theme.background)))
+            if active:
+                if key == self._selected:
+                    painter.rect(*row_rect,
+                                 fill=self._colour(_blend(theme.cyan, 0.10, theme.background)))
+                elif index == hover_index:
+                    painter.rect(*row_rect,
+                                 fill=self._colour(_blend(theme.cyan, 0.05, theme.background)))
             baseline = row_rect[1] + ROW / 2 + size * 0.35
             for ci, ((cx, cw), col) in enumerate(zip(spans, self.columns)):
                 if ci >= len(cells):
                     continue
                 self._paint_cell(painter, theme, col, cells[ci], cx, cw, row_rect[1], baseline,
                                  skip=(key == self._renaming and ci == self.rename_column))
-            if key == self._hovered_key or key == self._selected:
-                # the actions at the row's right end, in their list order
-                for rect, name, _callback in self._action_geometry(index):
+            if active and (index == hover_index or key == self._selected):
+                # the actions at the row's right end, in their list order:
+                # the icon under the pointer CYAN, the others DIM
+                for i, (rect, name, _callback) in enumerate(self._action_geometry(index)):
+                    hot = index == hover_index and i == hover_icon
                     painter.icon(rect[0] + rect[2] / 2, rect[1] + rect[3] / 2, name, ICON_SIZE,
-                                 self._colour(theme.dim))
+                                 self._colour(theme.cyan if hot else theme.dim))
 
     def _paint_cell(self, painter, theme, col, cell, cx, cw, row_y, baseline, skip):
         if skip:
             return  # the rename field covers the cell
         value, color = _cell_value(cell)
-        if col.kind == "bar":
-            # a 40 x 6 bar on the slate track, centred in the row
-            track_x = cx + PAD
-            bar_y = row_y + ROW / 2 - 3.0
-            painter.rect(track_x, bar_y, 40.0, 6.0, fill=self._colour(_slate(theme)))
-            fill = 40.0 * _clamp01(value)
-            if fill > 0:
-                painter.rect(track_x, bar_y, fill, 6.0,
-                             fill=self._colour(theme.cyan if color is None else color))
-        elif col.kind == "dot":
-            # an 8 px StatusDot-state dot at the cell's centre
-            if color is None:
-                color = getattr(theme, StatusDot.STATES.get(value, "dim"), theme.dim)
-            painter.circle(cx + cw / 2, row_y + ROW / 2, 4.0, fill=self._colour(color))
-        else:
-            # the text cell: TEXT unless the cell gives its colour
-            if color is None:
-                color = theme.text
-            text = "" if value is None else str(value)
-            if col.align == "r":
-                painter.text(cx + cw - PAD, baseline, text, theme.size_small,
-                             self._colour(color), 400, "r")
-            elif col.align == "c":
-                painter.text(cx + cw / 2, baseline, text, theme.size_small,
-                             self._colour(color), 400, "c")
+        with painter.clip(cx, row_y, cw, ROW):  # the cell draws inside its column
+            if col.kind == "bar":
+                # a 40 x 6 bar on the slate track, centred in the row
+                track_x = cx + PAD
+                bar_y = row_y + ROW / 2 - 3.0
+                painter.rect(track_x, bar_y, 40.0, 6.0, fill=self._colour(_slate(theme)))
+                fill = 40.0 * _clamp01(value)
+                if fill > 0:
+                    painter.rect(track_x, bar_y, fill, 6.0,
+                                 fill=self._colour(theme.cyan if color is None else color))
+            elif col.kind == "dot":
+                # an 8 px StatusDot-state dot at the cell's centre
+                if color is None:
+                    color = getattr(theme, StatusDot.STATES.get(value, "dim"), theme.dim)
+                painter.circle(cx + cw / 2, row_y + ROW / 2, 4.0, fill=self._colour(color))
             else:
-                painter.text(cx + PAD, baseline, text, theme.size_small,
-                             self._colour(color), 400, "l")
+                # the text cell: TEXT unless the cell gives its colour, fitted
+                # to the column's room so a long value ellipsizes inside its
+                # column instead of running into the next
+                if color is None:
+                    color = theme.text
+                text = "" if value is None else str(value)
+                room = cw - 2 * PAD
+                if room > 0 and text:
+                    text = painter.fit(text, theme.size_small, room, 400)
+                if not text:
+                    return
+                if col.align == "r":
+                    painter.text(cx + cw - PAD, baseline, text, theme.size_small,
+                                 self._colour(color), 400, "r")
+                elif col.align == "c":
+                    painter.text(cx + cw / 2, baseline, text, theme.size_small,
+                                 self._colour(color), 400, "c")
+                else:
+                    painter.text(cx + PAD, baseline, text, theme.size_small,
+                                 self._colour(color), 400, "l")
