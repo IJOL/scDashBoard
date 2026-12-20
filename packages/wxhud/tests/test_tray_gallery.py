@@ -62,7 +62,10 @@ Rules these checks pin:
   with the tooltip given to the constructor; balloon(title, text) reaches
   ShowBalloon once, with that title and text; hide() reaches RemoveIcon;
   destroy() reaches RemoveIcon, then TaskBarIcon.Destroy exactly once, and no
-  RemoveIcon after it.
+  RemoveIcon after it. destroy() is final: a second destroy(), and show,
+  balloon and hide after it, raise nothing and reach no tray call (a second
+  native Destroy corrupts the heap and kills the process at the next idle;
+  the Destroy recorder never runs it twice) (item 262).
 - examples/gallery.py, loaded from its file, builds no top-level window on
   import; make_frame() returns a wxhud HudFrame and shows nothing (no show
   entry point reached, IsShown() False, WS_VISIBLE clear). Its widget tree
@@ -274,6 +277,10 @@ DESTROYED = set()
 
 def _destroy(self):
     TRAY_CALLS.append(("Destroy", id(self), (), {}, ON_PURPOSE["value"]))
+    if id(self) in DESTROYED:
+        # a second native Destroy corrupts the heap and kills the process at
+        # the next idle (wx 3.4): record it, never run it twice
+        return None
     DESTROYED.add(id(self))
     return _REAL_DESTROY(self)
 
@@ -622,6 +629,24 @@ def show_hide_destroy():
     check("destroy() removes the icon, then destroys: RemoveIcon before Destroy, Destroy exactly once, "
           "no RemoveIcon after it",
           len(destroys) == 1 and removes != [] and max(removes) < destroys[0], names)
+
+    # destroy() is final: Quit from the tray menu and the frame's close path may
+    # both tear the tray down, and a second native Destroy kills the process
+    start = len(TRAY_CALLS)
+    last, raised = quietly(lambda: doomed.destroy())
+    names = [c[0] for c in calls_of(doomed, start)]
+    check("a second destroy() raises nothing and reaches no tray call: TaskBarIcon.Destroy is never "
+          "reached twice (item 262)", not raised and names == [], (names, last))
+    start = len(TRAY_CALLS)
+    outcomes = []
+    for name, action in (("show", lambda: doomed.show(picture)),
+                         ("balloon", lambda: doomed.balloon("Late", "after destroy")),
+                         ("hide", lambda: doomed.hide())):
+        with on_purpose():
+            outcomes.append((name,) + quietly(action))
+    names = [c[0] for c in calls_of(doomed, start)]
+    check("... and after destroy() show, balloon and hide raise nothing and reach no tray call (item 262)",
+          names == [] and not any(raised for _n, _l, raised in outcomes), (names, outcomes))
 
 
 # -- the gallery -------------------------------------------------------------------------------------------------
