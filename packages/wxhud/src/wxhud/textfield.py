@@ -25,6 +25,42 @@ def _blend(colour, alpha, under):
     return tuple(round(colour[i] * alpha + under[i] * (1 - alpha)) for i in range(3))
 
 
+# The shaped scripts: their letters take their forms from their neighbours,
+# so per-character sums drift from the rendered ink (item 196).
+_SHAPED_RANGES = ((0x0590, 0x08FF), (0x0900, 0x0DFF), (0x0E00, 0x0EFF),
+                  (0x1000, 0x109F), (0x1780, 0x17FF))
+
+
+def _is_shaped(code):
+    """Whether a code point belongs to a shaped script."""
+    return any(lo <= code <= hi for lo, hi in _SHAPED_RANGES)
+
+
+def _cluster_end(text, start):
+    """One past the cluster starting at `start`: the base code point plus
+    its combining marks and format characters, variation selectors, skin-tone
+    modifiers, ZWJ sequences and regional-indicator pairs."""
+    i = start + 1
+    after_zwj = False
+    while i < len(text):
+        code = ord(text[i])
+        prev_code = ord(text[i - 1])
+        if (after_zwj
+                or unicodedata.category(text[i]) in ("Mn", "Me", "Mc", "Cf")
+                or 0xFE00 <= code <= 0xFE0F       # variation selectors
+                or 0x1F3FB <= code <= 0x1F3FF):  # skin-tone modifiers
+            after_zwj = code == 0x200D
+            i += 1
+        elif code == 0x200D:
+            after_zwj = True  # the ZWJ joins the character after it
+            i += 1
+        elif 0x1F1E6 <= code <= 0x1F1FF and 0x1F1E6 <= prev_code <= 0x1F1FF:
+            i += 1  # a regional-indicator pair
+        else:
+            break
+    return i
+
+
 class TextField(_Themed):
     """A single-line editable field. `clipboard` is any object with
     get_text() / set_text(s); None takes the system clipboard on first use,
@@ -292,11 +328,14 @@ class TextField(_Themed):
 
     def on_focus(self, gained):
         if gained:
-            # select all — but no scroll: a press that brings the focus maps
-            # its own x over the text as it stands, never under a scroll the
-            # selection would have caused
+            # select all, and scroll the caret into view — unless a press is
+            # bringing the focus: that press maps its own x over the text as
+            # it stands (item 161), and the surface sets `pressed` before it
+            # focuses (item 195)
             self._anchor = 0
             self._caret = len(self.text)
+            if not self.pressed:
+                self._ensure_scroll()
         # the repaint before the commit: a raising on_commit must still leave
         # the field's caret and border repainted
         self.invalidate()
@@ -313,13 +352,16 @@ class TextField(_Themed):
         kind = event.kind
         if kind == "down":
             self._caption_press = False
-            if (self.masked and self._caption_has_room(theme)
-                    and event.x >= self._caption_left(theme)):
+            if self.masked and (not self._caption_has_room(theme)
+                                or event.x >= self._caption_left(theme)):
                 # a press on the caption toggles the reveal and starts no
                 # drag: moves are ignored until the release, so a 1 px jitter
                 # cannot move the caret or select from an earlier point. The
                 # scroll re-fits: SHOW and HIDE differ in width, and the
-                # text area's right edge moves with the caption
+                # text area's right edge moves with the caption. A masked
+                # field without room for its caption draws no caption and no
+                # room to place a caret in: any press toggles the reveal
+                # (item 163 expects a press on the field's ink to toggle)
                 self.revealed = not self.revealed
                 self._caption_press = True
                 self._ensure_scroll()
@@ -337,7 +379,10 @@ class TextField(_Themed):
                         # a drag extends from the press, clamped to the text
                         # it may have replaced underneath
                         self._anchor = min(self._press_caret, len(self.text))
-                    self._caret = self._caret_at_x(event.x, theme, renderer)
+                    # a drag move takes the boundaries past the text area too:
+                    # dragging out of it extends the selection and scrolls
+                    # (item 194); only a press is clamped inside (item 162)
+                    self._caret = self._caret_at_x(event.x, theme, renderer, inside=False)
                     self._ensure_scroll()
                     self.invalidate()
             return True  # a plain move after the release changes nothing
@@ -362,20 +407,23 @@ class TextField(_Themed):
 
     def _prefix_widths(self, theme, renderer):
         """The measured width of every prefix of the displayed text — the
-        dots of a hidden secret included — from one cached advance per
-        distinct character (a combining mark as 0) and running sums: the
-        advances equal the measured prefix widths exactly on both renderers,
-        so a keystroke measures the characters it adds, never the text. The
-        cache follows the text, the theme and the renderer."""
+        dots of a hidden secret included — from one cached width per
+        distinct cluster (a base code point with its combining marks,
+        variation selectors, skin tones, ZWJ sequences and regional-indicator
+        pairs; the cluster's width on its first code point, 0 on the rest)
+        and running sums: Latin, CJK and plain emoji keep the O(n) path.
+        Text with a shaped script measures its prefixes from the first such
+        character on — shaping makes per-cluster sums drift. The cache
+        follows the text, the theme and the renderer."""
         display = self._display()
         cache = self._width_cache
         same_face = (cache is not None and cache["theme"] is theme
                      and cache["renderer"] == renderer)
         if cache is not None and same_face and cache["display"] == display:
             return cache["widths"]
-        advances = cache["advances"] if same_face else {}
+        clusters = cache["clusters"] if same_face else {}
         old = cache["display"] if same_face else ""
-        # the common prefix's widths stand; the rest are running sums
+        # the common prefix's widths stand; the rest are rebuilt
         k = 0
         limit = min(len(old), len(display))
         while k < limit and old[k] == display[k]:
@@ -384,17 +432,37 @@ class TextField(_Themed):
         mp = measuring_painter_for(theme, renderer)
         size = theme.size_small
         face = theme.font_mono
-        for i in range(k + 1, len(display) + 1):
-            char = display[i - 1]
-            if unicodedata.combining(char):
-                advance = 0.0  # a combining mark rides on its base character
-            else:
-                advance = advances.get(char)
-                if advance is None:
-                    advance = advances[char] = mp.text_width(char, size, face=face)
-            widths.append(widths[-1] + advance)
+
+        def add_cluster(i):
+            """The cluster starting at i: its width on its first code point,
+            0 on the rest."""
+            end = _cluster_end(display, i)
+            cluster = display[i:end]
+            width = clusters.get(cluster)
+            if width is None:
+                width = clusters[cluster] = mp.text_width(cluster, size, face=face)
+            widths.append(widths[-1] + width)
+            for _ in range(i + 2, end + 1):
+                widths.append(widths[-1])  # the cluster's tail adds nothing
+            return end
+
+        shaped_at = None
+        for i in range(k, len(display)):
+            if _is_shaped(ord(display[i])):
+                shaped_at = i
+                break
+        i = k
+        if shaped_at is None:
+            while i < len(display):
+                i = add_cluster(i)
+        else:
+            # additive up to the shaped character, measured prefixes after
+            while i < shaped_at:
+                i = add_cluster(i)
+            for j in range(shaped_at + 1, len(display) + 1):
+                widths.append(mp.text_width(display[:j], size, face=face))
         self._width_cache = {"display": display, "theme": theme, "renderer": renderer,
-                             "advances": advances, "widths": widths}
+                             "clusters": clusters, "widths": widths}
         return widths
 
     def _text_left(self):
@@ -420,8 +488,10 @@ class TextField(_Themed):
         return self._caption_left(theme) > x + self._PAD
 
     def _text_right(self, theme):
-        """The text area's right edge: the caption's left edge when masked."""
-        if self.masked:
+        """The text area's right edge: the caption's left edge when masked
+        and the caption has room; without room, the rect's inner edge — a
+        masked field too narrow for its caption still draws its dots."""
+        if self.masked and self._caption_has_room(theme):
             return self._caption_left(theme)
         x, _y, w, _h = self.rect
         return x + w - self._PAD
@@ -442,23 +512,28 @@ class TextField(_Themed):
         max_scroll = max(0.0, widths[len(self.text)] - max(0.0, right - left))
         self._scroll_x = min(max(0.0, self._scroll_x), max_scroll)
 
-    def _caret_at_x(self, x, theme, renderer):
-        """The character boundary nearest a press, restricted to the
-        boundaries inside the text area — a press at the very edge must not
-        put the caret outside it — by bisection over the measured prefix
-        widths; the scroll is state and a press never changes it."""
+    def _caret_at_x(self, x, theme, renderer, inside=True):
+        """The character boundary nearest a press. A press (`inside`) is
+        restricted to the boundaries inside the text area — a press at the
+        very edge must not put the caret outside it (item 162); a drag move
+        takes the boundaries past the area too, so dragging out of it extends
+        the selection and scrolls (item 194). The scroll is state and a press
+        never changes it."""
         widths = self._prefix_widths(theme, renderer)
         first = self._text_left() - self._scroll_x
-        left = self._text_left()
-        right = self._text_right(theme)
         n = len(self.text)
-        # the boundaries whose screen position falls inside the text area
-        lo = bisect.bisect_left(widths, left - first)
-        hi = bisect.bisect_right(widths, right - first) - 1
-        if lo > hi:
-            # an area without boundaries of its own (a degenerate narrow
-            # masked field): the first boundary past its left edge
-            return min(lo, n)
+        if inside:
+            left = self._text_left()
+            right = self._text_right(theme)
+            # the boundaries whose screen position falls inside the text area
+            lo = bisect.bisect_left(widths, left - first)
+            hi = bisect.bisect_right(widths, right - first) - 1
+            if lo > hi:
+                # an area without boundaries of its own (a degenerate narrow
+                # masked field): the first boundary past its left edge
+                return min(lo, n)
+        else:
+            lo, hi = 0, n
         # the nearest boundary in [lo, hi] to x
         j = bisect.bisect_left(widths, x - first, lo, hi + 1)
         if j > hi:
@@ -512,10 +587,10 @@ class TextField(_Themed):
         baseline = y + h / 2 + size * 0.35
         rng = self._sel_range()
         if self.masked:
-            # the text and the selection stop left of the caption: nothing
-            # runs under it; the caret is a 1 px column on a whole pixel,
-            # held by the full-rect clip paint() already applies
-            room = painter.clip(x, y, max(0.0, self._caption_left(theme) - x), h)
+            # the text and the selection stop at the text area's right edge —
+            # the caption's left edge when it has room, the rect's inner edge
+            # when it has none: nothing runs under the caption
+            room = painter.clip(x, y, max(0.0, self._text_right(theme) - x), h)
         else:
             room = painter.clip(x, y, w, h)
         with room:
