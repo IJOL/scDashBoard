@@ -2,6 +2,34 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — wxhud real paint (item 127)
+
+Moved from `review-inbox.md` (gitignored); the reviewer's test is
+`test_real_paint.py` on branch `wxhud-real-paint`. Commits carry no item
+numbers (user convention); the number lives here.
+
+- [x] **127. (important) The real window paints nothing: every EVT_PAINT raises a TypeError** — fixed in fd0e223.
+  wx's paint DCs (`AutoBufferedPaintDC` and friends) derive from `wx.DC`
+  alone and match none of `GraphicsRenderer.CreateContext`'s overloads, so
+  the first real window (the gallery) raised a TypeError on every paint and
+  painted nothing. The window now never makes a graphics context on the
+  paint DC: it renders the update box offscreen, in a bitmap of the box's
+  own size, through a `wx.MemoryDC` with the window's renderer — the context
+  translated by the box's origin and then scaled (the order the transform
+  probe pins: `Translate(-box.x, -box.y)` then `Scale`), and hands the
+  finished bitmap to the paint DC with `DrawBitmap`. A bitmap of the box's
+  size needs no clip (the surface's background fill stops at the bitmap's
+  edge), and clipping a larger bitmap would make Direct2D antialias text in
+  grayscale instead of ClearType. `render_to_bitmap()` keeps the memory-DC
+  path. The reviewer's `test_real_paint.py` prints FAILURES: none and exits 0
+  on both renderers, full and partial paints; every other wxhud test file and
+  the app's 17 suites stay green.
+  Cases pinned in the lead's own `agent_realpaint.py` beyond the reviewer's
+  test: fractional scales 1.5 and 1.25 (the reviewer's pins scale 1.0) with
+  full and partial paints matching `render_to_bitmap()` on both renderers, an
+  empty update region painting the whole client area, and the offscreen
+  bitmap being the size of the update box rather than of the window.
+
 ## 2026-12-20 — wxhud follow-ups
 
 Moved from `review-inbox.md` (gitignored); the reviewer's tests are
