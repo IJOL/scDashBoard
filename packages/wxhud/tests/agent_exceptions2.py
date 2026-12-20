@@ -36,9 +36,12 @@ reviewer (its probes are _archive/work/review-exc4/probes/):
 - the blur's interrupt after a nested focus move keeps the moved focus:
   the reset runs only while the call still owns the focus generation;
 - a rename field's end leaves the tree cheaply: no relayout and the
-  dirty region inside the table (PENDING the table's remove override,
-  which is not in this tree yet: until it lands the checks report
-  PENDING instead of failing, and they run last);
+  dirty region inside the table, across Enter, Escape, click-away, Tab
+  and start_rename on another key;
+- an interrupt after a nested press keeps the capture the commit took;
+- the dialog's set_lines relayouts once and lays the new lines out;
+- a removed subtree leaves the surface, and a removal inside it costs
+  the live window nothing;
 - the section's removed row closes its place before the relayout runs;
 - the tabs' first BaseException handler keeps the kept error;
 - the focus flags are up front: during the blur commit the intended
@@ -978,13 +981,11 @@ def press_interrupt_drops_the_capture():
           clicks == [], clicks)
 
 
-# The rename field's end leaves cheaply (PENDING the table's remove override) --------------
+# The rename field's end leaves cheaply -------------------------------------------------------
 def rename_end_leaves_cheaply():
     # the rename field is an overlay with no layout effect: its removal
-    # must not relayout the tree nor dirty the whole surface. The table's
-    # cheap-remove override is not in this tree yet; until it lands the
-    # removal relayouts like any structural one and the checks report
-    # PENDING instead of failing.
+    # must not relayout the tree nor dirty the whole surface — across
+    # Enter, Escape, click-away, Tab and start_rename on another key
     class Quiet(Widget):
         """A click target that changes no look: the check measures what
         the rename's own end dirties, not the target's focus or press."""
@@ -999,7 +1000,7 @@ def rename_end_leaves_cheaply():
                 and dirty[0] + dirty[2] <= tx + tw
                 and dirty[1] + dirty[3] <= ty + th)
 
-    for how in ("enter", "escape", "click-away"):
+    for how in ("enter", "escape", "click-away", "tab", "start-rename"):
         table = Table([TableColumn("Name")],
                       rows=[(f"k{i}", [f"row {i}"]) for i in range(4)],
                       on_rename=lambda key, new: None)
@@ -1022,20 +1023,114 @@ def rename_end_leaves_cheaply():
                 s.dispatch_mouse(MouseEvent("move", ox + 5, oy + 5))
                 s.dispatch_mouse(MouseEvent("down", ox + 5, oy + 5))
                 s.dispatch_mouse(MouseEvent("up", ox + 5, oy + 5))
+            elif how == "tab":
+                s.dispatch_key(KeyEvent("tab"))
+            elif how == "start-rename":
+                table.start_rename("k2")  # the old rename ends, a new one opens
             else:
                 s.dispatch_key(KeyEvent(how))
         finally:
             del s.relayout
-        check(f"the rename ends by {how}", table.renaming is None, table.renaming)
-        if relayouts["n"]:
-            line = (f"PENDING the rename end relayouts {relayouts['n']}x "
-                    f"({how}): awaiting the table's cheap-remove override")
-            print(line.encode("ascii", "backslashreplace").decode("ascii"))
+        if how == "start-rename":
+            check("the rename ends by start-rename on another key: the old "
+                  "rename ended, the new one opened",
+                  table.renaming == "k2", table.renaming)
         else:
-            check(f"the rename ends by {how} without a relayout, and the "
-                  f"dirty region stays inside the table",
-                  s.dirty is not None and inside_table(s.dirty, table),
-                  (s.dirty, table.rect))
+            check(f"the rename ends by {how}", table.renaming is None, table.renaming)
+        check(f"the rename ends by {how} without a relayout, and the "
+              f"dirty region stays inside the table",
+              relayouts["n"] == 0 and s.dirty is not None and inside_table(s.dirty, table),
+              (relayouts["n"], s.dirty, table.rect))
+
+
+# An interrupt after a nested press keeps the commit's capture ---------------------------------
+def nested_capture_kept():
+    # a blur commit that drops the press target's capture, presses another
+    # widget and then raises KeyboardInterrupt: the handler must not clear
+    # the capture the commit took
+    holder = {}
+
+    class A(TextField):
+        def on_focus(self, gained):
+            super().on_focus(gained)
+            if not gained:
+                s, c = holder["s"], holder["c"]
+                cx, cy, _w, _h = c.rect
+                holder["b"].set_enabled(False)  # drops B's capture
+                s.dispatch_mouse(MouseEvent("down", cx + 5, cy + 5))  # presses C
+                raise KeyboardInterrupt("blur")
+
+    a = A("alpha")
+    b = Button("B", on_click=lambda: None)
+    c = Button("C", on_click=lambda: None)
+    s = Surface(Column(a, b, c))
+    s.resize(300, 120)
+    holder.update(s=s, c=c, b=b)
+    s.focus(a)
+    bx, by, _bw, _bh = b.rect
+    s.dispatch_mouse(MouseEvent("move", bx + 5, by + 5))
+    error = None
+    try:
+        s.dispatch_mouse(MouseEvent("down", bx + 5, by + 5))
+    except KeyboardInterrupt as exc:
+        error = exc
+    check("an interrupt after a nested press propagates",
+          isinstance(error, KeyboardInterrupt), error)
+    check("... the nested press keeps its capture and pressed flag",
+          s.captured is c and c.pressed, (s.captured, c.pressed))
+    check("... and the dropped target's flag is clear", not b.pressed, b.pressed)
+
+
+# The dialog's set_lines relayouts once and lays the new lines out ------------------------------
+def set_lines_batches():
+    from wxhud import dialog as dialog_module
+    body = dialog_module._Body([f"line {i}" for i in range(300)],
+                               Button("C"), Button("O"))
+    s = Surface(Column(body))
+    s.resize(300, 300)
+    relayouts = {"n": 0}
+    real_relayout = s.relayout
+
+    def count_relayout():
+        relayouts["n"] += 1
+        real_relayout()
+
+    s.relayout = count_relayout
+    try:
+        body.set_lines([f"new {i}" for i in range(150)])
+    finally:
+        del s.relayout
+    check("the dialog's set_lines relayouts exactly once for the whole batch",
+          relayouts["n"] == 1, relayouts["n"])
+    check("... and the new lines are laid out",
+          len(body._lines) == 150 and all(line.rect[3] > 0 for line in body._lines),
+          (len(body._lines), [line.rect for line in body._lines[:3]]))
+
+
+# A removed subtree leaves the surface ---------------------------------------------------------
+def remove_clears_surface():
+    inner = TextField("inner")
+    sub = Column(inner)
+    root_widget = Column(sub)
+    s = Surface(root_widget)
+    s.resize(300, 300)
+    root_widget.remove(sub)
+    check("a removed subtree leaves the surface",
+          sub.surface is None and inner.surface is None, (sub.surface, inner.surface))
+    relayouts = {"n": 0}
+    real_relayout = s.relayout
+
+    def count_relayout():
+        relayouts["n"] += 1
+        real_relayout()
+
+    s.relayout = count_relayout
+    try:
+        sub.remove(inner)  # inside the detached subtree: no live cost
+    finally:
+        del s.relayout
+    check("a removal inside the detached subtree relayouts nothing live",
+          relayouts["n"] == 0, relayouts["n"])
 
 
 section("210 two raising hooks", two_raising_hooks)
@@ -1061,10 +1156,10 @@ section("the section's removed row", section_remove_closes_the_row)
 section("the tabs' first BaseException handler", tabs_first_handler_keeps_the_error)
 section("the focus flags during the blur commit", flags_up_front_during_the_blur)
 section("the interrupted press", press_interrupt_drops_the_capture)
-# last: it awaits the table's cheap-remove override, which is not in this
-# tree yet; until it lands its checks report PENDING, not failures
-section("the rename field's end (pending the table's remove override)",
-        rename_end_leaves_cheaply)
+section("an interrupt after a nested press", nested_capture_kept)
+section("the dialog's set_lines batch", set_lines_batches)
+section("the removed subtree", remove_clears_surface)
+section("the rename field's end", rename_end_leaves_cheaply)
 
 print()
 if failures:

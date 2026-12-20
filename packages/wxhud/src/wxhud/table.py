@@ -724,6 +724,7 @@ class Table(_Themed):
             self.invalidate()
             if widget.surface is not None:
                 widget.surface._widget_state_changed(widget)
+            widget._inherit_surface(None)  # the field leaves the surface too (item 277)
             return
         super().remove(widget)
 

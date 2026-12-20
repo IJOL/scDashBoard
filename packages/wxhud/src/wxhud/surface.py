@@ -122,9 +122,12 @@ class Surface:
                 # an interrupt from the focus (a blur's KeyboardInterrupt)
                 # leaves no capture and no pressed widget behind: the press
                 # never reached the widget, and a release must not click
-                # what was never pressed
-                self._captured = None
-                target.pressed = False
+                # what was never pressed — only while this call's target
+                # still holds the capture: a commit that dropped the
+                # capture and took another one keeps that one (item 275)
+                if self._captured is target:
+                    self._captured = None
+                    target.pressed = False
                 raise
             try:
                 # the press lands even when the focus it brings raises: a

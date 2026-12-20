@@ -83,6 +83,9 @@ class Widget:
                 widget.surface.relayout()
                 widget.surface.invalidate()
                 widget.surface._widget_state_changed(widget)
+            # the removed subtree no longer belongs to any surface: a later
+            # removal inside it costs the live window nothing (item 277)
+            widget._inherit_surface(None)
 
     # -- state --------------------------------------------------------------------
 
