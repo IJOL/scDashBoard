@@ -2,6 +2,39 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — Review of 38c774c (focus interruption, 232–236): items 242–251
+
+Moved from `review-inbox.md` (gitignored) when taken. Commits carry no item
+numbers (user convention); the number lives here. No test from the reviewer:
+each item is pinned in the lead's own checks. The reviewer's probes are in
+`_archive/work/review-exc3/probes/` (`pq_focus.py`, `p234.py`, the mutants
+in `../out/mut/`).
+
+- [x] **242. (minor)** The 232 fix is skipped when the blur commit moves the focus and then raises: `surface.focus(field)` raises before the check, so the rename stays open with an unfocused field. Fix: decide in a `finally` — `try: surface.focus(field)` / `finally: if self._rename_field is field and surface.focused is not field: self._end_rename()`. — fixed in 3b6e5ae.
+- [x] **243. (nit)** An outer `start_rename` ends a rename that a nested `start_rename` legitimately started. Fix: the same `self._rename_field is field` guard as 242. — fixed in 3b6e5ae.
+- [x] **244. (nit)** Item 234 is not fixed: the new 213 check still passes on the pre-213 code (the recorder sits on the page instance, so `Tabs.layout`'s own call is recorded as `select`'s). Fix: `s.relayout = lambda: None` before `tabs.select(1)` and check `page2.visible`, or build the tabs under a root that never relays out. — fixed in 3b6e5ae.
+- [x] **245. (nit)** Item 233 incomplete: the lose decision reads the shared pending marker after earlier hooks changed it. Fix: decide at drop time — `was_focused = name == "focused" and current.focused and self._gain_pending is not current`, then `if was_focused: current.on_focus(False)`. — fixed in 3b6e5ae.
+- [x] **246. (nit)** Item 235b still open in `_widget_state_changed` and `Tabs.select`: a kept error is dropped when a `BaseException` follows. Fix: the same `except BaseException` handler. — fixed in 3b6e5ae.
+- [x] **247. (nit)** After a `KeyboardInterrupt` in the blur, the intended widget takes keys but never loses the focus; its edit is never committed; a rename field started this way stays open. Fix: on a `BaseException` from the blur, move the focus back to None, or clear the pending marker. — fixed in 3b6e5ae.
+- [x] **248. (nit)** The scroll-into-view still runs after `on_focus(True)` moved, cleared or hid the focus. Fix: after `widget.on_focus(True)`, skip the walk when `gen != self._focus_gen or self._focused is not widget`. — fixed in 3b6e5ae.
+- [x] **249. (minor, older; exposed by 233)** `Widget.remove` never repaints the removed widget's rect, so it can stay drawn on screen. Fix: `remove()` repaints `widget.rect`, or relays out and repaints as `set_visible` does. — fixed in 3b6e5ae.
+- [x] **250. (nit, test quality)** No check covers the new `BaseException` handler in `dispatch_mouse`. Check: the blur raises ValueError and the press raises SystemExit → the SystemExit's notes contain "A lose". — fixed in 3b6e5ae.
+- [x] **251. (nit)** The docstring of `agent_exceptions2.py` is stale. — fixed in 3b6e5ae.
+  All in 3b6e5ae, pinned in the lead own agent_exceptions2.py (251: its docstring
+  updated): 242 — a rename started into a commit that moves the focus and then
+  raises still ends (the decision moved to a finally, guarded by this call own
+  field); 243 — a nested start_rename keeps its rename and focus; 244 — the 213
+  check neutralises the relayout and checks page two visible, so it fails before
+  213; 245 — the lose decision moved to drop time, so a capture_lost that moves
+  the focus cannot revive it; 246 — BaseException handlers in _widget_state_changed
+  and Tabs.select attach the kept errors (both pinned); 247 — a KeyboardInterrupt
+  in the blur moves the focus back to None (the 235a check updated); 248 — the
+  scroll-into-view walk skips when the gain moved the focus (a spy scroll view
+  pins one call); 249 — remove relays out and repaints like set_visible (the
+  dirty region covers the removed rect); 250 — the dispatch_mouse BaseException
+  handler keeps the kept blur error (SystemExit travels with it). The full
+  suites stay green.
+
 ## 2026-12-20 — Review of 0144aa4 (dialog placement, 217–224): items 237–241
 
 Moved from `review-inbox.md` (gitignored) when taken. Commits carry no item
