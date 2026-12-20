@@ -77,6 +77,7 @@ class SurfaceWindow(wx.Window):
             renderer = ("direct2d" if wx.GraphicsRenderer.GetDirect2DRenderer() is not None
                         else "default")
         self.renderer = renderer
+        self.surface.renderer = renderer  # the tree measures with the renderer
         self.Bind(wx.EVT_PAINT, self._on_paint)
         self.Bind(wx.EVT_SIZE, self._on_size)
         self.Bind(wx.EVT_MOTION, self._on_motion)

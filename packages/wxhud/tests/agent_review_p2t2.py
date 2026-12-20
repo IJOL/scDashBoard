@@ -170,7 +170,7 @@ def visible_slice():
           lo + len(call["s"]) <= len(LONG), lo + len(call["s"]))
     # the caret's character is inside the slice: the caret's column between
     # the slice's left edge and its right edge
-    widths = field._prefix_widths(T)
+    widths = field._prefix_widths(T, "default")
     caret_col = FX + 2.0 + widths[len(LONG)] - field._scroll_x
     slice_right = call["x"] + mono_width(call["s"])
     check("... and the slice contains the caret's character (End)",
@@ -316,7 +316,7 @@ def scroll_state():
     visible = (FX + FW - 2.0) - (FX + 2.0)
 
     def within_bounds():
-        widths = field._prefix_widths(T)
+        widths = field._prefix_widths(T, "default")
         max_scroll = max(0.0, widths[len(field.text)] - visible)
         return -1e-9 <= field._scroll_x <= max_scroll + 1e-9
 

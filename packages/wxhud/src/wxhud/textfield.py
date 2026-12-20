@@ -14,8 +14,9 @@ natural size is fixed — it only invalidates the field's rect.
 """
 
 import bisect
+import unicodedata
 
-from .painter import measuring_painter
+from .painter import measuring_painter, measuring_painter_for
 from .widgets import _Themed
 
 
@@ -47,7 +48,7 @@ class TextField(_Themed):
         self._anchor = None  # the fixed end of a selection; None: no selection
         self._committed = text
         self._scroll_x = 0.0  # the sideways scroll: state, never derived
-        self._prefix_cache = None  # (text, the measured prefix widths)
+        self._width_cache = None  # (display, theme, renderer, advances, widths)
         self._press_caret = None  # the caret a press set; a drag extends from it
         self._caption_press = False  # a press on the caption starts no drag
 
@@ -94,6 +95,7 @@ class TextField(_Themed):
         self._committed = text
         self._caret = len(text)
         self._anchor = None
+        self._press_caret = None  # a drag cannot extend from a caret the text no longer has
         self._ensure_scroll()
         self.invalidate()
 
@@ -125,6 +127,7 @@ class TextField(_Themed):
             self.text = self.text[:self._caret] + text + self.text[self._caret:]
             self._caret += len(text)
         self._anchor = None
+        self._press_caret = None
         self._ensure_scroll()
         self._changed()
 
@@ -138,6 +141,7 @@ class TextField(_Themed):
             self.text = self.text[:lo] + self.text[hi:]
             self._caret = lo
             self._anchor = None
+            self._press_caret = None
             self._ensure_scroll()
             self._changed()
             return
@@ -145,12 +149,14 @@ class TextField(_Themed):
             if self._caret < len(self.text):
                 self.text = self.text[:self._caret] + self.text[self._caret + 1:]
                 self._anchor = None
+                self._press_caret = None
                 self._ensure_scroll()
                 self._changed()
         elif self._caret > 0:
             self.text = self.text[:self._caret - 1] + self.text[self._caret:]
             self._caret -= 1
             self._anchor = None
+            self._press_caret = None
             self._ensure_scroll()
             self._changed()
 
@@ -189,6 +195,7 @@ class TextField(_Themed):
         self.text = self._committed
         self._caret = len(self.text)
         self._anchor = None
+        self._press_caret = None
         self._ensure_scroll()
         self.invalidate()
 
@@ -217,6 +224,7 @@ class TextField(_Themed):
             self.text = self.text[:lo] + self.text[hi:]
             self._caret = lo
             self._anchor = None
+            self._press_caret = None
             self._ensure_scroll()
             self._changed()
 
@@ -284,7 +292,11 @@ class TextField(_Themed):
 
     def on_focus(self, gained):
         if gained:
-            self.select_all()  # Tab into the field selects all
+            # select all — but no scroll: a press that brings the focus maps
+            # its own x over the text as it stands, never under a scroll the
+            # selection would have caused
+            self._anchor = 0
+            self._caret = len(self.text)
         else:
             self._commit()  # losing the focus commits the edit
         self.invalidate()
@@ -295,6 +307,7 @@ class TextField(_Themed):
         if not self.is_active():
             return False
         theme = self._theme_of()
+        renderer = self._renderer_of()
         kind = event.kind
         if kind == "down":
             self._caption_press = False
@@ -302,12 +315,15 @@ class TextField(_Themed):
                     and event.x >= self._caption_left(theme)):
                 # a press on the caption toggles the reveal and starts no
                 # drag: moves are ignored until the release, so a 1 px jitter
-                # cannot move the caret or select from an earlier point
+                # cannot move the caret or select from an earlier point. The
+                # scroll re-fits: SHOW and HIDE differ in width, and the
+                # text area's right edge moves with the caption
                 self.revealed = not self.revealed
                 self._caption_press = True
+                self._ensure_scroll()
                 self.invalidate()
                 return True
-            self._caret = self._caret_at_x(event.x, theme)
+            self._caret = self._caret_at_x(event.x, theme, renderer)
             self._anchor = None  # a press leaves no selection
             self._press_caret = self._caret
             self.invalidate()
@@ -316,8 +332,10 @@ class TextField(_Themed):
             if self.surface is not None and self.surface.captured is self:
                 if not self._caption_press:
                     if self._press_caret is not None and self._anchor is None:
-                        self._anchor = self._press_caret  # a drag extends from the press
-                    self._caret = self._caret_at_x(event.x, theme)
+                        # a drag extends from the press, clamped to the text
+                        # it may have replaced underneath
+                        self._anchor = min(self._press_caret, len(self.text))
+                    self._caret = self._caret_at_x(event.x, theme, renderer)
                     self._ensure_scroll()
                     self.invalidate()
             return True  # a plain move after the release changes nothing
@@ -335,26 +353,46 @@ class TextField(_Themed):
 
     # -- geometry --------------------------------------------------------------------
 
-    def _prefix_widths(self, theme):
-        """The measured width of every prefix of the text, in the mono face,
-        cached per text: an edit remeasures only the prefixes from the common
-        prefix on, so typing at the end measures one prefix, never the text."""
-        text = self.text
-        cache = self._prefix_cache
-        if cache is not None and cache[0] == text:
-            return cache[1]
-        old_text, old_widths = cache if cache is not None else ("", [0.0])
+    def _renderer_of(self):
+        """The renderer that paints this field: widths are measured with it,
+        so the caret follows the glyphs that get drawn (item 159)."""
+        return self.surface.renderer if self.surface is not None else "default"
+
+    def _prefix_widths(self, theme, renderer):
+        """The measured width of every prefix of the displayed text — the
+        dots of a hidden secret included — from one cached advance per
+        distinct character (a combining mark as 0) and running sums: the
+        advances equal the measured prefix widths exactly on both renderers,
+        so a keystroke measures the characters it adds, never the text. The
+        cache follows the text, the theme and the renderer."""
+        display = self._display()
+        cache = self._width_cache
+        same_face = (cache is not None and cache["theme"] is theme
+                     and cache["renderer"] == renderer)
+        if cache is not None and same_face and cache["display"] == display:
+            return cache["widths"]
+        advances = cache["advances"] if same_face else {}
+        old = cache["display"] if same_face else ""
+        # the common prefix's widths stand; the rest are running sums
         k = 0
-        limit = min(len(old_text), len(text))
-        while k < limit and old_text[k] == text[k]:
+        limit = min(len(old), len(display))
+        while k < limit and old[k] == display[k]:
             k += 1
-        widths = old_widths[:k + 1] if cache is not None else [0.0]
-        mp = measuring_painter(theme)
+        widths = cache["widths"][:k + 1] if same_face else [0.0]
+        mp = measuring_painter_for(theme, renderer)
         size = theme.size_small
         face = theme.font_mono
-        for i in range(k + 1, len(text) + 1):
-            widths.append(mp.text_width(text[:i], size, face=face))
-        self._prefix_cache = (text, widths)
+        for i in range(k + 1, len(display) + 1):
+            char = display[i - 1]
+            if unicodedata.combining(char):
+                advance = 0.0  # a combining mark rides on its base character
+            else:
+                advance = advances.get(char)
+                if advance is None:
+                    advance = advances[char] = mp.text_width(char, size, face=face)
+            widths.append(widths[-1] + advance)
+        self._width_cache = {"display": display, "theme": theme, "renderer": renderer,
+                             "advances": advances, "widths": widths}
         return widths
 
     def _text_left(self):
@@ -391,7 +429,7 @@ class TextField(_Themed):
         move it by the smallest amount that keeps the caret inside the text
         area. A press never calls this: a press never changes the scroll."""
         theme = self._theme_of()
-        widths = self._prefix_widths(theme)
+        widths = self._prefix_widths(theme, self._renderer_of())
         left = self._text_left()
         right = self._text_right(theme)
         caret_x = left + widths[self._caret] - self._scroll_x
@@ -402,22 +440,30 @@ class TextField(_Themed):
         max_scroll = max(0.0, widths[len(self.text)] - max(0.0, right - left))
         self._scroll_x = min(max(0.0, self._scroll_x), max_scroll)
 
-    def _caret_at_x(self, x, theme):
-        """The character boundary nearest a press, by bisection over the
-        measured prefix widths; the scroll is state and a press never changes
-        it."""
-        widths = self._prefix_widths(theme)
+    def _caret_at_x(self, x, theme, renderer):
+        """The character boundary nearest a press, restricted to the
+        boundaries inside the text area — a press at the very edge must not
+        put the caret outside it — by bisection over the measured prefix
+        widths; the scroll is state and a press never changes it."""
+        widths = self._prefix_widths(theme, renderer)
         first = self._text_left() - self._scroll_x
-        lo, hi = 0, len(self.text)
-        while lo < hi:
-            mid = (lo + hi) // 2
-            if first + widths[mid] < x:
-                lo = mid + 1
-            else:
-                hi = mid
-        if lo > 0 and abs(first + widths[lo - 1] - x) <= abs(first + widths[lo] - x):
-            lo -= 1
-        return lo
+        left = self._text_left()
+        right = self._text_right(theme)
+        n = len(self.text)
+        # the boundaries whose screen position falls inside the text area
+        lo = bisect.bisect_left(widths, left - first)
+        hi = bisect.bisect_right(widths, right - first) - 1
+        if lo > hi:
+            # an area without boundaries of its own (a degenerate narrow
+            # masked field): the first boundary past its left edge
+            return min(lo, n)
+        # the nearest boundary in [lo, hi] to x
+        j = bisect.bisect_left(widths, x - first, lo, hi + 1)
+        if j > hi:
+            j = hi
+        if j > lo and abs(first + widths[j - 1] - x) <= abs(first + widths[j] - x):
+            j -= 1
+        return j
 
     # -- paint ------------------------------------------------------------------------
 
@@ -425,12 +471,12 @@ class TextField(_Themed):
         """What the field draws: the dots of a hidden secret, else the text."""
         return "\u2022" * len(self.text) if self._secret_hidden() else self.text
 
-    def _visible_slice(self, theme):
+    def _visible_slice(self, theme, renderer):
         """(lo, hi): the characters whose glyphs can show in the text area,
         one character of margin on each side. A long text draws only its
         slice, placed at its measured x: Direct2D's width of a long string
         drifts, a slice's does not."""
-        widths = self._prefix_widths(theme)
+        widths = self._prefix_widths(theme, renderer)
         scroll = self._scroll_x
         left = self._text_left()
         right = self._text_right(theme)
@@ -456,7 +502,8 @@ class TextField(_Themed):
 
     def _paint_body(self, painter, theme):
         x, y, w, h = self.rect
-        widths = self._prefix_widths(theme)
+        renderer = self._renderer_of()
+        widths = self._prefix_widths(theme, renderer)
         scroll = self._scroll_x
         text_left = x + self._PAD - scroll
         size = theme.size_small
@@ -482,7 +529,7 @@ class TextField(_Themed):
             else:
                 display = self._display()
                 if display:
-                    lo, hi = self._visible_slice(theme)
+                    lo, hi = self._visible_slice(theme, renderer)
                     if hi > lo:
                         painter.text(text_left + widths[lo], baseline, display[lo:hi], size,
                                      self._colour(theme.text), 400, "l", face=theme.font_mono)
@@ -490,6 +537,8 @@ class TextField(_Themed):
             # the caret: a 1 px TEXT line on a whole pixel column, steady
             painter.rect(round(text_left + widths[self._caret]), y + 3, 1, h - 6,
                          fill=self._colour(theme.text))
-        if self.masked:
+        if self.masked and self._caption_has_room(theme):
+            # a field without room for the caption draws no caption at all:
+            # an unpressable SHOW would be a lie
             painter.text(x + w - self._PAD, baseline, self._caption_text(), theme.size_label,
                          self._colour(theme.cyan), 700, "r")

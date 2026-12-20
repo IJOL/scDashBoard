@@ -247,3 +247,24 @@ def measuring_painter(theme=DEFAULT_THEME):
         painter = Painter(renderer.CreateMeasuringContext(), theme)
         _MEASURING[theme] = painter
     return painter
+
+
+# One measuring painter per theme and renderer: Direct2D measures differently.
+_MEASURING_ON = {}
+
+
+def measuring_painter_for(theme=DEFAULT_THEME, renderer="default"):
+    """A measuring painter on the renderer that will paint: Direct2D's text
+    widths differ from GDI+'s, and a widget's caret must follow the glyphs
+    Direct2D draws. Cached per theme and renderer; any renderer Direct2D is
+    missing for measures with the GDI+ one above."""
+    if renderer != "direct2d":
+        return measuring_painter(theme)
+    painter = _MEASURING_ON.get((theme, renderer))
+    if painter is None:
+        d2d = wx.GraphicsRenderer.GetDirect2DRenderer()
+        if d2d is None:
+            return measuring_painter(theme)
+        painter = Painter(d2d.CreateMeasuringContext(), theme)
+        _MEASURING_ON[(theme, renderer)] = painter
+    return painter

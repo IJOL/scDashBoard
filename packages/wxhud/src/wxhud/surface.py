@@ -18,6 +18,10 @@ class Surface:
         self.root = root
         self.theme = theme
         self._on_invalidate = on_invalidate
+        # the renderer the hosting window paints with: widgets measure with
+        # it, so their caret follows the glyphs that get drawn (SurfaceWindow
+        # sets it; a bare Surface measures with the default one)
+        self.renderer = "default"
         self._size = (0.0, 0.0)
         self._hovered = None
         self._captured = None
