@@ -6,9 +6,11 @@ segmented control with the selected segment tinted 20 %, 1 px borders and
 bold captions), the constructors the plan fixes, the colours taken from the
 painter's theme while painting and from the measuring painter's theme while
 measuring, and a half-alpha look when the widget is not active. Every
-change of look invalidates the widget's own rect, so nothing repaints on
-its own.
+change of look invalidates the widget's own rect, a change of natural
+size lays the tree out again, and nothing repaints on its own.
 """
+
+import math
 
 from .painter import measuring_painter
 from .theme import DEFAULT_THEME, with_alpha
@@ -28,6 +30,15 @@ def _slate(theme):
     return tuple(round(dim[i] * 0.25 + background[i] * 0.75) for i in range(3))
 
 
+def _text_room(painter, text, size, weight):
+    """The room `text` needs at its natural size: the measured width
+    rounded up, plus 1 px. Measuring runs on one renderer's painter and
+    painting on another's (Direct2D measures some strings a fraction of a
+    pixel wider than GDI+ does), so a widget laid out at its measured
+    width must never be cut by the painter that paints it."""
+    return math.ceil(painter.text_width(text, size, weight)) + 1
+
+
 class _Themed(Widget):
     """Shared look helpers: half alpha when not active, one text call."""
 
@@ -43,6 +54,15 @@ class _Themed(Widget):
     def _theme_of(self):
         """The surface's theme, or the default when not attached."""
         return self.surface.theme if self.surface is not None else DEFAULT_THEME
+
+    def _natural_size_changed(self):
+        """The natural size changed: when attached, the surface lays the
+        whole tree out again — the room around the widget may have to
+        follow — and repaints everything, as the Section's toggle does.
+        An unattached widget has no surface to lay out or repaint."""
+        if self.surface is not None:
+            self.surface.relayout()
+            self.surface.invalidate()
 
     def _draw_text(self, painter, text, size, colour, weight=400, align="l"):
         x, y, w, h = self.rect
@@ -68,12 +88,12 @@ class Label(_Themed):
     def measure(self, painter, width):
         theme = painter.theme
         text = self.text.upper() if self.upper else self.text
-        return (painter.text_width(text, self._size(theme), self.weight), theme.row_h)
+        return (_text_room(painter, text, self._size(theme), self.weight), theme.row_h)
 
     def set_text(self, text):
         if text != self.text:
             self.text = text
-            self.invalidate()
+            self._natural_size_changed()
 
     def paint(self, painter):
         theme = painter.theme
@@ -93,21 +113,28 @@ class Note(_Themed):
 
     def show(self, text):
         self.text = text
-        self.invalidate()
+        self._natural_size_changed()
 
     def hide(self):
         self.text = ""
-        self.invalidate()
+        self._natural_size_changed()
 
     def measure(self, painter, width):
         theme = painter.theme
-        return (painter.text_width(self.text, theme.size_small, 400), theme.row_h)
+        # the same slack Label leaves: a natural-width Note must not cut on
+        # Direct2D, which measures up to 0.34 px wider than GDI+
+        return (math.ceil(painter.text_width(self.text, theme.size_small, 400)) + 1,
+                theme.row_h)
 
     def paint(self, painter):
         if not self.text:
             return
         theme = painter.theme
-        self._draw_text(painter, self.text, theme.size_small, self._colour(theme.green))
+        size = theme.size_small
+        # fitted like a Label: a long Note ends in an ellipsis inside its
+        # rect instead of running into its neighbours
+        fitted = painter.fit(self.text, size, self.rect[2], 400)
+        self._draw_text(painter, fitted, size, self._colour(theme.green))
 
 
 class StatusDot(_Themed):
@@ -190,7 +217,7 @@ class Button(_Themed):
 
     def measure(self, painter, width):
         theme = painter.theme
-        return (painter.text_width(self.text, theme.size_body, 700) + 16, theme.row_h)
+        return (painter.text_width(self.text, theme.size_small, 700) + 16, theme.row_h)
 
     def on_mouse(self, event):
         if event.kind in ("enter", "leave", "down", "up"):
@@ -213,9 +240,16 @@ class Button(_Themed):
     def paint(self, painter):
         theme = painter.theme
         x, y, w, h = self.rect
-        size = theme.size_body
+        size = theme.size_small  # the mockups' caption size
         bold = self._bold_colour(theme)
-        hot = (self.hovered or self.pressed) and self.is_active()
+        # while the surface owns the pointer (a press captured), the look
+        # follows `pressed` alone: the hover still names the widget during
+        # a drag, and dragging out must show that releasing there does
+        # nothing
+        if self.surface is not None and self.surface.captured is self:
+            hot = self.pressed
+        else:
+            hot = (self.hovered or self.pressed) and self.is_active()
         if self.kind == "primary":
             painter.rect(x, y, w, h, fill=self._colour(theme.cyan))
             if hot:
@@ -225,12 +259,16 @@ class Button(_Themed):
         else:
             if hot:
                 painter.rect(x, y, w, h, fill=with_alpha(bold, 0.15))
-            painter.rect(x, y, w - 1, h - 1, stroke=self._colour(bold), sw=1)
+            # the mockups' border: the caption colour at 60 %
+            painter.rect(x, y, w - 1, h - 1, stroke=self._colour(with_alpha(bold, 0.6)), sw=1)
             colour = self._colour(bold)
         fitted = painter.fit(self.text, size, w - 8, 700)
         self._draw_text(painter, fitted, size, colour, 700, "c")
         if self.focused:
-            painter.rect(x + 1, y + 1, w - 3, h - 3, stroke=theme.cyan, sw=1)
+            # on the CYAN fill of the primary kind a CYAN ring would vanish
+            # into it: the dark one contrasts with the fill itself
+            ring = theme.dark if self.kind == "primary" else theme.cyan
+            painter.rect(x + 1, y + 1, w - 3, h - 3, stroke=ring, sw=1)
 
 
 class Toggle(_Themed):
@@ -263,13 +301,24 @@ class Toggle(_Themed):
         if notify and self.on_change is not None:
             self.on_change(on)
 
+    def _pill(self):
+        """The pill's rect: 30 x 14 at the start of the widget's rect,
+        centred vertically. It is the whole of the widget's hit area: the
+        surface hits the full rect, so the widget itself refuses a click
+        outside the pill (a stretched row must not flip it)."""
+        x, y, w, h = self.rect
+        pw, ph = min(w, 30.0), min(h, 14.0)
+        return (x, y + (h - ph) / 2, pw, ph)
+
     def on_mouse(self, event):
         if event.kind in ("enter", "leave", "down", "up"):
             self.invalidate()
         elif event.kind == "move" and self.surface is not None and self.surface.captured is self:
             self.invalidate()
         if event.kind == "click":
-            self._set_value(not self._value, notify=True)
+            px, py, pw, ph = self._pill()
+            if px <= event.x < px + pw and py <= event.y < py + ph:
+                self._set_value(not self._value, notify=True)
         return False
 
     def on_key(self, event):
@@ -283,11 +332,7 @@ class Toggle(_Themed):
 
     def paint(self, painter):
         theme = painter.theme
-        x, y, w, h = self.rect
-        # the 30 x 14 pill at the start of the rect, centred vertically: a
-        # stretch row must not spread it across the window (item 97)
-        pw, ph = min(w, 30.0), min(h, 14.0)
-        py = y + (h - ph) / 2
+        x, py, pw, ph = self._pill()
         radius = ph / 2
         if self._value:
             painter.rect(x, py, pw, ph, fill=self._colour(theme.cyan), radius=radius)
@@ -299,7 +344,13 @@ class Toggle(_Themed):
             cx = x + radius
         painter.circle(cx, py + ph / 2, radius - 3, fill=knob)
         if self.focused:
-            painter.rect(x, py, pw - 1, ph - 1, stroke=theme.cyan, sw=1)
+            # the ring follows the pill just inside its edge: a square ring
+            # at the rect's edge would show only at the corners of the
+            # round pill, and a CYAN one would vanish on the CYAN fill
+            # when the Toggle is on
+            ring = theme.dark if self._value else theme.cyan
+            painter.rect(x + 1, py + 1, pw - 2, ph - 2, stroke=ring, sw=1,
+                         radius=max(radius - 1, 0.0))
 
 
 class Segmented(_Themed):
@@ -320,8 +371,9 @@ class Segmented(_Themed):
         return self._index
 
     def _shares(self, painter, theme):
-        """Each option's natural share of the width: its text plus padding."""
-        return [painter.text_width(option, theme.size_small, 400) + 16 for option in self.options]
+        """Each option's natural share of the width: its text at the size
+        and weight it is drawn with, plus padding."""
+        return [painter.text_width(option, theme.size_label, 700) + 16 for option in self.options]
 
     def _bounds(self, theme):
         """The segment edges inside the rect, in surface coordinates: each
@@ -381,7 +433,7 @@ class Segmented(_Themed):
     def paint(self, painter):
         theme = painter.theme
         x, y, w, h = self.rect
-        size = theme.size_small
+        size = theme.size_label  # the mockups' option size
         edges = self._bounds(painter.theme)
         for i, option in enumerate(self.options):
             bx, bw = edges[i], edges[i + 1] - edges[i]
@@ -391,9 +443,9 @@ class Segmented(_Themed):
                 colour = self._colour(theme.cyan)
             else:
                 colour = self._colour(theme.dim)
-            fitted = painter.fit(option, size, bw - 8, 400)
+            fitted = painter.fit(option, size, bw - 8, 700)
             painter.text(bx + bw / 2, _baseline(self.rect, size), fitted, size,
-                         colour, 400, "c")
+                         colour, 700, "c")
         # one border at half CYAN around the whole control: a full-strength
         # one would count as CYAN in every third of the control; through
         # _colour so the disabled look halves it too (94)
