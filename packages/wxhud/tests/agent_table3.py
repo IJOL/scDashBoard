@@ -179,16 +179,19 @@ class Fixed(Widget):
 
 
 def selection_in_nested_views():
-    """The table in an inner view inside an outer one: every key keeps the
-    selected row fully inside both — the outer view must get the row rect
-    the inner view's scroll left, not the one computed before it."""
+    """The table in an inner view inside an outer one, the outer one with a
+    long tail: every key keeps the selected row fully inside both — the
+    outer view must get the row rect the inner view's scroll left, not the
+    one computed before it (item 285: a read-once walk leaves the row
+    hidden in the outer view)."""
     table = Table(name_cols(), name_rows(20))
-    inner = ScrollView(Column(Spacer(0, 30), table), step=ROW)
-    outer = ScrollView(Column(Spacer(0, 60), Fixed(inner, 200), Spacer(0, 60)), step=ROW)
+    inner = ScrollView(table, step=ROW)  # 200 px tall through its Fixed
+    outer = ScrollView(Column(Fixed(inner, 200), Spacer(0, 600)), step=ROW)
     surface = Surface(Board((outer, 10, 10, 400, 120)))
     surface.resize(420, 150)
     surface.focus(table)
-    keys = ["down"] * 6 + ["end", "home", "end", "up", "home"]
+    keys = (["down"] * 6 + ["end", "home", "up"] * 3
+            + ["down"] * 4 + ["end", "home"] + ["up"] * 5 + ["down"] * 8)
     for i, key in enumerate(keys):
         press(surface, key)
         rect = table._row_rect(table._index_of(table.selected))

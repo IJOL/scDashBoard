@@ -19,6 +19,7 @@ keeps the same field over the key's new row while the key exists.
 
 import collections
 import math
+import wx
 
 from .textfield import TextField
 from .widgets import _Themed, StatusDot
@@ -190,9 +191,13 @@ class Table(_Themed):
         self._scroll_y = 0.0
         self._renaming = None
         self._rename_field = None
+        self._rename_row_index = None  # the slot the current rename holds
+        self._renamed_key = None       # the last rename's key and slot, recorded
+        self._renamed_slot = None      # by _end_rename before it clears them
         # the renamed key while the focus is handed back to the table:
         # focus_rect answers with that row's rect for the walk's duration
         self._focus_back = None
+        self._focus_back_slot = None  # the slot when the app re-keyed the row
 
     # -- state -------------------------------------------------------------------
 
@@ -249,6 +254,10 @@ class Table(_Themed):
             return None
         if self._focus_back is not None:
             index = self._index_of(self._focus_back)
+            if index is None:
+                # the app re-keyed the row in its on_rename: the slot the
+                # rename held is the row (item 284)
+                index = self._focus_back_slot
             return self._row_rect(index) if index is not None else None
         index = self._index_of(self._selected)
         if index is None:
@@ -390,7 +399,10 @@ class Table(_Themed):
         if index is None:
             return
         if self.surface is not None:
-            if 0 <= index < len(self._rows):
+            # a row outside the viewport draws nothing (the rows clip to
+            # it): invalidating it is a repaint wasted outside the table's
+            # rect (item 289)
+            if 0 <= index < len(self._rows) and self._row_in_view(index):
                 self.surface.invalidate(self._row_rect(index))
         else:
             self.invalidate()
@@ -576,9 +588,9 @@ class Table(_Themed):
                 callback(key)
         else:
             self._selected = key
-            # the table's own rows only: a click keeps the enclosing views'
-            # offsets — the keyboard path is what walks up to them
-            self._scroll_row_into_view(index)
+            # a click scrolls no rows — the ruling: only the keyboard and
+            # the focus hand-back bring a row into view (item 288); the
+            # enclosing views keep their offsets too (item 256)
             self._place_rename_field()
             self.invalidate()
             if self.on_select is not None:
@@ -651,6 +663,7 @@ class Table(_Themed):
         field = _RenameField(self._rename_finished, text=str(value),
                              on_commit=self._rename_committed)
         self._renaming = key
+        self._rename_row_index = index  # the slot the rename holds (item 284)
         self._rename_field = field
         self.add(field)
         self._place_rename_field()
@@ -674,16 +687,45 @@ class Table(_Themed):
         table; focus loss and removal leave the surface's decision alone.
         Whether it renamed is the commit's doing."""
         renamed = self._renaming
+        slot = self._rename_row_index
+        if renamed is None:
+            # the rename already ended inside the commit — an on_rename that
+            # re-keyed the row ended it through set_rows: the recorded key
+            # and slot are the rename's (item 284)
+            renamed = self._renamed_key
+            slot = self._renamed_slot
         self._end_rename()
         if ended_by in ("enter", "escape") and self.surface is not None:
             # handing the focus back brings the renamed row into view: while
-            # the walk runs, focus_rect answers with that row's rect, and no
-            # later scroll pulls the view back out from under it
+            # the walk runs, focus_rect answers with that row's rect — the
+            # key when it still exists, the slot the rename held when the
+            # app re-keyed the row (item 284) — and no later scroll pulls
+            # the view back out from under it
             self._focus_back = renamed
+            self._focus_back_slot = slot
             try:
                 self.surface.focus(self)
             finally:
                 self._focus_back = None
+                self._focus_back_slot = None
+        elif (ended_by is None and self.surface is not None
+                and self.surface.focused is self):
+            # the rename ended by focus loss onto the table (Shift+Tab):
+            # the walk is already running inside that focus change, so the
+            # marker stays until the walk has run — cleared by a scheduled
+            # call, the pattern the chrome's drag uses (item 287)
+            self._focus_back = renamed
+            self._focus_back_slot = slot
+            wx.CallAfter(self._clear_focus_back)
+        # the pointer may rest where the field was: re-resolve the hover at
+        # the stored position so a tint shows under it without waiting for
+        # the next move (item 290)
+        if self._hover_pos is not None:
+            self._set_hover_pos(*self._hover_pos)
+
+    def _clear_focus_back(self):
+        self._focus_back = None
+        self._focus_back_slot = None
 
     def _rename_committed(self, text):
         """The field's text changed on Enter or focus loss: rename when the
@@ -705,6 +747,11 @@ class Table(_Themed):
     def _end_rename(self):
         if self._renaming is None:
             return
+        # the key and slot are recorded before the clear: a re-key rename
+        # ends through set_rows mid-commit, and the hand-back that follows
+        # the field's own Enter still needs them (item 284)
+        self._renamed_key = self._renaming
+        self._renamed_slot = self._rename_row_index
         self._renaming = None
         field, self._rename_field = self._rename_field, None
         if field is not None:
