@@ -17,7 +17,8 @@ from .painter import Painter
 from .surface import Surface
 from .theme import DEFAULT_THEME
 
-# The named keys a surface event understands, by wx code.
+# The named keys a surface event understands, by wx code. The numpad's
+# navigation keys (with NumLock off) carry the same names as the main keys.
 NAMED_KEYS = {
     wx.WXK_TAB: "tab",
     wx.WXK_RETURN: "enter",
@@ -34,6 +35,15 @@ NAMED_KEYS = {
     wx.WXK_PAGEDOWN: "pagedown",
     wx.WXK_BACK: "backspace",
     wx.WXK_DELETE: "delete",
+    wx.WXK_NUMPAD_LEFT: "left",
+    wx.WXK_NUMPAD_RIGHT: "right",
+    wx.WXK_NUMPAD_UP: "up",
+    wx.WXK_NUMPAD_DOWN: "down",
+    wx.WXK_NUMPAD_HOME: "home",
+    wx.WXK_NUMPAD_END: "end",
+    wx.WXK_NUMPAD_PAGEUP: "pageup",
+    wx.WXK_NUMPAD_PAGEDOWN: "pagedown",
+    wx.WXK_NUMPAD_DELETE: "delete",
 }
 
 
@@ -114,6 +124,11 @@ class SurfaceWindow(wx.Window):
     def _refresh_rect(self, rect):
         """A logical rect becomes the physical rect covering it, rounded
         outward, without erasing the background (the paint redraws it)."""
+        # the window may already be destroyed (a late update from a
+        # scheduled call at quit): a deleted C++ object raises on every
+        # wx call, and there is nothing left to refresh
+        if not self:
+            return
         x, y, w, h = rect
         scale = self._scale
         left = math.floor(x * scale)
@@ -222,8 +237,19 @@ class SurfaceWindow(wx.Window):
     def _on_key_down(self, event):
         code = event.GetKeyCode()
         mods = _mods(event)
+        # Alt+Space opens the frame's system menu: the window command wins
+        # over the surface's "space"
+        if code == wx.WXK_SPACE and "alt" in mods:
+            event.Skip()
+            return
         if code in NAMED_KEYS:
             self.surface.dispatch_key(KeyEvent(NAMED_KEYS[code], mods))
+            return
+        # AltGr is Ctrl+Alt on Windows: the combination commits a character
+        # (the euro sign, the @ of some layouts) that arrives from EVT_CHAR;
+        # the key down is skipped so the letter is not sent out twice
+        if "ctrl" in mods and "alt" in mods:
+            event.Skip()
             return
         if (65 <= code <= 90 or 97 <= code <= 122) and ("ctrl" in mods or "alt" in mods):
             # Windows turns Ctrl+A into a control character: the letter goes
