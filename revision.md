@@ -2,6 +2,65 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — Second review of the TextField (items 156–164)
+
+Moved from `review-inbox.md` (gitignored); the reviewer's test is
+`test_review_p2t2b.py` on branch `wxhud2-review-t2b`. Commits carry no item
+numbers (user convention); the number lives here. All in d6a518e.
+
+- [x] **156. (important) Replacing the text under a press leaves an anchor past the end**
+  — fixed in d6a518e. `_press_caret` drops on every text change (`set_text`,
+  `_restore`, insert, delete, cut) and the drag start clamps it to the text's
+  length: `set_text("ab")`, Escape to a shorter committed text and Ctrl+A +
+  Backspace between a press and its first move — or mid-drag — leave both
+  selection ends inside the text and the field paints.
+- [x] **157. (important) Prefix widths cost O(n²)** — fixed in d6a518e. The
+  widths are running sums of one cached advance per distinct character (a
+  combining mark as 0): the advances equal the measured prefix widths exactly
+  on both renderers (the reviewer's `r6_additive.py` probe), so a keystroke
+  on a 10,000-character text measures the characters it adds — at most 4
+  `text_width` calls with the paint after it — and `set_text` / paste of a
+  new 10,000-character text at most distinct characters + 4.
+- [x] **158. (important) A hidden masked secret reveals its characters' widths**
+  — fixed in d6a518e. The width model measures the displayed text — the dots
+  of a hidden secret included: "日本語" and "abc" hidden put the caret at End
+  on the same column, select-all spans exactly three dots, a press two dots
+  in lands on boundary 2, and "e\u0301e\u0301" (four characters) ends at the
+  fourth dot.
+- [x] **159. (minor) Direct2D widths came from the GDI+ measuring context** —
+  fixed in d6a518e. `SurfaceWindow` tells its surface the renderer it paints
+  with; `painter.measuring_painter_for(theme, renderer)` (new — the contract
+  pins `measuring_painter(theme)`) measures on the Direct2D context when that
+  paints. Twelve CJK characters and "ab" + two emoji at End put the caret
+  within 3 logical px of the glyphs' ink on Direct2D, at scale 1.0 and 1.5.
+- [x] **160. (minor) Clicking SHOW / HIDE never refits the scroll** — fixed in
+  d6a518e. The caption toggle calls `_ensure_scroll`: SHOW and HIDE differ in
+  width and the text area moves with the caption, so after each click the
+  caret's column stays left of the caption's box and End changes no pixel.
+- [x] **161. (minor) A press that brings the focus still scrolls the text** —
+  fixed in d6a518e. Gaining the focus selects all without scrolling: the
+  press maps its own x over the text as it stands (a click at boundary 3 of
+  what is on screen puts the caret at 3, only the caret's columns change).
+- [x] **162. (nit) A press at the very edge could put the caret outside the rect**
+  — fixed in d6a518e. `_caret_at_x` bisects only the boundaries whose screen
+  position falls inside the text area: over 8 scroll phases, masked and not,
+  at Home and End, presses at the field's left edge + 0.05 px and at its
+  right limit - 0.05 px keep the caret's column inside.
+- [x] **163. (nit) A masked field 30-34 px wide drew a SHOW caption no press toggles**
+  — fixed in d6a518e. A field without room for the caption draws no caption
+  at all: the two states the reviewer's test allows are the only ones left.
+- [x] **164. (nit) The width cache ignores the theme** — fixed in d6a518e. The
+  cache follows the text, the theme and the renderer: `set_text` before
+  attaching to a size-16 surface, and a theme switch after the first layout
+  followed by resize, both put the caret at End on the size-16 measured
+  width.
+  Every item carries its own test section: the reviewer's
+  `test_review_p2t2b.py` prints FAILURES: none (56 checks) and exits 0; every
+  other wxhud test file and the app's suites stay green (the lead's
+  `agent_review_p2t2.py` needed the `_prefix_widths(theme, renderer)` signature
+  in its two internal calls — no new checks: each of the nine items has a
+  dedicated section in the reviewer's test).
+
 ## 2026-12-20 — Review of plan 2 task 3 (items 149–155)
 
 Moved from `review-inbox.md` (gitignored); the reviewer's test is
