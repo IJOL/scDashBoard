@@ -2,6 +2,70 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — wxhud plan 2, task 5 (item 132)
+
+Moved from `review-inbox.md` (gitignored) when taken. Commits carry no item
+numbers (user convention); the number lives here.
+
+**FIRST re-read `REVIEW-PROTOCOL.md`: it changed (81d3f99).** At the finish of task 4 you rebased my tests branch inside my worktree `scDashBoard-worktrees\piece2-wxhud`, worked in it and removed it. That worktree was mine. From now on my worktree is `C:\Users\nacho\git\scDashBoard-worktrees\reviewer`: never run git in it, never edit or remove it. Branch your own work from my tests branch in your own worktree (`git worktree add -b <your branch> <your path> <tests branch>`), rebase **your** branch, and never rebase, commit on or delete my tests branch. Then re-read "Before coding a task item" and task 5 in the plan (it changed in this branch: the native caption).
+
+- [x] **132. (task) wxhud plan 2, task 5: window chrome, HudFrame and the confirm dialog**
+  — fixed in 6690ae1.
+  `chrome.py` with `HTCAPTION = 2`, `HTBOTTOMRIGHT = 17`, `native_drag` (ReleaseCapture
+  then SendMessageW WM_NCLBUTTONDOWN, through ctypes.windll at call time),
+  `set_square_corners` (DwmSetWindowAttribute 33, the HRESULT), `strip_native_caption`
+  (GetWindowLongW/SetWindowLongW without WS_CAPTION, keeping WS_MINIMIZEBOX, then
+  SetWindowPos SWP_FRAMECHANGED) and `end_press` (release the wx capture, end the
+  surface's press with an "up" outside the pressed widget — no click — then the native
+  drag, through the module's globals). `Chrome(title, body, subtitle, buttons, resizable)`:
+  the 1 px CYAN 55 % border with square top-left and bottom-right and 12 px cuts
+  top-right and bottom-left over a body that paints its whole rect, the 32 px title row
+  (status dot drawn in the state's colour, 12 px bold CYAN title, DIM subtitle, the
+  plain minimize and close-kind close IconButtons at the right), the 1 px CYAN 22 %
+  line under the row, the body inside the border below it, and the DIM grip in the
+  bottom-right corner when resizable; on_move/on_resize/on_minimize/on_close are
+  attributes, None by default; a press on the title row outside its buttons calls
+  on_move at the press, a press on the grip calls on_resize even over a body covering
+  the corner (Chrome.hit gives the grip the corner). `frame.py` with `fit_geometry`
+  (pure; the grab point (x + w / 2, y + 16) picks the display; the size clamped to
+  min_size and to the display; shifted fully inside, or centred on the first when no
+  display holds the point; a tuple of four ints) and `HudFrame` (wx.BORDER_NONE |
+  wx.MINIMIZE_BOX | wx.CLIP_CHILDREN, never shown, the native WS_CAPTION taken out
+  after creation so the client area is the whole window, one SurfaceWindow filling
+  it with the Chrome around the root, placed with fit_geometry, set_square_corners
+  once at creation, SetMinSize; the drag only schedules with wx.CallAfter — end_press
+  then on_geometry with the frame's rect, ints; minimize iconizes; close calls
+  on_close when given, else Close(); hiding or iconizing clears the surface's focus,
+  also through Show/Iconize overrides because wx fires no event for hiding what is
+  already hidden). `dialog.py` with `ConfirmDialog(parent, title, message, ok, cancel,
+  danger)` (wx.BORDER_NONE, no native caption, one SurfaceWindow, the Chrome with the
+  close button alone and no grip; one Label per line over a right-aligned
+  Button(cancel)/Button(ok, danger when asked) pair, the dialog sized to show them
+  whole; the first focus is Cancel when danger, else OK, set when built; result set
+  once — OK True, Cancel/Escape/close False — with EndModal only while IsModal();
+  show_modal() returns a bool, False when nothing answered; the title row drags the
+  dialog as HudFrame's does) and `confirm(...)` (build, show modally, destroy,
+  return). All three exported from wxhud. The reviewer's `test_frame_dialog.py`
+  prints FAILURES: none (106 checks) and exits 0; every other wxhud test file and
+  the app's suites stay green.
+  Cases pinned in the lead's own `agent_frame_dialog.py` beyond the reviewer's test:
+  the chrome at a rect away from (0, 0) (border on its own edges, nothing outside,
+  presses at the offset); the empty subtitle, `set_subtitle("")` removing it and
+  bringing it back; `buttons=()` with the row still dragging; a disabled chrome
+  taking no press and re-enabling; presses at the row's very top, just above the
+  line, in the body and at the grip's exact corner; two presses calling on_move
+  twice; set_status repaints on change and not on a repeat, the unknown state
+  drawing safely; fit_geometry with no displays (position kept, size grown to
+  min_size), a grab point on the display's right edge belonging to no display,
+  min_size beyond a display clamping to it, and float coordinates giving ints; a
+  drag with no on_geometry and no wx capture behind it, and two drags in a row;
+  Show(False)/Iconize(True) with nothing focused; SetMinSize carrying a custom
+  value; the dialog with an empty message line and with a 240-character line drawn
+  whole inside its size; a second answer calling EndModal once and keeping the
+  result; confirm() with a real parent; Escape with no button focused reaching
+  nothing; the close icon answering False under danger; nothing showing a window
+  and nothing calling the Win32 drag calls.
+
 ## 2026-12-20 — wxhud plan 2, task 4 (item 131)
 
 Moved from `review-inbox.md` (gitignored); the reviewer's test is
