@@ -2,6 +2,21 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — wxhud plan 2 task 1 review nits (item 138)
+
+Moved from `review-inbox.md` (gitignored); read-only nits about the task 1
+review notes and the lead's check. Commits carry no item numbers (user
+convention); the number lives here.
+
+- [x] **138. (nit) Notes and one check overstate what was pinned** — fixed in df7b29c.
+  The note under 135 dropped the PathField sentence (PathField does not exist
+  yet; the hover lights only the button), the "Cases pinned" paragraph moved
+  under its own lead and now says each widget lights up on hover (the check
+  hovers one and then the other, not together), the lead's check docstring no
+  longer calls its case "the tightest case" (a Row places a whole-number
+  measure at the very same width; the case adds captions, not a tighter
+  width), and the check file now ends with a newline.
+
 ## 2026-12-20 — wxhud plan 2, task 2 (item 129)
 
 Moved from `review-inbox.md` (gitignored); the reviewer's test is
