@@ -46,6 +46,10 @@ packages/wxhud/
 - `Segmented` — a segmented choice; click and Left/Right select.
 - `TextField` — a single-line editable field: caret, selection, paste, commit on Enter or focus
   loss, and a masked mode with a SHOW / HIDE toggle.
+- `PathField` — a text field with a folder button: the button asks (a `wx.DirDialog` by default),
+  and the chosen path becomes the field's committed value.
+- `Slider` — a 0..1 bar you press, drag and release; the keys step it; the overlay's track and
+  marker.
 - `Tabs` — a header row of upper-case labels above the selected page.
 - `Section` — a titled separator with a collapsible ADVANCED part.
 - `Column`, `Row` — the stacks; `Spacer` — fixed empty space between widgets.
@@ -77,6 +81,8 @@ From the repository root, with the project virtual environment:
 .venv\Scripts\python.exe -B packages\wxhud\tests\agent_review_p2t1.py
 .venv\Scripts\python.exe -B packages\wxhud\tests\test_textfield.py
 .venv\Scripts\python.exe -B packages\wxhud\tests\agent_textfield.py
+.venv\Scripts\python.exe -B packages\wxhud\tests\test_pathfield_slider.py
+.venv\Scripts\python.exe -B packages\wxhud\tests\agent_pathfield_slider.py
 ```
 
 Each test inserts `packages/wxhud/src` on `sys.path`, so no install is needed

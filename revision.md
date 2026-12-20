@@ -2,6 +2,47 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — wxhud plan 2, task 3 (item 130)
+
+Moved from `review-inbox.md` (gitignored); the reviewer's test is
+`test_pathfield_slider.py` on branch `wxhud2-t3-tests`. Commits carry no item
+numbers (user convention); the number lives here.
+
+- [x] **130. (task) wxhud plan 2, task 3: PathField and Slider** — fixed in 39e2d9a.
+  `pathfield.py` with `PathField(text, on_commit, choose, title, placeholder)`:
+  a `Row` of a flex `TextField` (`field`) and an `IconButton("open-folder")`
+  (`button`) at the right end, natural height `row_h`. `set_text` is silent;
+  the button asks (`choose(current)`), and a non-empty answer lands in the
+  field and commits once only when it differs from the last committed value —
+  the answer becomes the field's committed value, so an Enter or a blur after
+  it commits nothing; None or "" change nothing. The default chooser builds a
+  modal `wx.DirDialog` (DD_DIR_MUST_EXIST) only when called and destroys it;
+  no check ever opens one. `slider.py` with `Slider(value, on_commit,
+  on_drag, step)`: a press anywhere holds it and moves the value to the
+  pointer, moves while held follow the pointer and call `on_drag`, and the
+  release commits the value the last press or move gave — the release's own
+  position never moves it (the window turns a lost OS capture into an "up" at
+  (-1, -1)); a capture the surface drops while held (`capture_lost()`: hidden,
+  disabled, removed) ends the hold and commits once, a stray "up" afterwards
+  commits nothing. `set_value` is silent, ignored while held, and works while
+  disabled. Keys while focused: Left / Right by the step, PageDown / PageUp by
+  0.1, Home / End to the ends, each committing at once and taken. Look: a 4 px
+  track in the Bar's track colour, a CYAN fill up to the value, a crisp 3 x 12
+  TEXT marker on whole pixels at the value's x, a 1 px CYAN focus ring, all
+  clipped to the rect. The reviewer's `test_pathfield_slider.py` prints
+  FAILURES: none (125 checks) and exits 0; every other wxhud test file and the
+  app's suites stay green.
+  Cases pinned in the lead's own `agent_pathfield_slider.py` beyond the
+  reviewer's test: infinities and None as values (inf clamps to 1, -inf and
+  None give 0, through the constructor and `set_value`, and the value stays a
+  float); a Slider with no callbacks survives press, drag and release; a track
+  click with no move commits once and drags nothing; a rect narrower than the
+  natural size still maps the pointer to the value; a PathField with no
+  `on_commit` still chooses into the field; and `set_text` updates the
+  committed value, so an Enter afterwards commits nothing. A subagent
+  implemented `pathfield.py` in parallel with the lead's `slider.py`, split by
+  file; the lead added the exports and the shared checks.
+
 ## 2026-12-20 — wxhud plan 2 task 1 review nits (item 138)
 
 Moved from `review-inbox.md` (gitignored); read-only nits about the task 1
