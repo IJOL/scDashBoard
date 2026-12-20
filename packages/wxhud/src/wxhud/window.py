@@ -144,12 +144,45 @@ class SurfaceWindow(wx.Window):
         # the update region belongs to the window, not to the DC; an empty
         # box means the whole client area
         box = self.GetUpdateRegion().GetBox()
-        if box.IsEmpty():
-            region = None
-        else:
-            scale = self._scale
+        if box.IsEmpty() or box.width <= 0 or box.height <= 0:
+            client_w, client_h = self.GetClientSize()
+            box = wx.Rect(0, 0, client_w, client_h)
+        # never make a graphics context on the paint DC: wx's paint DCs match
+        # none of CreateContext's overloads, and the real window raised a
+        # TypeError on every paint. Render the box offscreen, in a bitmap of
+        # the box's own size, and hand the finished bitmap to the DC.
+        dc.DrawBitmap(self._render_box(box), box.x, box.y)
+
+    def _render_box(self, box):
+        """Render the physical update `box` offscreen, into a bitmap of the
+        box's size, through a memory DC with the window's renderer. The
+        context is translated by the box's origin and then scaled, so the
+        surface's logical content lands on the right physical pixels. A
+        bitmap of the box's size needs no clip — the surface's background
+        fill stops at the bitmap's edge — and clipping a larger bitmap would
+        make Direct2D antialias text in grayscale instead of ClearType."""
+        scale = self._scale
+        bitmap = wx.Bitmap(box.width, box.height, 32)
+        dc = wx.MemoryDC(bitmap)
+        gc = self._renderer().CreateContext(dc)
+        painter = Painter(gc, self.surface.theme)
+        try:
+            gc.Translate(-box.x, -box.y)
+            gc.Scale(scale, scale)
             region = (box.x / scale, box.y / scale, box.width / scale, box.height / scale)
-        self._paint(dc, region)
+            self.surface.paint(painter, region=region)
+        finally:
+            # nothing may hold a context at exit (review item 74)
+            painter.release()
+            del gc
+            dc.SelectObject(wx.NullBitmap)
+        return bitmap
+
+    def _renderer(self):
+        """The window's graphics renderer, by name."""
+        return (wx.GraphicsRenderer.GetDirect2DRenderer()
+                if self.renderer == "direct2d"
+                else wx.GraphicsRenderer.GetDefaultRenderer())
 
     def render_to_bitmap(self):
         """The same paint path, offscreen: a bitmap of the client size."""
@@ -163,10 +196,7 @@ class SurfaceWindow(wx.Window):
         return bitmap
 
     def _paint(self, dc, region):
-        renderer = (wx.GraphicsRenderer.GetDirect2DRenderer()
-                    if self.renderer == "direct2d"
-                    else wx.GraphicsRenderer.GetDefaultRenderer())
-        gc = renderer.CreateContext(dc)
+        gc = self._renderer().CreateContext(dc)
         painter = Painter(gc, self.surface.theme)
         try:
             gc.Scale(self._scale, self._scale)
