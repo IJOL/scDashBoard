@@ -11,6 +11,8 @@ rects the layout already made by the delta. The thumb lives in viewport
 coordinates, so a press compares its own local y.
 """
 
+import math
+
 from .painter import measuring_painter
 from .theme import DEFAULT_THEME, with_alpha
 from .widget import Widget, contains
@@ -76,9 +78,16 @@ class ScrollView(Widget):
             stack.extend(widget.children)
 
     def scroll_to(self, y):
-        """Clamp to the range; only a real change shifts the content and
-        invalidates the viewport (a scroll step measures nothing)."""
-        new = min(max(0.0, float(y)), self.max_offset())
+        """Clamp to the range on whole pixels; only a real change shifts
+        the content and invalidates the viewport (a scroll step measures
+        nothing). The offset is a count of whole pixels: it snaps to the
+        nearest pixel, like the layout snaps every rect, and never passes
+        the whole part of max_offset(), so the rects _shift moves stay on
+        whole pixels and their 1 px borders stay crisp at any window
+        scale."""
+        top = self.max_offset()
+        target = min(max(0.0, float(y)), top)
+        new = min(math.floor(target + 0.5), math.floor(top))
         if new == self.offset:
             return
         delta = new - self.offset
@@ -91,7 +100,10 @@ class ScrollView(Widget):
         # The content height is measured once here and kept; content that
         # shrank, or a viewport that grew, clamps the offset (no blank view).
         self._content = self.child.measure(measuring_painter(self._theme()), w)[1]
-        self.offset = min(self.offset, self.max_offset())
+        # The clamp keeps the offset a whole pixel count too — the whole
+        # part of the new range — so a relayout under a fractional content
+        # height cannot leave the next shift off whole pixels.
+        self.offset = min(self.offset, math.floor(self.max_offset()))
         self.child.layout(x, y - self.offset, w, max(h, self._content))
 
     def hit(self, x, y):
