@@ -2,6 +2,44 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — Fourth review of the TextField (5592f3b): items 226–231, the width model
+
+Moved from `review-inbox.md` (gitignored) when taken. Commits carry no item
+numbers (user convention); the number lives here. The reviewer's test for
+226–230 is `test_review_p2t2d.py` on branch `wxhud2-review-t2e` (e6f76f7,
+107 checks, 68 FAIL on main); 231 has no test from the reviewer: pinned in
+the lead's own checks. **Do not build on `GetPartialTextExtents`** — wx
+measures it prefix by prefix and the test charges each such call as one
+measure per character and fails it.
+
+- [x] **226. (minor)** The width model goes stale on incremental edits: `_prefix_widths` reuses the cached widths up to the edit point even when it falls inside a cluster. Fix: before rebuilding, move the edit point back to the start of the cluster containing the character before it, in both the old and the new text. — fixed in 3e49e89.
+- [x] **227. (minor)** Any shaped-script character makes edits before it quadratic, undoing item 157. Fix: re-measure only the shaped run holding the edit (runs split at spaces and script changes) and stay additive across runs. — fixed in 3e49e89.
+- [x] **228. (minor)** The caret can sit inside an emoji cluster while being drawn at its end. Fix: caret stops only at cluster boundaries — clicks and drags map to them, arrows step by cluster, Backspace and Delete remove a whole cluster, insertion and the drag anchor snap to them. — fixed in 3e49e89.
+- [x] **229. (minor)** The drawn slice of a scrolled field can start on a cluster's last code point. Fix: snap the slice's start back to its cluster's start and its end forward to its cluster's end. — fixed in 3e49e89.
+- [x] **230. (minor)** A shaped-script mark right after an unshaped character adds one entry too many to the width list (`add_cluster` overshooting `shaped_at`). — fixed in 3e49e89.
+- [x] **231. (nit bundle, no test)** keycaps: the caret at End sits inside the keycap's ink; consecutive flags merge into one cluster; Mongolian is outside `_SHAPED_RANGES`; a keystroke at Home on a 10k text is slower than before; a press in the 2 px left padding of a scrolled field followed by a motion at the same point selects one character and scrolls; masked fields 35–40 px wide still draw no dots; stale comment at `textfield.py:87`. — fixed in 3e49e89.
+  All in 3e49e89. The reviewer's test_review_p2t2d.py prints FAILURES: none
+  (107 checks, both renderers at 1.0 and 1.5); the lead's own
+  agent_review_p2t2d.py (77 checks) pins every nit of 231: keycap caret at End
+  (typed == set-at-once == whole-cluster-measured column — the keycap ink
+  overhangs its advance by ~4.5 px on GDI+; advances are the correct layout
+  quantity), consecutive flags pair strictly two-by-two, Mongolian in
+  _SHAPED_RANGES, the Home-keystroke cost on 10k Latin/CJK/emoji text (1 call,
+  budget 4), a press in the 2 px left padding followed by a same-point motion
+  (a no-op keeps item 194's free drag), masked 35-40 px fields drawing dots,
+  the stale comment replaced. The width model is now run-based: shaped runs
+  split at spaces, unshaped characters and script-range changes, cached per run
+  string; everything else additive per cluster; the rebuild start moves back to
+  the cluster holding the character before the edit (in both texts) and to the
+  run start (a run measured from a fragment takes wrong letter forms — Mongolian
+  proved it); the caret stops only at cluster boundaries; the visible slice snaps
+  to cluster boundaries. Judgement call recorded with 231: the caption yields
+  entirely when the text area cannot hold one dot's width — the two stale 40 px
+  checks in agent_review_p2t2.py are inverted with the behaviour (item 221's
+  precedent): at 40 px the caption leaves 5.1 px, so it yields and every press
+  is a text press; at 50 px it is kept and pressable. No GetPartialTextExtents
+  anywhere. The full suites stay green.
+
 ## 2026-12-20 — Review of 6dea222 (plan 2 task 6: tray, gallery, README): items 262–267
 
 Moved from `review-inbox.md` (gitignored) when taken. Commits carry no item
