@@ -2,6 +2,28 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — Review of ae3e227 + 032c76e (focus follow-up): items 274–278
+
+Moved from `review-inbox.md` (gitignored) when taken. Commits carry no item
+numbers (user convention); the number lives here. No test from the reviewer:
+pinned in the lead's own checks. Probes: `_archive/work/review-exc5/probes/`.
+
+- [x] **274. (minor, test quality)** Nothing guards 269's Table fix: `rename_end_leaves_cheaply` prints PENDING instead of failing when a rename end relays out. Fix: drop the PENDING branch and assert 0 relayouts and a dirty region inside the table for Enter, Escape, click-away, Tab and `start_rename` on another key. — fixed in bfe29a2.
+- [x] **275. (nit)** The 273 handler clears the capture without checking whose it is. Fix: `if self._captured is target: self._captured = None; target.pressed = False`, mirroring the Exception path. — fixed in bfe29a2.
+- [x] **276. (nit)** `_Body.set_lines` runs the state hooks first (the reverse of Widget.remove's "hooks last"). Fix: move the drop loop after the add and the relayout. Check: set_lines 300→150 does exactly 1 relayout and lays the new lines out. — fixed in bfe29a2.
+- [x] **277. (nit, older)** `remove` never clears the removed subtree's `surface`. Fix: `widget._inherit_surface(None)` after the hooks. — fixed in bfe29a2.
+- [x] **278. (nit, bookkeeping)** revision.md marks 268 and 270-273 as "fixed in ae3e227 + 032c76e", but only 269 needed 032c76e; the ae3e227 subject mentions neither the dialog's set_lines batch nor the Section change. Fix: the per-item hashes (269 -> ae3e227 + 032c76e; the others -> ae3e227), noted here. — fixed in bfe29a2.
+  All in bfe29a2, pinned in the lead's agent_exceptions2.py: the rename-end check is hardened —
+  no PENDING branch, 0 relayouts and the dirty region inside the table across Enter, Escape,
+  click-away, Tab and start_rename on another key (274); the 273 handler clears the capture
+  only while its target still holds it — a commit that dropped the capture and took another
+  one keeps that one (275, the reviewer's nested-press scenario); _Body.set_lines runs the
+  state hooks last and relayouts once for the batch, laying the new lines out (276); a
+  removed subtree leaves the surface, so a removal inside it costs the live window nothing
+  (277, the Table's cheap-remove path too); 278 is the bookkeeping: only 269 needed 032c76e,
+  the per-item hashes corrected here, and ae3e227's subject noted as not mentioning the
+  set_lines batch nor the Section change. The full suites stay green.
+
 ## 2026-12-20 — Third review of the Table (f145c3c + c83cd41): items 252–261
 
 Moved from `review-inbox.md` (gitignored) when taken. Commits carry no item
@@ -31,12 +53,12 @@ Moved from `review-inbox.md` (gitignored) when taken. No test from the
 reviewer: pinned in the lead's own checks. Probes:
 `_archive/work/review-exc4/probes/` (`pr4.py`, `pk_press.py`, `mutate.py`).
 
-- [x] **268. (minor)** The blur's `BaseException` handler resets the focus even after a nested `_set_focused` moved it. Fix: wrap the reset in `if gen == self._focus_gen:`. — fixed in ae3e227 + 032c76e.
+- [x] **268. (minor)** The blur's `BaseException` handler resets the focus even after a nested `_set_focused` moved it. Fix: wrap the reset in `if gen == self._focus_gen:`. — fixed in ae3e227.
 - [x] **269. (minor)** 249 repaints the whole surface and relays out the whole tree on every `remove`. Fix: keep it for structural removals, let the Table's rename field leave cheaply (`Table.remove` override); optionally batch `set_lines`. — fixed in ae3e227 + 032c76e.
-- [x] **270. (minor)** `Section.remove` relays out before dropping the row from its lists. Fix: filter `_plain` and `_advanced` first, then `super().remove(widget)`. — fixed in ae3e227 + 032c76e.
-- [x] **271. (nit, test quality)** The first `Tabs.select` BaseException handler is not pinned. — fixed in ae3e227 + 032c76e.
-- [x] **272. (nit, test quality)** 235a is no longer pinned: during A's blur commit, `b.focused` is True and `s.focused is b`. — fixed in ae3e227 + 032c76e.
-- [x] **273. (nit)** A KeyboardInterrupt in the blur during a press leaves the capture and `pressed=True`. Fix: on a `BaseException` from `focus()` in `dispatch_mouse`, drop the capture and the pressed flag before re-raising. — fixed in ae3e227 + 032c76e.
+- [x] **270. (minor)** `Section.remove` relays out before dropping the row from its lists. Fix: filter `_plain` and `_advanced` first, then `super().remove(widget)`. — fixed in ae3e227.
+- [x] **271. (nit, test quality)** The first `Tabs.select` BaseException handler is not pinned. — fixed in ae3e227.
+- [x] **272. (nit, test quality)** 235a is no longer pinned: during A's blur commit, `b.focused` is True and `s.focused is b`. — fixed in ae3e227.
+- [x] **273. (nit)** A KeyboardInterrupt in the blur during a press leaves the capture and `pressed=True`. Fix: on a `BaseException` from `focus()` in `dispatch_mouse`, drop the capture and the pressed flag before re-raising. — fixed in ae3e227.
   The table batch is in 94fa5b0: the fit cache is an LRU of 2,048 entries keyed with the
   font face (252, 258); the hover resets on enter (253) and paints from _last_hover gated
   by hovered and active (254 — the reviewer's fuzz: 48,000 steps, 0 misses); the rename's
