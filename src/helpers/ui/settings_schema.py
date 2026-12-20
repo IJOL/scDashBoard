@@ -112,4 +112,7 @@ SCHEMA = {
         "Heartbeat interval (s)", "How often your presence is renewed.", kind="int", minimum=5, maximum=300),
     "realtime.stale_after_s": Field(
         "Stale after (s)", "A pilot silent for this long leaves the table.", kind="int", minimum=10, maximum=3600),
+
+    # APPLICATION (the app's own state, never shown)
+    "ui.window": Field("Window", "The window's place and size, as the app last left it.", hidden=True),
 }

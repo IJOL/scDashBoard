@@ -111,7 +111,7 @@ src/version.py                 VERSION (v0.1.0)
 src/config.json.template       default configuration; config.json is gitignored
 src/helpers/core/              message_bus.py, config_utils.py, telemetry_client.py
 src/helpers/services/          telemetry_service.py (client ↔ bus)
-src/helpers/ui/                main_frame.py (main window: live values + raw frame log)
+src/helpers/ui/                main_window.py + the STATUS, SETTINGS and CAPTURES pages (drawn with wxhud)
 src/sc/                        generated protobuf stubs (committed; app runs without protoc)
 proto/                         official telemetry schemas + regeneration docs
 tools/record_telemetry.py      record the live game stream to a JSONL capture
@@ -217,7 +217,7 @@ Dependencies: `requirements.txt` (wxPython 4.4.0, grpcio 1.86.1, protobuf
   is recorded as `3.4028235e+38`, which as a double exceeds float32 max and
   makes `ParseDict` raise "Float value too large". The replay server clamps
   (`replay_server.clamp_floats`); the UI treats |float| ≥ 1e38 as missing
-  (`main_frame._fmt`). Review item 6.
+  (`overlay.state.real`). Review item 6.
 - **Verified live facts** (2026-11-22 flight, build 13248297): ~19.3 frames/s;
   shield faces count varies by ship (Avenger Titan 1, Constellation Taurus 4);
   official face order is Front/Back/Left/Right, and the user's combat

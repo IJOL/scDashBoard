@@ -121,8 +121,8 @@ def self_test(out_path) -> int:
             "sc.game.telemetry.v1.api_pb2", "sc.game.telemetry.v1.api_pb2_grpc",
             "supabase", "realtime",
             "helpers.core.config_utils", "helpers.services.telemetry_service",
-            "helpers.core.app_services", "helpers.ui.view_text",
-            "helpers.ui.main_frame", "helpers.overlay.overlay", "helpers.realtime.bridge",
+            "helpers.core.app_services", "helpers.ui.view_text", "wxhud",
+            "helpers.ui.main_window", "helpers.overlay.overlay", "helpers.realtime.bridge",
             "helpers.gamelog.service", "helpers.services.updater",
         ):
             importlib.import_module(module)
@@ -231,7 +231,7 @@ def main():
     from helpers.core.message_bus import MessageBus
     from helpers.services.capture import CaptureController
     from helpers.services.telemetry_service import TelemetryService
-    from helpers.ui.main_frame import MainFrame
+    from helpers.ui.main_window import MainWindow
     from version import VERSION
 
     _set_dpi_awareness()
@@ -251,14 +251,17 @@ def main():
                            channel_override=realtime_channel_override(sys.argv))
     services.start_configured()
 
-    frame = MainFrame(bus, config, service, captures=captures)
-    frame.Show()
-    start_updater(is_frozen(), VERSION, app, frame)
+    # The window drawn with wxhud, and its tray icon (plan 4).
+    window = MainWindow(bus, config, services, captures, VERSION)
+    window.Show()
+    start_updater(is_frozen(), VERSION, app, window)
 
     app.MainLoop()
 
-    services.close()
-    captures.close()  # a recording is closed cleanly; a playback never restarts the live client
+    # Whatever ended the loop (Quit in the tray, or the updater's Close and
+    # ExitMainLoop), the cleanup runs once: pages, services, captures, the
+    # tray and the frame. quit() does nothing the second time.
+    window.quit()
     bus.stop()
 
 

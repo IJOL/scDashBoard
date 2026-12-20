@@ -60,6 +60,7 @@ from wxhud.theme import DEFAULT_THEME  # noqa: E402
 
 from helpers.core.app_services import SWITCH_KEYS  # noqa: E402
 from helpers.core.shared_config import SHARED_KEYS  # noqa: E402
+from helpers.ui.settings_schema import SCHEMA  # noqa: E402
 
 try:
     from helpers.ui.settings_page import SettingsPage  # noqa: E402
@@ -232,8 +233,8 @@ def build_checks():
     check("APPLICATION says what it sends to the group, only while the group switch is on",
           any(all(word in t for word in ("ship", "status", "hull", "mission", "location", "shard", "tags"))
               and "group switch" in t for t in application), application)
-    expected = set(leaves(TEMPLATE))
-    check("every template setting has a row", set(page.rows) == expected,
+    expected = {key for key in leaves(TEMPLATE) if not (key in SCHEMA and SCHEMA[key].hidden)}
+    check("every template setting has a row, a hidden one none", set(page.rows) == expected,
           f"missing {sorted(expected - set(page.rows))}; extra {sorted(set(page.rows) - expected)}")
 
     def kind_of(key):

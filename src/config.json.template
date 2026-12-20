@@ -34,5 +34,8 @@
     "broadcast_interval_s": 1.0,
     "heartbeat_interval_s": 30,
     "stale_after_s": 120
+  },
+  "ui": {
+    "window": null
   }
 }

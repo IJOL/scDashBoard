@@ -3,8 +3,8 @@
 Star Citizen desktop companion, successor of SCLogAnalyzer. It reads the
 game's local gRPC telemetry service (~20 frames per second: shields per face,
 hull, power, annunciators, speed, boost, triggerable actions…) plus the
-planned Supabase realtime layer for other players, and shows it in a wx
-main window with in-game overlays: ONE compact panel with own ship plus
+planned Supabase realtime layer for other players, and shows it in a
+main window and an in-game overlay: ONE compact panel with own ship plus
 every participant and their mission, no 3D (design decision of 2026-11-24).
 
 Stack decision (2026-11-24, measured): Python + wxPython. The overlay plan
@@ -15,9 +15,11 @@ one core in combat, 0 % own GPU). Not built yet.
 
 ## Status
 
-Scaffold (December 2026): telemetry client, message bus, configuration and
-a main window showing live values and a raw frame log, plus the record and
-replay tools below for development without the game.
+Built (December 2026): telemetry client, message bus, configuration, the
+main window and the overlay, plus the record and replay tools below for
+development without the game. The main window is drawn with wxhud, the
+project's own toolkit on wxPython (`packages/wxhud`), in the overlay's look:
+see "The main window" below.
 
 The Supabase realtime layer is built (December 2026), ported from
 SCLogAnalyzer's bridge design in this project's style: one channel with
@@ -51,7 +53,7 @@ on the analyzer; the kill path has never been seen on a real log.
 
 Mission notifications (contract accepted, new objective, objective
 complete) are parsed with dedup against the game's re-notification dumps;
-the main window's mission box shows the log objective list — every real
+the STATUS tab's mission shows the log objective list — every real
 text with its done mark — when present, falling back to the telemetry
 contract, and mission end is detected by telemetry (the contract
 disappearing), since no verifiable mission-end line exists in the
@@ -104,10 +106,29 @@ the same font sizes (`overlay.compact`): the own line and status, location,
 mission, one short line per participant (handle, status, location, tags,
 shard) and the event line.
 
-The main window also carries the other half of the panel design: a mission
-tracker (title, objectives with done marks, progress) fed by the tracked
-contract, and a participants list (handle, ship, status, hull/health,
-mission) fed by the realtime layer — empty until other players connect.
+### The main window
+
+One dark window in the overlay's look (cut corners, cyan accents), drawn
+with wxhud, with three tabs:
+
+- **STATUS** — POWER: one switch per part (telemetry, group, Game.log,
+  overlay) with its live state, e.g. `Connected to 127.0.0.1:2942 · 19 fps`,
+  or the error code and its hint (a retry keeps the error on screen); ME:
+  ship, mode, speed, hull, location, shard and tags; MISSION + EVENTS: the
+  tracked mission with its objectives and the latest events; GROUP: every
+  participant in a table, the shard in amber when it is not yours.
+- **SETTINGS** — every setting of the template, generated: switches,
+  choices, install folders, the Supabase key (masked) and numbers, the rare
+  ones under ADVANCED, the group's shared values shown locked. A change is
+  saved at once and applied live, and a value that cannot be used is refused
+  with the reason: config.json is never edited by hand.
+- **CAPTURES** — record, the captures folder (play, rename, delete) and the
+  player bar; see "Recording and playing in the app".
+
+✕ hides the window to the tray, and the first time a balloon says
+scDashBoard is still running. The tray icon's menu shows the window,
+switches the overlay, records and quits; a click on the icon shows the
+window. Minimize works as usual, and the window remembers where it was.
 
 Roadmap: the rest of SCLogAnalyzer's functionality will be imported into
 the new UI later.
@@ -124,8 +145,9 @@ recorded data:
 2. With the game closed, serve the capture as a fake game service:
    `.venv\Scripts\python.exe tools\replay_server.py --capture captures\session-01.jsonl`
    It listens on port 2942 (the game's port) by default; while the game is
-   running, use `--port` and point `telemetry.target` in `src/config.json`
-   at it. The replay loops by default (`--no-loop` to stop, `--speed` to
+   running, use `--port` and set SETTINGS > TELEMETRY AND GAME.LOG >
+   ADVANCED > Telemetry address to it. The replay loops by default
+   (`--no-loop` to stop, `--speed` to
    fast-forward).
 3. Run the app as usual: it connects to the replay and shows the recorded
    frames. Actions the app sends are answered OK and logged to
@@ -135,19 +157,23 @@ Captures live in `captures/` and are never committed (game data).
 
 ### Recording and playing in the app
 
-The main window's **Captures** box does the same without the tools:
+The **CAPTURES** tab does the same without the tools:
 
-- **● Record** writes every frame the app receives to
+- **Record** writes every frame the app receives to
   `captures\YYYYMMDD-HHMMSS.jsonl` (next to the exe when frozen), in the
   tools' format, so `tools\replay_server.py` plays app recordings and the
-  app plays tool recordings. **■ Stop recording** closes the file; the line
+  app plays tool recordings. **Stop recording** closes the file; the line
   beside it shows the frame count, or why the disk stopped the recording.
-- **▶ Play…** picks a capture. The live telemetry stops and the capture
-  plays from its first in-game frame (menus and loading skipped), with the
-  mission seeded as a client connected all along would see it. **Pause**,
-  the speed (1×, 2×, 4×) and the time bar (drag to seek) control it; at the
-  end it pauses on the last frame. **■ Stop** brings the live telemetry
-  back if it was running before Play.
+- The list is the captures folder, newest first (the replay tool's
+  `*.sent.jsonl` left out), with each capture's date, length and size. Play,
+  rename or delete one from its row (delete asks, then sends the file to the
+  Recycle Bin), double-click it to play, or **Open…** any file. The live
+  telemetry stops and the capture plays from its first in-game frame (menus
+  and loading skipped), with the mission seeded as a client connected all
+  along would see it. **Pause**, the speed (1×, 2×, 4×) and the time bar
+  (drag, then release to seek) control it; at the end it pauses on the last
+  frame. **Stop** brings the live telemetry back if it was running before
+  Play.
 - While a capture plays the overlay shows a **REPLAY** tag (with the speed
   and the pause), recording is off, and realtime does not broadcast your
   own state: you still see the group and the group still sees you online,
@@ -185,7 +211,9 @@ src/helpers/overlay/          in-game overlay: layered window, GDI+ canvas,
 src/helpers/realtime/         Supabase realtime bridge: payload shaping and
                               the broadcast/presence session thread
 src/helpers/gamelog/          Game.log residual patterns and tailing service
-src/helpers/ui/               main window
+src/helpers/ui/               main window: STATUS, SETTINGS and CAPTURES
+                              pages, the settings model and schema
+packages/wxhud/               the drawn toolkit (put on the path, never installed)
 src/sc/                       generated protobuf stubs (committed; see proto/)
 proto/                        official telemetry schemas + regeneration docs
 tools/                        record + replay dev tools (develop without the game)
@@ -218,29 +246,32 @@ start, because two copies would run two telemetry clients and two overlays.
 
 ### Game installs
 
-Machine paths live only in the configuration. `game.installs` maps each
-environment to its install directory (the template lists this machine's
-LIVE on `C:` and PTU on `E:`; override them in `src/config.json`, or set
-one to `""` to drop it). The code only knows the layout inside an install:
+Machine paths live only in the configuration, set in SETTINGS > GAME: one
+folder for each channel, LIVE, PTU, EPTU, TECH-PREVIEW and HOTFIX (empty
+means not installed; the template lists this machine's LIVE on `C:` and PTU
+on `E:`). The code only knows the layout inside an install:
 `Game.log` at its root and the profile under
 `user\client\0\Profiles\default\attributes.xml`.
 
-`game.environment` picks the install: `"auto"` (default) uses the one whose
+Game in use (`game.environment`) picks the install: AUTO (default) uses the one whose
 `Game.log` was written last — the running game writes it all the time, and
 with the game closed it is the one played last (the rule SCLogAnalyzer
 uses). It is resolved on every poll, so starting PTU after LIVE needs no
-restart. A name such as `"LIVE"` forces that install.
+restart. A channel such as LIVE forces that install; the choices are AUTO
+and the channels that have a folder.
 
 The overlay shows by default, bottom-right of the primary display.
-Configure it in `src/config.json` (falls back to the template):
-`overlay.enabled`, `overlay.position` (`"auto"` or `"x,y"` in physical
-pixels) and `overlay.refresh_hz` (redraw cap, default 10). The window is
-click-through and never takes focus; it does not appear in the taskbar.
+SETTINGS > OVERLAY switches it, picks the compact layout and sets its
+position (`auto`, or `x,y` in physical pixels; dropping it after a Ctrl+Alt
+drag saves it too), and ADVANCED holds its redraw cap (default 10 Hz). The
+overlay is click-through and never takes focus; it does not appear in the
+taskbar.
 
-The realtime layer is off by default. To turn it on, set
-`realtime.enabled`, `realtime.supabase_url` and `realtime.supabase_key` (the
-project's publishable key, `sb_publishable_...`; it carries no project URL,
-and only a legacy anon JWT still lets the URL be derived from the key). The
+The realtime layer is off by default. To turn it on, paste the project URL
+and the publishable key (`sb_publishable_...`; it carries no project URL,
+and only a legacy anon JWT still lets the URL be derived from the key) in
+SETTINGS > GROUP (REALTIME), then switch the group on there or in STATUS >
+POWER. The
 presence key is the telemetry player handle (fallback `realtime.username`).
 Status reaches the UI on the `realtime.status` bus channel and participant
 rows on `realtime.participants`.

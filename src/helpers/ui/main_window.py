@@ -1,0 +1,207 @@
+"""The app's window: STATUS, SETTINGS and CAPTURES in a wxhud HudFrame, and
+the tray icon.
+
+MainWindow is a plain object around the HudFrame, so gui.py and the updater
+call it the way they called the old frame: Show() and Close(). Close() only
+hides the window to the tray, and the first time a balloon says the app is
+still running. That covers the ✕, Alt+F4 and the updater's frame.Close().
+quit() closes everything, once: the tray's Quit calls it, gui.py calls it
+again after the main loop returns, and a close Windows does not let the app
+refuse (the session ends) calls it too.
+
+One 250 ms timer drives the pages: STATUS refreshes, CAPTURES updates its
+recording line, and the title dot follows STATUS's chrome_state(). The
+window's place and size are kept in the hidden key ui.window, as a GetRect
+(four ints).
+"""
+
+import logging
+
+import wx
+from wxhud import HudFrame, MenuItem, Tabs, TrayIcon
+from wxhud import confirm as hud_confirm
+
+from ..core.app_services import SWITCH_KEYS
+from ..core.game_env import GameEnvironment
+from ..core.paths import resource_dir
+from .captures_page import CapturesPage
+from .settings_page import SettingsPage
+from .status_page import StatusPage
+
+log = logging.getLogger(__name__)
+
+TITLE = "SCDASHBOARD"
+TOOLTIP = "scDashBoard"
+SIZE = (820, 640)
+MIN_SIZE = (560, 420)
+TICK_MS = 250
+SUBTITLE_EVERY = 20  # ticks: the install in use is looked up every 5 s
+GEOMETRY_KEY = "ui.window"
+BALLOON_TITLE = "scDashBoard"
+BALLOON_TEXT = "scDashBoard is still running in the tray. Quit from its menu to end it."
+
+
+def _app_icon():
+    path = resource_dir() / "assets" / "scDashBoard.ico"
+    if path.is_file():
+        return wx.Icon(str(path), wx.BITMAP_TYPE_ICO)
+    return wx.Icon()
+
+
+class MainWindow:
+    """The window and the tray. `tray_factory(tooltip, items, on_activate)`
+    builds the tray icon (default: wxhud's TrayIcon)."""
+
+    def __init__(self, bus, config, services, captures, version: str, tray_factory=None):
+        self._config = config
+        self._services = services
+        self._captures = captures
+        self._version = version
+        self._environment = GameEnvironment(config)
+        self._balloon_shown = False
+        self._quitted = False
+        self._ticks = 0
+
+        self.status = StatusPage(bus, config, services, captures)
+        self.settings = SettingsPage(config, services, version)
+        self.captures_page = CapturesPage(bus, captures, confirm=self._confirm)
+        self.tabs = Tabs([("Status", self.status.widget), ("Settings", self.settings.widget),
+                          ("Captures", self.captures_page.widget)], on_change=self._tab_changed)
+        self.frame = HudFrame(TITLE, self.tabs, subtitle=self._subtitle(), size=SIZE, min_size=MIN_SIZE,
+                              geometry=self._saved_geometry(), on_geometry=self._save_geometry,
+                              on_close=self.Close)
+        icon = _app_icon()
+        if icon.IsOk():
+            self.frame.SetIcon(icon)
+        self.frame.Bind(wx.EVT_CLOSE, self._on_close_event)
+        self.timer = wx.Timer(self.frame)
+        self.frame.Bind(wx.EVT_TIMER, self.tick, self.timer)
+        self.timer.Start(TICK_MS)
+        self.tray = (tray_factory or TrayIcon)(TOOLTIP, self.menu_items, on_activate=self.Show)
+        self.tray.show(icon)
+
+    # -- showing and hiding -------------------------------------------------------------------
+
+    def Show(self):  # noqa: N802 - gui.py calls it as it called the old frame's Show()
+        if self._quitted:
+            return
+        frame = self.frame
+        if frame.IsIconized():
+            frame.Iconize(False)
+        frame.Show(True)
+        frame.Raise()
+
+    def Close(self):  # noqa: N802 - the updater calls frame.Close()
+        """Hide to the tray; the app keeps running. An edited field commits
+        first, and the first close of the run says so in a balloon."""
+        if self._quitted:
+            return
+        self.frame.window.surface.focus(None)  # an edited field commits before the hide
+        self.frame.Hide()
+        if not self._balloon_shown:
+            self._balloon_shown = True
+            self.tray.balloon(BALLOON_TITLE, BALLOON_TEXT)
+
+    def _on_close_event(self, event):
+        """wx's close (Alt+F4, frame.Close()): hide to the tray like the ✕;
+        a close Windows does not let the app refuse quits instead."""
+        if event.CanVeto() and not self._quitted:
+            event.Veto()
+            self.Close()
+        else:
+            self.quit()
+
+    # -- the tick -----------------------------------------------------------------------------
+
+    def tick(self, _event=None):
+        """250 ms: STATUS refreshes, CAPTURES its recording line, the title
+        dot follows STATUS; every 5 s the subtitle reads the install again."""
+        if self._quitted:
+            return
+        self.status.refresh()
+        self.captures_page.refresh()
+        self.frame.chrome.set_status(self.status.chrome_state())
+        self._ticks += 1
+        if self._ticks % SUBTITLE_EVERY == 0:
+            self.frame.chrome.set_subtitle(self._subtitle())
+
+    def _subtitle(self):
+        active = self._environment.active()
+        return f"v{self._version} \u00b7 {active[0] if active else 'no game install'}"
+
+    def _tab_changed(self, index):
+        if index == 1:
+            self.settings.refresh()  # the tray, the overlay or the group may have changed a value
+        elif index == 2:
+            self.captures_page.refresh_list()
+
+    # -- the tray -----------------------------------------------------------------------------
+
+    def menu_items(self):
+        """The tray menu, built fresh each time it opens."""
+        overlay_on = bool(self._config.get(SWITCH_KEYS["overlay"], True))
+        recording = bool(self._captures.recording)
+        playing = bool(self._captures.playing)
+        return [
+            MenuItem("Show window", self.Show),
+            None,
+            MenuItem("Overlay", lambda: self._services.set_enabled("overlay", not overlay_on), checked=overlay_on),
+            MenuItem("Stop recording" if recording else "Record", self.captures_page.toggle_record,
+                     enabled=not playing),
+            None,
+            MenuItem("Quit", self.quit),
+        ]
+
+    def _confirm(self, title, message):
+        return hud_confirm(self.frame, title, message, ok="Delete", danger=True)
+
+    # -- the geometry -------------------------------------------------------------------------
+
+    def _saved_geometry(self):
+        """ui.window as a GetRect, or None when it is not four whole numbers."""
+        raw = self._config.get(GEOMETRY_KEY)
+        if not isinstance(raw, (list, tuple)) or len(raw) != 4 or any(isinstance(v, bool) for v in raw):
+            return None
+        try:
+            return tuple(int(v) for v in raw)
+        except (TypeError, ValueError, OverflowError):
+            return None
+
+    def _save_geometry(self, rect):
+        self._config.set(GEOMETRY_KEY, [int(v) for v in rect])
+
+    def _save_final_geometry(self):
+        if self.frame.IsIconized():
+            return  # an iconized frame's rect is the icon's: keep the last one saved
+        rect = self.frame.GetRect()
+        self._save_geometry((rect.x, rect.y, rect.width, rect.height))
+
+    # -- quitting -----------------------------------------------------------------------------
+
+    def quit(self):
+        """Close everything, once, in this order: an edited field commits,
+        the geometry is saved, the pages close, then the services, the
+        captures, the tray icon and the frame, and the main loop ends. A step
+        that fails is logged and the rest still run."""
+        if self._quitted:
+            return
+        self._quitted = True
+        self.timer.Stop()
+        for name, step in (
+            ("commit", lambda: self.frame.window.surface.focus(None)),
+            ("geometry", self._save_final_geometry),
+            ("status page", self.status.close),
+            ("settings page", self.settings.close),
+            ("captures page", self.captures_page.close),
+            ("services", self._services.close),
+            ("captures", self._captures.close),
+            ("tray", self.tray.destroy),
+            ("frame", self.frame.Destroy),
+        ):
+            try:
+                step()
+            except Exception:  # one part must not keep the rest running
+                log.exception("quitting: the %s step failed", name)
+        app = wx.GetApp()
+        if app is not None:
+            app.ExitMainLoop()
