@@ -2,6 +2,33 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — Plan 4, the scDashBoard main window: Task 1 (item 291)
+
+Moved from `review-inbox.md` (gitignored) when taken. A new plan starts: the
+app's own window drawn with wxhud (`docs/superpowers/plans/2026-12-20-main-window.md`).
+The reviewer's tests are on branch `main4-t1-tests` (2979be7):
+`tests/test_app_services.py` (118 checks), `tests/test_view_text.py` (33) and
+one check in `tests/test_build.py`. Both suites stay green from now on (the
+app's `tests\` and `packages\wxhud\tests\`). Scope note (user): the app's
+text is only Spanish and English; player names never hold emoji or spaces.
+
+- [x] **291. (task)** Implement plan 4 Task 1: AppServices, the view helpers, wxhud on the path. Create `src/helpers/core/app_services.py` (PARTS, SWITCH_KEYS, AppServices with start/stop/running/set_enabled/start_configured/close/last_error/overlay, the overlay subscriptions through wx.CallAfter, the telemetry playback lock) and `src/helpers/ui/view_text.py` (mission_lines, select_mission, mission_progress, format_clock, playback_text, slider_fraction, fraction_seconds); gui.py builds AppServices and calls start_configured() and puts packages/wxhud/src on sys.path; tools/build.py adds --paths packages/wxhud/src. — fixed in ec7a594.
+  Implemented in ec7a594: src/helpers/core/app_services.py (PARTS, SWITCH_KEYS, AppServices with start/stop/
+  running/set_enabled/start_configured/close/last_error/overlay; the telemetry playback lock — start while a
+  capture plays is a no-op and last_error mentions it; running("telemetry") follows service.is_running; the
+  overlay feeds go through wx.CallAfter while the overlay runs and leave with it; close() stops each running
+  part once, never raises, leaves no subscription, and a second close does nothing); src/helpers/ui/
+  view_text.py (mission_lines, select_mission, mission_progress, format_clock, playback_text unchanged, plus
+  slider_fraction and fraction_seconds as fractions); gui.py builds AppServices and calls start_configured()
+  and puts packages/wxhud/src on sys.path when not frozen, closing services then captures after the main
+  loop; tools/build.py adds --paths packages/wxhud/src. The reviewer's arbiters test_app_services.py (118),
+  test_view_text.py (33) and test_build.py print FAILURES: none; both full suites (19 app files, 46 wxhud
+  files) stay green; the lead's agent_app_services.py (32 checks) pins the edges the tests leave out.
+  Judgement calls recorded: main_frame.py keeps its integer slider_value/slider_seconds until Task 6 and
+  re-exports the moved helpers; start_configured reads the bare switch keys, which the template ships, so
+  the shipped defaults are unchanged; the overlay is fed whenever it runs, independent of the group and
+  Game.log switches (the reviewer's choice).
+
 ## 2026-12-20 — Fourth review of the Table (94fa5b0 + 032c76e): items 284–290
 
 Moved from `review-inbox.md` (gitignored) when taken. Commits carry no item
