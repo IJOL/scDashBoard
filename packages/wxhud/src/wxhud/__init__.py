@@ -1,8 +1,9 @@
 """wxhud: the scDashBoard drawn toolkit.
 
-The overlay's visual language as wx widgets. Task 1 of the wxhud core plan
-provides the package, the theme, the painter and offscreen rendering; the
-widget tree, the surface and the window adapter come with the later tasks.
+The overlay's visual language as wx widgets. The package provides the theme,
+the painter and offscreen rendering, the widget tree and the surface, the
+stacks and the scroll view, the widgets and the containers, and the window
+adapter.
 """
 
 from .containers import Section, Tabs

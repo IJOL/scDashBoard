@@ -5,8 +5,10 @@ cyan accents, small uppercase labels, the overlay palette) as wxPython
 widgets, so the main window never looks like a last-century Windows dialog.
 
 Piece 2 of the design in `docs/superpowers/specs/2026-12-19-piece2-wxhud-design.md`.
-This is task 1 of the plan `docs/superpowers/plans/2026-12-19-wxhud-core.md`:
-the package, the theme, the painter and offscreen rendering.
+The plan `docs/superpowers/plans/2026-12-19-wxhud-core.md` builds it in six
+tasks; the package provides the theme, the painter and offscreen rendering,
+the widget tree and the surface, the stacks and the scroll view, the widgets
+and the containers, and the window adapter.
 
 ## Layout
 
@@ -16,9 +18,35 @@ packages/wxhud/
   src/wxhud/
     theme.py            the palette, fonts and metrics in one place
     painter.py          the drawing vocabulary on a wx.GraphicsContext
-    testing.py          headless helpers: offscreen render, pixel reads
+    events.py           the synthetic mouse and key events
+    widget.py           the widget base class: rect, children, input hooks
+    surface.py          the widget tree: layout, hit-testing, focus, invalidation
+    layout.py           the stacks (Column, Row) and the Spacer
+    scroll.py           the vertical scroll view
+    widgets.py          the simple widgets (the list below)
+    containers.py       Tabs and Section
+    window.py           SurfaceWindow, the wx window adapter
+    testing.py          headless helpers: offscreen render, pixel reads, input
+  examples/
+    gallery.py          every widget of the toolkit in one framed window
   tests/                plain-script tests, headless, never show a window
 ```
+
+## The widgets
+
+- `Label` — text, fitted to its room with an ellipsis.
+- `Note` — a small green inline note ("✓ saved"); `show()` and `hide()`, the
+  timing stays with the caller.
+- `StatusDot` — one dot: ok, warn, error, busy or off.
+- `Bar` — a small value bar, 0..1 (hull, health).
+- `Button` — normal, primary or danger; click, Space and Enter call back.
+- `Toggle` — a switch; click and Space flip it.
+- `Segmented` — a segmented choice; click and Left/Right select.
+- `Tabs` — a header row of upper-case labels above the selected page.
+- `Section` — a titled separator with a collapsible ADVANCED part.
+- `Column`, `Row` — the stacks; `Spacer` — fixed empty space between widgets.
+- `ScrollView` — a vertical scroll view: wheel, thumb drag, track click.
+- `SurfaceWindow` — the wx window that hosts and paints a widget tree (below).
 
 ## Running the tests
 
@@ -26,10 +54,19 @@ From the repository root, with the project virtual environment:
 
 ```text
 .venv\Scripts\python.exe -B packages\wxhud\tests\test_theme_painter.py
+.venv\Scripts\python.exe -B packages\wxhud\tests\test_painter_contract.py
+.venv\Scripts\python.exe -B packages\wxhud\tests\test_surface.py
+.venv\Scripts\python.exe -B packages\wxhud\tests\test_layout_scroll.py
+.venv\Scripts\python.exe -B packages\wxhud\tests\test_widgets.py
+.venv\Scripts\python.exe -B packages\wxhud\tests\test_containers.py
+.venv\Scripts\python.exe -B packages\wxhud\tests\test_window.py
+.venv\Scripts\python.exe -B packages\wxhud\tests\agent_window.py
+.venv\Scripts\python.exe -B packages\wxhud\tests\agent_final.py
+.venv\Scripts\python.exe -B packages\wxhud\tests\test_final_review.py
 ```
 
-Each test inserts `packages/wxhud/src` on `sys.path`; there is no install in
-this plan (the editable install and CI come with plan 4 of the five).
+Each test inserts `packages/wxhud/src` on `sys.path`, so no install is needed
+to run them; the app's editable install and CI come with plan 4 of the five.
 
 ## The window and the gallery
 
