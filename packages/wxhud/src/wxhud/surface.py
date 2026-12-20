@@ -28,6 +28,11 @@ class Surface:
         self._hovered = None
         self._captured = None
         self._focused = None
+        # the widget whose on_focus(True) has not run yet, and the count of
+        # _set_focused calls: a nested call during a blur decides whether
+        # this call's gain hook still runs (items 214, 233, 236)
+        self._gain_pending = None
+        self._focus_gen = 0
         self.dirty = None
         self._paint_region = None
         # an optional host hook for a key no widget in the focus chain took
@@ -127,6 +132,12 @@ class Surface:
                     first_error.add_note(
                         "".join(traceback.format_exception(type(error), error,
                                                            error.__traceback__)))
+            except BaseException as error:  # noqa: BLE001 - item 235: keep it with the kept error
+                if first_error is not None:
+                    error.add_note(
+                        "".join(traceback.format_exception(type(first_error), first_error,
+                                                           first_error.__traceback__)))
+                raise
             if first_error is not None:
                 raise first_error
         elif target is not None:
@@ -236,26 +247,37 @@ class Surface:
         if old is widget:
             return
         # every state first, the hooks last: a raising on_focus leaves no
-        # focus half-updated. The blur hook runs first, the intended
-        # widget's flag and hook in the finally: when the blur commit moves
-        # the focus elsewhere, the interrupted widget — never focused —
-        # gets no focus hook at all (items 212, 214)
-        had_focus = old is not None and old.focused
+        # focus half-updated. The flags go up front, so a raising (even a
+        # KeyboardInterrupt) blur leaves them consistent (item 235); the
+        # lose hook runs only for a widget that really had the focus — one
+        # whose gain is still pending, an interrupted focus or a state
+        # change mid-blur, never loses (items 214, 233); and the gain hook
+        # runs only when no nested _set_focused ran during this call's
+        # blur — a blur commit that refocused, even back here, already
+        # decided this widget's hooks (item 236, and 214's main route)
+        was_focused = old is not None and old.focused
+        lose = was_focused and self._gain_pending is not old
         self._focused = widget
         if old is not None:
             old.focused = False
+        if widget is not None:
+            widget.focused = True
+        self._gain_pending = widget
+        self._focus_gen += 1
+        gen = self._focus_gen
         first_error = None
         try:
-            if old is not None and had_focus:
+            if lose:
                 old.on_focus(False)
-        except Exception as error:  # noqa: BLE001 - re-raised after the finally body
+        except Exception as error:  # noqa: BLE001 - re-raised after the gain body
             first_error = error
         try:
-            # the new widget's hook and its scroll-into-view run even when
-            # the blur raised — but only while this widget still holds the
-            # focus: the blur commit may have moved it elsewhere
-            if self._focused is widget and widget is not None:
-                widget.focused = True
+            # the gain hook and the scroll-into-view run even when the blur
+            # raised — but only while this call's generation is the current
+            # one and the widget still holds the focus
+            if (gen == self._focus_gen and self._focused is widget
+                    and widget is not None):
+                self._gain_pending = None
                 widget.on_focus(True)
                 # A scroll view ancestor brings the focused widget into view,
                 # as little as possible; the widget says which rect via
@@ -278,6 +300,12 @@ class Surface:
                 first_error.add_note(
                     "".join(traceback.format_exception(type(error), error,
                                                        error.__traceback__)))
+        except BaseException as error:  # noqa: BLE001 - item 235: keep it with the kept error
+            if first_error is not None:
+                error.add_note(
+                    "".join(traceback.format_exception(type(first_error), first_error,
+                                                       first_error.__traceback__)))
+            raise
         if first_error is not None:
             raise first_error
 
@@ -320,6 +348,7 @@ class Surface:
                 continue
             if (current is widget or is_ancestor(widget, current)
                     or not current.is_shown() or not current.is_active()):
+                was_focused = name == "focused" and current.focused
                 setattr(self, "_" + name, None)
                 if name == "hovered":
                     current.hovered = False
@@ -327,10 +356,10 @@ class Surface:
                     current.pressed = False
                 else:
                     current.focused = False
-                dropped.append((name, current))
+                dropped.append((name, current, was_focused))
         first_error = None
         others = []
-        for name, current in dropped:
+        for name, current, was_focused in dropped:
             # each hook in its own try: a raising one must not skip the
             # others; every error is kept — the first is re-raised, the
             # others attached as notes (item 210)
@@ -343,7 +372,10 @@ class Surface:
                     if lost is not None:
                         lost()
                 elif name == "focused":
-                    current.on_focus(False)
+                    # a widget whose gain never ran — its gain still
+                    # pending, an interrupted focus — never loses (item 233)
+                    if was_focused and self._gain_pending is not current:
+                        current.on_focus(False)
             except Exception as error:  # noqa: BLE001 - re-raised below
                 if first_error is None:
                     first_error = error

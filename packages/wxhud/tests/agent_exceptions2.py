@@ -242,13 +242,24 @@ def tabs_first_page_raises():
     s.resize(300, 120)
     s.focus(field)
     type_text(s, "Y")  # a change, so the hide commits and raises
+    # 234: the relayout a set_visible triggers re-applies every page's
+    # visibility, so the end state alone does not pin the fix — record the
+    # calls select makes itself
+    calls = []
+    real_p1, real_p2 = page1.set_visible, page2.set_visible
+    page1.set_visible = lambda v: (calls.append(("one", v)), real_p1(v))[1]
+    page2.set_visible = lambda v: (calls.append(("two", v)), real_p2(v))[1]
     error = None
     try:
         tabs.select(1)
     except ValueError as exc:
         error = exc
+    finally:
+        page1.set_visible, page2.set_visible = real_p1, real_p2
     check("213: the raising hide propagates", isinstance(error, ValueError), error)
-    check("... every page still got its set_visible: page two shown, page one hidden",
+    check("... select showed the later page itself (item 234: the relayout "
+          "would show it either way)", ("two", True) in calls, calls)
+    check("... every page still ended where it should: page two shown, page one hidden",
           page2.visible and not page1.visible, (page1.visible, page2.visible))
     check("... and on_change fired", changes == [1], changes)
 
@@ -275,9 +286,12 @@ def blur_moves_focus():
     check("... it is not flagged focused", not b.focused, b.focused)
     check("... and the refocused widget holds the focus", s.focused is c, s.focused)
 
-    # D3: starting a rename while the focused field's commit sends the
-    # focus elsewhere: the rename field gets no hooks, the rename stays
-    table = Table([TableColumn("Name")], rows=[("k1", ["one"])], on_rename=None)
+    # D3 (item 232 inverts 214's outcome): starting a rename while the
+    # focused field's commit sends the focus elsewhere ends the rename —
+    # a field that never got the focus would stay open with no keyboard
+    from wxhud import table as table_module
+    rows = [("k0", ["zero"]), ("k1", ["one"]), ("k2", ["two"])]
+    table = Table([TableColumn("Name")], rows=rows, on_rename=None)
     a2 = TextField("alpha", on_commit=refocus)
     c2 = Button("C2")
     s2 = Surface(Board((table, 10, 10, 200, 80), (a2, 10, 100, 120, 22),
@@ -287,12 +301,150 @@ def blur_moves_focus():
     holder["c"] = c2
     s2.focus(a2)
     type_text(s2, "X")
-    table.start_rename("k1")
-    field = table._rename_field
-    check("214 (D3): the rename stays — the rename field gets no hooks",
-          table.renaming == "k1", table.renaming)
-    check("... the rename field is not flagged focused", not field.focused, field.focused)
+    hook_log = []
+    real_rename_on_focus = table_module._RenameField.on_focus
+
+    def recording_on_focus(self, gained):
+        hook_log.append(gained)
+        return real_rename_on_focus(self, gained)
+
+    table_module._RenameField.on_focus = recording_on_focus
+    try:
+        table.start_rename("k1")
+    finally:
+        table_module._RenameField.on_focus = real_rename_on_focus
+    check("232 (D3): the rename ends — the field never got the focus",
+          table.renaming is None, table.renaming)
+    check("... the field got no focus hook", hook_log == [], hook_log)
+    check("... no field is left in the tree",
+          not any(isinstance(c, table_module._RenameField) for c in table.children),
+          [type(c).__name__ for c in table.children])
     check("... and the refocused widget holds the focus", s2.focused is c2, s2.focused)
+    # the keyboard works again: a click on a row gives the table the focus,
+    # and Up moves the selection (the invisible rename field used to
+    # swallow it)
+    s2.dispatch_mouse(MouseEvent("move", 50.0, 84.0))  # over row k2
+    s2.dispatch_mouse(MouseEvent("down", 50.0, 84.0))
+    s2.dispatch_mouse(MouseEvent("up", 50.0, 84.0))
+    check("... a click on a row still selects it", table._selected == "k2", table._selected)
+    s2.dispatch_key(KeyEvent("up"))
+    check("... and Up then moves the selection", table._selected == "k1", table._selected)
+
+
+# 233. A dropped focus never loses what it never gained ----------------------------------
+def dropped_focus_no_lose():
+    for action in ("disable", "hide", "remove"):
+        holder = {}
+
+        def act(text, action=action):
+            if action == "disable":
+                holder["b"].set_enabled(False)
+            elif action == "hide":
+                holder["b"].set_visible(False)
+            else:
+                holder["root"].remove(holder["b"])
+
+        a = TextField("alpha", on_commit=act)
+        b = Recorder("bravo")
+        board = Board((a, 10, 10, 120, 22), (b, 10, 50, 120, 22))
+        holder["b"] = b
+        holder["root"] = board
+        s = Surface(board)
+        s.resize(300, 120)
+        s.focus(a)
+        type_text(s, "X")
+        s.focus(b)  # the blur commits and drops b: b never gains, never loses
+        check(f"233 ({action}): the dropped intended widget gets no focus hooks",
+              b.focus_calls == [], b.focus_calls)
+
+
+# 235. KeyboardInterrupt side effects -------------------------------------------------------
+def keyboard_interrupt_paths():
+    # (a) a KI in the blur: the state stays consistent, and the interrupted
+    # widget never loses what it never gained
+    class BlurKi(TextField):
+        def on_focus(self, gained):
+            if not gained:
+                raise KeyboardInterrupt("blur interrupted")
+            super().on_focus(gained)
+
+    a = BlurKi("alpha")
+    b = Recorder("bravo")
+    c = Button("C")
+    s = Surface(Board((a, 10, 10, 120, 22), (b, 10, 50, 120, 22), (c, 10, 90, 60, 22)))
+    s.resize(300, 140)
+    s.focus(a)
+    error = None
+    try:
+        s.focus(b)  # the blur raises KeyboardInterrupt
+    except KeyboardInterrupt as exc:
+        error = exc
+    check("235a: the KeyboardInterrupt propagates", isinstance(error, KeyboardInterrupt), error)
+    check("... the state stays consistent: the surface and the flag agree",
+          s.focused is b and b.focused, (s.focused, b.focused))
+    s.focus(c)  # moving on: b never loses what it never gained
+    check("... and the interrupted widget never loses what it never gained",
+          b.focus_calls == [], b.focus_calls)
+
+    # (b) a kept error travels with a following BaseException
+    class GainKi(TextField):
+        def on_focus(self, gained):
+            if gained:
+                raise KeyboardInterrupt("gain interrupted")
+            super().on_focus(gained)
+
+    a2 = TextField("alpha", on_commit=boom("A lose"))
+    b2 = GainKi("bravo")
+    s2 = Surface(Board((a2, 10, 10, 120, 22), (b2, 10, 50, 120, 22)))
+    s2.resize(300, 120)
+    s2.focus(a2)
+    type_text(s2, "X")  # the blur commit raises "A lose" — kept
+    error = None
+    try:
+        s2.focus(b2)  # the gain raises KeyboardInterrupt: the kept error goes with it
+    except KeyboardInterrupt as exc:
+        error = exc
+    check("235b: the KeyboardInterrupt propagates", isinstance(error, KeyboardInterrupt), error)
+    notes = tuple(getattr(error, "__notes__", ()) or ())
+    check("... the kept blur error travels with it",
+          any("A lose" in note for note in notes), notes)
+
+
+# 236. A blur commit refocusing the intended widget gives one gain ---------------------------
+def single_gain_on_refocus():
+    holder = {}
+
+    def blur_refocus(text):
+        # the commit drops the focus and takes it back to the intended
+        # widget: the gain must run exactly once, with no lose between
+        holder["s"].focus(None)
+        holder["s"].focus(holder["b"])
+
+    a = TextField("alpha", on_commit=blur_refocus)
+    b = Recorder("bravo")
+    holder["s"] = s = Surface(Board((a, 10, 10, 120, 22), (b, 10, 50, 120, 22)))
+    holder["b"] = b
+    s.resize(300, 120)
+    s.focus(a)
+    type_text(s, "X")
+    s.focus(b)  # a's blur commit refocuses b mid-way
+    check("236: the intended widget gains exactly once, with no lose between",
+          b.focus_calls == [True], b.focus_calls)
+
+    # the direct variant: the commit refocuses b without dropping it first
+    def blur_direct(text):
+        holder["s"].focus(holder["b"])
+
+    a2 = TextField("alpha", on_commit=blur_direct)
+    b2 = Recorder("bravo")
+    holder["s"] = s2 = Surface(Board((a2, 10, 10, 120, 22), (b2, 10, 50, 120, 22)))
+    holder["b"] = b2
+    s2.resize(300, 120)
+    s2.focus(a2)
+    type_text(s2, "X")
+    s2.focus(b2)
+    check("... and the direct refocus gains exactly once too",
+          b2.focus_calls == [True], b2.focus_calls)
 
 
 # 215. A press whose blur commit hides the clicked widget ---------------------------------
@@ -359,6 +511,9 @@ section("213 the tabs' raising hide", tabs_first_page_raises)
 section("214 the blur that moves the focus", blur_moves_focus)
 section("215 the press on a dropped capture", press_on_dropped_capture)
 section("216 the glyph box cache", glyph_box_cached)
+section("233 the dropped focus", dropped_focus_no_lose)
+section("235 the KeyboardInterrupt paths", keyboard_interrupt_paths)
+section("236 the single gain", single_gain_on_refocus)
 
 print()
 if failures:
