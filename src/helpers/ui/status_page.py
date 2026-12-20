@@ -33,6 +33,7 @@ from ..core.game_env import GameEnvironment
 from ..overlay.panel import STATUS_COLORS, participant_shard_color
 from ..overlay.panel import tags as overlay_tags
 from ..overlay.state import EVENT_KINDS, EVENT_TEXT, Tracker, short_shard
+from .hud_parts import FixedLabel
 from .view_text import mission_lines, mission_progress, select_mission
 
 MAX_EVENTS = 6
@@ -52,17 +53,6 @@ class PowerRow:
     name: Label
     line: Label
     switch: Toggle
-
-
-class _FixedLabel(Label):
-    """A Label measured at a fixed width, so a column of them lines up."""
-
-    def __init__(self, text, width, **kwargs):
-        super().__init__(text, **kwargs)
-        self._width = float(width)
-
-    def measure(self, painter, width):
-        return (self._width, super().measure(painter, width)[1])
 
 
 def _error_text(status):
@@ -126,7 +116,7 @@ class StatusPage:
         for part in PARTS:
             row = PowerRow(
                 dot=StatusDot("off"),
-                name=_FixedLabel(PART_NAMES[part], 84, weight=700, upper=True),
+                name=FixedLabel(PART_NAMES[part], 84, weight=700, upper=True),
                 line=Label("", color=T.dim),
                 switch=Toggle(bool(self._config.get(SWITCH_KEYS[part], False)),
                               on_change=lambda on, part=part: self._flip(part, on)),
@@ -151,7 +141,7 @@ class StatusPage:
         return Section(
             "ME",
             Row(self.ship, self.motion, gap=12, align="center"),
-            Row(_FixedLabel("HULL", 44, color=T.dim, weight=700), self.hull, self.hull_text,
+            Row(FixedLabel("HULL", 44, color=T.dim, weight=700), self.hull, self.hull_text,
                 gap=8, align="center"),
             Row(self.location, self.shard, gap=12, align="center"),
             Row(self.tag_armistice, self.tag_crime, self.tag_missile, self.tag_replay, gap=12),

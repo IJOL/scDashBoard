@@ -1,0 +1,362 @@
+"""The SETTINGS page: the tab generated from the template and the schema.
+
+Every template setting gets the control its kind asks for, in the section of
+its template group, the rare ones under ADVANCED (settings_model and
+settings_schema decide all of that). The user never edits config.json by
+hand.
+
+A change is saved at once through the config and applied live. A switch
+goes through AppServices.set_enabled, which saves it and starts or stops the
+part. Any other key restarts the part that reads it when that part runs:
+overlay, group, Game.log or telemetry, and both telemetry and Game.log for a
+game key. Text fields save on Enter or focus loss, never per keystroke.
+
+A value parse_value refuses is not saved. Its error shows under the field,
+and Escape or focus loss brings the saved value back: Escape also hides the
+error, focus loss keeps it to say why the text went back. A setting the
+group decides is shown with a lock, never edited.
+"""
+
+import json
+import logging
+from dataclasses import dataclass, replace
+
+from wxhud import Label, Note, PathField, Section, Segmented, TextField, Toggle
+from wxhud.layout import Column, Row
+from wxhud.scroll import ScrollView
+from wxhud.theme import DEFAULT_THEME as T
+
+from ..core.app_services import SWITCH_KEYS
+from ..core.config_utils import TEMPLATE_PATH
+from .hud_parts import FixedLabel, LockGlyph
+from .settings_model import build_sections, environment_choices, parse_value
+from .settings_schema import APPLICATION
+
+log = logging.getLogger(__name__)
+
+LABEL_W = 190
+LOCKED_HELP = "Set for the whole group"
+SAVED = "\u2713 saved"
+READS = "Reads the game's telemetry on this PC and its Game.log."
+SENDS = ("Sends to the group your ship, status, hull, mission, location, shard and tags, "
+         "only while the group switch is on.")
+SWITCH_PARTS = {key: part for part, key in SWITCH_KEYS.items()}
+# The parts a key's template group restarts when they run.
+RESTARTS = {
+    "overlay": ("overlay",),
+    "realtime": ("realtime",),
+    "gamelog": ("gamelog",),
+    "telemetry": ("telemetry",),
+    "game": ("telemetry", "gamelog"),
+}
+
+
+@dataclass
+class SettingRow:
+    """One setting on the page: its control (a Label when it is locked), the
+    error line under it, the saved note beside it and the row's widget."""
+    key: str
+    control: object
+    error: Label
+    note: Note
+    widget: object
+
+
+class _SettingField(TextField):
+    """A TextField whose commits go through the page's check. A refused value
+    stays on screen until Escape or focus loss, which bring the saved value
+    back. It is the extension wxhud's own rename field uses: on_key and
+    on_focus overridden, the field's commit rules kept."""
+
+    def __init__(self, text, on_commit, on_revert, masked=False):
+        super().__init__(text, on_commit=on_commit, masked=masked)
+        self.saved = text
+        self._on_revert = on_revert
+
+    def on_key(self, event):
+        if event.key == "escape" and self.is_active():
+            self._revert(escaped=True)
+            return True
+        return super().on_key(event)
+
+    def on_focus(self, gained):
+        super().on_focus(gained)  # losing the focus commits the edit
+        if not gained and self.text != self.saved:
+            self._revert(escaped=False)  # the commit was refused
+
+    def _revert(self, escaped):
+        if self.text != self.saved or self.committed != self.saved:
+            self.set_text(self.saved)
+        self._on_revert(escaped)
+
+
+def _load_template():
+    try:
+        with open(TEMPLATE_PATH, encoding="utf-8") as handle:
+            data = json.load(handle)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        log.exception("could not read %s", TEMPLATE_PATH)
+        return {}
+
+
+def _display(value) -> str:
+    """A value as a field shows it."""
+    if value is None:
+        return ""
+    if isinstance(value, (list, dict)):
+        return json.dumps(value)
+    return str(value)
+
+
+def _index(choices, value):
+    """The choice that matches the value (any case), or 0 (AUTO)."""
+    wanted = str(value or "").lower()
+    for i, choice in enumerate(choices):
+        if str(choice).lower() == wanted:
+            return i
+    return 0
+
+
+class SettingsPage:
+    """The SETTINGS tab. `widget` is its wxhud root (a ScrollView); the window
+    calls refresh() when the tab is shown or the group's settings arrive, and
+    close() when the app quits. `choose_folder(current) -> str | None` picks
+    an install folder (None: the PathField's own folder dialog)."""
+
+    def __init__(self, config, services, version: str, choose_folder=None, template=None):
+        self._config = config
+        self._services = services
+        self._version = version
+        self._choose = choose_folder
+        self._template = template if template is not None else _load_template()
+        self._closed = False
+        self._last_note = None
+        self._settings = {}            # key -> the Setting shown
+        self._environment_slot = None  # the Row holding game.environment's Segmented
+        self.rows = {}
+        self.sections = {}
+        blocks = []
+        for group in build_sections(self._template, self._values()):
+            plain = [self._row(setting) for setting in group.settings]
+            advanced = [self._row(setting) for setting in group.advanced]
+            if group.title == APPLICATION:
+                plain = self._application_rows() + plain
+            block = Section(group.title, *plain, advanced=advanced)
+            self.sections[group.title] = block
+            blocks.append(block)
+        self.widget = ScrollView(Column(*blocks, padding=12, gap=10))
+
+    # -- building ------------------------------------------------------------------------
+
+    def _values(self):
+        """config.all() (nested), with the group's shared layer on top: all()
+        does not hold it, and a dotted key wins in build_sections' lookup."""
+        values = self._config.all()
+        shared = getattr(self._config, "shared_values", None)
+        if callable(shared):
+            values.update(shared())
+        return values
+
+    def _application_rows(self):
+        return [Label(f"scDashBoard v{self._version}", weight=700),
+                Label(READS, color=T.dim), Label(SENDS, color=T.dim)]
+
+    def _row(self, setting):
+        key = setting.key
+        self._settings[key] = setting
+        label = FixedLabel(setting.field.label, LABEL_W)
+        error = Label("", color=T.red, size=T.size_small)
+        error.visible = False
+        note = Note("")
+        if setting.locked:
+            control = Label(_display(setting.value), color=T.dim)
+            control.flex = 1
+            line = Row(label, LockGlyph(), control, gap=8, align="center")
+            help_text = LOCKED_HELP
+        else:
+            control = self._control(setting)
+            holder = control
+            if key == "game.environment":
+                holder = self._environment_slot = Row(control)
+            line = Row(label, holder, note, gap=10, align="center")
+            help_text = setting.field.help
+        children = [line]
+        if help_text:
+            children.append(Label(help_text, color=T.dim, size=T.size_small))
+        children.append(error)
+        widget = Column(*children, gap=2)
+        self.rows[key] = SettingRow(key, control, error, note, widget)
+        return widget
+
+    def _control(self, setting):
+        key, kind, value = setting.key, setting.field.kind, setting.value
+        if kind == "bool":
+            return Toggle(bool(value), on_change=lambda on, key=key: self._chosen(key, on))
+        if kind == "choice":
+            return self._segmented(setting)
+        if kind == "path":
+            control = PathField(_display(value), on_commit=lambda text, key=key: self._typed(key, text),
+                                choose=self._choose)
+        else:
+            control = _SettingField(_display(value), on_commit=lambda text, key=key: self._typed(key, text),
+                                    on_revert=lambda escaped, key=key: self._reverted(key, escaped),
+                                    masked=kind == "secret")
+        control.flex = 1
+        return control
+
+    def _segmented(self, setting):
+        choices = list(setting.field.choices)
+        return Segmented([str(choice).upper() for choice in choices], _index(choices, setting.value),
+                         on_change=lambda index, key=setting.key: self._picked(key, index))
+
+    # -- changes -----------------------------------------------------------------------------
+
+    def _chosen(self, key, value):
+        """A toggle flipped: saved at once."""
+        ok, parsed, message = parse_value(self._settings[key], value)
+        if ok:
+            self._save(key, parsed)
+        else:
+            self._show_error(key, message)
+
+    def _picked(self, key, index):
+        """A segment chosen: saved at once."""
+        choices = list(self._settings[key].field.choices)
+        if 0 <= index < len(choices):
+            self._chosen(key, choices[index])
+
+    def _typed(self, key, text):
+        """A text field committed (Enter or focus loss)."""
+        ok, parsed, message = parse_value(self._settings[key], text)
+        if not ok:
+            self._show_error(key, message)
+            return
+        self._save(key, parsed)
+        shown = _display(parsed)
+        control = self.rows[key].control
+        if isinstance(control, _SettingField):
+            control.saved = shown
+        if control_text(control) != shown:
+            control.set_text(shown)  # trimmed or normalised: the field shows what was saved
+
+    def _reverted(self, key, escaped):
+        if escaped:
+            self._hide_error(key)
+
+    def _save(self, key, value):
+        setting = self._settings[key]
+        setting.value = value
+        part = SWITCH_PARTS.get(key)
+        if part is not None:
+            self._services.set_enabled(part, value)  # saves the switch and applies it
+        else:
+            self._config.set(key, value)
+            self._restart(key)
+        self._hide_error(key)
+        self._show_saved(key)
+        if key.startswith("game.installs."):
+            self._sync_environment()
+
+    def _restart(self, key):
+        for part in RESTARTS.get(key.split(".", 1)[0], ()):
+            if self._services.running(part):
+                self._services.stop(part)
+                self._services.start(part)
+
+    def _show_saved(self, key):
+        note = self.rows[key].note
+        if self._last_note is not None and self._last_note is not note:
+            self._last_note.hide()
+        note.show(SAVED)
+        self._last_note = note
+
+    def _show_error(self, key, message):
+        error = self.rows[key].error
+        error.set_text(message)
+        error.set_visible(True)
+
+    def _hide_error(self, key):
+        error = self.rows[key].error
+        if error.visible or error.text:
+            error.set_text("")
+            error.set_visible(False)
+
+    # -- the environment choices ---------------------------------------------------------------
+
+    def _installs(self):
+        return {key.rsplit(".", 1)[1]: setting.value for key, setting in self._settings.items()
+                if key.startswith("game.installs.")}
+
+    def _sync_environment(self):
+        """The environment choices follow the install folders: when they
+        change, the Segmented is rebuilt with them."""
+        setting = self._settings.get("game.environment")
+        if setting is None:
+            return
+        choices = tuple(environment_choices(self._installs()))
+        if tuple(setting.field.choices) != choices:
+            setting.field = replace(setting.field, choices=choices)
+        self._show_choice(setting)
+
+    def _show_choice(self, setting):
+        row = self.rows[setting.key]
+        control = row.control
+        labels = [str(choice).upper() for choice in setting.field.choices]
+        if not isinstance(control, Segmented):
+            return  # locked: shown as text
+        if control.options == labels:
+            control.set_index(_index(setting.field.choices, setting.value))
+            return
+        fresh = self._segmented(setting)
+        slot = self._environment_slot
+        slot.remove(control)
+        slot.add(fresh)
+        row.control = fresh
+        if slot.surface is not None:  # add() lays nothing out: the tree changed
+            slot.surface.relayout()
+            slot.surface.invalidate()
+
+    # -- refresh and close ---------------------------------------------------------------------
+
+    def refresh(self):
+        """Read the values again (another part of the app, the tray or the
+        group may have changed them) and show them; a field being edited
+        keeps the user's text. Saves nothing."""
+        if self._closed:
+            return
+        for group in build_sections(self._template, self._values()):
+            for setting in list(group.settings) + list(group.advanced):
+                row = self.rows.get(setting.key)
+                if row is None:
+                    continue
+                self._settings[setting.key] = setting
+                self._show_value(row, setting)
+
+    def _show_value(self, row, setting):
+        control = row.control
+        shown = _display(setting.value)
+        if isinstance(control, Label):  # locked: the value as text
+            control.set_text(shown)
+        elif isinstance(control, Toggle):
+            control.set_value(bool(setting.value))
+        elif isinstance(control, Segmented):
+            self._show_choice(setting)
+        elif isinstance(control, PathField):
+            if not control.field.focused and (control.field.text != shown or control.field.committed != shown):
+                control.set_text(shown)
+        elif isinstance(control, _SettingField):
+            control.saved = shown
+            if not control.focused and (control.text != shown or control.committed != shown):
+                control.set_text(shown)
+
+    def close(self):
+        """The page holds no subscription; a second close() does nothing."""
+        self._closed = True
+
+
+def control_text(control):
+    """The text a field control shows (a PathField's own field)."""
+    if isinstance(control, PathField):
+        return control.field.text
+    return getattr(control, "text", "")

@@ -1,0 +1,467 @@
+r"""Tests for the SETTINGS page (helpers.ui.settings_page): the tab generated
+from the template and the schema, saved on change and applied live.
+
+Run from the project root:  .venv\Scripts\python.exe tests\test_settings_page.py
+
+Plan 4, Task 3. The page is built on a headless wxhud Surface and never
+shown. The config is a fake over a nested dict (as ConfigManager.all()
+gives it) that records every set() and never touches config.json; the
+services are a fake that records start, stop and set_enabled; the folder
+chooser is a fake, so no OS dialog ever opens. The template is the real
+src/config.json.template.
+"""
+
+import copy
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "packages" / "wxhud" / "src"))
+sys.path.insert(0, str(ROOT / "src"))
+
+failures = []
+
+
+def check(name, cond, detail=""):
+    line = ("OK   " if cond else "FAIL ") + name + (f"  [{detail}]" if detail else "")
+    print(line.encode("ascii", "backslashreplace").decode("ascii"))
+    if not cond:
+        failures.append(name)
+
+
+def finish():
+    print()
+    if failures:
+        print(f"FAILURES: {len(failures)}: " + ", ".join(failures))
+        sys.exit(1)
+    print("FAILURES: none")
+    sys.exit(0)
+
+
+def section(name, body):
+    """Run one group of checks; an unexpected exception is one FAIL line."""
+    try:
+        body()
+    except Exception as exc:  # reported, never a traceback
+        check(f"{name}: runs without an exception", False, f"{type(exc).__name__}: {exc}")
+
+
+import wx  # noqa: E402
+
+app = wx.App(False)
+wx.Log.SetActiveTarget(wx.LogStderr())  # a wx log error never becomes a message box
+
+from wxhud import Label, Note, PathField, Section, Segmented, TextField, Toggle  # noqa: E402
+from wxhud.scroll import ScrollView  # noqa: E402
+from wxhud.surface import Surface  # noqa: E402
+from wxhud.testing import click, press, shortcut, type_text  # noqa: E402
+from wxhud.theme import DEFAULT_THEME  # noqa: E402
+
+from helpers.core.app_services import SWITCH_KEYS  # noqa: E402
+from helpers.core.shared_config import SHARED_KEYS  # noqa: E402
+
+try:
+    from helpers.ui.settings_page import SettingsPage  # noqa: E402
+except ImportError as exc:
+    check("helpers.ui.settings_page imports", False, f"{type(exc).__name__}: {exc}")
+    finish()
+
+TEMPLATE = json.loads((ROOT / "src" / "config.json.template").read_text(encoding="utf-8"))
+TITLES = ["APPLICATION", "GAME", "OVERLAY", "TELEMETRY AND GAME.LOG", "GROUP (REALTIME)"]
+EDITABLE = (TextField, Toggle, Segmented, PathField)
+ADVANCED = ("overlay.refresh_hz", "telemetry.target", "telemetry.passphrase_env", "gamelog.poll_interval_s")
+
+
+def leaves(tree, prefix=""):
+    out = {}
+    for name, value in tree.items():
+        key = prefix + name
+        if isinstance(value, dict):
+            out.update(leaves(value, key + "."))
+        else:
+            out[key] = value
+    return out
+
+
+# -- fakes --------------------------------------------------------------------------
+
+class FakeConfig:
+    """ConfigManager's get/set/all/shared_values over a nested dict; records
+    every set() and never touches config.json."""
+
+    def __init__(self, values, shared=None):
+        self.values = copy.deepcopy(values)
+        self.shared = dict(shared or {})
+        self.sets = []
+
+    def get(self, key, default=None):
+        if key in self.shared:
+            return self.shared[key]
+        node = self.values
+        for part in key.split("."):
+            if not isinstance(node, dict) or part not in node:
+                return default
+            node = node[part]
+        return node
+
+    def set(self, key, value, save=True):
+        self.sets.append((key, value))
+        node = self.values
+        *parents, last = key.split(".")
+        for part in parents:
+            node = node.setdefault(part, {})
+        node[last] = copy.deepcopy(value)
+
+    def all(self):
+        return copy.deepcopy(self.values)
+
+    def shared_values(self):
+        return dict(self.shared)
+
+
+class FakeServices:
+    """AppServices' start/stop/running/set_enabled, recorded. set_enabled
+    saves the switch key itself, as AppServices does."""
+
+    def __init__(self, config, running=()):
+        self.config = config
+        self.on = set(running)
+        self.calls = []
+
+    def running(self, part):
+        return part in self.on
+
+    def start(self, part):
+        self.calls.append(("start", part))
+        self.on.add(part)
+
+    def stop(self, part):
+        self.calls.append(("stop", part))
+        self.on.discard(part)
+
+    def set_enabled(self, part, on):
+        self.calls.append(("set_enabled", part, bool(on)))
+        self.config.set(SWITCH_KEYS[part], bool(on))
+        if on:
+            self.on.add(part)
+        else:
+            self.on.discard(part)
+
+
+class Env:
+    def __init__(self, running=("telemetry", "overlay"), shared=None):
+        self.config = FakeConfig(TEMPLATE, shared)
+        self.services = FakeServices(self.config, running)
+        self.chosen = []
+        self.answer = [None]
+        self.page = SettingsPage(self.config, self.services, "1.2.3", choose_folder=self._choose)
+        self.surface = Surface(self.page.widget)
+        self.surface.resize(900, 3200)
+
+    def _choose(self, current):
+        self.chosen.append(current)
+        return self.answer[0]
+
+    def row(self, key):
+        return self.page.rows[key]
+
+    def expand(self, title):
+        sec = self.page.sections[title]
+        if not sec.expanded:
+            sec._toggle()
+
+    def edit(self, field, text, enter=True):
+        """Click into a text field (which selects all), type `text`, press Enter."""
+        click(self.surface, *centre(field))
+        shortcut(self.surface, "a", "ctrl")  # select all, focused before or not
+        type_text(self.surface, text)
+        if enter:
+            press(self.surface, "enter")
+
+
+def centre(widget):
+    x, y, w, h = widget.rect
+    return x + w / 2, y + h / 2
+
+
+def walk(widget):
+    out, stack = [], [widget]
+    while stack:
+        node = stack.pop()
+        out.append(node)
+        stack.extend(reversed(node.children))
+    return out
+
+
+def texts(widget):
+    return [node.text for node in walk(widget)
+            if isinstance(getattr(node, "text", None), str) and node.text]
+
+
+def field_of(row):
+    """The TextField a row edits (a PathField's own field)."""
+    control = row.control
+    return control.field if isinstance(control, PathField) else control
+
+
+def click_option(surface, seg, label):
+    index = seg.options.index(label)
+    edges = seg._bounds(DEFAULT_THEME)
+    x, y, w, h = seg.rect
+    click(surface, (edges[index] + edges[index + 1]) / 2, y + h / 2)
+
+
+def shown_error(row):
+    return row.error.text if row.error.visible else ""
+
+
+# 1. The tab is generated from the template -------------------------------------------
+
+def build_checks():
+    env = Env()
+    page = env.page
+    check("widget is a wxhud ScrollView", isinstance(page.widget, ScrollView), type(page.widget).__name__)
+    titles = [node.title for node in walk(page.widget) if isinstance(node, Section)]
+    check("one Section per settings section, in order", titles == TITLES, titles)
+    check("page.sections names the five Sections", list(page.sections) == TITLES, list(page.sections))
+    application = texts(page.sections["APPLICATION"])
+    check("APPLICATION shows the version", any("1.2.3" in t for t in application), application)
+    check("APPLICATION says what the app reads (telemetry on this PC, the Game.log)",
+          any("telemetry" in t.lower() and "Game.log" in t for t in application), application)
+    check("APPLICATION says what it sends to the group, only while the group switch is on",
+          any(all(word in t for word in ("ship", "status", "hull", "mission", "location", "shard", "tags"))
+              and "group switch" in t for t in application), application)
+    expected = set(leaves(TEMPLATE))
+    check("every template setting has a row", set(page.rows) == expected,
+          f"missing {sorted(expected - set(page.rows))}; extra {sorted(set(page.rows) - expected)}")
+
+    def kind_of(key):
+        return type(env.row(key).control).__name__
+
+    bools = ("overlay.enabled", "overlay.compact", "telemetry.auto_connect", "gamelog.enabled", "realtime.enabled")
+    check("bool settings are Toggles showing the value",
+          all(isinstance(env.row(k).control, Toggle) and env.row(k).control.value == env.config.get(k)
+              for k in bools), {k: kind_of(k) for k in bools})
+    environment = env.row("game.environment").control
+    check("game.environment is a Segmented, upper case, auto plus the installed channels",
+          isinstance(environment, Segmented) and environment.options == ["AUTO", "LIVE", "PTU"]
+          and environment.index == 0, (kind_of("game.environment"), getattr(environment, "options", None)))
+    installs = [f"game.installs.{name}" for name in ("LIVE", "PTU", "EPTU", "TECH-PREVIEW", "HOTFIX")]
+    check("each install is a PathField", all(isinstance(env.row(k).control, PathField) for k in installs),
+          {k: kind_of(k) for k in installs})
+    check("the LIVE folder shows the template's value",
+          field_of(env.row("game.installs.LIVE")).text == TEMPLATE["game"]["installs"]["LIVE"])
+    key = env.row("realtime.supabase_key").control
+    check("the Supabase key is a masked TextField", isinstance(key, TextField) and key.masked is True,
+          kind_of("realtime.supabase_key"))
+    plain = ("overlay.position", "telemetry.target", "telemetry.passphrase_env", "realtime.username",
+             "realtime.supabase_url", "overlay.refresh_hz", "gamelog.poll_interval_s")
+    check("text, int and float settings are plain TextFields",
+          all(isinstance(env.row(k).control, TextField) and not env.row(k).control.masked for k in plain),
+          {k: kind_of(k) for k in plain})
+    check("numbers show as text", (env.row("overlay.refresh_hz").control.text,
+                                   env.row("gamelog.poll_interval_s").control.text) == ("10", "0.5"),
+          (env.row("overlay.refresh_hz").control.text, env.row("gamelog.poll_interval_s").control.text))
+    for shared in SHARED_KEYS:
+        row = env.row(shared)
+        editable = [type(node).__name__ for node in walk(row.widget) if isinstance(node, EDITABLE)]
+        check(f"{shared} is locked: no editable control, 'Set for the whole group'",
+              not editable and "Set for the whole group" in texts(row.widget), (editable, texts(row.widget)))
+    check("advanced settings start hidden", all(not env.row(k).widget.visible for k in ADVANCED),
+          {k: env.row(k).widget.visible for k in ADVANCED})
+    env.expand("OVERLAY")
+    env.expand("TELEMETRY AND GAME.LOG")
+    check("ADVANCED shows them", all(env.row(k).widget.visible for k in ADVANCED),
+          {k: env.row(k).widget.visible for k in ADVANCED})
+
+
+# 2. Toggles save at once ---------------------------------------------------------------
+
+def toggle_checks():
+    env = Env()
+    click(env.surface, *centre(env.row("overlay.enabled").control))
+    check("a switch goes through set_enabled once", env.services.calls == [("set_enabled", "overlay", False)],
+          env.services.calls)
+    check("the switch key is saved once, by set_enabled", env.config.sets == [("overlay.enabled", False)],
+          env.config.sets)
+    check("the row says it saved", "saved" in env.row("overlay.enabled").note.text, env.row("overlay.enabled").note.text)
+
+    other = Env()
+    click(other.surface, *centre(other.row("overlay.compact").control))
+    check("another bool is saved at once", other.config.sets == [("overlay.compact", True)], other.config.sets)
+    check("an overlay key restarts the running overlay (stop, then start)",
+          other.services.calls == [("stop", "overlay"), ("start", "overlay")], other.services.calls)
+
+
+# 3. Text fields save on Enter or blur, never per keystroke -------------------------------
+
+def number_checks():
+    env = Env()
+    env.expand("OVERLAY")
+    row = env.row("overlay.refresh_hz")
+    env.edit(row.control, "17", enter=False)
+    check("typing alone saves nothing", env.config.sets == [], env.config.sets)
+    press(env.surface, "enter")
+    check("Enter saves the parsed int once", env.config.sets == [("overlay.refresh_hz", 17)]
+          and type(env.config.sets[0][1]) is int if env.config.sets else False, env.config.sets)
+    check("and restarts the running overlay", env.services.calls == [("stop", "overlay"), ("start", "overlay")],
+          env.services.calls)
+    check("the field shows the saved value and no error", (row.control.text, shown_error(row)) == ("17", ""),
+          (row.control.text, shown_error(row)))
+    check("the row says it saved", "saved" in row.note.text, row.note.text)
+    press(env.surface, "enter")
+    check("a second Enter with nothing changed saves nothing", len(env.config.sets) == 1, env.config.sets)
+
+
+def refused_checks():
+    env = Env()
+    env.expand("OVERLAY")
+    row = env.row("overlay.refresh_hz")
+    env.edit(row.control, "abc")
+    check("letters are not saved", env.config.sets == [], env.config.sets)
+    check("the error shows under the field", bool(shown_error(row)), shown_error(row))
+    check("the typed text stays until Escape or blur", row.control.text == "abc", row.control.text)
+    press(env.surface, "escape")
+    check("Escape brings the saved value back and hides the error", (row.control.text, shown_error(row)) == ("10", ""),
+          (row.control.text, shown_error(row)))
+    env.edit(row.control, "99")
+    check("a number past the range is refused", env.config.sets == [], env.config.sets)
+    check("the error names the range", "1" in shown_error(row) and "30" in shown_error(row), shown_error(row))
+    env.surface.focus(None)
+    check("focus loss brings the saved value back", row.control.text == "10", row.control.text)
+    check("and the error stays, to say why", bool(shown_error(row)), shown_error(row))
+    check("still nothing saved", env.config.sets == [], env.config.sets)
+    env.edit(row.control, "20")
+    check("a good value after a refused one saves and clears the error",
+          env.config.sets == [("overlay.refresh_hz", 20)] and shown_error(row) == "", (env.config.sets, shown_error(row)))
+
+
+def text_checks():
+    env = Env()
+    row = env.row("overlay.position")
+    env.edit(row.control, "100,200")
+    check("a text setting saves on Enter", env.config.sets == [("overlay.position", "100,200")], env.config.sets)
+    check("an overlay key restarts the running overlay", env.services.calls == [("stop", "overlay"), ("start", "overlay")],
+          env.services.calls)
+    env.edit(row.control, "  auto  ")
+    check("text is saved trimmed and shown trimmed",
+          env.config.sets[-1:] == [("overlay.position", "auto")] and row.control.text == "auto",
+          (env.config.sets, row.control.text))
+    stopped = Env(running=("telemetry",))
+    stopped.edit(stopped.row("overlay.position").control, "5,5")
+    check("an overlay key leaves a stopped overlay stopped", stopped.services.calls == [], stopped.services.calls)
+    env.edit(env.row("realtime.username").control, "Nacho_Ortega", enter=False)
+    env.surface.focus(None)
+    check("focus loss saves an edited text field", env.config.sets[-1:] == [("realtime.username", "Nacho_Ortega")],
+          env.config.sets)
+    group = Env(running=("telemetry", "realtime"))
+    group.edit(group.row("realtime.supabase_key").control, "  sb_publishable_x  ")
+    check("the secret is saved trimmed", group.config.sets == [("realtime.supabase_key", "sb_publishable_x")],
+          group.config.sets)
+    check("a group key restarts the running group", group.services.calls == [("stop", "realtime"), ("start", "realtime")],
+          group.services.calls)
+
+
+# 4. The game settings and the environment choices ----------------------------------------
+
+def environment_checks():
+    env = Env(running=("telemetry", "overlay"))
+    eptu = env.row("game.installs.EPTU")
+    env.edit(field_of(eptu), "D:\\SC\\EPTU")
+    check("an install folder typed and Entered is saved",
+          env.config.sets == [("game.installs.EPTU", "D:\\SC\\EPTU")], env.config.sets)
+    check("a game key restarts the running telemetry and not the stopped Game.log",
+          env.services.calls == [("stop", "telemetry"), ("start", "telemetry")], env.services.calls)
+    environment = env.row("game.environment").control
+    check("the environment choices gain the installed channel", environment.options == ["AUTO", "LIVE", "PTU", "EPTU"],
+          environment.options)
+    env.answer[0] = "D:\\SC\\HOTFIX"
+    click(env.surface, *centre(env.row("game.installs.HOTFIX").control.button))
+    check("the folder button asks the page's chooser with the current text", env.chosen == [""], env.chosen)
+    check("the chosen folder is saved", env.config.sets[-1:] == [("game.installs.HOTFIX", "D:\\SC\\HOTFIX")],
+          env.config.sets)
+    environment = env.row("game.environment").control
+    check("and joins the choices", environment.options == ["AUTO", "LIVE", "PTU", "EPTU", "HOTFIX"], environment.options)
+    count = len(env.config.sets)
+    env.answer[0] = None
+    click(env.surface, *centre(env.row("game.installs.TECH-PREVIEW").control.button))
+    check("a cancelled chooser saves nothing", len(env.config.sets) == count, env.config.sets)
+    env.services.calls.clear()
+    click_option(env.surface, env.row("game.environment").control, "PTU")
+    check("choosing PTU saves it at once", env.config.sets[-1:] == [("game.environment", "PTU")], env.config.sets)
+    check("and restarts the running telemetry", env.services.calls == [("stop", "telemetry"), ("start", "telemetry")],
+          env.services.calls)
+    click(env.surface, *centre(field_of(eptu)))
+    shortcut(env.surface, "a", "ctrl")
+    press(env.surface, "backspace")
+    press(env.surface, "enter")
+    check("an emptied folder is saved empty", env.config.sets[-1:] == [("game.installs.EPTU", "")], env.config.sets)
+    environment = env.row("game.environment").control
+    check("and leaves the choices", environment.options == ["AUTO", "LIVE", "PTU", "HOTFIX"], environment.options)
+
+
+def chooser_checks():
+    env = Env()
+    env.answer[0] = None
+    for name in ("LIVE", "PTU", "EPTU", "TECH-PREVIEW", "HOTFIX"):
+        click(env.surface, *centre(env.row(f"game.installs.{name}").control.button))
+    check("every folder button asks the page's chooser (never the OS dialog)", len(env.chosen) == 5, env.chosen)
+
+
+# 5. Locked settings ----------------------------------------------------------------------
+
+def locked_checks():
+    env = Env(shared={"realtime.channel": "group-x"})
+    row = env.row("realtime.channel")
+    check("a locked setting shows the group's value", "group-x" in texts(row.widget), texts(row.widget))
+    click(env.surface, *centre(row.widget))
+    check("clicking a locked setting saves nothing", env.config.sets == [] and env.services.calls == [],
+          (env.config.sets, env.services.calls))
+
+
+# 6. refresh() --------------------------------------------------------------------------
+
+def refresh_checks():
+    env = Env()
+    env.config.values["overlay"]["enabled"] = False
+    env.config.values["overlay"]["position"] = "7,7"
+    env.config.values["game"]["installs"]["EPTU"] = "D:\\SC\\EPTU"
+    env.config.shared["realtime.channel"] = "new-group"
+    env.page.refresh()
+    check("refresh() re-reads a switch", env.row("overlay.enabled").control.value is False)
+    check("refresh() re-reads a text setting", env.row("overlay.position").control.text == "7,7",
+          env.row("overlay.position").control.text)
+    check("refresh() re-reads the installs and the environment choices",
+          env.row("game.environment").control.options == ["AUTO", "LIVE", "PTU", "EPTU"],
+          env.row("game.environment").control.options)
+    check("refresh() shows the group's new values", "new-group" in texts(env.row("realtime.channel").widget),
+          texts(env.row("realtime.channel").widget))
+    check("refresh() saves nothing", env.config.sets == [], env.config.sets)
+    position = env.row("overlay.position").control
+    env.edit(position, "5,5", enter=False)
+    env.config.values["overlay"]["position"] = "9,9"
+    env.page.refresh()
+    check("refresh() never overwrites a field being edited", position.text == "5,5", position.text)
+    env.surface.focus(None)
+    check("the edit is then saved on focus loss", env.config.sets[-1:] == [("overlay.position", "5,5")], env.config.sets)
+
+
+def close_checks():
+    env = Env()
+    env.page.close()
+    env.page.close()
+    check("close() runs twice without an error", True)
+
+
+section("build", build_checks)
+section("toggles", toggle_checks)
+section("numbers", number_checks)
+section("refused values", refused_checks)
+section("text", text_checks)
+section("environment", environment_checks)
+section("chooser", chooser_checks)
+section("locked", locked_checks)
+section("refresh", refresh_checks)
+section("close", close_checks)
+finish()
