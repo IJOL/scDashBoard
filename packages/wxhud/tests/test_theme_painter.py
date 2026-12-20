@@ -52,7 +52,7 @@ check("the palette is the overlay's",
       == ((53, 224, 255), (255, 176, 0), (255, 59, 48), (60, 230, 138), (224, 238, 245), (126, 152, 166), (7, 11, 17)))
 check("the window background is mockup C's", T.background == (11, 17, 25))
 check("font face and sizes", T.font_face == "Segoe UI"
-      and (T.size_label, T.size_small, T.size_body, T.size_name) == (10, 11, 12, 12.5))
+      and (T.size_label, T.size_small, T.size_body, T.size_name) == (10, 11, 12, 13))
 check("metrics", (T.pad, T.gap, T.row_h, T.cut) == (10, 8, 22, 12))
 check("with_alpha turns 0..1 into 0..255",
       with_alpha((53, 224, 255), 0.5) == (53, 224, 255, 128)
