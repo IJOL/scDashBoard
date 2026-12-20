@@ -3,15 +3,17 @@
 The overlay's visual language as wx widgets. The package provides the theme,
 the painter and offscreen rendering, the widget tree and the surface, the
 stacks and the scroll view, the widgets and the containers, the text field,
-the path field, the slider and the window adapter.
+the path field, the slider, the table and the window adapter.
 """
 
 from .containers import Section, Tabs
 from .pathfield import PathField
 from .slider import Slider
+from .table import Table, TableColumn
 from .textfield import TextField
 from .widgets import Bar, Button, IconButton, Label, Note, Segmented, StatusDot, Toggle
 from .window import SurfaceWindow
 
 __all__ = ["Bar", "Button", "IconButton", "Label", "Note", "Segmented", "StatusDot", "Toggle",
-           "Section", "Tabs", "PathField", "Slider", "TextField", "SurfaceWindow"]
+           "Section", "Tabs", "PathField", "Slider", "Table", "TableColumn", "TextField",
+           "SurfaceWindow"]
