@@ -1,0 +1,115 @@
+"""What the template cannot say about each setting.
+
+The SETTINGS tab is generated from src/config.json.template: the template
+says which settings exist and their defaults, and this sidecar adds the human
+side of each key: its label, help line, kind, choices, range, and whether it
+is advanced or hidden. A key the template gains without an entry here still
+appears (settings_model infers its kind and files it under ADVANCED), so a
+new setting never needs UI code.
+
+`Field.section` is empty for every key today: a key goes to the section of
+its template group (GROUP_SECTIONS). Set it only to move a key elsewhere.
+"""
+
+from dataclasses import dataclass
+
+KINDS = ("bool", "choice", "path", "secret", "text", "int", "float")
+
+# The five Star Citizen channels, in the template's order (user decision,
+# 2026-12-19): each has an optional install folder, empty when not installed.
+CHANNELS = ("LIVE", "PTU", "EPTU", "TECH-PREVIEW", "HOTFIX")
+
+APPLICATION = "APPLICATION"
+GAME = "GAME"
+OVERLAY = "OVERLAY"
+TELEMETRY = "TELEMETRY AND GAME.LOG"
+GROUP = "GROUP (REALTIME)"
+SECTIONS = (APPLICATION, GAME, OVERLAY, TELEMETRY, GROUP)
+
+# A template group's section; a group not listed here goes to APPLICATION.
+GROUP_SECTIONS = {
+    "game": GAME,
+    "overlay": OVERLAY,
+    "telemetry": TELEMETRY,
+    "gamelog": TELEMETRY,
+    "realtime": GROUP,
+    "ui": APPLICATION,
+}
+
+
+@dataclass(frozen=True)
+class Field:
+    """One setting's human side. An empty `kind` is inferred from the
+    template value; `minimum` and `maximum` bound an int or a float."""
+
+    label: str
+    help: str = ""
+    section: str = ""
+    kind: str = ""
+    choices: tuple = ()
+    minimum: object = None
+    maximum: object = None
+    advanced: bool = False
+    hidden: bool = False
+
+
+def _install(channel):
+    return Field(f"{channel} folder", "Where this channel is installed, the folder that holds its Game.log; "
+                                      "empty means not installed.", kind="path")
+
+
+SCHEMA = {
+    # GAME
+    "game.environment": Field(
+        "Game in use", "AUTO follows the newest Game.log among the installed channels.", kind="choice"),
+    **{f"game.installs.{channel}": _install(channel) for channel in CHANNELS},
+
+    # OVERLAY
+    "overlay.enabled": Field(
+        "Show the overlay", "The panel over the game; the tray menu switches it too.", kind="bool"),
+    "overlay.compact": Field(
+        "Compact layout", "The half-width panel; holding Ctrl+Alt over the overlay shows a button for it.",
+        kind="bool"),
+    "overlay.position": Field(
+        "Position", "auto (bottom right), or x,y in screen pixels; hold Ctrl+Alt and drag the overlay to move it.",
+        kind="text"),
+    "overlay.refresh_hz": Field(
+        "Refresh rate (Hz)", "How many times a second the overlay redraws at most.", kind="int",
+        minimum=1, maximum=30, advanced=True),
+
+    # TELEMETRY AND GAME.LOG
+    "telemetry.auto_connect": Field(
+        "Read the game's telemetry", "Connects to the game on this PC; the game needs its telemetry on.",
+        kind="bool"),
+    "telemetry.target": Field(
+        "Telemetry address", "The game's telemetry service, host:port.", kind="text", advanced=True),
+    "telemetry.passphrase_env": Field(
+        "Passphrase variable", "An environment variable read before the passphrase in the game's profile.",
+        kind="text", advanced=True),
+    "gamelog.enabled": Field(
+        "Read the Game.log", "Kills, ship losses, hangars and the mission's objectives from the game's log.",
+        kind="bool"),
+    "gamelog.poll_interval_s": Field(
+        "Game.log read interval (s)", "How often the log is read for new lines.", kind="float",
+        minimum=0.1, maximum=10, advanced=True),
+
+    # GROUP (REALTIME)
+    "realtime.enabled": Field(
+        "Share with the group", "Sends your ship, status, hull, mission, location, shard and tags to the "
+                                "group, and shows theirs.", kind="bool"),
+    "realtime.supabase_key": Field(
+        "Supabase key", "The group's publishable key (sb_publishable_...).", kind="secret"),
+    "realtime.supabase_url": Field(
+        "Supabase URL", "The group's project address, https://<project>.supabase.co.", kind="text"),
+    "realtime.username": Field(
+        "Name in the group", "Shown to the others until the game tells the app your handle.", kind="text"),
+    "realtime.channel": Field("Channel", "The group's realtime channel.", kind="text"),
+    "realtime.event": Field("Event", "The broadcast event the group sends and listens to.", kind="text"),
+    "realtime.broadcast_interval_s": Field(
+        "Broadcast interval (s)", "How often your state is sent to the group.", kind="float",
+        minimum=0.2, maximum=10),
+    "realtime.heartbeat_interval_s": Field(
+        "Heartbeat interval (s)", "How often your presence is renewed.", kind="int", minimum=5, maximum=300),
+    "realtime.stale_after_s": Field(
+        "Stale after (s)", "A pilot silent for this long leaves the table.", kind="int", minimum=10, maximum=3600),
+}
