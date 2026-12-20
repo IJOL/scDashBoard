@@ -166,7 +166,7 @@ class SurfaceWindow(wx.Window):
         bitmap = wx.Bitmap(box.width, box.height, 32)
         dc = wx.MemoryDC(bitmap)
         gc = self._renderer().CreateContext(dc)
-        painter = Painter(gc, self.surface.theme)
+        painter = Painter(gc, self.surface.theme, self.renderer)
         try:
             gc.Translate(-box.x, -box.y)
             gc.Scale(scale, scale)
@@ -198,7 +198,7 @@ class SurfaceWindow(wx.Window):
 
     def _paint(self, dc, region):
         gc = self._renderer().CreateContext(dc)
-        painter = Painter(gc, self.surface.theme)
+        painter = Painter(gc, self.surface.theme, self.renderer)
         try:
             gc.Scale(self._scale, self._scale)
             self.surface.paint(painter, region=region)

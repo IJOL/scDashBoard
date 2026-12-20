@@ -37,7 +37,7 @@ def render(draw, size, theme=DEFAULT_THEME, renderer="default"):
     dc.SetBackground(wx.Brush(wx.Colour(*theme.background)))
     dc.Clear()
     gc = context_for(dc, renderer)  # ValueError on an unknown renderer
-    painter = Painter(gc, theme)
+    painter = Painter(gc, theme, renderer)
     try:
         # An opaque background through the context: dc.Clear() leaves the
         # alpha channel at 0, and a half-transparent fill would then

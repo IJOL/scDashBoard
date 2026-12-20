@@ -51,9 +51,12 @@ def context_for(dc, renderer="default"):
 class Painter:
     """The drawing vocabulary; one instance per graphics context."""
 
-    def __init__(self, gc, theme=None):
+    def __init__(self, gc, theme=None, renderer="default"):
         self._gc = gc
         self._theme = theme or DEFAULT_THEME
+        # the renderer this painter draws with: widgets that cache measured
+        # geometry per renderer (the icon glyph's box) need to know it
+        self.renderer = renderer
         self._fonts = {}
         _LIVE.add(self)
 
@@ -253,7 +256,7 @@ def measuring_painter(theme=DEFAULT_THEME):
     painter = _MEASURING.get(theme)
     if painter is None:
         renderer = wx.GraphicsRenderer.GetDefaultRenderer()
-        painter = Painter(renderer.CreateMeasuringContext(), theme)
+        painter = Painter(renderer.CreateMeasuringContext(), theme, "default")
         _MEASURING[theme] = painter
     return painter
 
@@ -274,6 +277,6 @@ def measuring_painter_for(theme=DEFAULT_THEME, renderer="default"):
         d2d = wx.GraphicsRenderer.GetDirect2DRenderer()
         if d2d is None:
             return measuring_painter(theme)
-        painter = Painter(d2d.CreateMeasuringContext(), theme)
+        painter = Painter(d2d.CreateMeasuringContext(), theme, renderer)
         _MEASURING_ON[(theme, renderer)] = painter
     return painter

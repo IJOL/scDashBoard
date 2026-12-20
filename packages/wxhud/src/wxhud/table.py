@@ -106,10 +106,16 @@ class _RenameField(TextField):
         self._on_end = on_end
 
     def on_key(self, event):
-        taken = super().on_key(event)
-        if taken and event.key in ("enter", "escape"):
-            self._on_end(event.key)
-        return taken
+        if event.key in ("enter", "escape"):
+            try:
+                return super().on_key(event)
+            finally:
+                # the rename ends on Enter and Escape whether or not the
+                # commit raised: the field leaves, the keyboard stays on the
+                # table, and a second Enter never throws a typed name away
+                # (items 192, 211)
+                self._on_end(event.key)
+        return super().on_key(event)
 
     def on_focus(self, gained):
         try:

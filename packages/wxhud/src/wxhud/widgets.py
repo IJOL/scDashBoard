@@ -42,6 +42,21 @@ def _text_room(painter, text, size, weight):
     return math.ceil(painter.text_width(text, size, weight)) + 1
 
 
+# The icon glyph's measured boxes, cached per glyph, size and renderer: every
+# IconButton paint measured its glyph twice, glyph_box and icon (item 216).
+_GLYPH_BOXES = {}
+
+
+def _glyph_box(painter, glyph, size, colour, face):
+    """The glyph's measured extent (width, height), cached per glyph, size
+    and renderer — the colour only picks the font, the extent is its own."""
+    key = (glyph, size, painter.renderer)
+    box = _GLYPH_BOXES.get(key)
+    if box is None:
+        box = _GLYPH_BOXES[key] = painter.glyph_box(glyph, size, colour, face=face)
+    return box
+
+
 # The room a natural-size measurement runs at: wider than any text could
 # ever need, so the measurement is the text's own and not the room's. A
 # before/after comparison of two measurements shares this one room.
@@ -406,10 +421,11 @@ class IconButton(_Themed):
         # clipped to the rect only when the rect is smaller than the glyph's
         # measured box (plus the antialiasing halo's room): a clip changes
         # Direct2D's glyph rendering (grayscale instead of ClearType), so
-        # sizes that fit draw unclipped
+        # sizes that fit draw unclipped. The box is cached per glyph, size
+        # and renderer: every paint measured the glyph twice (item 216)
         from .icons import ICONS  # local: icons has no imports of its own
-        glyph_w, glyph_h = painter.glyph_box(ICONS[self.icon], self._GLYPH_SIZE,
-                                             colour, face=theme.font_icons)
+        glyph_w, glyph_h = _glyph_box(painter, ICONS[self.icon], self._GLYPH_SIZE,
+                                      colour, theme.font_icons)
         if w < glyph_w + 2 or h < glyph_h + 2:
             with painter.clip(x, y, w, h):
                 painter.icon(x + w / 2, y + h / 2, self.icon, self._GLYPH_SIZE, colour)

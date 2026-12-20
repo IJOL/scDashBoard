@@ -6,6 +6,8 @@ through a Painter. The window adapter (task 6) feeds it wx events; the
 testing helpers feed it synthetic ones. No window is ever needed.
 """
 
+import traceback
+
 from .events import MouseEvent
 from .theme import DEFAULT_THEME
 from .widget import intersects, is_ancestor, union
@@ -105,13 +107,28 @@ class Surface:
         if event.kind == "down" and target is not None:
             self._captured = target
             target.pressed = True
+            first_error = None
             try:
                 if target.focusable:
                     self.focus(target)
-            finally:
+            except Exception as error:  # noqa: BLE001 - re-raised after the press
+                first_error = error
+            try:
                 # the press lands even when the focus it brings raises: a
-                # blur commit must not skip it
-                target.on_mouse(event)
+                # blur commit must not skip it — unless the commit dropped
+                # the capture (it disabled, hid or removed the clicked
+                # widget): the press then belongs to no one (items 212, 215)
+                if self._captured is target:
+                    target.on_mouse(event)
+            except Exception as error:  # noqa: BLE001 - the first error stays first
+                if first_error is None:
+                    first_error = error
+                else:
+                    first_error.add_note(
+                        "".join(traceback.format_exception(type(error), error,
+                                                           error.__traceback__)))
+            if first_error is not None:
+                raise first_error
         elif target is not None:
             target.on_mouse(event)
 
@@ -219,20 +236,26 @@ class Surface:
         if old is widget:
             return
         # every state first, the hooks last: a raising on_focus leaves no
-        # focus half-updated
+        # focus half-updated. The blur hook runs first, the intended
+        # widget's flag and hook in the finally: when the blur commit moves
+        # the focus elsewhere, the interrupted widget — never focused —
+        # gets no focus hook at all (items 212, 214)
+        had_focus = old is not None and old.focused
         self._focused = widget
         if old is not None:
             old.focused = False
-        if widget is not None:
-            widget.focused = True
+        first_error = None
         try:
-            if old is not None:
+            if old is not None and had_focus:
                 old.on_focus(False)
-        finally:
+        except Exception as error:  # noqa: BLE001 - re-raised after the finally body
+            first_error = error
+        try:
             # the new widget's hook and its scroll-into-view run even when
             # the blur raised — but only while this widget still holds the
             # focus: the blur commit may have moved it elsewhere
             if self._focused is widget and widget is not None:
+                widget.focused = True
                 widget.on_focus(True)
                 # A scroll view ancestor brings the focused widget into view,
                 # as little as possible; the widget says which rect via
@@ -248,6 +271,15 @@ class Surface:
                             break
                         ensure(rect)
                     node = node.parent
+        except Exception as error:  # noqa: BLE001 - the first error stays first
+            if first_error is None:
+                first_error = error
+            else:
+                first_error.add_note(
+                    "".join(traceback.format_exception(type(error), error,
+                                                       error.__traceback__)))
+        if first_error is not None:
+            raise first_error
 
     def focus_next(self, backwards=False):
         """Tab / Shift+Tab walk the active focusable widgets in tree order
@@ -297,9 +329,11 @@ class Surface:
                     current.focused = False
                 dropped.append((name, current))
         first_error = None
+        others = []
         for name, current in dropped:
             # each hook in its own try: a raising one must not skip the
-            # others; the first error is re-raised after all have run
+            # others; every error is kept — the first is re-raised, the
+            # others attached as notes (item 210)
             try:
                 if name == "captured":
                     # the widget never sees an "up": tell it the capture is
@@ -313,5 +347,13 @@ class Surface:
             except Exception as error:  # noqa: BLE001 - re-raised below
                 if first_error is None:
                     first_error = error
+                else:
+                    others.append(error)
         if first_error is not None:
+            # the other raising hooks' errors are not lost: they are
+            # attached to the first error the caller sees
+            for error in others:
+                first_error.add_note(
+                    "".join(traceback.format_exception(type(error), error,
+                                                       error.__traceback__)))
             raise first_error

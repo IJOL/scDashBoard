@@ -10,6 +10,8 @@ the whole tree lay out again, because the section's natural height
 changes.
 """
 
+import traceback
+
 from .painter import measuring_painter
 from .theme import DEFAULT_THEME, with_alpha
 from .widget import Widget
@@ -101,15 +103,36 @@ class Tabs(Widget):
         if not 0 <= index < len(self.pages) or index == self._index:
             return
         self._index = index
-        try:
-            for i, (_label, page) in enumerate(self.pages):
+        # every page's visibility in its own try: one raising hide must not
+        # leave the later pages unshown (item 213); the first error is
+        # re-raised after the callback ran, the others kept as notes
+        # (item 212)
+        first_error = None
+        for i, (_label, page) in enumerate(self.pages):
+            try:
                 page.set_visible(i == index)
-            self.invalidate()
-        finally:
+            except Exception as error:  # noqa: BLE001 - re-raised below
+                if first_error is None:
+                    first_error = error
+                else:
+                    first_error.add_note(
+                        "".join(traceback.format_exception(type(error), error,
+                                                           error.__traceback__)))
+        self.invalidate()
+        try:
             # the callback runs even when hiding a page raised its focus's
             # commit: the page has switched, the callback must fire
             if self.on_change is not None:
                 self.on_change(index)
+        except Exception as error:  # noqa: BLE001 - the first error stays first
+            if first_error is None:
+                first_error = error
+            else:
+                first_error.add_note(
+                    "".join(traceback.format_exception(type(error), error,
+                                                       error.__traceback__)))
+        if first_error is not None:
+            raise first_error
 
     def on_mouse(self, event):
         if event.kind == "click":
