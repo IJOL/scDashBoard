@@ -2,6 +2,46 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — Second review of the Table (f9704a3): items 198–209
+
+Moved from `review-inbox.md` (gitignored) when taken. Commits carry no item
+numbers (user convention); the number lives here. The reviewer's test for
+198–200 is `test_review_p2t4b.py` on branch `wxhud2-review-t4b`; 201–209
+have no test from the reviewer: pinned in the lead's own checks. The
+reviewer's probes are in `_archive/work/review-p2t4-fix/probes/` (each takes
+the tree root as argv[1]), outputs in `../out/`.
+
+- [x] **198. (important)** A `set_rows` during a rename scrolls the rows but repaints only the changed rows: the screen shows other rows than the model. Fix: an update leaving the renamed row's index alone scrolls nothing; when the index changes, keep its slot (shift the scroll by the index change); whenever the scroll changes, invalidate the whole table and refresh the hover. — fixed in f145c3c.
+- [x] **199. (important)** Tab or `surface.focus(table)` into a table with no selection no longer brings it into an enclosing ScrollView (`focus_rect` returns None with no selection). Fix: return None only while pressed; with no selection give outer views the header plus the first row without the table's own `ensure_visible` scrolling its rows. — fixed in f145c3c.
+- [x] **200. (minor)** The hover goes stale after any scroll that is not a wheel or a layout (`_ensure_row_visible` / `ensure_visible` never refresh the hover). Pinned by the reviewer's test. — fixed in f145c3c.
+- [x] **201. (minor)** Enter or Escape on a rename jumps the view to the selected row and away from the renamed one. Fix: when giving the focus back after a rename, bring the renamed row into view instead. — fixed in f145c3c.
+- [x] **202. (minor)** A disabled table no longer draws its selected row (`if active:` gates the selection tint too). Fix: gate only the hover tint and the action icons. — fixed in f145c3c.
+- [x] **203. (minor)** Press and release need not land on the same thing, and a row that vanished mid-press still fires. Fix: record the icon index or the row's key at the press; the click fires only if the release's pointer state matches and the key still exists. — fixed in f145c3c.
+- [x] **204. (minor)** A row scrolled partly under the header still paints over the header band. Fix: clip the row loop to (x, y + HEADER, w, h − HEADER). — fixed in f145c3c.
+- [x] **205. (minor)** A table keeps a stale hover after it is disabled or hidden and then enabled or shown. Fix: derive the hover only while `self.hovered` is true. — fixed in f145c3c.
+- [x] **206. (nit)** The `(float, RGB)` bar form with a NaN still repaints on every identical update. Fix: compare tuples element by element through `_same_cell`. — fixed in f145c3c.
+- [x] **207. (nit)** The clipped rename field still takes presses in the header band. Fix: the Table's `hit` ignores the field outside the rows' viewport. — fixed in f145c3c.
+- [x] **208. (nit)** Fitting a cell's text measures on every paint, with no cache. Fix: cache the fitted string per (text, room, size, renderer). — fixed in f145c3c.
+- [x] **209. (minor)** A full-height table inside a ScrollView never keeps its keyboard selection visible. Fix: when the table is taller than the view and has nothing to scroll itself, the selected row's rect goes up the ensure walk to the outer ScrollView. — fixed in f145c3c.
+  All in f145c3c (item 199 refined in c83cd41). The reviewer's
+  `test_review_p2t4b.py` prints FAILURES: none for 198–200; 201–209 are
+  pinned in the lead's own `agent_table2.py`: Enter on a rename brings the
+  renamed row back into view, not the selection's; a disabled table draws
+  its selected row at half alpha but no hover tint and no action icons; a
+  press on an icon released on the row body fires nothing and a row that
+  vanished mid-press fires nothing; a row scrolled under the header paints
+  nothing over the header band; no stale hover after disable and enable; a
+  (float, RGB) NaN bar compares equal to itself; the clipped rename field
+  takes no press in the header band; the fitted cell texts are cached (the
+  second paint fits nothing); Down ×12 in a 150 px ScrollView keeps the
+  selection visible. The fix centres on one scroll setter (`_set_scroll`:
+  clamp, place the rename field, refresh the hover, invalidate the whole
+  table) that carries every scroll, so the screen always matches the model;
+  `set_rows` mid-rename shifts the scroll by the index change to keep the
+  renamed row's slot; the no-selection focus rect (header plus first row,
+  the only rect that tall) is left to enclosing views. The full suites stay
+  green.
+
 ## 2026-12-20 — Review of 48c6d3a (exception paths): items 210–216
 
 Moved from `review-inbox.md` (gitignored) when taken. Commits carry no item
