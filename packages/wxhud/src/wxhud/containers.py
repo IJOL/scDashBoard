@@ -21,6 +21,18 @@ LABEL_GAP = 16.0  # the mockup's gaps between tab labels
 FIRST_LABEL = 12.0
 ROW_GAP = 5.0     # the mockup's space between the section's rows
 BOTTOM_PAD = 6.0  # the mockup's room below the section's last row
+TITLE_LINK_GAP = 6.0  # the room kept between the section title and its link
+
+
+def _shade(colour, active):
+    """`colour` at full strength, or half of it when the widget is not
+    active: the disabled look the simple widgets share. An RGBA colour
+    keeps its own alpha, halved."""
+    if active:
+        return colour
+    if len(colour) == 4:
+        return (*colour[:3], colour[3] // 2)
+    return with_alpha(colour, 0.5)
 
 
 class Tabs(Widget):
@@ -45,15 +57,25 @@ class Tabs(Widget):
         return self.surface.theme if self.surface is not None else DEFAULT_THEME
 
     def _spans(self, painter, theme):
-        """The x span of every label, the way the paint draws them."""
+        """The x span of every label: its share of the header. With the
+        room for every label at its natural width the spans are the
+        labels' own widths; a header too narrow for them gives each label
+        its proportional share, so the paint can fit every label inside
+        its span and none runs past the Tabs' rect."""
         size = theme.size_small
-        cursor = self.rect[0] + FIRST_LABEL
+        texts = [label.upper() for label, _page in self.pages]
+        naturals = [painter.text_width(text, size, 700) for text in texts]
+        room = max(0.0, self.rect[2] - FIRST_LABEL - LABEL_GAP * max(0, len(texts) - 1))
+        total = sum(naturals)
+        if total > room:
+            shares = [room * natural / total for natural in naturals]
+        else:
+            shares = naturals
         spans = []
-        for label, _page in self.pages:
-            text = label.upper()
-            width = painter.text_width(text, size, 700)
-            spans.append((cursor, cursor + width))
-            cursor += width + LABEL_GAP
+        cursor = self.rect[0] + FIRST_LABEL
+        for share in shares:
+            spans.append((cursor, cursor + share))
+            cursor += share + LABEL_GAP
         return spans
 
     def measure(self, painter, width):
@@ -96,6 +118,11 @@ class Tabs(Widget):
         return False
 
     def on_key(self, event):
+        # The arrows act only when the header itself holds the focus: an
+        # arrow bubbling up from a widget of the page belongs to that
+        # widget, not to the header.
+        if self.surface is None or self.surface.focused is not self:
+            return False
         if event.key == "right":
             self.select(self._index + 1)
             return True
@@ -112,16 +139,24 @@ class Tabs(Widget):
         x, y, w, h = self.rect
         size = theme.size_small
         baseline = y + 16.0
-        for i, ((left, right), (_label, _page)) in enumerate(zip(self._spans(painter, theme),
-                                                                 self.pages)):
-            colour = theme.cyan if i == self._index else theme.dim
-            painter.text(left, baseline, _label.upper(), size, colour, 700, "l")
-            if i == self._index:
-                # the underline: 2 px of CYAN as wide as the label
-                painter.rect(left, baseline + 2.0, right - left, 2, fill=theme.cyan)
-        if self.focused:
-            # the header answers Left/Right: a keyboard user must see it
-            painter.rect(x, y, w - 1, HEADER_H - 1, stroke=theme.cyan, sw=1)
+        active = self.is_active()
+        # the clip keeps the header ink inside the Tabs' rect even where a
+        # fitted label's antialiasing would bleed a pixel past its span
+        with painter.clip(x, y, w, h):
+            for i, ((left, right), (_label, _page)) in enumerate(zip(self._spans(painter, theme),
+                                                                     self.pages)):
+                fitted = painter.fit(_label.upper(), size, right - left, 700)
+                if not fitted:
+                    continue
+                colour = _shade(theme.cyan if i == self._index else theme.dim, active)
+                painter.text(left, baseline, fitted, size, colour, 700, "l")
+                if i == self._index:
+                    # the underline: 2 px of CYAN as wide as the drawn label
+                    painter.rect(left, baseline + 2.0, painter.text_width(fitted, size, 700),
+                                 2, fill=colour)
+            if self.focused:
+                # the header answers Left/Right: a keyboard user must see it
+                painter.rect(x, y, w - 1, HEADER_H - 1, stroke=theme.cyan, sw=1)
         super().paint(painter)
 
 
@@ -132,12 +167,30 @@ class Section(Widget):
     def __init__(self, title, *children, advanced=()):
         super().__init__()
         self.title = title
+        self._plain = list(children)
         self._advanced = list(advanced)
         self._expanded = False
-        self.add(*children)
-        self.add(*self._advanced)
+        # the base add: the two lists are already filled, and the override
+        # below would double them in _plain
+        super().add(*self._plain, *self._advanced)
         for child in self._advanced:
             child.set_visible(False)
+
+    def add(self, *widgets):
+        """Append children; a row added after the construction joins the
+        plain ones, so it is laid out and measured like them."""
+        for widget in widgets:
+            if not any(widget is advanced for advanced in self._advanced):
+                self._plain.append(widget)
+        return super().add(*widgets)
+
+    def remove(self, widget):
+        """Detach `widget`; both row lists drop it too, so a removed row
+        keeps no place in the layout, and the link follows the advanced
+        children that remain."""
+        super().remove(widget)
+        self._plain = [row for row in self._plain if row is not widget]
+        self._advanced = [advanced for advanced in self._advanced if advanced is not widget]
 
     @property
     def expanded(self):
@@ -147,10 +200,12 @@ class Section(Widget):
         return self.surface.theme if self.surface is not None else DEFAULT_THEME
 
     def _groups(self):
-        """The plain rows first, then the advanced ones when expanded."""
-        groups = [self.children[:len(self.children) - len(self._advanced)]]
+        """The plain rows first, then the advanced ones when expanded. A row
+        whose own `visible` flag is off gives its place back, its gap
+        included: the hidden rows are left out entirely."""
+        groups = [[row for row in self._plain if row.visible]]
         if self._expanded:
-            groups.append(self._advanced)
+            groups.append([row for row in self._advanced if row.visible])
         return groups
 
     def _rows(self):
@@ -216,14 +271,22 @@ class Section(Widget):
     def paint(self, painter):
         theme = painter.theme
         x, y, w, h = self.rect
+        size = theme.size_label
+        baseline = y + 1 + 13.0
+        active = self.is_active()
         # a crisp 1 px filled separator: a line at y + 0.5 spreads over two
         # rows at 6 % and fails the crisp check
-        painter.rect(x, y, w, 1, fill=with_alpha(theme.cyan, 0.12))
-        painter.text(x + PAD, y + 1 + 13.0, self.title.upper(), theme.size_label,
-                     theme.dim, 700, "l")
+        painter.rect(x, y, w, 1, fill=_shade(with_alpha(theme.cyan, 0.12), active))
+        # the title fits the room left of the ADVANCED link, keeping a few
+        # px between the two; without a link it fits the whole inner width
+        room_right = x + w - PAD
         if self._advanced:
             link_left, link_right = self._link_span(painter, theme)
+            room_right = link_left - TITLE_LINK_GAP
+        fitted = painter.fit(self.title.upper(), size, max(0.0, room_right - (x + PAD)), 700)
+        painter.text(x + PAD, baseline, fitted, size, _shade(theme.dim, active), 700, "l")
+        if self._advanced:
             # the mockup's link: CYAN and bold (`.adv`), not a DIM whisper
-            painter.text(link_right, y + 1 + 13.0, self._link_text(theme),
-                         theme.size_label, theme.cyan, 700, "r")
+            painter.text(link_right, baseline, self._link_text(theme), size,
+                         _shade(theme.cyan, active), 700, "r")
         super().paint(painter)
