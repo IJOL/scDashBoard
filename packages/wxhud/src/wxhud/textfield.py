@@ -6,11 +6,14 @@ a 1 px TEXT caret only while focused, and the placeholder in DIM.
 The caret sits on a whole pixel column. The sideways scroll is state: it
 moves by the smallest amount that keeps the caret inside the text area and
 stays within [0, text width - visible width]; a press never changes it.
-Positions come from the measured widths of the text's prefixes, so wide
-(CJK) and combining text line up with the caret, and a long text draws only
-its visible slice. A masked text keeps its dots, its selection and its caret
-left of the SHOW / HIDE caption. Typing never lays the tree out again — the
-natural size is fixed — it only invalidates the field's rect.
+The caret stops only at cluster boundaries: clicks and drags map to them,
+arrows step by cluster, Backspace and Delete remove a whole cluster, and
+insertion and the drag anchor snap to them. Positions come from the measured
+widths of the text's prefixes, so wide (CJK) and combining text line up with
+the caret, and a long text draws only its visible slice, snapped to cluster
+boundaries. A masked text keeps its dots, its selection and its caret left of
+the SHOW / HIDE caption. Typing never lays the tree out again — the natural
+size is fixed — it only invalidates the field's rect.
 """
 
 import bisect
@@ -27,21 +30,42 @@ def _blend(colour, alpha, under):
 
 # The shaped scripts: their letters take their forms from their neighbours,
 # so per-character sums drift from the rendered ink (item 196).
+# Mongolian is shaped too: its letters take initial, medial and final forms
+# from their neighbours (item 231).
 _SHAPED_RANGES = ((0x0590, 0x08FF), (0x0900, 0x0DFF), (0x0E00, 0x0EFF),
-                  (0x1000, 0x109F), (0x1780, 0x17FF))
+                  (0x1000, 0x109F), (0x1780, 0x17FF), (0x1800, 0x18AF))
+
+
+def _script_of(code):
+    """The index of the shaped script's range group `code` belongs to, or
+    None when it is not shaped. Shaped runs split where the group changes
+    (item 227): Arabic and Hebrew share one group, the others have their
+    own."""
+    for index, (lo, hi) in enumerate(_SHAPED_RANGES):
+        if lo <= code <= hi:
+            return index
+    return None
 
 
 def _is_shaped(code):
     """Whether a code point belongs to a shaped script."""
-    return any(lo <= code <= hi for lo, hi in _SHAPED_RANGES)
+    return _script_of(code) is not None
+
+
+def _is_flag(code):
+    """Whether a code point is a regional indicator (a flag's half)."""
+    return 0x1F1E6 <= code <= 0x1F1FF
 
 
 def _cluster_end(text, start):
     """One past the cluster starting at `start`: the base code point plus
     its combining marks and format characters, variation selectors, skin-tone
-    modifiers, ZWJ sequences and regional-indicator pairs."""
+    modifiers, ZWJ sequences and regional-indicator pairs. Regional
+    indicators pair two by two into one flag and a third indicator starts a
+    new cluster: consecutive flags no longer merge into one (item 231)."""
     i = start + 1
     after_zwj = False
+    flags = 1 if _is_flag(ord(text[start])) else 0
     while i < len(text):
         code = ord(text[i])
         prev_code = ord(text[i - 1])
@@ -54,11 +78,73 @@ def _cluster_end(text, start):
         elif code == 0x200D:
             after_zwj = True  # the ZWJ joins the character after it
             i += 1
-        elif 0x1F1E6 <= code <= 0x1F1FF and 0x1F1E6 <= prev_code <= 0x1F1FF:
-            i += 1  # a regional-indicator pair
+        elif _is_flag(code) and _is_flag(prev_code) and flags % 2 == 1:
+            i += 1  # the flag's second regional indicator
+            flags += 1
         else:
             break
     return i
+
+
+def _cluster_start(text, i):
+    """The start of the cluster containing index `i` (0 <= i < len(text)):
+    `i` itself when it is a cluster start. The backward mirror of
+    _cluster_end — the rules for the characters a forward scan absorbs."""
+    if i <= 0:
+        return 0
+    if i >= len(text):
+        i = len(text) - 1
+    s = i
+    while s > 0:
+        code = ord(text[s])
+        if (unicodedata.category(text[s]) in ("Mn", "Me", "Mc", "Cf")
+                or 0xFE00 <= code <= 0xFE0F        # variation selectors
+                or 0x1F3FB <= code <= 0x1F3FF      # skin-tone modifiers
+                or ord(text[s - 1]) == 0x200D):   # the ZWJ joins what follows
+            s -= 1
+            continue
+        if _is_flag(code):
+            # an indicator joins the flag it completes: the run of indicators
+            # ending at s has an even length when s is its second one
+            run = 0
+            j = s
+            while j >= 0 and _is_flag(ord(text[j])):
+                run += 1
+                j -= 1
+            if run % 2 == 0:
+                s -= 1
+                continue
+        break
+    return s
+
+
+def _rebuild_start(old, new):
+    """The index the width rebuild starts at: the common prefix's end moved
+    back to the start of the cluster holding the character before the edit
+    point, in both the old and the new text (item 226) — and further back
+    to the start of the shaped run holding the edit (item 227). An edit
+    inside a cluster — a VS16 pasted after a heart, a skin tone after a
+    thumbs up — would otherwise reuse cache widths whose cluster ends
+    before the edit; a shaped run measured from a fragment takes the wrong
+    letter forms (Mongolian's initial and medial forms, Thai's conjuncts),
+    so the run is re-measured from its own start."""
+    k = 0
+    limit = min(len(old), len(new))
+    while k < limit and old[k] == new[k]:
+        k += 1
+    if k <= 0:
+        return 0
+    p = k - 1  # the character before the edit point: the same in both texts
+    k = min(k, _cluster_start(old, p), _cluster_start(new, p))
+    while k > 0 and k < len(new):
+        here = _script_of(ord(new[k]))
+        if here is None:
+            break
+        previous = _cluster_start(new, k - 1)
+        if _script_of(ord(new[previous])) != here:
+            break
+        k = previous
+    return k
 
 
 class TextField(_Themed):
@@ -84,8 +170,11 @@ class TextField(_Themed):
         self._anchor = None  # the fixed end of a selection; None: no selection
         self._committed = text
         self._scroll_x = 0.0  # the sideways scroll: state, never derived
-        self._width_cache = None  # (display, theme, renderer, advances, widths)
+        # the width model (display, theme, renderer, clusters, runs, widths,
+        # bounds) of the displayed text, rebuilt on every edit; None until built
+        self._width_cache = None
         self._press_caret = None  # the caret a press set; a drag extends from it
+        self._press_x = None  # the press's x: a motion at the same point starts no drag
         self._caption_press = False  # a press on the caption starts no drag
 
     # -- state -------------------------------------------------------------------
@@ -162,15 +251,20 @@ class TextField(_Themed):
         else:
             self.text = self.text[:self._caret] + text + self.text[self._caret:]
             self._caret += len(text)
+        # the caret stops only at cluster boundaries (item 228): an inserted
+        # ZWJ or a tail pasted before a base can leave it inside one
+        if self._caret < len(self.text):
+            self._caret = _cluster_start(self.text, self._caret)
         self._anchor = None
         self._press_caret = None
         self._ensure_scroll()
         self._changed()
 
     def _delete(self, forward):
-        """Remove the selection, or the character before (Backspace) / after
-        (Delete) the caret. Nothing to remove: nothing changes, nothing is
-        called."""
+        """Remove the selection, or the character cluster before (Backspace)
+        / after (Delete) the caret: a multi-code-point cluster goes whole
+        (item 228 — the caret never sits inside one, so an edit never leaves
+        one behind). Nothing to remove: nothing changes, nothing is called."""
         rng = self._sel_range()
         if rng:
             lo, hi = rng
@@ -183,24 +277,39 @@ class TextField(_Themed):
             return
         if forward:
             if self._caret < len(self.text):
-                self.text = self.text[:self._caret] + self.text[self._caret + 1:]
+                end = _cluster_end(self.text, self._caret)
+                self.text = self.text[:self._caret] + self.text[end:]
                 self._anchor = None
                 self._press_caret = None
                 self._ensure_scroll()
                 self._changed()
         elif self._caret > 0:
-            self.text = self.text[:self._caret - 1] + self.text[self._caret:]
-            self._caret -= 1
+            start = _cluster_start(self.text, self._caret - 1)
+            end = max(self._caret, _cluster_end(self.text, start))
+            self.text = self.text[:start] + self.text[end:]
+            self._caret = start
             self._anchor = None
             self._press_caret = None
             self._ensure_scroll()
             self._changed()
 
+    def _step(self, delta):
+        """One cluster step from the caret (item 228): Right to the next
+        cluster's end, Left to the cluster holding the character before the
+        caret."""
+        if delta > 0:
+            if self._caret >= len(self.text):
+                return self._caret
+            return _cluster_end(self.text, self._caret)
+        if self._caret <= 0:
+            return 0
+        return _cluster_start(self.text, self._caret - 1)
+
     def _move(self, delta, extend):
         if extend:
             if self._anchor is None:
                 self._anchor = self._caret
-            self._caret = max(0, min(len(self.text), self._caret + delta))
+            self._caret = self._step(delta)
         else:
             rng = self._sel_range()
             if rng:
@@ -208,7 +317,7 @@ class TextField(_Themed):
                 lo, hi = rng
                 self._caret = lo if delta < 0 else hi
             else:
-                self._caret = max(0, min(len(self.text), self._caret + delta))
+                self._caret = self._step(delta)
             # a caret change that does not extend clears the anchor: a click
             # must not leave a stale one behind
             self._anchor = None
@@ -371,25 +480,39 @@ class TextField(_Themed):
             self._caret = self._caret_at_x(event.x, theme, renderer)
             self._anchor = None  # a press leaves no selection
             self._press_caret = self._caret
+            self._press_x = event.x
             self.invalidate()
             return True
         if kind == "move":
             if self.surface is not None and self.surface.captured is self:
                 if not self._caption_press:
-                    if self._press_caret is not None and self._anchor is None:
+                    if (self._press_caret is not None and self._anchor is None
+                            and event.x == self._press_x):
+                        # a motion at the press's own point starts no drag:
+                        # a press in the field's left padding followed by a
+                        # motion at the same point must not select one
+                        # character or scroll (item 231 — the press and the
+                        # drag map a point differently, so the motion is
+                        # the no-op, not the mapping)
+                        pass
+                    else:
                         # a drag extends from the press, clamped to the text
                         # it may have replaced underneath
-                        self._anchor = min(self._press_caret, len(self.text))
-                    # a drag move takes the boundaries past the text area too:
-                    # dragging out of it extends the selection and scrolls
-                    # (item 194); only a press is clamped inside (item 162)
-                    self._caret = self._caret_at_x(event.x, theme, renderer, inside=False)
-                    self._ensure_scroll()
-                    self.invalidate()
+                        if self._press_caret is not None and self._anchor is None:
+                            self._anchor = min(self._press_caret, len(self.text))
+                        # a drag move takes the boundaries past the text area too:
+                        # dragging out of it extends the selection and scrolls
+                        # (item 194); only a press is clamped inside (item 162)
+                        caret = self._caret_at_x(event.x, theme, renderer, inside=False)
+                        if caret != self._caret:
+                            self._caret = caret
+                            self._ensure_scroll()
+                            self.invalidate()
             return True  # a plain move after the release changes nothing
         if kind == "up":
             self._caption_press = False
             self._press_caret = None
+            self._press_x = None
             return True
         return False
 
@@ -397,6 +520,7 @@ class TextField(_Themed):
         """The surface dropped the capture (hidden, disabled, removed): end
         the press state so it does not outlive the capture."""
         self._press_caret = None
+        self._press_x = None
         self._caption_press = False
 
     # -- geometry --------------------------------------------------------------------
@@ -406,33 +530,41 @@ class TextField(_Themed):
         so the caret follows the glyphs that get drawn (item 159)."""
         return self.surface.renderer if self.surface is not None else "default"
 
-    def _prefix_widths(self, theme, renderer):
-        """The measured width of every prefix of the displayed text — the
-        dots of a hidden secret included — from one cached width per
-        distinct cluster (a base code point with its combining marks,
-        variation selectors, skin tones, ZWJ sequences and regional-indicator
-        pairs; the cluster's width on its first code point, 0 on the rest)
-        and running sums: Latin, CJK and plain emoji keep the O(n) path.
-        Text with a shaped script measures its prefixes from the first such
-        character on — shaping makes per-cluster sums drift. The cache
-        follows the text, the theme and the renderer."""
+    def _model(self, theme, renderer):
+        """The width model of the displayed text — the dots of a hidden
+        secret included. `widths[i]` is the measured width of the text's
+        first i characters, one cached width per distinct cluster (a base
+        code point with its combining marks, variation selectors, skin
+        tones, ZWJ sequences and regional-indicator pairs; the cluster's
+        width on its first code point, 0 on the rest) and running sums:
+        Latin, CJK and plain emoji keep the O(n) path. Text with a shaped
+        script measures its runs' prefixes — shaping makes per-cluster sums
+        drift — but only the run holding an edit is re-measured (item 227):
+        runs are the maximal shaped stretches, split at spaces, at unshaped
+        characters and at script changes, and stay additive across runs.
+        `bounds` are the cluster boundaries and `bwidths` their widths; the
+        caret stops only at them (item 228). The cache follows the text, the
+        theme and the renderer; an edit's rebuild starts where the clusters
+        agree in both texts (item 226)."""
         display = self._display()
         cache = self._width_cache
         same_face = (cache is not None and cache["theme"] is theme
                      and cache["renderer"] == renderer)
         if cache is not None and same_face and cache["display"] == display:
-            return cache["widths"]
+            return cache
         clusters = cache["clusters"] if same_face else {}
+        runs = cache["runs"] if same_face else {}
         old = cache["display"] if same_face else ""
-        # the common prefix's widths stand; the rest are rebuilt
-        k = 0
-        limit = min(len(old), len(display))
-        while k < limit and old[k] == display[k]:
-            k += 1
+        # the edit point moves back to a cluster boundary in both texts; the
+        # common prefix's widths and boundaries stand, the rest are rebuilt
+        k = _rebuild_start(old, display)
         widths = cache["widths"][:k + 1] if same_face else [0.0]
+        bounds = (cache["bounds"][:bisect.bisect_right(cache["bounds"], k)]
+                  if same_face else [0])
         mp = measuring_painter_for(theme, renderer)
         size = theme.size_small
         face = theme.font_mono
+        n = len(display)
 
         def add_cluster(i):
             """The cluster starting at i: its width on its first code point,
@@ -445,26 +577,60 @@ class TextField(_Themed):
             widths.append(widths[-1] + width)
             for _ in range(i + 2, end + 1):
                 widths.append(widths[-1])  # the cluster's tail adds nothing
+            bounds.append(end)
             return end
 
-        shaped_at = None
-        for i in range(k, len(display)):
-            if _is_shaped(ord(display[i])):
-                shaped_at = i
-                break
         i = k
-        if shaped_at is None:
-            while i < len(display):
+        while i < n:
+            script = _script_of(ord(display[i]))
+            if script is None:
                 i = add_cluster(i)
-        else:
-            # additive up to the shaped character, measured prefixes after
-            while i < shaped_at:
-                i = add_cluster(i)
-            for j in range(shaped_at + 1, len(display) + 1):
-                widths.append(mp.text_width(display[:j], size, face=face))
+                continue
+            # a shaped run: this cluster and the ones after it of the same
+            # script — spaces, unshaped characters and script changes split
+            # runs (item 227). Its prefixes are measured cluster by cluster:
+            # shaping makes the per-cluster sums drift (item 196)
+            j = _cluster_end(display, i)
+            while j < n:
+                following = _script_of(ord(display[j]))
+                if following is None or following != script:
+                    break
+                j = _cluster_end(display, j)
+            ends = []
+            b = i
+            while b < j:
+                e = _cluster_end(display, b)
+                ends.append(e)
+                b = e
+            run = display[i:j]
+            prefixes = runs.get(run)
+            if prefixes is None:
+                # each prefix is the run's width up to a cluster boundary,
+                # measured from the run's start: shaping makes the sums
+                # drift, so the run is measured, not added up (item 196)
+                prefixes = [mp.text_width(display[i:e], size, face=face)
+                            for e in ends]
+                runs[run] = prefixes
+            base = widths[i]  # the additive width before the run (item 227)
+            b = i
+            for width, end in zip(prefixes, ends):
+                total = base + width
+                widths.append(total)
+                for _ in range(b + 2, end + 1):
+                    widths.append(total)  # the cluster's tail adds nothing
+                bounds.append(end)
+                b = end
+            i = j
         self._width_cache = {"display": display, "theme": theme, "renderer": renderer,
-                             "clusters": clusters, "widths": widths}
-        return widths
+                             "clusters": clusters, "runs": runs, "widths": widths,
+                             "bounds": bounds, "bwidths": [widths[b] for b in bounds]}
+        return self._width_cache
+
+    def _prefix_widths(self, theme, renderer):
+        """The measured width of every character position of the displayed
+        text: `widths[i]` is the width of its first i characters. See
+        _model for the cache and the rebuild rules."""
+        return self._model(theme, renderer)["widths"]
 
     def _text_left(self):
         x, _y, _w, _h = self.rect
@@ -484,9 +650,18 @@ class TextField(_Themed):
 
     def _caption_has_room(self, theme):
         """True when the caption leaves room for the text: without room, a
-        press is a text press, never a caption press."""
+        press is a text press, never a caption press. The room must hold at
+        least one dot's width: a masked field whose text area is thinner
+        than a dot (35-40 px wide) would draw no dots at all behind its
+        caption, so the caption yields and the dots take the rect's inner
+        width (item 231). The drawn caption and the pressable zone stay the
+        same thing — an unpressable SHOW or an invisible one would both be
+        lies (item 225)."""
         x, _y, _w, _h = self.rect
-        return self._caption_left(theme) > x + self._PAD
+        room = self._caption_left(theme) - (x + self._PAD)
+        dot = measuring_painter_for(theme, self._renderer_of()).text_width(
+            "\u2022", theme.size_small, face=theme.font_mono)
+        return room >= dot
 
     def _text_right(self, theme):
         """The text area's right edge: the caption's left edge when masked
@@ -514,34 +689,37 @@ class TextField(_Themed):
         self._scroll_x = min(max(0.0, self._scroll_x), max_scroll)
 
     def _caret_at_x(self, x, theme, renderer, inside=True):
-        """The character boundary nearest a press. A press (`inside`) is
+        """The cluster boundary nearest a press. The caret stops only at
+        cluster boundaries (item 228): a press inside a cluster maps to its
+        start or its end, never between them. A press (`inside`) is
         restricted to the boundaries inside the text area — a press at the
         very edge must not put the caret outside it (item 162); a drag move
         takes the boundaries past the area too, so dragging out of it extends
         the selection and scrolls (item 194). The scroll is state and a press
         never changes it."""
-        widths = self._prefix_widths(theme, renderer)
+        model = self._model(theme, renderer)
+        bounds = model["bounds"]
+        bwidths = model["bwidths"]
         first = self._text_left() - self._scroll_x
-        n = len(self.text)
         if inside:
             left = self._text_left()
             right = self._text_right(theme)
             # the boundaries whose screen position falls inside the text area
-            lo = bisect.bisect_left(widths, left - first)
-            hi = bisect.bisect_right(widths, right - first) - 1
+            lo = bisect.bisect_left(bwidths, left - first)
+            hi = bisect.bisect_right(bwidths, right - first) - 1
             if lo > hi:
                 # an area without boundaries of its own (a degenerate narrow
                 # masked field): the first boundary past its left edge
-                return min(lo, n)
+                return bounds[lo] if lo < len(bounds) else bounds[-1]
         else:
-            lo, hi = 0, n
+            lo, hi = 0, len(bounds) - 1
         # the nearest boundary in [lo, hi] to x
-        j = bisect.bisect_left(widths, x - first, lo, hi + 1)
+        j = bisect.bisect_left(bwidths, x - first, lo, hi + 1)
         if j > hi:
             j = hi
-        if j > lo and abs(first + widths[j - 1] - x) <= abs(first + widths[j] - x):
+        if j > lo and abs(bwidths[j - 1] - (x - first)) <= abs(bwidths[j] - (x - first)):
             j -= 1
-        return j
+        return bounds[j]
 
     # -- paint ------------------------------------------------------------------------
 
@@ -551,21 +729,30 @@ class TextField(_Themed):
 
     def _visible_slice(self, theme, renderer):
         """(lo, hi): the characters whose glyphs can show in the text area,
-        one character of margin on each side. A long text draws only its
-        slice, placed at its measured x: Direct2D's width of a long string
-        drifts, a slice's does not."""
-        widths = self._prefix_widths(theme, renderer)
+        one character of margin on each side, snapped to cluster boundaries
+        (item 229 — a scrolled field never draws a cluster's lone tail: the
+        start moves back to its cluster's start, the end forward to its
+        cluster's end). A long text draws only its slice, placed at its
+        measured x: Direct2D's width of a long string drifts, a slice's does
+        not."""
+        model = self._model(theme, renderer)
+        widths = model["widths"]
         scroll = self._scroll_x
         left = self._text_left()
         right = self._text_right(theme)
         n = len(self.text)
         # the first boundary right of the area's left edge: the character
-        # before it ends there, so it is the first character worth drawing
+        # before it ends there, so it is the first character worth drawing —
+        # the margin moves back to the cluster's start
         j = bisect.bisect_right(widths, scroll, 1)
-        lo = max(0, j - 2)
-        # the first character starting at or past the area's right edge
+        lo = _cluster_start(self.text, max(0, j - 2)) if n else 0
+        # the first character starting at or past the area's right edge; the
+        # margin moves forward to the last drawn character's cluster end
         hi = bisect.bisect_left(widths, right - left + scroll, lo)
-        return lo, min(n, hi + 1)
+        hi = min(n, hi + 1)
+        if hi < n:
+            hi = max(hi, _cluster_end(self.text, hi - 1))
+        return lo, hi
 
     def paint(self, painter):
         theme = painter.theme

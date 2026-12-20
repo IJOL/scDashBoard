@@ -222,17 +222,30 @@ def narrow_masked():
                 outside += 1
     check("a masked field 20 px wide draws no ink outside its rect", outside == 0, outside)
 
-    # a field with room behaves: a press in the text area is a text press,
-    # a press on the caption toggles once
+    # 231: the caption yields entirely when the text area cannot hold one
+    # dot — a drawn caption must be a pressable one (item 225's invariant);
+    # at 40 px the caption leaves 5.1 px, so it yields and every press is
+    # a text press. A wider field keeps the caption: a press on it toggles.
     scene = Scene("secret", masked=True, w=40)
     field = scene.field
-    check("a masked field 40 px wide has room for the caption",
-          field._caption_has_room(T), field._caption_has_room(T))
+    check("a masked field 40 px wide yields its caption: the text area "
+          "cannot hold one dot (item 231)", not field._caption_has_room(T),
+          field._caption_has_room(T))
     scene.focus()
     scene.surface.dispatch_mouse(MouseEvent("down", FX + 4, MID_Y))
     scene.surface.dispatch_mouse(MouseEvent("up", FX + 4, MID_Y))
     check("... a press left of the caption does not reveal", field.revealed is False, field.revealed)
     check("... and it places the caret", 0 <= field.caret <= len("secret"), field.caret)
+    scene.surface.dispatch_mouse(MouseEvent("down", FX + 30, MID_Y))
+    scene.surface.dispatch_mouse(MouseEvent("up", FX + 30, MID_Y))
+    check("... a press on the yielded caption stays a text press (item 231)",
+          field.revealed is False, field.revealed)
+
+    scene = Scene("secret", masked=True, w=50)
+    field = scene.field
+    check("a masked field 50 px wide keeps its caption", field._caption_has_room(T),
+          field._caption_has_room(T))
+    scene.focus()
     scene.surface.dispatch_mouse(MouseEvent("down", FX + 30, MID_Y))
     scene.surface.dispatch_mouse(MouseEvent("up", FX + 30, MID_Y))
     check("... a press on the caption reveals once", field.revealed is True, field.revealed)
