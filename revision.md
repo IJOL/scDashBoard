@@ -2,6 +2,32 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — Plan 2 task 6: tray icon, gallery, README (item 133)
+
+Moved from `review-inbox.md` (gitignored) when taken. The reviewer's tests
+are on branch `wxhud2-t6-tests` (7965510): `test_tray_gallery.py` (10 FAIL
+on main; 61 checks on the reviewer's reference) and an amended `test_window`
+plan-1 check (a SurfaceWindow whose root is a Tabs now accepts the Tabs
+anywhere in the surface's tree — in a HudFrame the root is the Chrome).
+Branch from `wxhud2-t6-tests`; the desktop rule is absolute: no check puts
+an icon in the tray, pops a menu or a balloon, or shows a window.
+
+- [x] **133. (task)** Implement plan 2 task 6: the tray icon (`TrayIcon`, `MenuItem`), the gallery in a HudFrame, and the README. The test's docstring states every rule; the choices it settles: the masked field is found through TextField's `masked` attribute and the delete action through Table's `actions`; "delete asks through confirm" means exactly one `confirm` call and the row staying when the answer is False; the README lists each new module by its `.py` name and each new public class inside an inline code span; a left click is LEFT_UP calling `on_activate` once. Menu entry callbacks bind per entry. — fixed in 6dea222.
+  Implemented in 6dea222: tray.py (MenuItem dataclass — label, callback, checked, enabled; TrayIcon
+  over wx.adv.TaskBarIcon — build_menu fresh from items() with per-entry callback bindings, fresh
+  CreatePopupMenu, LEFT_UP activation, show/hide/balloon/destroy) exported from the package; the
+  gallery rebuilt as a HudFrame with the plan 1 tabs plus an INPUT page (TextField, masked
+  TextField, PathField, Slider) and a CAPTURES page (Table of sample captures with play / rename /
+  delete actions, delete asking through wxhud.confirm and a False answer keeping the row); the
+  README lists every plan 2 module and class. The reviewer's test_tray_gallery.py prints
+  FAILURES: none (61 checks) and the amended test_window.py passes. The lead's own agent_t6.py
+  pins what the test leaves out: build_menu with no items gives an empty menu; items() raising
+  propagates; a LEFT_DOWN alone does not activate; two entries with the same label each call
+  their own callback; hide() before show() reaches RemoveIcon; balloon with empty strings; MenuItem
+  compares equal field by field; make_frame() twice gives independent, unshown HudFrames; the
+  delete action with a True answer removes the row (this gallery's choice); the rename action
+  opens the rename on its key; the play action runs. The full suites stay green.
+
 ## 2026-12-20 — Fourth review of the TextField (225) + review of faf40fb (232–236)
 
 Moved from `review-inbox.md` (gitignored) when taken. Commits carry no item
