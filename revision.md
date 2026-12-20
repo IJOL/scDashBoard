@@ -2,6 +2,54 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — Review of items 149–155: exception paths (items 188–193)
+
+Moved from `review-inbox.md` (gitignored) when taken. Commits carry no item
+numbers (user convention); the number lives here. All in 48c6d3a. These
+items were lost once: the coding agent's inbox cleanup after 77415a5 removed
+them without moving them (protocol step 2 violation — the reviewer restored
+them). The rule stands: read the inbox again right before editing it, and
+delete only the items moved out, with targeted edits.
+
+- [x] **188. (minor) A raising blur commit skips the new widget's focus hook,
+  the scroll-into-view and the press** — fixed in 48c6d3a. `_set_focused`
+  runs `old.on_focus(False)` in a try and the new widget's `on_focus(True)`
+  plus the ensure walk in the finally (only while it still holds the focus);
+  `dispatch_mouse` delivers the "down" in a finally after `focus(target)`;
+  `TextField.on_focus` invalidates before committing. A click on another
+  field with A's commit raising repaints A, gives B its focus look and lands
+  the press; a click on a Slider still seeks; a field below a ScrollView's
+  viewport is still scrolled into view.
+- [x] **189. (minor) A blur commit that moves the focus itself is partly
+  undone** — fixed in 48c6d3a. After `old.on_focus(False)` returns, the
+  focus walk stops when `self._focused` is not the widget: a commit that
+  refocuses its own field mid-Tab leaves that field focused and inside the
+  viewport, and the field that lost the focus mid-commit gets no select-all.
+- [x] **190. (nit) A raising `capture_lost` skips the dropped focus's
+  `on_focus(False)`** — fixed in 48c6d3a. Each dropped hook runs in its own
+  try; the first error is re-raised after all have run.
+- [x] **191. (nit) A raising "up" is still followed by a click** — fixed in
+  48c6d3a. The states clear in the finally, the click runs after the try: a
+  raising "up" propagates and no click follows; the capture still clears.
+- [x] **192. (nit) Two widgets keep the old order when a callback raises** —
+  fixed in 48c6d3a. `Tabs.select` calls `on_change` in a finally (the page
+  switches, the callback fires, the error propagates), and the table's
+  `_RenameField.on_focus` calls `_on_end` in a finally (a raising
+  `on_rename` ends the rename instead of leaving it open).
+- [x] **193. (nit) The IconButton clip turns Direct2D glyphs grayscale at
+  every size** — fixed in 48c6d3a. The clip runs only when the rect is
+  smaller than the glyph's measured box (`Painter.glyph_box`, plus the
+  antialiasing halo's room): sizes that fit draw unclipped, so ClearType
+  stays. Pinned in the lead's `agent_exceptions.py`: no clip at 22 px, a
+  clip at 8/10/12 px, and a natural-size Direct2D IconButton matching the
+  unclipped render pixel for pixel through the window's 24-bit canvas (with
+  the clipped render differing, proving the comparison sensitive).
+  No test from the reviewer for this batch: every item is pinned in the
+  lead's own `agent_exceptions.py` (31 checks), and the reviewer's probes
+  (`_archive/work/review-p2t3-fix/`) are the reproductions. The reviewer's
+  `test_review_p2t3.py` and every other wxhud test file and the app's
+  suites stay green.
+
 ## 2026-12-20 — Review of plan 2 task 4 (items 165–178)
 
 Moved from `review-inbox.md` (gitignored); the reviewer's test is
