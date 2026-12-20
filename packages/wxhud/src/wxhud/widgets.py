@@ -6,8 +6,11 @@ segmented control with the selected segment tinted 20 %, 1 px borders and
 bold captions), the constructors the plan fixes, the colours taken from the
 painter's theme while painting and from the measuring painter's theme while
 measuring, and a half-alpha look when the widget is not active. Every
-change of look invalidates the widget's own rect, a change of natural
-size lays the tree out again, and nothing repaints on its own.
+change of look invalidates the widget's own rect; a change of natural
+size lays the tree out again, so a text change that keeps its natural
+size — a live value in the same width — repaints the widget's own rect
+alone, and lays the tree out again only when the text needs room it did
+not have. Nothing repaints on its own.
 """
 
 import math
@@ -39,6 +42,12 @@ def _text_room(painter, text, size, weight):
     return math.ceil(painter.text_width(text, size, weight)) + 1
 
 
+# The room a natural-size measurement runs at: wider than any text could
+# ever need, so the measurement is the text's own and not the room's. A
+# before/after comparison of two measurements shares this one room.
+_NATURAL_ROOM = 1e9
+
+
 class _Themed(Widget):
     """Shared look helpers: half alpha when not active, one text call."""
 
@@ -55,6 +64,14 @@ class _Themed(Widget):
         """The surface's theme, or the default when not attached."""
         return self.surface.theme if self.surface is not None else DEFAULT_THEME
 
+    def _natural_size(self):
+        """The widget's natural size right now, measured the way the
+        layout measures it: a measuring painter on the surface's theme
+        (the default theme when not attached), at a room wider than any
+        text could need. Two of these compare equal exactly when the
+        laid-out geometry does not change."""
+        return self.measure(measuring_painter(self._theme_of()), _NATURAL_ROOM)
+
     def _natural_size_changed(self):
         """The natural size changed: when attached, the surface lays the
         whole tree out again — the room around the widget may have to
@@ -63,6 +80,24 @@ class _Themed(Widget):
         if self.surface is not None:
             self.surface.relayout()
             self.surface.invalidate()
+
+    def _replace_text(self, text):
+        """The widget's text becomes `text`, and what repaints follows the
+        natural size: only a change of it lays the whole tree out again —
+        the room around the widget may have to follow — as
+        `_natural_size_changed` does; a change that keeps the size, a live
+        value in the same width, leaves the tree where it is and repaints
+        the widget's own rect alone. An unattached widget has no surface to
+        lay out or repaint: the text just changes."""
+        if self.surface is None:
+            self.text = text
+            return
+        before = self._natural_size()
+        self.text = text
+        if self._natural_size() != before:
+            self._natural_size_changed()
+        else:
+            self.invalidate()
 
     def _draw_text(self, painter, text, size, colour, weight=400, align="l"):
         x, y, w, h = self.rect
@@ -92,8 +127,7 @@ class Label(_Themed):
 
     def set_text(self, text):
         if text != self.text:
-            self.text = text
-            self._natural_size_changed()
+            self._replace_text(text)
 
     def paint(self, painter):
         theme = painter.theme
@@ -112,12 +146,10 @@ class Note(_Themed):
         self.text = text
 
     def show(self, text):
-        self.text = text
-        self._natural_size_changed()
+        self._replace_text(text)
 
     def hide(self):
-        self.text = ""
-        self._natural_size_changed()
+        self._replace_text("")
 
     def measure(self, painter, width):
         theme = painter.theme
