@@ -2,6 +2,87 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — Review of plan 2 task 4 (items 165–178)
+
+Moved from `review-inbox.md` (gitignored); the reviewer's test is
+`test_review_p2t4.py` on branch `wxhud2-review-t4`. Commits carry no item
+numbers (user convention); the number lives here. All in f9704a3.
+
+- [x] **165. (important) Focusing the table scrolls its rows before the press lands**
+  — fixed in f9704a3. The reviewer's hook, as validated: `Widget.focus_rect()`
+  returns the widget's rect; the surface's focus loop calls
+  `ensure_visible(widget.focus_rect())` on each scroll-view ancestor and stops
+  on None; `Table.focus_rect()` returns None while the table is pressed (the
+  surface marks it pressed before giving the focus) and otherwise the
+  selected row's rect. A click on a scrolled, unfocused table selects and
+  activates the row drawn under the pointer and moves no row; the same for a
+  click on an action icon and for Tab into the table; a 12-row table inside a
+  150 px ScrollView keeps the view's offset on a click, also with a selected
+  row below the view.
+- [x] **166. (important) The rename field is painted outside the table and never kept in view**
+  — fixed in f9704a3. The field draws only inside the rows' viewport (a
+  clip around the children): wheeling its row into or out of the viewport
+  draws nothing outside it, the header band stays as drawn with no rename.
+  `set_rows` keeps the field over the key's new row and scrolls that row
+  into view, so after a reversal mid-rename the field is inside the viewport.
+- [x] **167. (important) Cells are neither fitted nor clipped to their column**
+  — fixed in f9704a3. Every cell draws inside a clip of its column; text
+  cells fit to the column's room (a long value ellipsizes inside its column),
+  bars clip inside narrow columns, and the titles clip to their column (the
+  reviewer's note: fit only the cells — a zero-width column's title is still
+  recorded, as the lead's `agent_table.py` expects).
+- [x] **168. (important) A repaint of any region draws every visible row** —
+  fixed in f9704a3. The paint reads the surface's region and draws only the
+  rows and the header it reaches (rows clamp to the viewport, so a row
+  scrolled up never paints into the header band): a region paint after one
+  changed cell costs the same with 12 rows as with 48, no more than the
+  columns plus two text calls, the changed text among them. Hover changes
+  invalidate the two rows' rects and nothing else, covering both.
+- [x] **169. (minor) Hover kept as a key: stale after a wheel or a reorder** —
+  fixed in f9704a3. The hover is the slot under the stored pointer position
+  (`_pointer_state`), re-derived after a wheel, a `set_rows` and a layout:
+  the slot under the still pointer is tinted and holds the action icons,
+  alone.
+- [x] **170. (minor) An unknown action icon name raises only in paint** —
+  fixed in f9704a3. The constructor raises KeyError, as IconButton does.
+- [x] **171. (minor) Actions and activation fire on the press; the icons have no hover look**
+  — fixed in f9704a3. The press records what the release will do; the
+  surface's "click" (released inside) fires it: a press released outside
+  calls nothing, press and release call the action once with the row's key,
+  a row dragged out and released outside activates nothing. The icon under
+  the pointer draws CYAN, the others DIM.
+- [x] **172. (minor) The keyboard is lost around a rename** — fixed in f9704a3.
+  While renaming, Up / Down / Home / End are taken and move nothing; after
+  Enter and Escape the table holds the focus and Down selects the next row
+  (the field tells the table how it ended; focus loss and removal leave the
+  surface's decision alone).
+- [x] **173. (minor) Duplicate keys break the selection** — fixed in f9704a3.
+  The constructor and `set_rows` raise ValueError on duplicate keys.
+- [x] **174. (minor) `layout()` does not clamp the scroll** — fixed in f9704a3.
+  `layout` clamps the scroll and refreshes the hover: after End in a 5-row
+  rect, a relayout into a 10-row rect draws a row in each of the 10 slots,
+  the last one "row 29".
+- [x] **175. (minor) A disabled table keeps a stale hover and accepts start_rename**
+  — fixed in f9704a3. A disabled table draws no hover tint and no action
+  icons, and `start_rename` starts nothing.
+- [x] **176. (nit) `set_rows` invalidates rows scrolled out of view** — fixed
+  in f9704a3. Only rows in view invalidate; a change below the viewport or
+  wheeled above it invalidates nothing, a change in view still invalidates
+  inside that row.
+- [x] **177. (nit) Bar values: NaN repaints every update, inf fills the bar** —
+  fixed in f9704a3. Row comparison treats two NaNs as equal (an identical
+  update of a NaN bar changes nothing), and the bar clamp takes values as
+  the Bar does (an inf bar draws no fill).
+- [x] **178. (nit) Header titles are always left-aligned** — fixed in f9704a3.
+  Titles align as their column: an "r" column's title ends where its cells
+  end, within 2 px.
+  Every item carries its own test section: the reviewer's
+  `test_review_p2t4.py` prints FAILURES: none (63 checks) and exits 0; every
+  other wxhud test file and the app's suites stay green, including the
+  lead's `agent_table.py` (its unknown-icon check accepts the KeyError at
+  construction, and its zero-width-title fallback covers the clipped
+  titles).
+
 ## 2026-12-20 — Second review of the TextField (items 156–164)
 
 Moved from `review-inbox.md` (gitignored); the reviewer's test is
