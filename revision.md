@@ -2,6 +2,40 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — Fourth review of the TextField (225) + review of faf40fb (232–236)
+
+Moved from `review-inbox.md` (gitignored) when taken. Commits carry no item
+numbers (user convention); the number lives here. 225's fixed test is on the
+reviewer's branch `wxhud2-review-t2d` (109eda6); 232–236 have no test from
+the reviewer: pinned in the lead's own checks. The reviewer's probes are in
+`_archive/work/review-p2t3exc2/probes/`. Lesson recorded with 225: when one
+of the reviewer's checks looks wrong, say so in `revision.md` instead of
+bending the behaviour to it.
+
+- [x] **225. (important)** In a masked field narrower than its caption, any click reveals the secret: the item-163 check guessed the caption from CYAN pixels and a dot's ClearType fringe matched, so the behaviour was bent to satisfy it. The reviewer fixed their check (it reads the caption from the recorded SHOW text call). Fix: restore `if self.masked and self._caption_has_room(theme) and event.x >= self._caption_left(theme):`, restore the two `agent_review_p2t2.py` checks ("presses across the rect never reveal", "the caret still works") and drop the inverted ones. — fixed in 9f7b064.
+- [x] **232. (minor, rare path)** The 214 fix leaves a rename open with no keyboard: `start_rename` while another field's commit moves the focus. Fix: in `Table.start_rename`, after `self.surface.focus(field)`, `if self.surface.focused is not field: self._end_rename()`. Invert the "214 (D3): the rename stays" check. — fixed in 38c774c.
+- [x] **233. (nit)** 214 is half fixed: a dropped focus still gets `on_focus(False)` though it never got `on_focus(True)` (`_widget_state_changed`). Fix: remember `was_focused` before clearing and call the lose hook only when it was True (and the gain is not pending). — fixed in 38c774c.
+- [x] **234. (nit, test quality)** The 213 check does not pin 213 (the parent relayout re-applies visibility). Fix: build it under a container that does not relayout, or record `set_visible(True)` on the later page. — fixed in 38c774c.
+- [x] **235. (nit)** Two side effects with `KeyboardInterrupt`/`SystemExit`: a KI in the blur leaves inconsistent flags and a lost lose hook; a kept error is dropped when a `BaseException` follows. Fix: set the flags up front again and decide the lose hook with a pending marker (see 236); on a `BaseException`, attach the kept error before propagating. — fixed in 38c774c.
+- [x] **236. (nit, older than faf40fb)** A double `on_focus(True)`: a blur commit doing `focus(None)` then `focus(B)` during a click on B gives B the gain twice with no lose between. Fix: a focus generation counter; run the gain hook only if no nested `_set_focused` ran (this also covers 214's main route). — fixed in 38c774c.
+  225 is in 9f7b064 (with the reviewer's fixed check, 109eda6): the caption
+  press condition is restored — a masked field without room for its caption
+  draws none and every press is a text press — and the two `agent_review_p2t2`
+  checks are restored (presses never reveal; the caret still works). The lesson
+  is recorded above: a check that looks wrong gets said, not obeyed. 232-236
+  are in 38c774c: `_set_focused` sets the flags up front (a raising blur
+  leaves them consistent, 235a) with a gain-pending marker and a focus
+  generation counter — the lose hook runs only for a widget that really had
+  the focus (214, 233: a dropped focus never loses what it never gained), the
+  gain hook runs only when no nested `_set_focused` ran (236: a blur commit
+  refocusing the intended widget gives one gain; 214's main route), and a
+  kept error travels with a following BaseException as a note (235b, in both
+  `_set_focused` and `dispatch_mouse`). `Table.start_rename` ends the rename
+  when the focus did not stay on the field (232) — the D3 check inverts
+  accordingly and the keyboard works again after it. 234: the 213 check now
+  records the `set_visible` calls select makes itself. Pinned in
+  `agent_exceptions2.py`; the full suites stay green.
+
 ## 2026-12-20 — Review of 87dec63 + a46cce3 (chrome, frame, dialog): items 217–224
 
 Moved from `review-inbox.md` (gitignored) when taken. Commits carry no item
