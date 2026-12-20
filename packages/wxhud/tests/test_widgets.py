@@ -447,7 +447,8 @@ def distance(colour, other):
 
 check("Label(text, size, color, weight, upper, align), as the plan has it",
       params(Label.__init__) == ["text", "size", "color", "weight", "upper", "align"], params(Label.__init__))
-check("Button(text, on_click, kind)", params(Button.__init__) == ["text", "on_click", "kind"], params(Button.__init__))
+check("Button(text, on_click, kind, small) (plan 2 adds small)",
+      params(Button.__init__) == ["text", "on_click", "kind", "small"], params(Button.__init__))
 check("Toggle(value, on_change)", params(Toggle.__init__) == ["value", "on_change"], params(Toggle.__init__))
 check("Segmented(options, index, on_change)",
       params(Segmented.__init__) == ["options", "index", "on_change"], params(Segmented.__init__))

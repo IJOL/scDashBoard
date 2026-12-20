@@ -87,8 +87,8 @@ check("poly(points, fill, stroke, sw, closed)",
       params(Painter.poly) == ["points", "fill", "stroke", "sw", "closed"], params(Painter.poly))
 check("cut_frame(x, y, w, h, cut, fill, stroke, sw)",
       params(Painter.cut_frame) == ["x", "y", "w", "h", "cut", "fill", "stroke", "sw"], params(Painter.cut_frame))
-check("text(x, y, s, size, color, weight, align)",
-      params(Painter.text) == ["x", "y", "s", "size", "color", "weight", "align"], params(Painter.text))
+check("text(x, y, s, size, color, weight, align, face) (plan 2 adds face)",
+      params(Painter.text) == ["x", "y", "s", "size", "color", "weight", "align", "face"], params(Painter.text))
 check("count's default tolerance is 24", inspect.signature(count).parameters["tol"].default == 24)
 check("render(draw, size, theme, renderer)", params(render) == ["draw", "size", "theme", "renderer"], params(render))
 check("measuring_painter(theme)", params(measuring_painter) == ["theme"], params(measuring_painter))
