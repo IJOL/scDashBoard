@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans. Steps use checkbox (`- [ ]`) syntax.
 >
-> **Execution (as plans 1 and 2):** the coding agent (deepseek-harness on the local qwen4) implements each task. For every task the reviewer first writes that task's failing test file on a branch `main4-tN-tests`, validates it against a throwaway implementation and mutants, and announces the task as a numbered item in `review-inbox.md`. The agent follows `REVIEW-PROTOCOL.md` (its own `agent_<topic>.py` checks, subagents in parallel, `git branch -d` after merging), never edits the reviewer's tests, keeps every test file green (the app's `tests\` and `packages\wxhud\tests\`), and merges into `main` with `--ff-only`. The reviewer reviews every commit.
+> **Execution (changed 2026-12-20):** Task 1 was the coding agent's last task (deepseek-harness on the local qwen4, under `REVIEW-PROTOCOL.md`, with the reviewer's failing tests first). Tasks 2–6 are implemented in the reviewer session with superpowers:executing-plans on the branch `main-window`: each task test-first (the Task 2 test was written and validated by a subagent), every test file green after each task (the app's `tests\` and `packages\wxhud\tests\`), one fresh reviewer for the whole branch at the end, then `--ff-only` into `main`.
 
 **Goal:** Replace the classic wx main window with the one the design describes — STATUS, SETTINGS and CAPTURES drawn with wxhud in a HudFrame, plus the tray menu — and remove `main_frame.py`.
 
