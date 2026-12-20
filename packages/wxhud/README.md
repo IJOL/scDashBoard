@@ -83,6 +83,8 @@ From the repository root, with the project virtual environment:
 .venv\Scripts\python.exe -B packages\wxhud\tests\agent_textfield.py
 .venv\Scripts\python.exe -B packages\wxhud\tests\test_pathfield_slider.py
 .venv\Scripts\python.exe -B packages\wxhud\tests\agent_pathfield_slider.py
+.venv\Scripts\python.exe -B packages\wxhud\tests\test_review_p2t2.py
+.venv\Scripts\python.exe -B packages\wxhud\tests\agent_review_p2t2.py
 ```
 
 Each test inserts `packages/wxhud/src` on `sys.path`, so no install is needed

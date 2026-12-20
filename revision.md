@@ -2,6 +2,79 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — Review of plan 2 task 2 (items 139–148)
+
+Moved from `review-inbox.md` (gitignored); the reviewer's test is
+`test_review_p2t2.py` on branch `wxhud2-review-t2`. Commits carry no item
+numbers (user convention); the number lives here. All in 2925005.
+
+- [x] **139. (important) A click leaves a stale anchor** — fixed in 2925005.
+  A press leaves no anchor (`_anchor = None`); every caret change that does
+  not extend clears it (`_move`, `_delete`); a drag extends from the caret
+  the press set (`_press_caret`, set on the first move while captured).
+  Click at 3 then Right, Z gives "abcdZef"; Backspace then Z gives "abZdef";
+  Left, Left gives caret 1; Shift+Right from the click still selects (3, 4).
+- [x] **140. (important) The sideways scroll has no state** — fixed in 2925005.
+  `_scroll_x` is state: `_ensure_scroll` moves it by the smallest amount that
+  keeps the caret inside the text area and clamps it to [0, text width −
+  visible width]; a press never calls it. A press near the left edge of a
+  scrolled 60-character text puts the caret within one cell of the press and
+  only the caret's columns change; a drag right in one-cell steps keeps the
+  selection's start; Left from the end moves the caret one cell while the
+  text stays put; from Home, Right past the edge scrolls by the smallest
+  amount and pins the caret at the right edge; Backspace at the end keeps it
+  there; a text that fits again scrolls back to 0.
+- [x] **141. (minor) A 1 px jitter while pressing SHOW / HIDE moves the caret**
+  — fixed in 2925005. A press on the caption (`_caption_press`) starts no
+  drag: moves are ignored until the release or a capture loss
+  (`capture_lost`). SHOW pressed, moved 1 px, released: revealed, caret and
+  selection unchanged.
+- [x] **142. (minor) The dots or the revealed text run under the caption** —
+  fixed in 2925005. The text, the selection and the placeholder clip to the
+  room left of the caption. The caret stays under paint()'s full-rect clip
+  instead: at the right edge of a scrolled masked text it sits exactly on
+  the caption's edge, and the room clip cut its last (only) column away —
+  nothing lands in the caption's box either way.
+- [x] **143. (minor) One Consolas cell per character drifts on wide and
+  combining text** — fixed in 2925005. Positions come from the measured
+  widths of the text's prefixes, cached per text (an edit remeasures only
+  the prefixes from the common prefix on, so typing at the end measures one
+  prefix); presses map by bisection to the nearest boundary. "日本語" at its
+  end puts the caret at the text's start plus its measured width; the
+  selection of the whole text spans it; presses into a character land on its
+  measured edges.
+- [x] **144. (nit) Direct2D draws long texts left of the caret model** —
+  fixed in 2925005. A long text draws only its visible slice (one character
+  of margin on each side), placed at its measured x. Pinned in the lead's
+  `agent_review_p2t2.py`: a 5,000-character field draws a slice on a whole
+  number of cells from the text's left edge, the slice contains the caret's
+  character and stops at the text area; a short text draws whole.
+- [x] **145. (nit) A narrow masked field draws its caret outside its rect and
+  every press toggles SHOW** — fixed in 2925005. The caption's left edge is
+  never left of the text's first cell; without room of its own, a press is a
+  text press, never a caption press. Pinned in `agent_review_p2t2.py`: 10,
+  20 and 30 px masked fields never reveal on presses across the rect, the
+  caret still works, no ink lands outside the rect; a 40 px field (with
+  room) reveals only on presses at the caption.
+- [x] **146. (nit) A raising on_change leaves the edit unpainted** — fixed in
+  2925005. `_changed` invalidates first, then calls `on_change`.
+- [x] **147. (nit) The placeholder is drawn in Segoe UI** — fixed in 2925005.
+  The placeholder draws in `theme.font_mono`. The 4 px inset the reviewer
+  suggested "considering" stays at 2 px: every position in the tests is
+  measured from the field's own padding, and moving it risks the green
+  suites for no pinned gain.
+- [x] **148. (nit) `SystemClipboard.set_text` never Flushes** — fixed in
+  2925005. `Flush()` follows `SetData`. Pinned in `agent_review_p2t2.py`
+  with a recording fake in place of `wxhud.clipboard.wx`: Open, SetData,
+  Flush, Close in that order; an already-open clipboard sets and Flushes
+  without closing; a clipboard that cannot open does nothing and does not
+  raise. The real clipboard is never touched.
+  The reviewer's `test_review_p2t2.py` prints FAILURES: none (37 checks) and
+  exits 0; `test_textfield.py` and every other wxhud test file and the app's
+  suites stay green. The lead's own `agent_review_p2t2.py` additionally pins
+  the scroll state's bounds after any key sequence and that a press never
+  changes it.
+
 ## 2026-12-20 — wxhud plan 2, task 3 (item 130)
 
 Moved from `review-inbox.md` (gitignored); the reviewer's test is
