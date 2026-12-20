@@ -1,7 +1,8 @@
-"""Two small wxhud widgets the window's pages share.
+"""Small wxhud pieces the window's pages share.
 
 FixedLabel lines a column of names up (a Label measured at a fixed width);
-LockGlyph is the lock icon a setting the group decides is shown with.
+LockGlyph is the lock icon a setting the group decides is shown with;
+set_caption changes a Button's caption.
 """
 
 from wxhud import Label
@@ -31,3 +32,11 @@ class LockGlyph(Widget):
     def paint(self, painter):
         x, y, w, h = self.rect
         painter.icon(x + w / 2, y + h / 2, "lock", self.SIZE, painter.theme.dim)
+
+
+def set_caption(button, text):
+    """Change a wxhud Button's caption. Button has no setter; this takes the
+    path Label.set_text takes (_replace_text), which lays the tree out again
+    only when the caption's natural size changes."""
+    if button.text != text:
+        button._replace_text(text)
