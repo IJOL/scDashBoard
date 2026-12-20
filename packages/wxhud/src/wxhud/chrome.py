@@ -247,9 +247,12 @@ class Chrome(_Themed):
         baseline = y + ROW / 2 + size * 0.35
         count = len(self._buttons)
         if count:
-            right = x + w - 6 - _buttons_span(count)
+            # 8 px before the first button — the mockup's gap — not flush
+            # against it (item 224)
+            right = x + w - 6 - _buttons_span(count) - GAP
         else:
-            right = x + w - 6
+            # no buttons: keep clear of the 12 px top-right cut (item 224)
+            right = x + w - 6 - CUT
         title_x = x + 1 + PAD + 8 + GAP
         title = painter.fit(self.title, size, max(0.0, right - title_x), 700)
         if title:

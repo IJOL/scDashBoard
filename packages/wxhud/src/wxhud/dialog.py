@@ -6,10 +6,11 @@ alone and no grip: the message is one Label per line, top to bottom, and
 below them Button(cancel) and Button(ok) — danger when asked for —
 right-aligned, Cancel left of OK. The dialog sizes itself to show them and
 its title whole — the sizes are logical and become physical pixels at the
-SurfaceWindow's scale, and a long message never makes it wider than the
-first display — and places itself centred on its parent (or on the first
-display without one), fully inside a display's client area. The first
-focus is set when the dialog is built: Cancel when danger, else OK.
+SurfaceWindow's scale, and a long message never makes it wider or taller
+than the display it is placed on — and places itself centred on its
+parent's screen rect (or on the target display without one), fully inside
+a display's client area. The first focus is set when the dialog is built:
+Cancel when danger, else OK.
 
 OK answers True; Cancel, Escape and the close icon answer False — Escape
 wherever the focus is, through the surface's unhandled-key hook; each
@@ -34,6 +35,32 @@ from .window import SurfaceWindow
 MARGIN = 8.0     # the body's top and side margins
 BOTTOM = 12.0    # the body's bottom margin
 GAP = 8.0        # the spacing between the message and the buttons
+
+
+def _display_for(parent, displays):
+    """The display the dialog belongs on: the one holding the centre of the
+    parent's screen rect; the first with no parent; when the centre is
+    outside every display, the one with the largest overlap with the parent,
+    or the nearest when none overlaps — never blindly the first (items 217,
+    219)."""
+    if parent is None or not displays:
+        return 0
+    px, py, pw, ph = tuple(parent.GetScreenRect())
+    cx, cy = px + pw / 2, py + ph / 2
+    for i, (ax, ay, aw, ah) in enumerate(displays):
+        if ax <= cx < ax + aw and ay <= cy < ay + ah:
+            return i
+    best = None
+    for i, (ax, ay, aw, ah) in enumerate(displays):
+        ox = min(px + pw, ax + aw) - max(px, ax)
+        oy = min(py + ph, ay + ah) - max(py, ay)
+        overlap = max(0, ox) * max(0, oy)
+        distance = 0 if overlap > 0 else (
+            max(ax - (px + pw), px - (ax + aw), 0) ** 2
+            + max(ay - (py + ph), py - (ay + ah), 0) ** 2)
+        if best is None or (overlap, -distance) > best[0]:
+            best = ((overlap, -distance), i)
+    return best[1]
 
 
 class _Body(_Themed):
@@ -73,6 +100,15 @@ class _Body(_Themed):
         self._ok.layout(ok_x, by, ok_w, line_h)
         self._cancel.layout(ok_x - GAP - cancel_w, by, cancel_w, line_h)
 
+    def set_lines(self, lines):
+        """Replace the message lines: a display's height caps them (item
+        218); the buttons stay below them."""
+        for child in list(self.children):
+            self.remove(child)
+        self._lines = [Label(line) for line in lines]
+        self.add(*self._lines, self._cancel, self._ok)
+        self.invalidate()
+
 
 class ConfirmDialog(wx.Dialog):
     """The drawn confirm dialog: a message and two buttons."""
@@ -96,6 +132,20 @@ class ConfirmDialog(wx.Dialog):
         theme = DEFAULT_THEME
         mp = measuring_painter(theme)
         scale = self.window.scale  # the surface paints at this scale
+        displays = [tuple(wx.Display(i).GetClientArea())
+                    for i in range(wx.Display.GetCount())]
+        target = _display_for(parent, displays) if displays else 0
+        if displays:
+            # 218: the height caps at the display the dialog is placed on —
+            # only the lines that fit show, the last of them ending in an
+            # ellipsis
+            area = displays[target]
+            fixed = chrome.ROW + 1 + MARGIN + GAP + theme.row_h + BOTTOM + 1
+            fits = int((area[3] / scale - fixed) // theme.row_h)
+            if 0 < fits < len(lines):
+                lines = lines[:fits]
+                lines[-1] = lines[-1] + "…"
+                body.set_lines(lines)
         line_w = max((mp.text_width(line, theme.size_body, 400) for line in lines),
                      default=0.0)
         line_w = math.ceil(line_w) + 2
@@ -106,18 +156,19 @@ class ConfirmDialog(wx.Dialog):
         title_w = math.ceil(mp.text_width(title, chrome.TITLE_SIZE, 700))
         title_room = 1 + chrome.PAD + 8 + chrome.GAP + title_w + 6 + chrome.BUTTON
         width = max(line_w, cancel_w + GAP + ok_w, title_room) + 2 * MARGIN + 3
-        displays = [tuple(wx.Display(i).GetClientArea())
-                    for i in range(wx.Display.GetCount())]
         if displays:
             # a long message never makes the dialog wider than the display
-            width = min(width, displays[0][2] / scale)
+            # it is placed on (item 217); nor taller than it (item 218)
+            width = min(width, area[2] / scale)
         height = (chrome.ROW + 1 + MARGIN + len(lines) * theme.row_h + GAP
                   + theme.row_h + BOTTOM + 1)
+        if displays:
+            height = min(height, area[3] / scale)
         # logical sizes at the surface's scale are physical pixels
         self.SetSize((int(round(width * scale)), int(round(height * scale))))
         self.Layout()
-        # placed over the parent (or the first display), inside a display
-        self._place(parent, displays)
+        # placed over the parent (or the target display), inside a display
+        self._place(parent, displays, target)
         # no native caption either (wx 3.4): the client area is the window
         chrome.strip_native_caption(self.GetHandle())
         # the answers: the buttons, the close icon, Escape
@@ -134,19 +185,20 @@ class ConfirmDialog(wx.Dialog):
         # the first focus is set when the dialog is built
         self.window.surface.focus(cancel_button if danger else ok_button)
 
-    def _place(self, parent, displays):
-        """Centre on the parent, or on the first display's client area
-        without one, and keep the rect inside a display's client area: the
-        display under the centre holds it fully inside when no display does
-        already."""
+    def _place(self, parent, displays, target):
+        """Centre on the parent's screen rect — a child-window parent's rect
+        is relative, its screen rect is not (item 220) — or on the target
+        display's client area without one, and keep the rect inside a
+        display's client area: the target display holds it fully inside when
+        no display does already (items 219, 220)."""
         if not displays:
             return
         w, h = self.GetSize()
         if parent is not None:
-            px, py, pw, ph = tuple(parent.GetRect())
+            px, py, pw, ph = tuple(parent.GetScreenRect())
             cx, cy = px + pw / 2, py + ph / 2
         else:
-            ax, ay, aw, ah = displays[0]
+            ax, ay, aw, ah = displays[target]
             cx, cy = ax + aw / 2, ay + ah / 2
         x, y = int(round(cx - w / 2)), int(round(cy - h / 2))
         for area in displays:
@@ -154,10 +206,7 @@ class ConfirmDialog(wx.Dialog):
             if x >= ax and y >= ay and x + w <= ax + aw and y + h <= ay + ah:
                 break
         else:
-            host = next((area for area in displays
-                         if area[0] <= cx < area[0] + area[2]
-                         and area[1] <= cy < area[1] + area[3]), displays[0])
-            ax, ay, aw, ah = host
+            ax, ay, aw, ah = displays[target]
             x = ax if w >= aw else min(max(x, ax), ax + aw - w)
             y = ay if h >= ah else min(max(y, ay), ay + ah - h)
         self.SetPosition((x, y))
@@ -175,6 +224,13 @@ class ConfirmDialog(wx.Dialog):
         self.result = value
         if self.IsModal():
             self.EndModal(wx.ID_OK if value else wx.ID_CANCEL)
+
+    def ShowModal(self):
+        """wx's own entry point resets the answer too: a direct ShowModal()
+        on an answered dialog must not block the answers again (item 223)."""
+        self.result = None
+        self._answered = False
+        return super().ShowModal()
 
     def show_modal(self):
         """Run the modal loop and answer: True on OK, False otherwise (also

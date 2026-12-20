@@ -13,9 +13,13 @@ a drag with no on_geometry and no wx capture, two drags in a row, a dialog
 with empty and very long message lines, a second answer, confirm() with a
 parent, Escape with no button focused, and the close icon under danger.
 
-Nothing here shows a window and nothing runs a real native drag: Show,
-ShowModal are recorders, the Win32 calls a drag would make are recorded,
-and chrome.native_drag is replaced with a recorder. Run from the repo root:
+Nothing here shows a window and nothing runs a real native drag: every
+entry point that could show, restore, maximize, raise, iconize or run a
+window modally is a stub (Restore, Maximize and Raise record into SHOWN,
+Iconize(True) into a list of its own, as test_review_p2t5.py does), the
+Win32 calls a drag would make are recorded, wx.Window.SetFocus is a
+recorder, and chrome.native_drag is replaced with a recorder. Run from the
+repo root:
 
     .venv\Scripts\python.exe -B packages\wxhud\tests\agent_frame_dialog.py
 """
@@ -50,44 +54,90 @@ def section(title, body):
 
 
 # -- safety nets, before anything drags or shows ------------------------------------------------------
+# Win32 calls that could show, raise, activate or drag a window are recorded,
+# never made.
 WIN32_CALLS = []
 _USER32 = ctypes.windll.user32
-for _name in ("SendMessageW", "SendMessageA", "PostMessageW", "PostMessageA", "ReleaseCapture"):
+for _name in ("SendMessageW", "SendMessageA", "PostMessageW", "PostMessageA", "ReleaseCapture",
+              "SetForegroundWindow", "ShowWindow", "ShowWindowAsync", "BringWindowToTop",
+              "SetActiveWindow", "AnimateWindow", "FlashWindow", "FlashWindowEx"):
     setattr(_USER32, _name, (lambda name: lambda *args: WIN32_CALLS.append(name) or 0)(_name))
+
+SWP_SHOWWINDOW = 0x0040
+GWL_STYLE = -16
+WS_VISIBLE = 0x10000000
+_REAL_SET_WINDOW_POS = _USER32.SetWindowPos
+_REAL_SET_WINDOW_LONG = _USER32.SetWindowLongW
+
+
+def _set_window_pos(hwnd, after, x, y, cx, cy, flags):
+    flags = int(flags)
+    if flags & SWP_SHOWWINDOW:
+        WIN32_CALLS.append("SetWindowPos(SWP_SHOWWINDOW)")
+        flags &= ~SWP_SHOWWINDOW
+    return _REAL_SET_WINDOW_POS(hwnd, after, x, y, cx, cy, flags)
+
+
+def _set_window_long(hwnd, index, value):
+    value = int(value)
+    if int(index) == GWL_STYLE and value & WS_VISIBLE:
+        WIN32_CALLS.append("SetWindowLongW(WS_VISIBLE)")
+        value &= ~WS_VISIBLE
+    return _REAL_SET_WINDOW_LONG(hwnd, index, value)
+
+
+_USER32.SetWindowPos = _set_window_pos
+_USER32.SetWindowLongW = _set_window_long
 
 import wx  # noqa: E402
 
+# No top-level window is ever shown, restored, maximized, raised or run
+# modally: every entry point that could surface it is a stub. Show and
+# ShowFullScreen with a False flag only hide an already hidden window and
+# are not recorded; Iconize(True) records into a list of its own (a check
+# may call it on purpose to see the focus drop), and ShowModal — whose
+# loop is stubbed, so it never shows — records into a list of its own too
+# (item 223's check calls it on purpose); everything else — Restore,
+# Maximize, Raise, the show variants and wx.Window.SetFocus — records into
+# SHOWN (item 222, as test_review_p2t5.py does).
 SHOWN = []
+ICONIZED = []
+MODAL = []
+SET_FOCUS = []
 _GUARDED = []
+_GUARD_NAMES = ("Show", "ShowModal", "ShowWindowModal", "ShowWindowModalThenDo", "ShowFullScreen",
+                "ShowWithoutActivating", "ShowWithEffect", "Restore", "Maximize", "Raise",
+                "RequestUserAttention", "Iconize")
 
 
-def _guard(cls, name, counts_as_showing=True):
-    own = cls.__dict__.get(name)
-    resolved = getattr(cls, name)
-    _GUARDED.append((cls, name, own))
+def _guard(cls, name):
+    if not hasattr(cls, name):
+        return
+    _GUARDED.append((cls, name, cls.__dict__.get(name)))
 
     def fake(self, *args, **kwargs):
-        show = args[0] if args else kwargs.get("show", True)
-        if name == "Show" and not show:
-            return resolved(self, False)  # hiding a hidden window is harmless
-        if counts_as_showing:
-            SHOWN.append(f"{type(self).__name__}.{name}")
-        return wx.ID_CANCEL if name == "ShowModal" else False
+        flag = args[0] if args else next(iter(kwargs.values()), True)
+        if name in ("Show", "ShowFullScreen") and not flag:
+            return False  # hiding a hidden window: nothing changes, wx answers False
+        if name == "Iconize" and flag:
+            ICONIZED.append(type(self).__name__)  # recorded, never made
+            return None
+        if name == "ShowModal":
+            MODAL.append(type(self).__name__)  # the loop is stubbed: never shown
+            return wx.ID_CANCEL
+        if name == "SetFocus":
+            SET_FOCUS.append(type(self).__name__)  # recorded, never made
+            return None
+        SHOWN.append(f"{type(self).__name__}.{name}")
+        return False
 
     setattr(cls, name, fake)
 
 
-for _cls, _methods in (
-        # nothing here may ever show a window: wx 3.4's Restore shows a hidden
-        # frame, and Iconize/Raise/Maximize/ShowFullScreen all surface it —
-        # every one of them is a stub (review item 183's trap). Show,
-        # ShowModal and ShowFullScreen also record into SHOWN; the others
-        # only keep the real call from running (a check may call Iconize on
-        # purpose to see the focus drop).
-        (wx.Frame, ("Show", "ShowFullScreen", "Restore", "Maximize", "Iconize", "Raise")),
-        (wx.Dialog, ("Show", "ShowModal", "ShowFullScreen", "Restore", "Maximize", "Iconize", "Raise"))):
-    for _method in _methods:
-        _guard(_cls, _method, counts_as_showing=_method in ("Show", "ShowModal", "ShowFullScreen"))
+for _cls in (wx.TopLevelWindow, wx.Frame, wx.Dialog):
+    for _method in _GUARD_NAMES:
+        _guard(_cls, _method)
+_guard(wx.Window, "SetFocus")
 
 import wxhud  # noqa: E402
 from wxhud import chrome as chrome_module  # noqa: E402
@@ -506,6 +556,202 @@ def testing_recording():
         painter_module.Painter.text = original
 
 
+
+# -- items 217-220: the dialog's display, its height cap, an offscreen parent and a
+# child-window parent (items 217-220, the reviewer has no test for them) -----------------
+
+# the displays these checks model (the reviewer's layout): a wide primary and
+# a secondary to its right
+FAKE_AREAS = [(0, 0, 2560, 1392), (2560, 200, 1280, 984)]
+_REAL_DISPLAY = wx.Display
+
+
+class FakeDisplay:
+    """wx.Display replaced: the code reads it at call time."""
+
+    AREAS = []
+
+    def __init__(self, i=0):
+        self.i = i
+
+    @staticmethod
+    def GetCount():
+        return len(FakeDisplay.AREAS)
+
+    def GetClientArea(self):
+        return wx.Rect(*FakeDisplay.AREAS[self.i])
+
+    def GetGeometry(self):
+        return wx.Rect(*FakeDisplay.AREAS[self.i])
+
+
+@contextlib.contextmanager
+def fake_displays(areas):
+    """Model the displays and the scale: both are read at call time. The
+    scale override goes away completely on the way out — re-assigning the
+    inherited wx descriptor onto the subclass would break its binding."""
+    from wxhud.window import SurfaceWindow
+    had_own = "GetDPIScaleFactor" in SurfaceWindow.__dict__
+    real_scale = SurfaceWindow.__dict__.get("GetDPIScaleFactor")
+    FakeDisplay.AREAS = list(areas)
+    wx.Display = FakeDisplay
+    SurfaceWindow.GetDPIScaleFactor = lambda self: 1.0
+    try:
+        yield
+    finally:
+        wx.Display = _REAL_DISPLAY
+        if had_own:
+            SurfaceWindow.GetDPIScaleFactor = real_scale
+        else:
+            del SurfaceWindow.GetDPIScaleFactor
+
+
+def hidden_frame_at(x, y, w, h):
+    """A HudFrame at that rect, never shown, laid out."""
+    frame = HudFrame("T", Widget(), size=(w, h))
+    frame.SetPosition((x, y))
+    frame.SetSize((w, h))
+    frame.Layout()
+    return frame
+
+
+def inside_display(rect, area):
+    ax, ay, aw, ah = area
+    x, y, w, h = rect
+    return x >= ax and y >= ay and x + w <= ax + aw and y + h <= ay + ah
+
+
+def dialog_width_on_its_display():
+    with fake_displays(FAKE_AREAS):
+        frame = hidden_frame_at(2760, 300, 800, 600)  # on display 1
+        try:
+            dlg = ConfirmDialog(frame, "T", "W" * 400)
+            try:
+                dx, dy = dlg.GetPosition()
+                dw, dh = dlg.GetSize()
+                check("217: a wide message over a parent on the secondary display: the "
+                      "dialog lies inside display 1",
+                      inside_display((dx, dy, dw, dh), FAKE_AREAS[1]),
+                      (dlg.GetPosition(), dlg.GetSize()))
+                body = dlg._chrome.children[0]
+                for btn in (body._cancel, body._ok):
+                    bx, by, bw, bh = btn.rect
+                    check("217: ... and so does the button",
+                          inside_display((dx + bx, dy + by, bw, bh), FAKE_AREAS[1]),
+                          (btn.rect, FAKE_AREAS[1]))
+            finally:
+                dlg.Destroy()
+        finally:
+            frame.Destroy()
+
+
+def dialog_height_capped():
+    with fake_displays([(0, 0, 1920, 1080)]):
+        message = "\n".join(f"line {i}" for i in range(80))
+        dlg = ConfirmDialog(None, "T", message)
+        try:
+            _w, h = dlg.GetSize()
+            check("218: 80 message lines: the dialog is at most the display's height",
+                  h <= 1080, h)
+            dx, dy = dlg.GetPosition()
+            check("... and lies inside it", dy >= 0 and dy + h <= 1080, (dy, h))
+            body = dlg._chrome.children[0]
+            last = body._lines[-1]
+            check("... the last shown line ends in an ellipsis",
+                  last.text.endswith("\u2026"), last.text[-4:])
+            for btn in (body._cancel, body._ok):
+                _bx, by, _bw, bh = btn.rect
+                check("... and a button is inside the dialog", by + bh <= h, (btn.rect, h))
+        finally:
+            dlg.Destroy()
+
+
+def dialog_offscreen_parent():
+    with fake_displays(FAKE_AREAS):
+        frame = hidden_frame_at(4180, 300, 800, 600)  # hangs off display 1's far edge
+        try:
+            dlg = ConfirmDialog(frame, "T", "msg")
+            try:
+                dx, dy = dlg.GetPosition()
+                dw, dh = dlg.GetSize()
+                check("219: a parent hanging off the far edge: the dialog lies inside "
+                      "display 1, not display 0",
+                      inside_display((dx, dy, dw, dh), FAKE_AREAS[1]),
+                      (dlg.GetPosition(), dlg.GetSize()))
+            finally:
+                dlg.Destroy()
+        finally:
+            frame.Destroy()
+
+
+def dialog_child_parent():
+    with fake_displays([(0, 0, 2560, 1392)]):
+        frame = hidden_frame_at(900, 300, 800, 600)
+        try:
+            dlg = ConfirmDialog(frame.window, "T", "msg")  # a child window as parent
+            try:
+                dx, dy = dlg.GetPosition()
+                dw, dh = dlg.GetSize()
+                cx, cy = dx + dw / 2, dy + dh / 2
+                check("220: a child-window parent is placed by its screen rect: the "
+                      "centre within 1 px of (1300, 600)",
+                      abs(cx - 1300) <= 1 and abs(cy - 600) <= 1, (cx, cy))
+            finally:
+                dlg.Destroy()
+        finally:
+            frame.Destroy()
+
+
+def dialog_latch_reset():
+    dlg = ConfirmDialog(None, "T", "msg")
+    try:
+        dlg._answer(True)  # answered outside a loop
+        check("223 (precondition): the answer latches", dlg.result is True, dlg.result)
+        dlg.ShowModal()  # wx's own entry: resets the answer (the loop is stubbed)
+        dlg._answer(False)  # must answer again
+        check("223: a direct ShowModal() resets the answer latch",
+              dlg.result is False, dlg.result)
+    finally:
+        dlg.Destroy()
+
+
+def chrome_title_gap():
+    from wxhud import painter as painter_module
+    from wxhud.painter import measuring_painter
+    mp = measuring_painter(T)
+    long_title = "A very long title that must be fitted to its room"
+
+    def title_draw(chrome, width):
+        surface = Surface(Board((chrome, 0, 0, width, 32)))
+        surface.resize(width + 60, 80)
+        calls = []
+        original = painter_module.Painter.text
+
+        def text(self, x, y, s, size, color, weight=400, align="l", face=None):
+            calls.append((x, y, s, size, weight))
+            return original(self, x, y, s, size, color, weight=weight, align=align, face=face)
+
+        painter_module.Painter.text = text
+        try:
+            paint(surface)
+        finally:
+            painter_module.Painter.text = original
+        return next(c for c in calls if c[3] == chrome_module.TITLE_SIZE and c[4] == 700)
+
+    for buttons in (("close",), ("minimize", "close"), ()):
+        chrome = Chrome(long_title, Widget(), buttons=buttons, resizable=False)
+        x, _y, s, size, weight = title_draw(chrome, 200)
+        title_w = mp.text_width(s, size, weight)
+        if buttons:
+            # 8 px before the first button — the mockup's gap
+            limit = chrome._buttons[0].rect[0] - chrome_module.GAP
+        else:
+            # clear of the 12 px top-right cut
+            limit = 200 - 6 - chrome_module.CUT
+        check(f"224: the title ends at or left of the limit with buttons {buttons}",
+              x + title_w <= limit + 0.5, (x + title_w, limit))
+
+
 section("the chrome away from (0, 0)", chrome_away)
 section("the chrome's empty subtitle", chrome_empty_subtitle)
 section("the chrome with no buttons", chrome_no_buttons)
@@ -520,6 +766,12 @@ section("the dialog's second answer", dialog_second_answer)
 section("confirm with a parent", dialog_confirm_with_parent)
 section("Escape unfocused", dialog_escape_unfocused)
 section("the close icon under danger", dialog_close_under_danger)
+section("the dialog's width on its display", dialog_width_on_its_display)
+section("the dialog's height cap", dialog_height_capped)
+section("the dialog over an offscreen parent", dialog_offscreen_parent)
+section("the dialog over a child-window parent", dialog_child_parent)
+section("the answer latch reset", dialog_latch_reset)
+section("the title's gap", chrome_title_gap)
 
 check("nothing showed a window", SHOWN == [], SHOWN)
 check("nothing called the Win32 drag calls", WIN32_CALLS == [], WIN32_CALLS)
