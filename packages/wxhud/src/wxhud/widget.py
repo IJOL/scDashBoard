@@ -75,6 +75,13 @@ class Widget:
             self.children = [child for child in self.children if child is not widget]
             widget.parent = None
             if widget.surface is not None:
+                # the tree's shape changed: lay it out again and repaint, as
+                # set_visible does — the removed widget's rect stays drawn
+                # on screen otherwise (item 249); the state hooks last: a
+                # raising one must still leave the relayout and the repaint
+                # done
+                widget.surface.relayout()
+                widget.surface.invalidate()
                 widget.surface._widget_state_changed(widget)
 
     # -- state --------------------------------------------------------------------

@@ -619,14 +619,18 @@ class Table(_Themed):
         self.add(field)
         self._place_rename_field()
         if self.surface is not None:
-            self.surface.focus(field)
-            # the field it replaced may have taken the focus elsewhere in
-            # its blur commit: a rename field that never got the focus
-            # would stay open with no keyboard — its on_focus(False) would
-            # never run, and the table would swallow Up/Down/Home/End for
-            # it (item 232): end the rename
-            if self.surface.focused is not field:
-                self._end_rename()
+            try:
+                self.surface.focus(field)
+            finally:
+                # the field it replaced may have taken the focus elsewhere in
+                # its blur commit — or raised on the way: a rename field
+                # that never got the focus would stay open with no keyboard
+                # (item 232), decided even when the focus raises (item 242).
+                # And only this call's field ends: a nested start_rename that
+                # legitimately replaced it keeps its rename (item 243)
+                if (self._rename_field is field
+                        and self.surface.focused is not field):
+                    self._end_rename()
         self.invalidate()
 
     def _rename_finished(self, ended_by=None):

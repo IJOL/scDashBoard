@@ -118,6 +118,13 @@ class Tabs(Widget):
                     first_error.add_note(
                         "".join(traceback.format_exception(type(error), error,
                                                            error.__traceback__)))
+            except BaseException as error:  # noqa: BLE001 - item 246: keep it
+                # with the kept error
+                if first_error is not None:
+                    error.add_note(
+                        "".join(traceback.format_exception(type(first_error), first_error,
+                                                           first_error.__traceback__)))
+                raise
         self.invalidate()
         try:
             # the callback runs even when hiding a page raised its focus's
@@ -131,6 +138,13 @@ class Tabs(Widget):
                 first_error.add_note(
                     "".join(traceback.format_exception(type(error), error,
                                                        error.__traceback__)))
+        except BaseException as error:  # noqa: BLE001 - item 246: keep it
+            # with the kept error
+            if first_error is not None:
+                error.add_note(
+                    "".join(traceback.format_exception(type(first_error), first_error,
+                                                       first_error.__traceback__)))
+            raise
         if first_error is not None:
             raise first_error
 

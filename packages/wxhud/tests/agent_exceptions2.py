@@ -1,7 +1,8 @@
-r"""Edge cases of the wxhud exception paths, second review (items 210-216)
-that the reviewer has no test for — protocol "Before coding a task item",
-step 3. The reviewer's probes (_archive/work/review-p2t3exc/) are the
-reproductions; these checks pin each item:
+r"""Edge cases of the wxhud exception paths (items 210-216, and the follow-up
+232-236 and 242-251) that the reviewer has no test for — protocol "Before
+coding a task item", step 3. The reviewer's probes (_archive/work/
+review-p2t3exc/, review-exc3/) are the reproductions; these checks pin each
+item:
 
 - 210: two raising hooks on one hide — the first error reaches the caller,
   the second is attached as a note.
@@ -10,11 +11,24 @@ reproductions; these checks pin each item:
   field is out of the tree, on_rename ran once.
 - 212: two raising callbacks around a focus change — the blur error stays
   first, the new widget's error becomes a note (same for a press).
-- 213: Tabs.select whose first page's hide raises still shows every page.
+- 213: Tabs.select whose first page's hide raises still shows every page
+  (244: the relayout is neutralised, so only select's own calls count).
 - 214: a blur commit that moves the focus elsewhere gives the interrupted
-  intended widget no focus hook at all; a rename started that way stays.
+  intended widget no focus hook at all; the D3 rename ends (232 inverts
+  214's old outcome).
 - 215: a press whose blur commit hides the clicked widget is not delivered.
 - 216: the IconButton's glyph box is cached per glyph, size and renderer.
+- 233: a dropped focus never loses what it never gained — decided at drop
+  time, so an earlier hook moving the focus cannot revive it (245).
+- 235: a KeyboardInterrupt in the blur leaves the state consistent and
+  moves the focus back to None (247); a kept error travels with a following
+  BaseException (235b, 246).
+- 236: a blur commit refocusing the intended widget gives one gain.
+- 242: a rename started while a commit that moves the focus raises still
+  ends; 243: a nested start_rename keeps its rename.
+- 248: the scroll-into-view walk skips when the gain moved the focus.
+- 249: removing an unfocused widget repaints its old rect.
+- 250: the dispatch_mouse BaseException handler keeps the kept error.
 
 Nothing here shows a window. Run from the repository root:
 
@@ -56,6 +70,7 @@ from wxhud import painter as painter_module  # noqa: E402
 from wxhud.containers import Tabs  # noqa: E402
 from wxhud.events import KeyEvent, MouseEvent  # noqa: E402
 from wxhud.layout import Column  # noqa: E402
+from wxhud.scroll import ScrollView  # noqa: E402
 from wxhud.surface import Surface  # noqa: E402
 from wxhud.table import Table, TableColumn  # noqa: E402
 from wxhud.testing import ensure_app, paint, press  # noqa: E402
@@ -242,25 +257,22 @@ def tabs_first_page_raises():
     s.resize(300, 120)
     s.focus(field)
     type_text(s, "Y")  # a change, so the hide commits and raises
-    # 234: the relayout a set_visible triggers re-applies every page's
-    # visibility, so the end state alone does not pin the fix — record the
-    # calls select makes itself
-    calls = []
-    real_p1, real_p2 = page1.set_visible, page2.set_visible
-    page1.set_visible = lambda v: (calls.append(("one", v)), real_p1(v))[1]
-    page2.set_visible = lambda v: (calls.append(("two", v)), real_p2(v))[1]
+    # 244: the relayout a set_visible triggers re-applies every page's
+    # visibility, so the end state alone does not pin the fix — neutralise
+    # the relayout: before the 213 fix select stopped at the raising hide
+    # and page two never showed
+    s.relayout = lambda: None
     error = None
     try:
         tabs.select(1)
     except ValueError as exc:
         error = exc
     finally:
-        page1.set_visible, page2.set_visible = real_p1, real_p2
+        del s.relayout
     check("213: the raising hide propagates", isinstance(error, ValueError), error)
-    check("... select showed the later page itself (item 234: the relayout "
-          "would show it either way)", ("two", True) in calls, calls)
-    check("... every page still ended where it should: page two shown, page one hidden",
-          page2.visible and not page1.visible, (page1.visible, page2.visible))
+    check("213/244: select showed the later page itself (before the fix it "
+          "stopped at the raising hide)", page2.visible, page2.visible)
+    check("... page one ended hidden", not page1.visible, page1.visible)
     check("... and on_change fired", changes == [1], changes)
 
 
@@ -380,8 +392,11 @@ def keyboard_interrupt_paths():
     except KeyboardInterrupt as exc:
         error = exc
     check("235a: the KeyboardInterrupt propagates", isinstance(error, KeyboardInterrupt), error)
-    check("... the state stays consistent: the surface and the flag agree",
-          s.focused is b and b.focused, (s.focused, b.focused))
+    check("... the focus goes back to None: the interrupted widget takes no "
+          "keys it never earned, and its edit does not stay uncommitted "
+          "(item 247)",
+          s.focused is None, s.focused)
+    check("... the interrupted widget is not flagged focused", not b.focused, b.focused)
     s.focus(c)  # moving on: b never loses what it never gained
     check("... and the interrupted widget never loses what it never gained",
           b.focus_calls == [], b.focus_calls)
@@ -504,6 +519,243 @@ def glyph_box_cached():
         painter_module.Painter.glyph_box = original
 
 
+# 242/243. start_rename while a commit moves the focus and raises -------------------------
+def start_rename_commit_raises():
+    # 242: A's on_commit calls focus(C) then raises: the rename still ends
+    from wxhud import table as table_module
+    holder = {}
+
+    def refocus_then_raise(text):
+        holder["s"].focus(holder["c"])
+        raise ValueError("commit broke")
+
+    table = Table([TableColumn("Name")],
+                  rows=[("k1", ["one"]), ("k2", ["two"]), ("k3", ["three"])],
+                  on_rename=None)
+    a = TextField("alpha", on_commit=refocus_then_raise)
+    c = Button("C")
+    board = Board((table, 10, 10, 200, 80), (a, 10, 100, 120, 22), (c, 10, 130, 60, 22))
+    holder["s"] = s = Surface(board)
+    holder["c"] = c
+    s.resize(300, 200)
+    s.focus(a)
+    type_text(s, "X")
+    error = None
+    try:
+        table.start_rename("k1")
+    except ValueError as exc:
+        error = exc
+    check("242: the blur's error propagates", isinstance(error, ValueError), error)
+    check("... the rename ended", table.renaming is None, table.renaming)
+    check("... no rename field is left in the tree",
+          not any(isinstance(child, table_module._RenameField) for child in table.children),
+          [type(child).__name__ for child in table.children])
+    # the keyboard works again: a click on k3, then Up selects k2
+    s.dispatch_mouse(MouseEvent("move", 50.0, 84.0))
+    s.dispatch_mouse(MouseEvent("down", 50.0, 84.0))
+    s.dispatch_mouse(MouseEvent("up", 50.0, 84.0))
+    check("... a click on k3 selects it", table._selected == "k3", table._selected)
+    s.dispatch_key(KeyEvent("up"))
+    check("... and Up then selects k2", table._selected == "k2", table._selected)
+
+
+def nested_start_rename():
+    # 243: A's blur commit starts a rename of another row during
+    # start_rename("k1"): the nested rename keeps its field and focus
+    holder = {}
+    table = Table([TableColumn("Name")], rows=[("k1", ["one"]), ("k2", ["two"])],
+                  on_rename=None)
+    holder["table"] = table
+
+    def nested_rename(text):
+        holder["table"].start_rename("k2")
+
+    a = TextField("alpha", on_commit=nested_rename)
+    board = Board((table, 10, 10, 200, 80), (a, 10, 100, 120, 22))
+    s = Surface(board)
+    s.resize(300, 200)
+    s.focus(a)
+    type_text(s, "X")
+    table.start_rename("k1")
+    check("243: after the nested call, the rename is the nested one",
+          table.renaming == "k2", table.renaming)
+    check("... and its field holds the focus",
+          s.focused is table._rename_field, (s.focused, table._rename_field))
+
+
+# 245. A capture_lost that moves the focus ------------------------------------------------
+def capture_lost_moves_focus():
+    holder = {}
+
+    class LostMover(TextField):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.focus_calls = []
+
+        def capture_lost(self):
+            holder["s"].focus(holder["c"])
+
+        def on_focus(self, gained):
+            self.focus_calls.append(gained)
+            super().on_focus(gained)
+
+    b = LostMover("bravo")
+    holder["b"] = b
+
+    def disable_b(text):
+        b.set_enabled(False)
+
+    a = TextField("alpha", on_commit=disable_b)
+    c = Button("C")
+    holder["c"] = c
+    board = Board((a, 10, 10, 120, 22), (b, 10, 50, 120, 22), (c, 10, 90, 60, 22))
+    s = Surface(board)
+    s.resize(300, 140)
+    holder["s"] = s
+    s.focus(a)
+    type_text(s, "X")
+    # press b: the blur's commit disables b mid-focus; its capture_lost
+    # moves the focus, overwriting the pending marker
+    s.dispatch_mouse(MouseEvent("move", 60.0, 61.0))
+    s.dispatch_mouse(MouseEvent("down", 60.0, 61.0))
+    check("245: the dropped widget never gained and never loses",
+          b.focus_calls == [], b.focus_calls)
+    check("... and the focus ends where capture_lost moved it",
+          s.focused is c, s.focused)
+
+
+# 246. A BaseException keeps the kept errors ------------------------------------------------
+def base_exception_keeps_errors():
+    # a hide where capture_lost raises ValueError and the lose hook raises
+    # KeyboardInterrupt: the KI travels with the kept error
+    class BothRaises(TextField):
+        def capture_lost(self):
+            raise ValueError("A lost")
+
+        def on_focus(self, gained):
+            if not gained:
+                raise KeyboardInterrupt("A ki")
+            super().on_focus(gained)
+
+    a = BothRaises("alpha")
+    s = Surface(Board((a, 10, 10, 120, 22)))
+    s.resize(300, 120)
+    s.focus(a)
+    s.dispatch_mouse(MouseEvent("move", 60.0, 21.0))
+    s.dispatch_mouse(MouseEvent("down", 60.0, 21.0))  # capture a
+    error = None
+    try:
+        a.set_visible(False)
+    except KeyboardInterrupt as exc:
+        error = exc
+    check("246: the KeyboardInterrupt propagates", isinstance(error, KeyboardInterrupt), error)
+    notes = tuple(getattr(error, "__notes__", ()) or ())
+    check("... the kept capture_lost error travels with it",
+          any("A lost" in note for note in notes), notes)
+
+    # a select whose hide commit raises ValueError and whose on_change
+    # raises KeyboardInterrupt: the KI travels with the kept error
+    field = TextField("x", on_commit=boom("commit A"))
+    page1 = Column(field)
+    page2 = Label("two")
+
+    def ki_change(index):
+        raise KeyboardInterrupt("change ki")
+
+    tabs = Tabs([("ONE", page1), ("TWO", page2)], on_change=ki_change)
+    s2 = Surface(tabs)
+    s2.resize(300, 120)
+    s2.focus(field)
+    type_text(s2, "Y")
+    error = None
+    try:
+        tabs.select(1)
+    except KeyboardInterrupt as exc:
+        error = exc
+    check("246: the select's KeyboardInterrupt propagates",
+          isinstance(error, KeyboardInterrupt), error)
+    notes = tuple(getattr(error, "__notes__", ()) or ())
+    check("... the kept commit error travels with it",
+          any("commit A" in note for note in notes), notes)
+
+
+# 248. The gain that moves the focus skips the scroll walk ---------------------------------
+def gain_moves_focus_no_walk():
+    holder = {}
+
+    class GainMover(TextField):
+        def on_focus(self, gained):
+            super().on_focus(gained)
+            if gained:
+                holder["s"].focus(holder["c"])
+
+    class SpyScroll(ScrollView):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.ensure_calls = []
+
+        def ensure_visible(self, rect):
+            self.ensure_calls.append(rect)
+            super().ensure_visible(rect)
+
+    a = TextField("alpha")
+    b = GainMover("bravo")
+    c = Button("C")
+    inner = Column(a, b, c, gap=6, padding=4)
+    view = SpyScroll(inner)
+    holder["s"] = s = Surface(view)
+    holder["c"] = c
+    s.resize(200, 100)
+    s.focus(b)  # the gain moves the focus to c: b's walk must not run
+    check("248: the focus ends on the widget the gain moved it to", s.focused is c, s.focused)
+    check("... and the interrupted widget's scroll walk never ran",
+          len(view.ensure_calls) == 1, len(view.ensure_calls))
+
+
+# 249. Removing an unfocused widget repaints its rect --------------------------------------
+def remove_repaints():
+    def overlaps(rect, other):
+        return (rect[0] < other[0] + other[2] and other[0] < rect[0] + rect[2]
+                and rect[1] < other[1] + other[3] and other[1] < rect[1] + rect[3])
+
+    a = TextField("alpha")
+    b = TextField("bravo")
+    board = Board((a, 10, 10, 120, 22), (b, 10, 50, 120, 22))
+    s = Surface(board)
+    s.resize(300, 120)
+    s.dirty = (0.0, 0.0, 0.0, 0.0)
+    board.remove(b)
+    check("249: removing an unfocused widget repaints its old rect",
+          overlaps(s.dirty, b.rect), (s.dirty, b.rect))
+
+
+# 250. The dispatch_mouse BaseException handler ------------------------------------------------
+def press_base_exception():
+    # the blur raises ValueError (kept), the press raises SystemExit: the
+    # SystemExit travels with the kept error
+    class PressExit(TextField):
+        def on_mouse(self, event):
+            if event.kind == "down":
+                raise SystemExit("press exited")
+
+    a = TextField("alpha", on_commit=boom("A lose"))
+    b = PressExit("bravo")
+    s = Surface(Board((a, 10, 10, 120, 22), (b, 10, 50, 120, 22)))
+    s.resize(300, 120)
+    s.focus(a)
+    type_text(s, "X")
+    error = None
+    try:
+        s.dispatch_mouse(MouseEvent("move", 60.0, 61.0))
+        s.dispatch_mouse(MouseEvent("down", 60.0, 61.0))
+    except SystemExit as exc:
+        error = exc
+    check("250: the SystemExit propagates", isinstance(error, SystemExit), error)
+    notes = tuple(getattr(error, "__notes__", ()) or ())
+    check("... the kept blur error travels with it",
+          any("A lose" in note for note in notes), notes)
+
+
 section("210 two raising hooks", two_raising_hooks)
 section("211 the rename ended with Enter", rename_enter_raising)
 section("212 two raising callbacks", focus_and_press_errors)
@@ -514,6 +766,13 @@ section("216 the glyph box cache", glyph_box_cached)
 section("233 the dropped focus", dropped_focus_no_lose)
 section("235 the KeyboardInterrupt paths", keyboard_interrupt_paths)
 section("236 the single gain", single_gain_on_refocus)
+section("242 the rename started into a raising commit", start_rename_commit_raises)
+section("243 the nested start_rename", nested_start_rename)
+section("245 the capture_lost that moves the focus", capture_lost_moves_focus)
+section("246 the BaseException keeps the kept errors", base_exception_keeps_errors)
+section("248 the gain that moves the focus", gain_moves_focus_no_walk)
+section("249 the removed widget repaints", remove_repaints)
+section("250 the press BaseException", press_base_exception)
 
 print()
 if failures:

@@ -271,6 +271,14 @@ class Surface:
                 old.on_focus(False)
         except Exception as error:  # noqa: BLE001 - re-raised after the gain body
             first_error = error
+        except BaseException:  # noqa: BLE001 - item 247: the intended widget
+            # never gained: move the focus back to None so it takes no keys
+            # it never earned, and its edit does not stay uncommitted forever
+            self._focused = None
+            if widget is not None:
+                widget.focused = False
+            self._gain_pending = None
+            raise
         try:
             # the gain hook and the scroll-into-view run even when the blur
             # raised — but only while this call's generation is the current
@@ -279,20 +287,24 @@ class Surface:
                     and widget is not None):
                 self._gain_pending = None
                 widget.on_focus(True)
-                # A scroll view ancestor brings the focused widget into view,
-                # as little as possible; the widget says which rect via
-                # focus_rect (None: nothing to bring — a press owns the rows
-                # under it), and an inner scroll view moves the rect, so each
-                # step reads it again.
-                node = widget
-                while node is not None:
-                    ensure = getattr(node, "ensure_visible", None)
-                    if ensure is not None:
-                        rect = widget.focus_rect()
-                        if rect is None:
-                            break
-                        ensure(rect)
-                    node = node.parent
+                # the gain may have moved, cleared or hidden the focus: the
+                # scroll-into-view walk runs only while this call still owns
+                # the focus (item 248)
+                if gen == self._focus_gen and self._focused is widget:
+                    # A scroll view ancestor brings the focused widget into view,
+                    # as little as possible; the widget says which rect via
+                    # focus_rect (None: nothing to bring — a press owns the rows
+                    # under it), and an inner scroll view moves the rect, so each
+                    # step reads it again.
+                    node = widget
+                    while node is not None:
+                        ensure = getattr(node, "ensure_visible", None)
+                        if ensure is not None:
+                            rect = widget.focus_rect()
+                            if rect is None:
+                                break
+                            ensure(rect)
+                        node = node.parent
         except Exception as error:  # noqa: BLE001 - the first error stays first
             if first_error is None:
                 first_error = error
@@ -348,7 +360,11 @@ class Surface:
                 continue
             if (current is widget or is_ancestor(widget, current)
                     or not current.is_shown() or not current.is_active()):
-                was_focused = name == "focused" and current.focused
+                # 245: decide the lose hook here, at drop time — the pending
+                # marker is shared, and an earlier hook (a capture_lost that
+                # moves the focus) may overwrite it before the hook loop runs
+                was_focused = (name == "focused" and current.focused
+                               and self._gain_pending is not current)
                 setattr(self, "_" + name, None)
                 if name == "hovered":
                     current.hovered = False
@@ -372,15 +388,23 @@ class Surface:
                     if lost is not None:
                         lost()
                 elif name == "focused":
-                    # a widget whose gain never ran — its gain still
-                    # pending, an interrupted focus — never loses (item 233)
-                    if was_focused and self._gain_pending is not current:
+                    # a widget whose gain never ran — decided at drop time
+                    # (item 233, 245) — never loses
+                    if was_focused:
                         current.on_focus(False)
             except Exception as error:  # noqa: BLE001 - re-raised below
                 if first_error is None:
                     first_error = error
                 else:
                     others.append(error)
+            except BaseException as error:  # noqa: BLE001 - item 246: keep it
+                # with the kept errors
+                for kept in ([first_error] if first_error is not None else []) + others:
+                    if kept is not None:
+                        error.add_note(
+                            "".join(traceback.format_exception(type(kept), kept,
+                                                               kept.__traceback__)))
+                raise
         if first_error is not None:
             # the other raising hooks' errors are not lost: they are
             # attached to the first error the caller sees
