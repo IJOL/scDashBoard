@@ -2,6 +2,61 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — Third review of the Table (f145c3c + c83cd41): items 252–261
+
+Moved from `review-inbox.md` (gitignored) when taken. Commits carry no item
+numbers (user convention); the number lives here. The reviewer's tests are on
+branch `wxhud2-review-t4c` (c3a767e): `test_review_p2t4c.py` (252–256, 50
+checks, 25 FAIL on main) and an amended `test_review_p2t4b.py` (its Escape
+hover case now wheels the renamed row out of view first — what 255 requires).
+257–261 have no test from the reviewer: pinned in the lead's own checks.
+Probes: `_archive/work/review-p2t4-third/probes/`. `_set_scroll` already
+clamps, places the rename field, refreshes the hover and invalidates; 253
+and 254 are the hover bookkeeping around it.
+
+- [x] **252. (important)** The fit cache grows without bound (~50 MiB/hour per live table). Fix: bound it — an LRU of about 2,048 entries, or a per-table cache keyed by (row key, column); add the font face to the key (258). — fixed in 94fa5b0.
+- [x] **253. (minor)** The hover goes missing after disable/enable or hide/show: `_last_hover` keeps the slot, the next move invalidates nothing. Fix: on "enter", `_last_hover = (None, None)` before `_set_hover_pos`. — fixed in 94fa5b0.
+- [x] **254. (minor)** Stale hover after an enclosing ScrollView scrolls. Fix: draw the hover from `_last_hover` (gated by `hovered` and active) instead of `_pointer_state(*self._hover_pos)`. — fixed in 94fa5b0.
+- [x] **255. (minor)** Item 201 half fixed + a regression with no selection inside a ScrollView. Fix: while handing the focus back, `focus_rect()` returns the renamed row's rect (`_focus_back` around `surface.focus(self)`) and drop the extra `_ensure_row_visible`. — fixed in 94fa5b0.
+- [x] **256. (minor)** A click on a row cut by a ScrollView edge scrolls the view (165 regression). Fix: walk up to the outer views only from the keyboard path. — fixed in 94fa5b0.
+- [x] **257. (minor)** Item 209 incomplete: a max_rows=5 table partly below a fold loses the keyboard selection. Fix: from the keyboard path, always hand the row rect up to every enclosing view, re-reading the row rect at each ancestor. — fixed in 94fa5b0.
+- [x] **258. (minor, latent)** The fit cache key has no font face. Fix: add the face (or the theme) to the key. — fixed in 94fa5b0.
+- [x] **259. (nit)** 203 is asymmetric: compare the full (row, icon) state. — fixed in 94fa5b0.
+- [x] **260. (nit)** The no-selection rect test by height is a geometric coincidence; check the meaning instead. — fixed in 94fa5b0.
+- [x] **261. (nit)** A disabled table's selected row reads like a hover tint; differentiate it. — fixed in 94fa5b0.
+
+## 2026-12-20 — Review of 3b6e5ae (focus follow-up): items 268–273
+
+Moved from `review-inbox.md` (gitignored) when taken. No test from the
+reviewer: pinned in the lead's own checks. Probes:
+`_archive/work/review-exc4/probes/` (`pr4.py`, `pk_press.py`, `mutate.py`).
+
+- [x] **268. (minor)** The blur's `BaseException` handler resets the focus even after a nested `_set_focused` moved it. Fix: wrap the reset in `if gen == self._focus_gen:`. — fixed in ae3e227 + 032c76e.
+- [x] **269. (minor)** 249 repaints the whole surface and relays out the whole tree on every `remove`. Fix: keep it for structural removals, let the Table's rename field leave cheaply (`Table.remove` override); optionally batch `set_lines`. — fixed in ae3e227 + 032c76e.
+- [x] **270. (minor)** `Section.remove` relays out before dropping the row from its lists. Fix: filter `_plain` and `_advanced` first, then `super().remove(widget)`. — fixed in ae3e227 + 032c76e.
+- [x] **271. (nit, test quality)** The first `Tabs.select` BaseException handler is not pinned. — fixed in ae3e227 + 032c76e.
+- [x] **272. (nit, test quality)** 235a is no longer pinned: during A's blur commit, `b.focused` is True and `s.focused is b`. — fixed in ae3e227 + 032c76e.
+- [x] **273. (nit)** A KeyboardInterrupt in the blur during a press leaves the capture and `pressed=True`. Fix: on a `BaseException` from `focus()` in `dispatch_mouse`, drop the capture and the pressed flag before re-raising. — fixed in ae3e227 + 032c76e.
+  The table batch is in 94fa5b0: the fit cache is an LRU of 2,048 entries keyed with the
+  font face (252, 258); the hover resets on enter (253) and paints from _last_hover gated
+  by hovered and active (254 — the reviewer's fuzz: 48,000 steps, 0 misses); the rename's
+  focus hand-back uses a _focus_back marker so focus_rect answers the renamed row (255);
+  a click keeps the view's offset — only the keyboard path walks up (256); the keyboard
+  path hands the row rect up to every enclosing view, re-reading it at each ancestor (257);
+  press/release compare the full (row, icon) state (259); the no-selection rect is tested
+  by meaning, not height (260); the disabled selected row keeps the half-alpha tint and
+  adds a 2 px CYAN left-edge bar so it reads as selected, not hovered (261 — the lead's
+  judgement, pinned in agent_table3.py). The focus batch is in ae3e227 + 032c76e: the
+  blur's BaseException reset runs only while the generation is current (268); Section.remove
+  filters its lists before the detach (270); the Tabs.select first handler is pinned (271);
+  the up-front flags are pinned (272); a KeyboardInterrupt in the blur during a press drops
+  the capture and the pressed flag (273); the table's rename field leaves cheaply — no
+  relayout, the table rect repaints (269, the lead's override 032c76e, matched by type
+  since _end_rename clears the field before removing it). The reviewer's arbiters
+  test_review_p2t4c.py (50 checks) and the amended test_review_p2t4b.py print FAILURES:
+  none; the lead's agent_table3.py and agent_exceptions2.py are green; the full suites
+  stay green.
+
 ## 2026-12-20 — Fourth review of the TextField (5592f3b): items 226–231, the width model
 
 Moved from `review-inbox.md` (gitignored) when taken. Commits carry no item
