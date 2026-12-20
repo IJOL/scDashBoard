@@ -96,6 +96,9 @@ From the repository root, with the project virtual environment:
 .venv\Scripts\python.exe -B packages\wxhud\tests\test_review_p2t2b.py
 .venv\Scripts\python.exe -B packages\wxhud\tests\test_review_p2t4.py
 .venv\Scripts\python.exe -B packages\wxhud\tests\agent_exceptions.py
+.venv\Scripts\python.exe -B packages\wxhud\tests\test_review_p2t5.py
+.venv\Scripts\python.exe -B packages\wxhud\tests\test_review_p2t2c.py
+.venv\Scripts\python.exe -B packages\wxhud\tests\agent_review_p2t2c.py
 ```
 
 Each test inserts `packages/wxhud/src` on `sys.path`, so no install is needed

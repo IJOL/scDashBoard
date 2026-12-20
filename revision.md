@@ -2,6 +2,38 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — Review of plan 2 task 5 (items 179–187)
+
+Moved from `review-inbox.md` (gitignored); the reviewer's test is
+`test_review_p2t5.py` on branch `wxhud2-review-t5`. Commits carry no item
+numbers (user convention); the number lives here. All in 87dec63.
+
+- [x] **179. (important) Hiding a HudFrame raises and loses the edited field** — fixed in 87dec63. `_on_show` reads `event.IsShown()` (wxPython 4.4's `ShowEvent` has no `GetShow`), a `Hide()` override clears the surface's focus after wx's hide, and `Show()` returns wx's bool: a hidden or iconized frame commits an edited field exactly once, and a `Show(False)` after it commits nothing more.
+- [x] **180. (important) Title texts are not fitted to the title row** — fixed in 87dec63. Chrome fits the title with `painter.fit` into the room up to the first icon button, then the subtitle into the room after the drawn title; `ConfirmDialog`'s width includes its title row, so a long title draws whole and ends left of the close icon.
+- [x] **181. (important) Logical sizes are used as physical pixels** — fixed in 87dec63. The scale is `window.scale` (the SurfaceWindow's, per the reviewer's trap): HudFrame turns `size`/`min_size` into physical pixels and a remembered geometry (a physical `GetRect`) is kept as given; the dialog's size scales likewise — at 150 % the dialog is 1.5× its 1.0 size within 3 px and a 720 × 560 frame is 1080 × 840 physical pixels.
+- [x] **182. (minor) The dialog is never placed** — fixed in 87dec63. It centres on its parent's rect, or the first display's client area with no parent, and a display keeps it fully inside.
+- [x] **183. (minor) Escape answers the dialog only when a button has the focus** — fixed in 87dec63. An optional `Surface.on_unhandled_key` hook (None by default — test_surface's "Space reaches nothing" stays green, and unhandled keys never reach the root) fires when no widget in the focus chain took the key; the dialog fills it in: Escape answers False and ends the modal loop with `wx.ID_CANCEL` once, wherever the focus is. The lead's `agent_frame_dialog.py` inverts its old unfocused-Escape expectation accordingly.
+- [x] **184. (minor) The answer latch is never reset** — fixed in 87dec63. `show_modal()` resets `result` and the latch before the loop: a Cancel inside answers False and calls EndModal once.
+- [x] **185. (minor) A long message makes the dialog wider than the display** — fixed in 87dec63. The width caps at the display's client area; the message Label draws ending in the ellipsis.
+- [x] **186. (nit) The title row's padding is 10, the mockup's is 12** — fixed in 87dec63. The status dot's leftmost ink sits at x 13 ± 1, inside the 1 px border.
+- [x] **187. (nit) `set_subtitle` and `set_status` repaint the whole window** — fixed in 87dec63. They invalidate the title row only (dirty no taller than 33 px).
+  The reviewer's `test_review_p2t5.py` prints FAILURES: none (60 checks) and
+  exits 0; every other wxhud test file and the app's suites stay green. The
+  lead's `agent_frame_dialog.py` inverts its unfocused-Escape check for 183
+  and widens its never-show guards (Show, ShowModal, ShowFullScreen,
+  Restore, Maximize, Iconize and Raise are stubs — wx 3.4's Restore shows a
+  hidden frame).
+
+## 2026-12-20 — Third review of the TextField (items 194–197)
+
+Moved from `review-inbox.md` (gitignored); the reviewer's test for 194 is
+`test_review_p2t2c.py` on branch `wxhud2-review-t5`. Commits carry no item
+numbers (user convention); the number lives here. All in 5592f3b.
+
+- [x] **194. (important) Dragging past either edge of the text area no longer extends the selection or scrolls** — fixed in 5592f3b. The press clamp is a press-only option of `_caret_at_x` (`inside=True` by default, `inside=False` from the drag moves): a drag that leaves the text area extends the selection to the end and scrolls, and a press keeps item 162's clamp. The reviewer's `test_review_p2t2c.py` prints FAILURES: none (24 checks) and exits 0.
+- [x] **195. (minor) Tab or programmatic focus leaves the caret outside the text area** — fixed in 5592f3b. `on_focus(True)` scrolls the caret into view unless `self.pressed` — the surface sets `pressed` before it focuses, so a press that brings the focus still maps over the unscrolled text (item 161 stays). Pinned in the lead's `agent_review_p2t2c.py`: Home, Tab away, Tab back on a 40-character field, plain and masked: the caret's column is inside the text area, and left of the caption's edge when masked.
+- [x] **196. (minor) The per-character width cache is wrong for emoji clusters and shaped scripts** — fixed in 5592f3b. Widths are cached per cluster (a base code point with its combining marks, variation selectors, skin tones, ZWJ sequences and regional-indicator pairs: the cluster's width on its first code point, 0 on the rest), and text with a shaped script measures its prefixes from the first such character on; Latin, CJK and plain emoji keep the O(n) path. Pinned in `agent_review_p2t2c.py`: both renderers at 1.0 and 1.5, "ab" + hearts with VS16, + thumbs up with a skin tone, + the ZWJ family and + Thai, Devanagari or Arabic at End: the caret within 3 logical px of the ink's right edge.
+- [x] **197. (nit) A masked field too narrow for its caption draws nothing at all** — fixed in 5592f3b. With no room for the caption the text area's right edge is the rect's inner edge, so the dots draw. Judgement call: item 163 expects a press on the field's ink to toggle, and the dots' ClearType edges read cyan-ish, so any press in such a field toggles the reveal — the lead's `agent_review_p2t2.py` 145 checks pin the new behaviour. Pinned: a 30 px masked "secret" draws dot ink inside its rect.
 ## 2026-12-20 — Review of items 149–155: exception paths (items 188–193)
 
 Moved from `review-inbox.md` (gitignored) when taken. Commits carry no item
