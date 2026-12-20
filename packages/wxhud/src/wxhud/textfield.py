@@ -3,14 +3,19 @@ look — CYAN at 5 % inside, a 1 px bottom border (CYAN at 45 %, full CYAN
 while focused), the text in the monospace face, a selection in CYAN at 30 %,
 a 1 px TEXT caret only while focused, and the placeholder in DIM.
 
-The caret sits on a whole pixel column and the text scrolls sideways so the
-caret stays inside; a long masked text keeps its caret left of the SHOW /
-HIDE caption. Typing never lays the tree out again — the natural size is
-fixed — it only invalidates the field's rect.
+The caret sits on a whole pixel column. The sideways scroll is state: it
+moves by the smallest amount that keeps the caret inside the text area and
+stays within [0, text width - visible width]; a press never changes it.
+Positions come from the measured widths of the text's prefixes, so wide
+(CJK) and combining text line up with the caret, and a long text draws only
+its visible slice. A masked text keeps its dots, its selection and its caret
+left of the SHOW / HIDE caption. Typing never lays the tree out again — the
+natural size is fixed — it only invalidates the field's rect.
 """
 
+import bisect
+
 from .painter import measuring_painter
-from .theme import with_alpha
 from .widgets import _Themed
 
 
@@ -41,6 +46,10 @@ class TextField(_Themed):
         self._caret = len(text)
         self._anchor = None  # the fixed end of a selection; None: no selection
         self._committed = text
+        self._scroll_x = 0.0  # the sideways scroll: state, never derived
+        self._prefix_cache = None  # (text, the measured prefix widths)
+        self._press_caret = None  # the caret a press set; a drag extends from it
+        self._caption_press = False  # a press on the caption starts no drag
 
     # -- state -------------------------------------------------------------------
 
@@ -63,26 +72,33 @@ class TextField(_Themed):
     def measure(self, painter, width):
         return (120.0, painter.theme.row_h)
 
+    def layout(self, x, y, w, h):
+        super().layout(x, y, w, h)
+        self._ensure_scroll()  # the rect fixes the scroll's bounds
+
     def select_all(self):
         self._anchor = 0
         self._caret = len(self.text)
+        self._ensure_scroll()
         self.invalidate()
 
     def set_text(self, text):
         """Replace the text and the committed value silently, the caret at
-        the end and no selection."""
+        the end and no selection; the scroll follows the new text."""
         self.text = text
         self._committed = text
         self._caret = len(text)
         self._anchor = None
+        self._ensure_scroll()
         self.invalidate()
 
     # -- editing -------------------------------------------------------------------
 
     def _changed(self):
+        # the repaint first: a raising on_change must still leave the edit painted
+        self.invalidate()
         if self.on_change is not None:
             self.on_change(self.text)
-        self.invalidate()
 
     def _commit(self):
         """Enter or focus loss: commit only when the text differs from the
@@ -104,6 +120,7 @@ class TextField(_Themed):
             self.text = self.text[:self._caret] + text + self.text[self._caret:]
             self._caret += len(text)
         self._anchor = None
+        self._ensure_scroll()
         self._changed()
 
     def _delete(self, forward):
@@ -116,15 +133,20 @@ class TextField(_Themed):
             self.text = self.text[:lo] + self.text[hi:]
             self._caret = lo
             self._anchor = None
+            self._ensure_scroll()
             self._changed()
             return
         if forward:
             if self._caret < len(self.text):
                 self.text = self.text[:self._caret] + self.text[self._caret + 1:]
+                self._anchor = None
+                self._ensure_scroll()
                 self._changed()
         elif self._caret > 0:
             self.text = self.text[:self._caret - 1] + self.text[self._caret:]
             self._caret -= 1
+            self._anchor = None
+            self._ensure_scroll()
             self._changed()
 
     def _move(self, delta, extend):
@@ -138,9 +160,12 @@ class TextField(_Themed):
                 # collapse a selection to the edge it moves toward
                 lo, hi = rng
                 self._caret = lo if delta < 0 else hi
-                self._anchor = None
             else:
                 self._caret = max(0, min(len(self.text), self._caret + delta))
+            # a caret change that does not extend clears the anchor: a click
+            # must not leave a stale one behind
+            self._anchor = None
+        self._ensure_scroll()
         self.invalidate()
 
     def _move_to(self, pos, extend):
@@ -151,6 +176,7 @@ class TextField(_Themed):
         else:
             self._caret = pos
             self._anchor = None
+        self._ensure_scroll()
         self.invalidate()
 
     def _restore(self):
@@ -158,6 +184,7 @@ class TextField(_Themed):
         self.text = self._committed
         self._caret = len(self.text)
         self._anchor = None
+        self._ensure_scroll()
         self.invalidate()
 
     # -- clipboard -----------------------------------------------------------------
@@ -185,6 +212,7 @@ class TextField(_Themed):
             self.text = self.text[:lo] + self.text[hi:]
             self._caret = lo
             self._anchor = None
+            self._ensure_scroll()
             self._changed()
 
     def _paste(self):
@@ -262,31 +290,71 @@ class TextField(_Themed):
         if not self.is_active():
             return False
         theme = self._theme_of()
-        if event.kind == "down":
-            if self.masked and event.x >= self._caption_left(theme):
+        kind = event.kind
+        if kind == "down":
+            self._caption_press = False
+            if (self.masked and self._caption_has_room(theme)
+                    and event.x >= self._caption_left(theme)):
+                # a press on the caption toggles the reveal and starts no
+                # drag: moves are ignored until the release, so a 1 px jitter
+                # cannot move the caret or select from an earlier point
                 self.revealed = not self.revealed
+                self._caption_press = True
                 self.invalidate()
                 return True
             self._caret = self._caret_at_x(event.x, theme)
-            self._anchor = self._caret  # a drag extends from here
+            self._anchor = None  # a press leaves no selection
+            self._press_caret = self._caret
             self.invalidate()
             return True
-        if event.kind == "move":
+        if kind == "move":
             if self.surface is not None and self.surface.captured is self:
-                self._caret = self._caret_at_x(event.x, theme)
-                self.invalidate()
+                if not self._caption_press:
+                    if self._press_caret is not None and self._anchor is None:
+                        self._anchor = self._press_caret  # a drag extends from the press
+                    self._caret = self._caret_at_x(event.x, theme)
+                    self._ensure_scroll()
+                    self.invalidate()
             return True  # a plain move after the release changes nothing
+        if kind == "up":
+            self._caption_press = False
+            self._press_caret = None
+            return True
         return False
+
+    def capture_lost(self):
+        """The surface dropped the capture (hidden, disabled, removed): end
+        the press state so it does not outlive the capture."""
+        self._press_caret = None
+        self._caption_press = False
 
     # -- geometry --------------------------------------------------------------------
 
-    def _char_width(self, theme):
-        """One monospace character at the field's size, in the mono face."""
-        return measuring_painter(theme).text_width(".", theme.size_small, face=theme.font_mono)
+    def _prefix_widths(self, theme):
+        """The measured width of every prefix of the text, in the mono face,
+        cached per text: an edit remeasures only the prefixes from the common
+        prefix on, so typing at the end measures one prefix, never the text."""
+        text = self.text
+        cache = self._prefix_cache
+        if cache is not None and cache[0] == text:
+            return cache[1]
+        old_text, old_widths = cache if cache is not None else ("", [0.0])
+        k = 0
+        limit = min(len(old_text), len(text))
+        while k < limit and old_text[k] == text[k]:
+            k += 1
+        widths = old_widths[:k + 1] if cache is not None else [0.0]
+        mp = measuring_painter(theme)
+        size = theme.size_small
+        face = theme.font_mono
+        for i in range(k + 1, len(text) + 1):
+            widths.append(mp.text_width(text[:i], size, face=face))
+        self._prefix_cache = (text, widths)
+        return widths
 
-    def _display(self):
-        """What the field draws: the dots of a hidden secret, else the text."""
-        return "\u2022" * len(self.text) if self._secret_hidden() else self.text
+    def _text_left(self):
+        x, _y, _w, _h = self.rect
+        return x + self._PAD
 
     def _caption_text(self):
         return "HIDE" if self.revealed else "SHOW"
@@ -295,25 +363,80 @@ class TextField(_Themed):
         return measuring_painter(theme).text_width(self._caption_text(), theme.size_label, 700)
 
     def _caption_left(self, theme):
+        """The caption's left edge: never left of the text's first cell, so a
+        narrow masked field gives the caption no room of its own."""
         x, _y, w, _h = self.rect
-        return x + w - self._PAD - self._caption_width(theme)
+        return max(x + self._PAD, x + w - self._PAD - self._caption_width(theme))
 
-    def _scroll(self, theme):
-        """How far the text shifts left so the caret stays inside: past the
-        right limit — the caption's left edge when masked — it scrolls."""
+    def _caption_has_room(self, theme):
+        """True when the caption leaves room for the text: without room, a
+        press is a text press, never a caption press."""
+        x, _y, _w, _h = self.rect
+        return self._caption_left(theme) > x + self._PAD
+
+    def _text_right(self, theme):
+        """The text area's right edge: the caption's left edge when masked."""
+        if self.masked:
+            return self._caption_left(theme)
         x, _y, w, _h = self.rect
-        caret_x = x + self._PAD + self._caret * self._char_width(theme)
-        right_limit = self._caption_left(theme) if self.masked else (x + w - self._PAD)
-        return max(0.0, caret_x - right_limit)
+        return x + w - self._PAD
+
+    def _ensure_scroll(self):
+        """Keep the scroll state within [0, text width - visible width] and
+        move it by the smallest amount that keeps the caret inside the text
+        area. A press never calls this: a press never changes the scroll."""
+        theme = self._theme_of()
+        widths = self._prefix_widths(theme)
+        left = self._text_left()
+        right = self._text_right(theme)
+        caret_x = left + widths[self._caret] - self._scroll_x
+        if caret_x > right:
+            self._scroll_x += caret_x - right
+        elif caret_x < left:
+            self._scroll_x += caret_x - left
+        max_scroll = max(0.0, widths[len(self.text)] - max(0.0, right - left))
+        self._scroll_x = min(max(0.0, self._scroll_x), max_scroll)
 
     def _caret_at_x(self, x, theme):
-        """The character boundary nearest to a press, the scroll included."""
-        x0, _y, _w, _h = self.rect
-        cw = self._char_width(theme)
-        index = round((x - (x0 + self._PAD) + self._scroll(theme)) / cw)
-        return max(0, min(len(self.text), index))
+        """The character boundary nearest a press, by bisection over the
+        measured prefix widths; the scroll is state and a press never changes
+        it."""
+        widths = self._prefix_widths(theme)
+        first = self._text_left() - self._scroll_x
+        lo, hi = 0, len(self.text)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if first + widths[mid] < x:
+                lo = mid + 1
+            else:
+                hi = mid
+        if lo > 0 and abs(first + widths[lo - 1] - x) <= abs(first + widths[lo] - x):
+            lo -= 1
+        return lo
 
     # -- paint ------------------------------------------------------------------------
+
+    def _display(self):
+        """What the field draws: the dots of a hidden secret, else the text."""
+        return "\u2022" * len(self.text) if self._secret_hidden() else self.text
+
+    def _visible_slice(self, theme):
+        """(lo, hi): the characters whose glyphs can show in the text area,
+        one character of margin on each side. A long text draws only its
+        slice, placed at its measured x: Direct2D's width of a long string
+        drifts, a slice's does not."""
+        widths = self._prefix_widths(theme)
+        scroll = self._scroll_x
+        left = self._text_left()
+        right = self._text_right(theme)
+        n = len(self.text)
+        # the first boundary right of the area's left edge: the character
+        # before it ends there, so it is the first character worth drawing
+        j = bisect.bisect_right(widths, scroll, 1)
+        lo = max(0, j - 2)
+        # the first character starting at or past the area's right edge
+        hi = bisect.bisect_left(widths, right - left + scroll, lo)
+        return lo, min(n, hi + 1)
 
     def paint(self, painter):
         theme = painter.theme
@@ -328,29 +451,40 @@ class TextField(_Themed):
 
     def _paint_body(self, painter, theme):
         x, y, w, h = self.rect
-        cw = self._char_width(theme)
-        scroll = self._scroll(theme)
-        text_x = x + self._PAD - scroll
+        widths = self._prefix_widths(theme)
+        scroll = self._scroll_x
+        text_left = x + self._PAD - scroll
         size = theme.size_small
         baseline = y + h / 2 + size * 0.35
         rng = self._sel_range()
-        if rng:
-            lo, hi = rng
-            # the selection: CYAN at 30 % over exactly the selected characters
-            painter.rect(text_x + lo * cw, y + 2, (hi - lo) * cw, h - 4,
-                         fill=self._colour(_blend(theme.cyan, 0.30,
-                                                  _blend(theme.cyan, 0.05, theme.background))))
-        if not self.text and not self.focused and self.placeholder:
-            painter.text(text_x, baseline, self.placeholder, size, self._colour(theme.dim), 400, "l")
+        if self.masked:
+            # the text and the selection stop left of the caption: nothing
+            # runs under it; the caret is a 1 px column on a whole pixel,
+            # held by the full-rect clip paint() already applies
+            room = painter.clip(x, y, max(0.0, self._caption_left(theme) - x), h)
         else:
-            display = self._display()
-            if display:
-                painter.text(text_x, baseline, display, size, self._colour(theme.text), 400, "l",
-                             face=theme.font_mono)
+            room = painter.clip(x, y, w, h)
+        with room:
+            if rng:
+                lo, hi = rng
+                # the selection: CYAN at 30 % over exactly the selected characters
+                painter.rect(text_left + widths[lo], y + 2, widths[hi] - widths[lo], h - 4,
+                             fill=self._colour(_blend(theme.cyan, 0.30,
+                                                      _blend(theme.cyan, 0.05, theme.background))))
+            if not self.text and not self.focused and self.placeholder:
+                painter.text(text_left, baseline, self.placeholder, size, self._colour(theme.dim),
+                             400, "l", face=theme.font_mono)
+            else:
+                display = self._display()
+                if display:
+                    lo, hi = self._visible_slice(theme)
+                    if hi > lo:
+                        painter.text(text_left + widths[lo], baseline, display[lo:hi], size,
+                                     self._colour(theme.text), 400, "l", face=theme.font_mono)
         if self.focused:
             # the caret: a 1 px TEXT line on a whole pixel column, steady
-            caret_x = round(text_x + self._caret * cw)
-            painter.rect(caret_x, y + 3, 1, h - 6, fill=self._colour(theme.text))
+            painter.rect(round(text_left + widths[self._caret]), y + 3, 1, h - 6,
+                         fill=self._colour(theme.text))
         if self.masked:
             painter.text(x + w - self._PAD, baseline, self._caption_text(), theme.size_label,
                          self._colour(theme.cyan), 700, "r")

@@ -41,6 +41,9 @@ class SystemClipboard:
                 opened = bool(wx.TheClipboard.Open())
             if wx.TheClipboard.IsOpened():
                 wx.TheClipboard.SetData(wx.TextDataObject(s))
+                # wx's documentation: text copied without Flush disappears
+                # from the clipboard when the app exits
+                wx.TheClipboard.Flush()
         except Exception:  # noqa: BLE001 - a clipboard that fails does nothing
             pass
         finally:
