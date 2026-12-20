@@ -4,9 +4,9 @@ reviewer's test leaves open — protocol "Before coding a task item", step 3.
 The reviewer's test pins small Buttons at their natural width inside a Row,
 the normal IconButton's hover and press, and the construction-time KeyError.
 These checks cover what it leaves out: a small Button laid out at exactly its
-measured width (the tightest case, outside a Row), the `.mini` hover shared by
-the small Button and the normal IconButton in one row, and a valid IconButton
-constructing and measuring cleanly.
+measured width outside a Row keeps its whole caption, the small Button and the
+normal IconButton each lighting up on hover (the `.mini` look), and a valid
+IconButton constructing and measuring cleanly.
 
 Run from the repository root:
     .venv\Scripts\python.exe -B packages\wxhud\tests\agent_review_p2t1.py

@@ -59,20 +59,20 @@ numbers (user convention); the numbers live here.
   missing caption.
 - [x] **135. (minor) A normal IconButton has no hover or press look** — fixed in eab99a3.
   The `normal` branch fills 15 % CYAN while hot, like the small Button's
-  `.mini`, so PathField's row lights up as a whole.
+  `.mini`.
 - [x] **136. (minor) An unknown icon name fails only when drawn, and takes the whole surface paint down** — fixed in eab99a3.
   `IconButton.__init__` looks the name up and raises `KeyError` there, so a
   bad name fails where the button is made, never mid-paint.
 - [x] **137. (nit) The IconButton docstring says the normal glyph is "CYAN at 60 %"** — fixed in eab99a3.
   The docstring now reads "a CYAN glyph in a 1 px CYAN 60 % border", matching
   the code (full CYAN glyph, 60 % border) and the plan.
-  Cases pinned in the lead's own `agent_review_p2t1.py` beyond the reviewer's
-  test: a small Button laid out at exactly its measured width (outside a Row,
-  the tightest case) on both renderers keeps its whole caption, including the
-  short "OK" and "W"; the small Button and the normal IconButton light up
-  together on hover (the `.mini` look the review was about); and a valid
-  IconButton constructs and measures while an unknown name raises `KeyError`
-  at construction.
+
+Cases pinned in the lead's own `agent_review_p2t1.py` beyond the reviewer's
+test, for the whole review: a small Button laid out at exactly its measured
+width on both renderers keeps its whole caption, including the short "OK" and
+"W"; the small Button and the normal IconButton each light up on hover (the
+`.mini` look the review was about); and a valid IconButton constructs and
+measures while an unknown name raises `KeyError` at construction.
 
 ## 2026-12-20 — wxhud plan 2, task 1 (item 128)
 
