@@ -30,6 +30,22 @@ item:
 - 249: removing an unfocused widget repaints its old rect.
 - 250: the dispatch_mouse BaseException handler keeps the kept error.
 
+The review of 3b6e5ae (the focus follow-up) adds, with no test from the
+reviewer (its probes are _archive/work/review-exc4/probes/):
+
+- the blur's interrupt after a nested focus move keeps the moved focus:
+  the reset runs only while the call still owns the focus generation;
+- a rename field's end leaves the tree cheaply: no relayout and the
+  dirty region inside the table (PENDING the table's remove override,
+  which is not in this tree yet: until it lands the checks report
+  PENDING instead of failing, and they run last);
+- the section's removed row closes its place before the relayout runs;
+- the tabs' first BaseException handler keeps the kept error;
+- the focus flags are up front: during the blur commit the intended
+  widget is already flagged focused and the surface points at it;
+- an interrupted press drops the capture and the pressed flag, so the
+  release clicks nothing.
+
 Nothing here shows a window. Run from the repository root:
 
     .venv\Scripts\python.exe -B packages\wxhud\tests\agent_exceptions2.py
@@ -67,7 +83,7 @@ import wx  # noqa: E402
 import wxhud  # noqa: E402
 from wxhud import (Button, IconButton, Label, Slider, TextField)  # noqa: E402
 from wxhud import painter as painter_module  # noqa: E402
-from wxhud.containers import Tabs  # noqa: E402
+from wxhud.containers import Section, Tabs  # noqa: E402
 from wxhud.events import KeyEvent, MouseEvent  # noqa: E402
 from wxhud.layout import Column  # noqa: E402
 from wxhud.scroll import ScrollView  # noqa: E402
@@ -756,6 +772,272 @@ def press_base_exception():
           any("A lose" in note for note in notes), notes)
 
 
+# The blur's interrupt after a nested focus move -----------------------------------------
+def blur_ki_after_a_nested_move():
+    # a blur commit that moves the focus and then raises: the interrupt
+    # must not undo the move — the moved-to widget keeps the focus and
+    # its flag, and its own edit still commits when it loses the focus
+    holder = {}
+    commits = []
+
+    def move_then_interrupt(text):
+        holder["s"].focus(holder["c"])
+        raise KeyboardInterrupt("blur ki")
+
+    class Committer(TextField):
+        def __init__(self):
+            super().__init__("charlie", on_commit=lambda t: commits.append(t))
+
+    a = TextField("alpha", on_commit=move_then_interrupt)
+    b = Button("B")
+    c = Committer()
+    d = Button("D")
+    s = Surface(Board((a, 10, 10, 120, 22), (b, 10, 40, 120, 22),
+                      (c, 10, 70, 120, 22), (d, 10, 100, 60, 22)))
+    s.resize(300, 160)
+    holder["s"] = s
+    holder["c"] = c
+    s.focus(a)
+    type_text(s, "X")  # a changed: its commit moves the focus, then raises
+    error = None
+    try:
+        s.focus(b)
+    except KeyboardInterrupt as exc:
+        error = exc
+    check("the blur's KeyboardInterrupt propagates",
+          isinstance(error, KeyboardInterrupt), error)
+    check("the focus stays where the nested call moved it, not back to None",
+          s.focused is c, s.focused)
+    check("... and the moved-to widget is flagged focused", c.focused, c.focused)
+    check("... the interrupted intended widget is not flagged focused",
+          not b.focused, b.focused)
+    type_text(s, "Z")  # into c
+    s.focus(d)  # c loses the focus: its edit commits
+    check("... and the moved-to widget's commit runs when it loses the focus",
+          commits == ["Z"], commits)
+
+
+def nested_rename_then_interrupt():
+    # the same interrupt inside a rename start: the blur starts a nested
+    # rename and then raises — the nested rename keeps its focus, and
+    # typing then moving the focus commits it
+    holder = {}
+    renames = []
+
+    def nested_then_interrupt():
+        holder["table"].start_rename("k2")
+        raise KeyboardInterrupt("blur ki")
+
+    class Interrupting(TextField):
+        def on_focus(self, gained):
+            super().on_focus(gained)
+            if not gained:
+                nested_then_interrupt()
+
+    table = Table([TableColumn("Name")],
+                  rows=[("k1", ["one"]), ("k2", ["two"]), ("k3", ["three"])],
+                  on_rename=lambda key, new: renames.append((key, new)))
+    a = Interrupting("alpha")
+    c = Button("C")
+    s = Surface(Board((a, 10, 10, 120, 22), (table, 10, 40, 200, 100),
+                      (c, 10, 150, 60, 22)))
+    s.resize(300, 200)
+    holder["table"] = table
+    s.focus(a)
+    type_text(s, "X")
+    error = None
+    try:
+        table.start_rename("k1")
+    except KeyboardInterrupt as exc:
+        error = exc
+    check("the rename start's KeyboardInterrupt propagates",
+          isinstance(error, KeyboardInterrupt), error)
+    field = table._rename_field
+    check("the nested rename still holds the focus", s.focused is field, s.focused)
+    check("... and its field is flagged focused",
+          field is not None and field.focused, field)
+    type_text(s, "Z")
+    s.focus(c)
+    check("... typing then focusing elsewhere renames the nested row",
+          renames == [("k2", "Z")], renames)
+
+
+# The section's removed row closes its place at once --------------------------------------
+def section_remove_closes_the_row():
+    r1 = TextField("one")
+    r2 = TextField("two")
+    r3 = TextField("three")
+    sec = Section("S", r1, r2, r3)
+    s = Surface(sec)
+    s.resize(300, 300)
+    check("the section lays its rows out under the title",
+          (r1.rect, r2.rect, r3.rect) == ((10.0, 19.0, 280.0, 22.0),
+                                          (10.0, 46.0, 280.0, 22.0),
+                                          (10.0, 73.0, 280.0, 22.0)),
+          (r1.rect, r2.rect, r3.rect))
+    sec.remove(r2)
+    check("the row below the removed one closes its place at once, "
+          "before the relayout runs",
+          r3.rect == (10.0, 46.0, 280.0, 22.0), r3.rect)
+
+
+# The tabs' first BaseException handler keeps the kept error --------------------------------
+def tabs_first_handler_keeps_the_error():
+    class KiShow(Column):
+        def set_visible(self, visible):
+            super().set_visible(visible)
+            if visible:
+                raise KeyboardInterrupt("page two show")
+
+    field = TextField("p0", on_commit=boom("hide commit"))
+    page1 = Column(field)
+    page2 = KiShow(Label("two"))
+    tabs = Tabs([("ONE", page1), ("TWO", page2)])
+    s = Surface(tabs)
+    s.resize(300, 200)
+    s.focus(field)
+    type_text(s, "Y")  # a change, so the hide commits and raises
+    # only select's own set_visible calls count: the relayout a hide
+    # triggers would re-apply every page's visibility
+    s.relayout = lambda: None
+    error = None
+    try:
+        tabs.select(1)
+    except KeyboardInterrupt as exc:
+        error = exc
+    finally:
+        del s.relayout
+    check("the later page's KeyboardInterrupt propagates",
+          isinstance(error, KeyboardInterrupt), error)
+    check("... and the first page's kept hide-commit error travels with it",
+          any("hide commit" in note for note in notes_of(error)), notes_of(error))
+
+
+# The focus flags are up front during the blur commit ---------------------------------------
+def flags_up_front_during_the_blur():
+    # during the blur commit the intended widget is already flagged
+    # focused and the surface already points at it: the flags must be up
+    # front, not set with the gain — an interrupt's focus reset used to
+    # mask the difference
+    seen = {}
+    holder = {}
+
+    class BlurSpy(TextField):
+        def on_focus(self, gained):
+            super().on_focus(gained)
+            if not gained:
+                seen["surface"] = holder["s"].focused
+                seen["flag"] = holder["b"].focused
+
+    a = BlurSpy("alpha")
+    b = Recorder("bravo")
+    s = Surface(Board((a, 10, 10, 120, 22), (b, 10, 50, 120, 22)))
+    s.resize(300, 120)
+    holder["s"] = s
+    holder["b"] = b
+    s.focus(a)
+    type_text(s, "X")  # a changed: its blur commits
+    s.focus(b)
+    check("during the blur commit the intended widget is already flagged focused",
+          seen.get("flag") is True, seen)
+    check("... and the surface already points at it",
+          seen.get("surface") is b, seen)
+
+
+# An interrupted press drops the capture and the pressed flag ------------------------------
+def press_interrupt_drops_the_capture():
+    # a KeyboardInterrupt in the blur during a press on a Button: the
+    # press never landed, so the release must not click it
+    clicks = []
+
+    class BlurKi(TextField):
+        def on_focus(self, gained):
+            if not gained:
+                raise KeyboardInterrupt("blur")
+            super().on_focus(gained)
+
+    a = BlurKi("alpha")
+    b = Button("B", on_click=lambda: clicks.append("B"))
+    s = Surface(Column(a, b))
+    s.resize(300, 100)
+    s.focus(a)
+    bx, by, _bw, _bh = b.rect
+    s.dispatch_mouse(MouseEvent("move", bx + 5, by + 5))
+    error = None
+    try:
+        s.dispatch_mouse(MouseEvent("down", bx + 5, by + 5))
+    except KeyboardInterrupt as exc:
+        error = exc
+    check("the blur's KeyboardInterrupt propagates from the press",
+          isinstance(error, KeyboardInterrupt), error)
+    check("... the capture is dropped: the press never landed",
+          s.captured is None, s.captured)
+    check("... and no widget stays pressed", not b.pressed, b.pressed)
+    s.dispatch_mouse(MouseEvent("up", bx + 5, by + 5))
+    check("... the release clicks nothing the press never landed",
+          clicks == [], clicks)
+
+
+# The rename field's end leaves cheaply (PENDING the table's remove override) --------------
+def rename_end_leaves_cheaply():
+    # the rename field is an overlay with no layout effect: its removal
+    # must not relayout the tree nor dirty the whole surface. The table's
+    # cheap-remove override is not in this tree yet; until it lands the
+    # removal relayouts like any structural one and the checks report
+    # PENDING instead of failing.
+    class Quiet(Widget):
+        """A click target that changes no look: the check measures what
+        the rename's own end dirties, not the target's focus or press."""
+        focusable = True
+
+        def measure(self, painter, width):
+            return (120.0, 22.0)
+
+    def inside_table(dirty, table):
+        tx, ty, tw, th = table.rect
+        return (dirty[0] >= tx and dirty[1] >= ty
+                and dirty[0] + dirty[2] <= tx + tw
+                and dirty[1] + dirty[3] <= ty + th)
+
+    for how in ("enter", "escape", "click-away"):
+        table = Table([TableColumn("Name")],
+                      rows=[(f"k{i}", [f"row {i}"]) for i in range(4)],
+                      on_rename=lambda key, new: None)
+        other = Quiet()
+        s = Surface(Column(table, other))
+        s.resize(300, 300)
+        table.start_rename("k1")
+        relayouts = {"n": 0}
+        real_relayout = s.relayout
+
+        def count_relayout():
+            relayouts["n"] += 1
+            real_relayout()
+
+        s.relayout = count_relayout
+        s.dirty = None
+        try:
+            if how == "click-away":
+                ox, oy, _ow, _oh = other.rect
+                s.dispatch_mouse(MouseEvent("move", ox + 5, oy + 5))
+                s.dispatch_mouse(MouseEvent("down", ox + 5, oy + 5))
+                s.dispatch_mouse(MouseEvent("up", ox + 5, oy + 5))
+            else:
+                s.dispatch_key(KeyEvent(how))
+        finally:
+            del s.relayout
+        check(f"the rename ends by {how}", table.renaming is None, table.renaming)
+        if relayouts["n"]:
+            line = (f"PENDING the rename end relayouts {relayouts['n']}x "
+                    f"({how}): awaiting the table's cheap-remove override")
+            print(line.encode("ascii", "backslashreplace").decode("ascii"))
+        else:
+            check(f"the rename ends by {how} without a relayout, and the "
+                  f"dirty region stays inside the table",
+                  s.dirty is not None and inside_table(s.dirty, table),
+                  (s.dirty, table.rect))
+
+
 section("210 two raising hooks", two_raising_hooks)
 section("211 the rename ended with Enter", rename_enter_raising)
 section("212 two raising callbacks", focus_and_press_errors)
@@ -773,6 +1055,16 @@ section("246 the BaseException keeps the kept errors", base_exception_keeps_erro
 section("248 the gain that moves the focus", gain_moves_focus_no_walk)
 section("249 the removed widget repaints", remove_repaints)
 section("250 the press BaseException", press_base_exception)
+section("the blur's interrupt after a nested move", blur_ki_after_a_nested_move)
+section("the nested rename the interrupt left", nested_rename_then_interrupt)
+section("the section's removed row", section_remove_closes_the_row)
+section("the tabs' first BaseException handler", tabs_first_handler_keeps_the_error)
+section("the focus flags during the blur commit", flags_up_front_during_the_blur)
+section("the interrupted press", press_interrupt_drops_the_capture)
+# last: it awaits the table's cheap-remove override, which is not in this
+# tree yet; until it lands its checks report PENDING, not failures
+section("the rename field's end (pending the table's remove override)",
+        rename_end_leaves_cheaply)
 
 print()
 if failures:

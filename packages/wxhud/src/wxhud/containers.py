@@ -226,12 +226,13 @@ class Section(Widget):
         return super().add(*widgets)
 
     def remove(self, widget):
-        """Detach `widget`; both row lists drop it too, so a removed row
-        keeps no place in the layout, and the link follows the advanced
-        children that remain."""
-        super().remove(widget)
+        """Detach `widget`; both row lists drop it first, so the relayout
+        the detach triggers already lays the remaining rows without it:
+        the removed row's place closes at once, and the link follows the
+        advanced children that remain."""
         self._plain = [row for row in self._plain if row is not widget]
         self._advanced = [advanced for advanced in self._advanced if advanced is not widget]
+        super().remove(widget)
 
     @property
     def expanded(self):

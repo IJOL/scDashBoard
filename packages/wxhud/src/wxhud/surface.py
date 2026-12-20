@@ -118,6 +118,14 @@ class Surface:
                     self.focus(target)
             except Exception as error:  # noqa: BLE001 - re-raised after the press
                 first_error = error
+            except BaseException:  # noqa: BLE001 - the press never landed
+                # an interrupt from the focus (a blur's KeyboardInterrupt)
+                # leaves no capture and no pressed widget behind: the press
+                # never reached the widget, and a release must not click
+                # what was never pressed
+                self._captured = None
+                target.pressed = False
+                raise
             try:
                 # the press lands even when the focus it brings raises: a
                 # blur commit must not skip it — unless the commit dropped
@@ -274,10 +282,15 @@ class Surface:
         except BaseException:  # noqa: BLE001 - item 247: the intended widget
             # never gained: move the focus back to None so it takes no keys
             # it never earned, and its edit does not stay uncommitted forever
-            self._focused = None
-            if widget is not None:
-                widget.focused = False
-            self._gain_pending = None
+            # but only while this call still owns the focus: a nested
+            # _set_focused during the blur (a commit that moves the focus
+            # before it raises) may have taken it somewhere valid, and that
+            # state is the one that must survive the interrupt
+            if gen == self._focus_gen:
+                self._focused = None
+                if widget is not None:
+                    widget.focused = False
+                self._gain_pending = None
             raise
         try:
             # the gain hook and the scroll-into-view run even when the blur

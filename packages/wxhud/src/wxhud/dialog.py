@@ -102,12 +102,25 @@ class _Body(_Themed):
 
     def set_lines(self, lines):
         """Replace the message lines: a display's height caps them (item
-        218); the buttons stay below them."""
-        for child in list(self.children):
-            self.remove(child)
+        218); the buttons stay below them. Every old child detaches first
+        and the tree lays out once for all of them: removing the children
+        one by one relayed out and repainted the whole surface per child."""
+        old = list(self.children)
+        self.children = []
+        for child in old:
+            child.parent = None
+        surface = self.surface
+        if surface is not None:
+            # what the old children held drops, as a removal would
+            for child in old:
+                surface._widget_state_changed(child)
         self._lines = [Label(line) for line in lines]
         self.add(*self._lines, self._cancel, self._ok)
-        self.invalidate()
+        if surface is not None:
+            surface.relayout()
+            surface.invalidate()
+        else:
+            self.invalidate()
 
 
 class ConfirmDialog(wx.Dialog):
