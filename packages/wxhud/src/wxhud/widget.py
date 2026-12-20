@@ -83,7 +83,6 @@ class Widget:
         visible = bool(visible)
         if visible != self.visible:
             self.visible = visible
-            self._notify_state()
             if self.surface is not None:
                 # the shape of the tree changed: lay it out again and
                 # repaint everything, as Section._toggle does for its
@@ -92,13 +91,16 @@ class Widget:
                 self.surface.invalidate()
             else:
                 self.invalidate()  # the look of what holds this rect changes
+            # the state hooks last: a raising one must still leave the
+            # relayout and the repaint done
+            self._notify_state()
 
     def set_enabled(self, enabled):
         enabled = bool(enabled)
         if enabled != self.enabled:
             self.enabled = enabled
-            self._notify_state()
             self.invalidate()  # every widget draws its disabled look at half alpha
+            self._notify_state()  # last: a raising hook leaves the repaint done
 
     def _notify_state(self):
         if self.surface is not None:

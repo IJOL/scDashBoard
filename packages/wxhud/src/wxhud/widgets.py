@@ -403,7 +403,10 @@ class IconButton(_Themed):
             else:
                 colour = theme.dim
             colour = self._colour(colour)
-        painter.icon(x + w / 2, y + h / 2, self.icon, self._GLYPH_SIZE, colour)
+        # clipped to the rect: a button narrower than the glyph must not draw
+        # it outside its own area
+        with painter.clip(x, y, w, h):
+            painter.icon(x + w / 2, y + h / 2, self.icon, self._GLYPH_SIZE, colour)
         if self.focused:
             # the focus ring Button draws, just inside the rect: for the
             # `.mini` kind it sits one pixel inside the border

@@ -5,8 +5,9 @@ typing commits on Enter or focus loss. The button asks the `choose`
 callable for a path — by default a modal wx.DirDialog, built only when
 the button is pressed — and a non-empty answer that differs from the
 committed value lands in the field and commits once through `on_commit`;
-None and "" change nothing. `set_text` replaces the text and the
-committed value silently, so a later Enter commits nothing.
+None and "" change nothing. The committed value compared is the field's
+own, never a copy of it: `set_text` replaces the text silently, so a
+later Enter commits nothing.
 """
 
 import os
@@ -46,7 +47,6 @@ class PathField(Row):
     def __init__(self, text="", on_commit=None, choose=None,
                  title="Choose a folder", placeholder=""):
         super().__init__()
-        self._committed = text  # the value the field last committed
         self.on_commit = on_commit
         self._choose = _folder_chooser(title) if choose is None else choose
         self.field = TextField(text, on_commit=self._field_committed,
@@ -57,28 +57,25 @@ class PathField(Row):
         self.add(self.field, self.button)
 
     def set_text(self, text):
-        """Put `text` in the field and track it as committed, silently."""
+        """Put `text` in the field silently: the field's own committed value
+        follows, never a copy of it."""
         self.field.set_text(text)
-        self._committed = text
 
     # -- commits ----------------------------------------------------------------
 
     def _field_committed(self, text):
-        """The field committed (Enter or focus loss): track the new value
-        and pass it on."""
-        self._committed = text
+        """The field committed (Enter or focus loss): pass it on."""
         if self.on_commit is not None:
             self.on_commit(text)
 
     def _on_button(self):
         """Ask `choose` for a path. A non-empty answer that differs from the
-        committed one lands in the field — silently, so a later Enter or
-        blur commits nothing — and commits once through `on_commit`. None
-        and "" change nothing, and so does the answer the field already
-        committed."""
+        field's own committed value lands in the field — silently, so a
+        later Enter or blur commits nothing — and commits once through
+        `on_commit`. None and "" change nothing, and so does the answer the
+        field already committed."""
         answer = self._choose(self.field.text)
-        if answer and answer != self._committed:
+        if answer and answer != self.field.committed:
             self.field.set_text(answer)
-            self._committed = answer
             if self.on_commit is not None:
                 self.on_commit(answer)

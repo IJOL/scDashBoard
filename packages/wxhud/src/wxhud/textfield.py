@@ -58,6 +58,11 @@ class TextField(_Themed):
         return self._caret
 
     @property
+    def committed(self):
+        """The last committed value: the text's committed twin."""
+        return self._committed
+
+    @property
     def selection(self):
         if self._anchor is None:
             return (self._caret, self._caret)

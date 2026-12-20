@@ -6,10 +6,11 @@ commits the value the last press or move gave — the release's own position
 never moves it, because the window turns a lost OS capture into an "up" at
 (-1, -1). A capture the surface drops while held (the slider hidden with its
 tab, disabled, removed) ends the hold and commits once. Keys move by the
-step (Left / Right) or 0.1 (PageUp / PageDown), Home / End to the ends, each
-committing at once. Look: a 4 px slate track, a CYAN fill up to the value, a
-crisp 3 x 12 TEXT marker on whole pixels, a 1 px CYAN focus ring while
-focused.
+step (Left / Right) or 0.1 (PageUp / PageDown), Home / End to the ends,
+each committing at once when the value changes — and taken even when it
+does not, while held they do nothing. Look: a 4 px slate track, a CYAN fill
+up to the value, a crisp 3 x 12 TEXT marker on whole pixels, a 1 px CYAN
+focus ring while focused.
 """
 
 from .theme import with_alpha
@@ -64,10 +65,18 @@ class Slider(_Themed):
     def set_value(self, value):
         """Move the value silently; ignored while held (a drag owns the
         pointer), and it works while disabled (the app resets a disabled time
-        bar). Never calls back."""
+        bar). Never calls back, and repaints only on a change: a paused
+        player at 5 Hz must not repaint for nothing."""
         if self._held:
             return
-        self._value = self._clamp(value)
+        new = self._clamp(value)
+        if new == self._value:
+            return
+        self._value = new
+        self.invalidate()
+
+    def on_focus(self, gained):
+        # the focus ring depends on the focus: it repaints either way
         self.invalidate()
 
     def measure(self, painter, width):
@@ -102,10 +111,14 @@ class Slider(_Themed):
             return True
         if kind == "move":
             if self._held:
-                self._value = self._value_at_x(event.x)
-                if self._on_drag is not None:
-                    self._on_drag(self._value)
-                self.invalidate()
+                new = self._value_at_x(event.x)
+                if new != self._value:
+                    self._value = new
+                    # the repaint before the callback: a raising on_drag must
+                    # still leave the move painted
+                    self.invalidate()
+                    if self._on_drag is not None:
+                        self._on_drag(self._value)
             return True
         if kind == "up":
             if self._held:
@@ -113,9 +126,11 @@ class Slider(_Themed):
                 # the release's own position never moves it (the window sends
                 # a lost OS capture as an "up" at (-1, -1))
                 self._held = False
+                # the repaint before the callback: a raising on_commit must
+                # still leave the release painted
+                self.invalidate()
                 if self._on_commit is not None:
                     self._on_commit(self._value)
-                self.invalidate()
             return True
         return False
 
@@ -125,23 +140,32 @@ class Slider(_Themed):
         commits nothing, for the hold is over."""
         if self._held:
             self._held = False
+            self.invalidate()  # before the callback, as the release does
             if self._on_commit is not None:
                 self._on_commit(self._value)
-            self.invalidate()
 
     # -- keys ----------------------------------------------------------------------
 
     def _key_move(self, value):
-        self._value = self._clamp(value)
-        self.invalidate()
-        if self._on_commit is not None:
-            self._on_commit(self._value)
+        """Move by a key: commit only on a change (holding Left at 0 must not
+        re-seek at autorepeat rate); the key is taken either way."""
+        new = self._clamp(value)
+        if new != self._value:
+            self._value = new
+            self.invalidate()
+            if self._on_commit is not None:
+                self._on_commit(self._value)
         return True
 
     def on_key(self, event):
         if not self.is_active():
             return False
         key = event.key
+        if self._held and key in ("left", "right", "pagedown", "pageup",
+                                  "home", "end"):
+            # taken, and nothing moves: a drag owns the value until the
+            # release
+            return True
         if key == "left":
             return self._key_move(self._value - self._step)
         if key == "right":

@@ -105,21 +105,26 @@ class Surface:
     def _dispatch_captured(self, event):
         """While captured, the captured widget gets every mouse event: press
         follows inside and outside, there is no enter/leave, and a click
-        comes only from an up inside it."""
+        comes only from an up inside it. The "up" state changes run in a
+        finally: a raising on_mouse leaves no capture and no pressed widget
+        behind."""
         captured = self._captured
         inside = captured.contains(event.x, event.y)
         if event.kind == "move":
             captured.pressed = inside
-        captured.on_mouse(event)
-        if event.kind == "up":
-            captured.pressed = False
-            self._captured = None
-            # After the release the hover names the widget under the up, not
-            # the one that was captured (the drag may have ended elsewhere).
-            self._hover_at(event.x, event.y)
-            if inside:
-                captured.on_mouse(MouseEvent("click", event.x, event.y,
-                                             button=event.button, mods=event.mods))
+        try:
+            captured.on_mouse(event)
+        finally:
+            if event.kind == "up":
+                captured.pressed = False
+                self._captured = None
+                # After the release the hover names the widget under the up,
+                # not the one that was captured (the drag may have ended
+                # elsewhere).
+                self._hover_at(event.x, event.y)
+                if inside:
+                    captured.on_mouse(MouseEvent("click", event.x, event.y,
+                                                 button=event.button, mods=event.mods))
 
     def _hover_at(self, x, y):
         """Move the hover to the deepest active widget under (x, y), with
@@ -194,12 +199,16 @@ class Surface:
         old = self._focused
         if old is widget:
             return
+        # every state first, the hooks last: a raising on_focus leaves no
+        # focus half-updated
         self._focused = widget
         if old is not None:
             old.focused = False
-            old.on_focus(False)
         if widget is not None:
             widget.focused = True
+        if old is not None:
+            old.on_focus(False)
+        if widget is not None:
             widget.on_focus(True)
             # A scroll view ancestor brings the focused widget into view, as
             # little as possible; an inner scroll view moves the rect, so
@@ -240,30 +249,31 @@ class Surface:
 
     def _widget_state_changed(self, widget):
         """set_visible, set_enabled and remove reach here: a hover, capture or
-        focus the widget holds or contains is cleared at once."""
+        focus the widget holds or contains is cleared at once. Every state is
+        dropped first and the hooks (capture_lost, on_focus) called last: a
+        raising hook leaves no state half-updated."""
+        dropped = []
         for name in ("hovered", "captured", "focused"):
             current = getattr(self, "_" + name)
             if current is None:
                 continue
             if (current is widget or is_ancestor(widget, current)
                     or not current.is_shown() or not current.is_active()):
-                self._clear_state(name)
-
-    def _clear_state(self, name):
-        current = getattr(self, "_" + name)
-        if current is None:
-            return
-        setattr(self, "_" + name, None)
-        if name == "hovered":
-            current.hovered = False
-        elif name == "captured":
-            current.pressed = False
-            # the widget never sees an "up": tell it the capture is gone,
-            # so a drag state of its own (a scroll thumb's grab) does not
-            # outlive the capture
-            lost = getattr(current, "capture_lost", None)
-            if lost is not None:
-                lost()
-        else:
-            current.focused = False
-            current.on_focus(False)
+                setattr(self, "_" + name, None)
+                if name == "hovered":
+                    current.hovered = False
+                elif name == "captured":
+                    current.pressed = False
+                else:
+                    current.focused = False
+                dropped.append((name, current))
+        for name, current in dropped:
+            if name == "captured":
+                # the widget never sees an "up": tell it the capture is gone,
+                # so a drag state of its own (a scroll thumb's grab) does not
+                # outlive the capture
+                lost = getattr(current, "capture_lost", None)
+                if lost is not None:
+                    lost()
+            elif name == "focused":
+                current.on_focus(False)
