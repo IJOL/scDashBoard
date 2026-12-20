@@ -2,6 +2,99 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — wxhud final review (plan 1)
+
+Moved from `review-inbox.md` (gitignored); the reviewer's tests are
+`test_final_review.py` on branch `wxhud-final-tests`, the minors' probes in
+`_archive/work/final-review-plan1/`. Commits carry no item numbers (user
+convention); the numbers live here. Six subagents worked in parallel split
+by file (containers, widgets, window, layout/widget/surface, scroll/
+painter/testing/theme, docs) and the lead integrated; every fix is pinned by
+the reviewer's section or, for the minors without one, by the lead's own
+`packages/wxhud/tests/agent_final.py` (and `agent_window.py` for the window).
+
+- [x] **106. (important) A tab page hidden at layout time shows blank and takes no input** — fixed in 4d6519d.
+  The stacks filter on the child's own `visible` flag, not on `is_shown()`:
+  a hidden page's children are laid out, measured and painted like the
+  rest, and a hidden page still counts in the Tabs' natural size.
+- [x] **107. (important) Left or Right on a focused Button or Toggle switches the tab** — fixed in 5eefd95.
+  The arrows act only when the Tabs header itself is focused; otherwise
+  they bubble to the focused widget.
+- [x] **108. (important) On Direct2D labels at their natural width get an ellipsis** — fixed in 56f1de6.
+  The measured width leaves a pixel of room (ceil + 1), so Direct2D's
+  up-to-0.34-px-wider measurements never cut a natural label; 48 words,
+  both renderers, scales 1 and 1.5, weights 400 and 700.
+- [x] **109. (important) Text drawn past its rect, and a Row never shrinks** — fixed in 5eefd95, 56f1de6 and 4ddf1bd.
+  Tab labels fitted to their share of the header and the header clipped;
+  the Section title fitted to the room left of the ADVANCED link; the Note
+  fitted to its rect; a Row shrinks its children when their natural total
+  exceeds the room (flex first, then the widest), so labels end in "…" and
+  fixed-size widgets keep their size inside it.
+- [x] **110. (important) A change of visibility or of natural size never lays the tree out again** — fixed in 4ddf1bd and 56f1de6.
+  `set_visible` relayouts and invalidates the whole surface when attached;
+  `Label.set_text`, `Note.show` and `Note.hide` do the same, so an inline
+  "✓ saved" note appears and a grown Label is drawn in full.
+- [x] **111. (important) Focus rings invisible on CYAN fills; a wide Toggle keeps its whole rect as hit area** — fixed in 56f1de6.
+  A contrasting DARK ring inside the primary fill and a rounded DARK ring
+  inside the ON pill (CYAN outside it); the Toggle reacts only on its pill.
+- [x] **112. (important) AltGr, Alt+Space and the numpad mapped wrong** — fixed in 21e6d66.
+  Ctrl+Alt (AltGr) key-downs skipped unless a named key, so EVT_CHAR
+  brings the real character; Alt+Space left to the frame's system menu; the
+  numpad's navigation keys named like the main ones.
+- [x] **113. (important) Borders off whole pixels, type unlike the mockups, stale docs** — fixed in 4ddf1bd, 56f1de6 and 1ed6b25.
+  Children placed on whole pixels; Button caption 11 px bold with a CYAN
+  border at 60 %; Segmented options 10 px bold; the README lists every
+  widget and every test file; the package docstring up to date.
+- [x] **114. (minor) Every scroll step measures and lays out the whole content again; fit drops one character per measurement** — fixed in ea6c02c.
+  A scroll shifts the content's rects by the delta and keeps the measured
+  height; `fit` binary-searches the cut point (13 measurements for a
+  2000-character string, against 1971 before).
+- [x] **115. (minor) A paint that raises inside the path code crashes at exit** — fixed in ea6c02c.
+  The path is dropped in a `finally`; a subprocess whose paint raises
+  uncaught exits 1 instead of 0xC0000005.
+- [x] **116. (minor) A pressed Button dragged outside keeps its hot look** — fixed in 56f1de6.
+  While captured the look is based on `pressed` alone. The lead's pin was
+  strengthened to compare the pressed-inside render with the dragged-
+  outside one (the first version passed with the defect present).
+- [x] **117. (minor) A disabled Tabs or Section, and the scroll thumb, at full strength** — fixed in 5eefd95 and ea6c02c.
+  The header, the separator, the title and the link, and the thumb, dim
+  like the simple widgets when not active.
+- [x] **118. (minor) Hiding a ScrollView mid thumb-drag leaves its grab set** — fixed in ea6c02c and 4ddf1bd.
+  The surface calls `capture_lost()` on the captured widget when it drops
+  the capture; the ScrollView clears its grab. The lead's pin was corrected
+  to press ON the thumb (the first version pressed above it, which pages
+  up and never grabs).
+- [x] **119. (minor) Updating a widget after its SurfaceWindow is destroyed raises** — fixed in 21e6d66.
+  `_refresh_rect` guards with `if not self: return`.
+- [x] **120. (minor) A Section child added late never laid out; a hidden plain row keeps its space** — fixed in 5eefd95.
+  Plain and advanced rows kept in their own lists; hidden rows give their
+  place and gap back.
+- [x] **121. (minor) Interfaces drift: Theme's field order and parameter names** — fixed in ea6c02c.
+  `background` first in Theme; `with_alpha(color, …)`; `pixel(bmp, …)`;
+  `count(bmp, rect, color, …)`; `differs(a, b, …)`.
+- [x] **122. (minor) `testing.paint(surface)` paints with the default theme** — fixed in ea6c02c.
+  It passes `theme=surface.theme`.
+- [x] **123. (minor) `size_name = 12.5` renders at 12 px** — Won't fix with measurement; the theme moved to whole sizes in ea6c02c.
+  wxPython 4.4 cannot make a fractional pixel size (`wx.FontInfo(wx.Size(0, 12.5))`
+  and `wx.Font(12.5, …)` both TypeError; `round(12.5) == 12`): "STATUS"
+  measures 41.31 px at 12 and at 12.5 and 44.75 px at 13 on GDI+, 39.63 /
+  39.63 / 42.93 on Direct2D — identical at 12 and 12.5 on both renderers,
+  so the reviewer's "strictly between" check is impossible. `size_name`
+  moved to 13.0. NOTE: the reviewer's `test_theme_painter.py` check "font
+  face and sizes" still pins 12.5 and is stale against this agreed
+  fallback; per protocol the test was not edited — the reviewer owns it.
+- [x] **124. (nit) The per-widget `_paint_region` is stale state** — fixed in 4ddf1bd.
+  The region lives on the surface for the duration of `Surface.paint` and
+  `Widget.paint` reads it from its surface; the per-widget attribute is
+  gone.
+  Cases pinned in the lead's own checks beyond the reviewer's: see
+  `agent_window.py` section 12 and `agent_final.py` (scroll cost at 50 and
+  200 rows, fit cost, the exit-clean subprocess, the pressed-vs-dragged
+  look, the disabled dims of header, title row and thumb, the mid-drag
+  hide/show, set_text after Destroy, late and hidden Section rows, the
+  plan's interface names, the surface theme in `paint`, whole sizes, and a
+  child painted directly after a partial paint).
+
 ## 2026-12-19 — wxhud t6 fixes
 
 Moved from `review-inbox.md` (gitignored); the reviewer's checks are section
