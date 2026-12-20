@@ -2,6 +2,43 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — wxhud follow-ups
+
+Moved from `review-inbox.md` (gitignored); the reviewer's tests are
+`test_review_followups.py` on branch `wxhud-review-followups`. Commits carry
+no item numbers (user convention); the numbers live here.
+
+- [x] **125. (important) Every text change lays the whole tree out again and repaints the whole window, even when the natural size is unchanged** — fixed in 4abfd9a.
+  `Label.set_text`, `Note.show` and `Note.hide` measure the natural size
+  before and after the change: relayout and whole-surface invalidate only
+  when it differs, otherwise just the widget's own rect. Five same-width
+  updates of a live value cost zero relayouts; a width-changing one, one.
+  Pinned in the lead's `agent_followups.py`: same-width Label and Note
+  (no relayout, own-rect dirty), width-changing ones (one relayout), and an
+  unattached `set_text` raising nothing.
+- [x] **126. (minor) A scroll lands on fractional pixels, so the content's 1 px borders blur** — fixed in 075098a.
+  `scroll_to` snaps the offset to a whole pixel (floor(x + 0.5), the
+  layout's own convention) and clamps to the whole part of `max_offset()`;
+  the relayout clamp floors too. Pinned in `agent_followups.py`:
+  `scroll_to(123.37)` lands on 123 with whole content rects; -50, 0.4, 0.6,
+  inf and nan behave; a fractional content height clamps to the whole part
+  with whole rects.
+  NOTE (process, reviewer): 94ce738 was merged while `test_theme_painter.py`
+  failed on the reviewer's stale 12.5 pin; the rule is that every test file
+  passes before `merge --ff-only`, and when one of the reviewer's checks
+  blocks, the branch stays unmerged with a note under the item. Acknowledged;
+  this merge is fully green (the reviewer moved their pin to 13 in a689ba7).
+  NOTE (item 123, corrected per the reviewer): what was tried and where it
+  stopped — whole-pixel rounding (`round(12.5) == 12`, banker's rounding)
+  and the measurements above (GDI+ 41.31 / 41.31 / 44.75, Direct2D 39.63 /
+  39.63 / 42.93 at 12 / 12.5 / 13); `wx.FontInfo(wx.Size(0, 12.5))` and
+  `wx.Font(12.5, …)` both raise TypeError. The reviewer's follow-up probe
+  shows `wx.Font.SetFractionalPointSize(12.5 * 72 / 96)` measuring 43.03 px
+  on both renderers (`_archive/work/review-final/probe_fractional_font.py`);
+  whole pixels are kept by agreement because point sizes go through the
+  context's DPI while the painter keeps sizes in pixels. `size_name` stays
+  13.0 and the reviewer's own check moved to 13 (a689ba7).
+
 ## 2026-12-20 — wxhud final review (plan 1)
 
 Moved from `review-inbox.md` (gitignored); the reviewer's tests are
