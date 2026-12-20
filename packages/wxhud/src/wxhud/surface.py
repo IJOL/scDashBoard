@@ -28,6 +28,10 @@ class Surface:
         self._focused = None
         self.dirty = None
         self._paint_region = None
+        # an optional host hook for a key no widget in the focus chain took
+        # (the confirm dialog fills it in to answer Escape wherever the focus
+        # is): None by default, so such a key reaches nothing
+        self.on_unhandled_key = None
         root._inherit_surface(self)
 
     # -- geometry ---------------------------------------------------------------
@@ -186,6 +190,9 @@ class Surface:
             if widget.on_key(event):
                 return
             widget = widget.parent
+        # no widget took the key: the host may answer it (None: nothing does)
+        if self.on_unhandled_key is not None:
+            self.on_unhandled_key(event)
 
     def focus(self, widget):
         """Give the focus to `widget` (None clears it); a widget that is not

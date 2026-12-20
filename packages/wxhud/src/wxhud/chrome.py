@@ -28,9 +28,10 @@ HTBOTTOMRIGHT = 17
 
 ROW = 32.0     # the title row's height
 CUT = 12.0     # the cut corners' size
-PAD = 10.0     # the title row's start padding (the mockup's .title)
+PAD = 12.0     # the title row's start padding inside the border (the mockup's .title)
 GAP = 8.0      # the spacing between the row's parts (the mockup's gap)
 BUTTON = 22.0  # the icon buttons' square (IconButton's plain/close)
+TITLE_SIZE = 12.0  # the title's size (the mockup's 12 px bold)
 
 WM_NCLBUTTONDOWN = 0x00A1
 GWL_STYLE = -16
@@ -100,6 +101,12 @@ def _blend(colour, alpha, under):
     return tuple(round(colour[i] * alpha + under[i] * (1 - alpha)) for i in range(3))
 
 
+def _buttons_span(count):
+    """The width the `count` icon buttons take: their squares and the 2 px
+    gaps between them."""
+    return count * BUTTON + (count - 1) * 2
+
+
 class Chrome(_Themed):
     """The drawn window chrome around a body widget."""
 
@@ -135,12 +142,20 @@ class Chrome(_Themed):
     def set_subtitle(self, text):
         if text != self.subtitle:
             self.subtitle = text
-            self.invalidate()
+            self._invalidate_row()
 
     def set_status(self, state):
         if state != self._status:
             self._status = state
-            self.invalidate()
+            self._invalidate_row()
+
+    def _invalidate_row(self):
+        """Repaint the title row alone: the dot and the texts live there,
+        and the dirty region stays no taller than the row."""
+        if self.surface is None:
+            return
+        x, y, w, h = self.rect
+        self.surface.invalidate((float(x), float(y), float(w), min(ROW, float(h))))
 
     # -- geometry and input -----------------------------------------------------------
 
@@ -154,8 +169,7 @@ class Chrome(_Themed):
         # the icon buttons at the row's right end, in their list order
         count = len(self._buttons)
         if count:
-            span = count * BUTTON + (count - 1) * 2
-            bx = x + w - 6 - span
+            bx = x + w - 6 - _buttons_span(count)
             by = y + (ROW - BUTTON) / 2
             for button in self._buttons:
                 button.layout(bx, by, BUTTON, BUTTON)
@@ -223,16 +237,31 @@ class Chrome(_Themed):
         painter.rect(x + 1, y + ROW, w - 2, 1, fill=self._colour(line))
         # the status dot, left of the title
         colour = getattr(theme, StatusDot.STATES.get(self._status, "dim"), theme.dim)
-        painter.circle(x + PAD + 4, y + ROW / 2, 4, fill=self._colour(colour))
-        # the title and the subtitle
-        size = 12.0
+        # inside the 1 px border, at the mockup's padding: the dot's ink
+        # starts at x + 13
+        painter.circle(x + 1 + PAD + 4, y + ROW / 2, 4, fill=self._colour(colour))
+        # the title and the subtitle, each fitted to the room before the
+        # row's first icon button: a long text ends in an ellipsis instead
+        # of running under the buttons
+        size = TITLE_SIZE
         baseline = y + ROW / 2 + size * 0.35
-        painter.text(x + PAD + 8 + GAP, baseline, self.title, size,
-                     self._colour(theme.cyan), 700, "l")
+        count = len(self._buttons)
+        if count:
+            right = x + w - 6 - _buttons_span(count)
+        else:
+            right = x + w - 6
+        title_x = x + 1 + PAD + 8 + GAP
+        title = painter.fit(self.title, size, max(0.0, right - title_x), 700)
+        if title:
+            painter.text(title_x, baseline, title, size,
+                         self._colour(theme.cyan), 700, "l")
         if self.subtitle:
-            title_w = painter.text_width(self.title, size, 700)
-            painter.text(x + PAD + 8 + GAP + title_w + GAP, baseline, self.subtitle, size,
-                         self._colour(theme.dim), 400, "l")
+            title_end = title_x + (painter.text_width(title, size, 700) if title else 0.0)
+            sub_x = title_end + GAP
+            subtitle = painter.fit(self.subtitle, size, max(0.0, right - sub_x), 400)
+            if subtitle:
+                painter.text(sub_x, baseline, subtitle, size,
+                             self._colour(theme.dim), 400, "l")
         # the resize grip: three short DIM diagonals in the bottom-right corner
         if self.resizable:
             for a in (11, 7, 3):

@@ -3,9 +3,11 @@
 HudFrame is a wx.Frame that never shows itself: wx.BORDER_NONE |
 wx.MINIMIZE_BOX | wx.CLIP_CHILDREN, one SurfaceWindow filling it, the
 Chrome around the root widget, placed with fit_geometry over the displays'
-client areas. wx 3.4 adds the native WS_CAPTION to a frame with
-wx.MINIMIZE_BOX, so the frame takes it out after creation (keeping
-WS_MINIMIZEBOX): the client area is the whole window.
+client areas. The size and min size are logical: the window turns them
+into physical pixels at its SurfaceWindow's scale, and a remembered
+geometry is a GetRect, physical already. wx 3.4 adds the native WS_CAPTION
+to a frame with wx.MINIMIZE_BOX, so the frame takes it out after creation
+(keeping WS_MINIMIZEBOX): the client area is the whole window.
 
 A press on the title row or the grip only schedules, with wx.CallAfter:
 the scheduled call ends the press (wx capture, surface capture, no click)
@@ -97,13 +99,19 @@ class HudFrame(wx.Frame):
         self.SetSizer(sizer)
         # the drawn corners, once, through the module: a test records them
         chrome.set_square_corners(self.GetHandle())
-        self.SetMinSize(min_size)
+        # the size and the min size are logical: the surface paints them at
+        # the window's scale, so the frame is that many physical pixels
+        scale = self.window.scale
+        phys_size = (max(1, int(round(size[0] * scale))), max(1, int(round(size[1] * scale))))
+        phys_min = (max(1, int(round(min_size[0] * scale))), max(1, int(round(min_size[1] * scale))))
+        self.SetMinSize(phys_min)
         # wx 3.4 gave the frame the native WS_CAPTION: take it out, keeping
         # the native minimize box, so the client area is the whole window
         chrome.strip_native_caption(self.GetHandle())
         displays = [tuple(wx.Display(i).GetClientArea())
                     for i in range(wx.Display.GetCount())]
-        self.SetRect(fit_geometry(geometry, size, min_size, displays))
+        # a remembered geometry is a GetRect, physical already: kept as given
+        self.SetRect(fit_geometry(geometry, phys_size, phys_min, displays))
         self.Layout()
         self.Bind(wx.EVT_SHOW, self._on_show)
         self.Bind(wx.EVT_ICONIZE, self._on_iconize)
@@ -116,8 +124,9 @@ class HudFrame(wx.Frame):
 
     def _on_show(self, event):
         # a hidden or iconized frame drops its surface's focus, so an edited
-        # field commits before the window goes to the tray (plan 2, 79e06f3)
-        if not event.GetShow():
+        # field commits before the window goes to the tray (plan 2, 79e06f3);
+        # wxPython 4.4's ShowEvent answers IsShown(), not GetShow()
+        if not event.IsShown():
             self.window.surface.focus(None)
         event.Skip()
 
@@ -127,10 +136,19 @@ class HudFrame(wx.Frame):
 
     def Show(self, show=True):
         # a frame that never shows still answers to Show(False): wx fires no
-        # event for hiding something already hidden, so the focus drops here
-        super().Show(show)
+        # event for hiding something already hidden, so the focus drops here;
+        # wx's bool comes back, as wx.Frame.Show's does
+        result = super().Show(show)
         if not show:
             self.window.surface.focus(None)
+        return result
+
+    def Hide(self):
+        # wx's own Hide never goes through the Python Show override: the
+        # focus drops here too, and wx's bool comes back
+        result = super().Hide()
+        self.window.surface.focus(None)
+        return result
 
     def Iconize(self, iconize=True):
         super().Iconize(iconize)
