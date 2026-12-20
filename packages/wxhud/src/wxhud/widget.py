@@ -52,7 +52,6 @@ class Widget:
         self.hovered = False
         self.pressed = False
         self.focused = False
-        self._paint_region = None
 
     # -- tree -------------------------------------------------------------------
 
@@ -85,7 +84,14 @@ class Widget:
         if visible != self.visible:
             self.visible = visible
             self._notify_state()
-            self.invalidate()  # the look of what holds this rect changes
+            if self.surface is not None:
+                # the shape of the tree changed: lay it out again and
+                # repaint everything, as Section._toggle does for its
+                # rows; an unattached widget only repaints its own rect
+                self.surface.relayout()
+                self.surface.invalidate()
+            else:
+                self.invalidate()  # the look of what holds this rect changes
 
     def set_enabled(self, enabled):
         enabled = bool(enabled)
@@ -148,10 +154,14 @@ class Widget:
 
     def paint(self, painter):
         """Paint the shown children inside the paint region, if any: a
-        subtree outside the region is skipped whole, before its `paint` runs."""
-        region = self._paint_region
+        subtree outside the region is skipped whole, before its `paint`
+        runs. The region belongs to the surface for the duration of its
+        `paint`; a widget painted outside one (directly, or unattached)
+        has no region and paints itself."""
         if not self.is_shown():
             return
+        surface = self.surface
+        region = surface._paint_region if surface is not None else None
         if region is not None and not intersects(self.rect, region):
             return
         for child in self.children:
@@ -159,7 +169,6 @@ class Widget:
                 continue
             if region is not None and not intersects(child.rect, region):
                 continue
-            child._paint_region = region
             child.paint(painter)
 
     # -- hooks ---------------------------------------------------------------------

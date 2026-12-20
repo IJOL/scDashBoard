@@ -3,12 +3,23 @@
 `align` acts across the cross axis: horizontally in a Column (default
 "stretch": the child takes the inner width), vertically in a Row (default
 "center"). A flex child gets its natural size plus its share of the free
-space, only when there is free space. Hidden children take no space at all.
+space, only when there is free space; when the children do not fit, they
+shrink instead, the flexible ones first and then the widest, so a long
+label ends in an ellipsis and a fixed-size widget keeps its size. Hidden
+children take no space at all, and every child is placed on whole pixels,
+so a 1 px border stays crisp.
 """
+
+import math
 
 from .painter import measuring_painter
 from .theme import DEFAULT_THEME
 from .widget import Widget
+
+
+def _px(value):
+    """The value snapped to a whole pixel: to the nearest, halves up."""
+    return int(math.floor(value + 0.5))
 
 
 class Spacer(Widget):
@@ -64,12 +75,38 @@ class _Stack(Widget):
         painter = measuring_painter(theme)
         naturals = [child.measure(painter, iw) for child in shown]
         gaps = self.gap * max(0, len(shown) - 1)
+        room = iw if self.horizontal else ih
         main_total = sum((n[0] if self.horizontal else n[1]) for n in naturals) + gaps
-        free = max(0.0, (iw if self.horizontal else ih) - main_total)
+        free = room - main_total
         total_flex = sum(child.flex for child in shown)
+        # The main-axis size of every child: its natural size, plus its
+        # share of the free space when there is free space. When the
+        # children do not fit, they give space back instead: the
+        # flexible ones first (they were promised the extra), then the
+        # widest, which has the most room to lose, so a long label ends
+        # in an ellipsis and a fixed-size widget keeps its size.
+        sizes = [(n[0] if self.horizontal else n[1]) for n in naturals]
+        if free < 0:
+            overflow = -free
+            flex_total = sum(child.flex for child in shown if child.flex > 0)
+            if flex_total > 0:
+                left_over = overflow
+                for i, child in enumerate(shown):
+                    if child.flex > 0:
+                        cut = min(left_over, overflow * child.flex / flex_total, sizes[i])
+                        sizes[i] -= cut
+                        left_over -= cut
+                overflow = left_over
+            if overflow > 0:
+                for i in sorted(range(len(shown)), key=lambda i: -sizes[i]):
+                    if overflow <= 0:
+                        break
+                    cut = min(overflow, sizes[i])
+                    sizes[i] -= cut
+                    overflow -= cut
         cursor = iy if not self.horizontal else ix
-        for child, natural in zip(shown, naturals):
-            own = natural[0] if self.horizontal else natural[1]
+        for child, natural, size in zip(shown, naturals, sizes):
+            own = size
             if free > 0 and total_flex > 0 and child.flex > 0:
                 own += free * child.flex / total_flex
             cross_size = natural[1] if self.horizontal else natural[0]
@@ -88,10 +125,16 @@ class _Stack(Widget):
                     cross_pos = cross_base
                 else:  # "center"
                     cross_pos = cross_base + (cross_total - cross_size) / 2
+            # Whole pixels: every edge lands on a pixel boundary, so a
+            # 1 px border stays crisp on all four sides.
+            main_pos = _px(cursor)
+            own_px = _px(own)
+            cross_pos = _px(cross_pos)
+            cross_px = _px(cross_size)
             if self.horizontal:
-                child.layout(cursor, cross_pos, own, cross_size)
+                child.layout(main_pos, cross_pos, own_px, cross_px)
             else:
-                child.layout(cross_pos, cursor, cross_size, own)
+                child.layout(cross_pos, main_pos, cross_px, own_px)
             cursor += own + self.gap
 
 

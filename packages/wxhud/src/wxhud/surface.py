@@ -23,6 +23,7 @@ class Surface:
         self._captured = None
         self._focused = None
         self.dirty = None
+        self._paint_region = None
         root._inherit_surface(self)
 
     # -- geometry ---------------------------------------------------------------
@@ -64,11 +65,16 @@ class Surface:
 
     def paint(self, painter, region=None):
         """Background, then the tree, skipping subtrees outside `region`;
-        the dirty region is cleared."""
+        the dirty region is cleared. The region lives on the surface for
+        the duration of the paint: every widget reads it from there, so
+        none of them keeps a stale one."""
         painter.rect(0, 0, self._size[0], self._size[1], fill=self.theme.background)
-        if self.root.is_shown() and (region is None or intersects(self.root.rect, region)):
-            self.root._paint_region = region
-            self.root.paint(painter)
+        self._paint_region = region
+        try:
+            if self.root.is_shown() and (region is None or intersects(self.root.rect, region)):
+                self.root.paint(painter)
+        finally:
+            self._paint_region = None
         self.dirty = None
 
     # -- mouse ----------------------------------------------------------------------
@@ -252,6 +258,12 @@ class Surface:
             current.hovered = False
         elif name == "captured":
             current.pressed = False
+            # the widget never sees an "up": tell it the capture is gone,
+            # so a drag state of its own (a scroll thumb's grab) does not
+            # outlive the capture
+            lost = getattr(current, "capture_lost", None)
+            if lost is not None:
+                lost()
         else:
             current.focused = False
             current.on_focus(False)
