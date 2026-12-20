@@ -2,6 +2,23 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-20 — Review of 48c6d3a (exception paths): items 210–216
+
+Moved from `review-inbox.md` (gitignored) when taken. Commits carry no item
+numbers (user convention); the number lives here. No test from the reviewer:
+each item is pinned in the lead's own checks. The reviewer's probes are in
+`_archive/work/review-p2t3exc/probes/` (each takes the tree as argv[1]),
+outputs in `../out/`.
+
+- [x] **210. (minor) A second raising hook's error is lost completely** — `_widget_state_changed` re-raises only the first error. Fix: collect every error; re-raise the first with the others attached (`add_note` with each formatted traceback). Check: D1 — the caller gets the slider's error and the field's error is visible. — fixed in faf40fb.
+- [x] **211. (minor) Item 192 is incomplete: a rename ended with Enter stays open when `on_rename` raises, and the second Enter throws the name away** — `_RenameField.on_key` hardened only `on_focus` in 48c6d3a. Fix: for enter/escape, wrap `super().on_key(event)` in try/finally and call `self._on_end(event.key)` in the finally. Check: a raising `on_rename`, start a rename, type, Enter → the error reaches the caller, `renaming is None`, the table holds the focus, the field is out of the tree, `on_rename` ran once. — fixed in faf40fb.
+- [x] **212. (nit) When two callbacks raise, the app's commit error becomes the secondary one** (`__context__` only) — `_set_focused`, `dispatch_mouse`, `containers`. Optional fix: keep the first error and re-raise it after the finally body, which runs in its own try (the 210 pattern). — fixed in faf40fb.
+- [x] **213. (nit) `Tabs.select` stops at the first page whose hide raises** — later pages get no `set_visible`. Fix: each page's `set_visible` in its own try, re-raise the first error. — fixed in faf40fb.
+- [x] **214. (nit, older than 48c6d3a) When the blur commit moves the focus elsewhere, the intended widget gets `on_focus(False)` without ever getting `on_focus(True)`** — for a rename field this ends the rename at once (D3). Fix: when `self._focused is not widget` after the blur, do not send the intended widget any focus hook. — fixed in faf40fb.
+- [x] **215. (nit, older than 48c6d3a) The press reaches a widget whose capture the blur commit just dropped** — when the commit disables, hides or removes the clicked widget; a removed TextField still moves its caret. Fix: deliver the press only `if self._captured is target`. — fixed in faf40fb.
+- [x] **216. (nit) Every IconButton paint measures its glyph twice** — `glyph_box` and `icon`, one extra `GetFullTextExtent` per paint. Fix: cache the glyph box per (glyph, size, renderer). — fixed in faf40fb.
+  All in faf40fb, pinned in the lead's own `agent_exceptions2.py` (the reviewer has no test for this batch): two raising hooks on one hide keep both errors (the first raised, the second a note); a rename ended with Enter whose `on_rename` raises ends anyway — error propagated, renaming over, the table focused, the field out of the tree, one call, and a later Escape changes nothing; the blur error stays first when the new widget's hook or the press raises (the second becomes a note); `Tabs.select` shows every page even when the first hide raises, and `on_change` fires; a blur commit that moves the focus elsewhere gives the interrupted intended widget no focus hook at all (the rename-field case stays); a press whose blur commit hides the clicked widget is not delivered and the capture is gone; the glyph box is cached per glyph, size and renderer (the second paint measures nothing). `Painter` gained the `renderer` attribute the cache keys on; the full suites stay green.
+
 ## 2026-12-20 — Review of plan 2 task 5 (items 179–187)
 
 Moved from `review-inbox.md` (gitignored); the reviewer's test is
