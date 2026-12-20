@@ -419,13 +419,14 @@ class Table(_Themed):
     def ensure_visible(self, rect):
         """The surface brings a focused descendant into view: scroll the
         rows until its rect is inside the viewport, by as little as possible.
-        A rect reaching the table's top is the no-selection focus rect — for
-        an enclosing view: the table's own rows do not move (item 199)."""
+        The no-selection focus rect — the header plus the first row, the
+        only rect that tall — is for an enclosing view: the table's own rows
+        do not move for it (item 199)."""
         if not self._rows:
             return
         _rx, ry, _rw, rh = rect
-        if ry <= self.rect[1]:
-            return  # an enclosing view's rect, not a row to bring in
+        if ry <= self.rect[1] and rh == HEADER + ROW:
+            return  # the no-selection focus rect, for an enclosing view
         if ry < self._view_top():
             self._set_scroll(self._scroll_y - (self._view_top() - ry))
         elif ry + rh > self._view_bottom():
