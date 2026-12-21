@@ -167,7 +167,7 @@ The **CAPTURES** tab does the same without the tools:
 - The list is the captures folder, newest first (the replay tool's
   `*.sent.jsonl` left out), with each capture's date, length and size. Play,
   rename or delete one from its row (delete asks, then sends the file to the
-  Recycle Bin), double-click it to play, or **Open…** any file. The live
+  Recycle Bin), click a row (or press Enter) to play it, or **Open…** any file. The live
   telemetry stops and the capture plays from its first in-game frame (menus
   and loading skipped), with the mission seeded as a client connected all
   along would see it. **Pause**, the speed (1×, 2×, 4×) and the time bar

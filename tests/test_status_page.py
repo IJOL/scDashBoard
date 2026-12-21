@@ -221,7 +221,7 @@ _SEQUENCE = [0]
 
 
 def frame(ship=True, location=None, shard=None, crime_stat=0, armistice=False, missile=False,
-          contract=None, replay=False, events=None, speed=120.0, hull=0.9, on_foot=False):
+          contract=None, replay=False, events=None, speed=120.0, hull=0.9, on_foot=False, details=True):
     """A frame in MessageToDict shape (test_overlay.frame's calm SCM Taurus),
     each with its own header.sequence."""
     _SEQUENCE[0] += 1
@@ -234,9 +234,11 @@ def frame(ship=True, location=None, shard=None, crime_stat=0, armistice=False, m
     if crime_stat:
         actor_state["crime_stat"] = crime_stat
     if contract:
-        actor_state["tracked_contract"] = {"revision": "1", "details": {
-            "title": contract[0], "objectives_total": 2, "objectives_completed": 0,
-            "current_objective": {"text": contract[1]}}}
+        actor_state["tracked_contract"] = {"revision": "1"}
+        if details:  # the game sends them only when the revision changes
+            actor_state["tracked_contract"]["details"] = {
+                "title": contract[0], "objectives_total": 2, "objectives_completed": 0,
+                "current_objective": {"text": contract[1]}}
     built = {
         "header": {"sequence": str(_SEQUENCE[0])},
         "game": {"state": "GAME_STATE_IN_GAME", "game_mode": "SC_Default"},
@@ -429,6 +431,7 @@ def group_checks():
 
 def gamelog_overlay_checks():
     folder = tempfile.mkdtemp(prefix="scdash-status-")
+    (Path(folder) / "Game.log").write_text("x", encoding="utf-8")
     env = Env(values={"gamelog.enabled": True, "game.installs": {"LIVE": folder, "PTU": ""}},
               running={"telemetry": True, "gamelog": True, "overlay": False})
     env.page.refresh()
@@ -612,6 +615,76 @@ def close_checks():
     check("after close() a frame changes nothing", "No live data" in texts(env.page.widget))
 
 
+PLAYING = {"state": "playing", "file": "x.jsonl", "position_s": 0.0, "duration_s": 10.0, "speed": 1.0,
+           "ended": False}
+
+
+def review_checks():
+    env = Env(values={"realtime.enabled": True}, running={"telemetry": True})
+    env.page.refresh()
+    env.services.on["realtime"] = True
+    env.send(REALTIME_STATUS_CHANNEL, {"state": "disabled", "detail": "no supabase_key configured"})
+    env.page.refresh()
+    check("a group status that lands before the tick that sees the group start is kept",
+          (env.line("realtime"), env.dot("realtime")) == ("no supabase_key configured", "warn"),
+          (env.line("realtime"), env.dot("realtime")))
+    off = Env(values={"realtime.enabled": False}, running={"telemetry": True},
+              errors={"realtime": "could not reach the group"})
+    off.page.refresh()
+    check("a part switched off shows Off, not its last start error",
+          (off.line("realtime"), off.dot("realtime")) == ("Off", "off"), (off.line("realtime"), off.dot("realtime")))
+    none = Env(values={"gamelog.enabled": True, "game.installs": {"LIVE": "", "PTU": ""}},
+               running={"telemetry": True, "gamelog": True})
+    none.page.refresh()
+    check("Game.log on with no game folder warns and says where to set one",
+          none.dot("gamelog") == "warn" and "SETTINGS" in none.line("gamelog"), (none.line("gamelog"), none.dot("gamelog")))
+    folder = Path(tempfile.mkdtemp(prefix="scdash-nolog-"))
+    empty = Env(values={"gamelog.enabled": True, "game.installs": {"LIVE": str(folder)}},
+                running={"telemetry": True, "gamelog": True})
+    empty.page.refresh()
+    check("a game folder without its Game.log warns", empty.dot("gamelog") == "warn"
+          and "Game.log" in empty.line("gamelog"), (empty.line("gamelog"), empty.dot("gamelog")))
+    (folder / "Game.log").write_text("x", encoding="utf-8")
+    empty.page.refresh()
+    check("once the Game.log is there it reads it", (empty.line("gamelog"), empty.dot("gamelog")) == ("Reading LIVE", "ok"),
+          (empty.line("gamelog"), empty.dot("gamelog")))
+
+    mission = Env()
+    mission.send(GAMELOG_MISSION_CHANNEL, {"title": "Stop the attack",
+                                           "objectives": [["Go to Kee", True], ["Destroy the ships", False]]})
+    mission.send(FRAME_CHANNEL, frame(contract=("Stop the attack", "Destroy the ships")))
+    mission.page.refresh()
+    before = any(t.startswith("Stop the attack") for t in texts(mission.page.widget))
+    mission.send(FRAME_CHANNEL, frame())  # in game, no tracked contract: it ended
+    mission.page.refresh()
+    check("in game, telemetry without the contract clears the Game.log mission",
+          before and "No mission tracked" in texts(mission.page.widget), [t for t in texts(mission.page.widget) if "ission" in t or "attack" in t])
+
+    replay = Env()
+    replay.send(FRAME_CHANNEL, frame(contract=("Seeded mission", "Go"), replay=True))
+    replay.send(PLAYBACK_CHANNEL, PLAYING)
+    replay.send(FRAME_CHANNEL, frame(contract=("Seeded mission", "Go"), details=False, replay=True))
+    replay.page.refresh()
+    check("a replay keeps the mission seeded into its first frame, sent before the playing state",
+          any(t.startswith("Seeded mission") for t in texts(replay.page.widget)),
+          [t for t in texts(replay.page.widget) if "ission" in t])
+
+    mixed = Env()
+    mixed.send(GAMELOG_MISSION_CHANNEL, {"title": "Live mission", "objectives": [["Go", False]]})
+    mixed.send(PLAYBACK_CHANNEL, PLAYING)
+    mixed.send(FRAME_CHANNEL, frame(replay=True))
+    mixed.page.refresh()
+    check("during a replay the live Game.log mission is not shown",
+          "No mission tracked" in texts(mixed.page.widget)
+          and not any(t.startswith("Live mission") for t in texts(mixed.page.widget)),
+          [t for t in texts(mixed.page.widget) if "ission" in t])
+    mixed.send(PLAYBACK_CHANNEL, dict(PLAYING, state="stopped"))
+    mixed.page.refresh()
+    check("after the replay the live Game.log mission is back",
+          any(t.startswith("Live mission") for t in texts(mixed.page.widget)),
+          [t for t in texts(mixed.page.widget) if "ission" in t])
+
+
 section("build", build_checks)
 section("power before any message", power_initial_checks)
 section("telemetry", telemetry_checks)
@@ -626,6 +699,7 @@ section("group table", group_table_checks)
 section("refresh", refresh_checks)
 section("playback", playback_checks)
 section("close", close_checks)
+section("final review fixes", review_checks)
 
 for bus in BUSES:
     bus.stop()

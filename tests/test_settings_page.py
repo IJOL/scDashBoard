@@ -322,6 +322,7 @@ def refused_checks():
     env.edit(row.control, "abc")
     check("letters are not saved", env.config.sets == [], env.config.sets)
     check("the error shows under the field", bool(shown_error(row)), shown_error(row))
+    check("the error says the value was not saved", shown_error(row).startswith("Not saved:"), shown_error(row))
     check("the typed text stays until Escape or blur", row.control.text == "abc", row.control.text)
     press(env.surface, "escape")
     check("Escape brings the saved value back and hides the error", (row.control.text, shown_error(row)) == ("10", ""),

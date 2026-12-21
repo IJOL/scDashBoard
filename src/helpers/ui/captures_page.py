@@ -56,6 +56,8 @@ FOF_SILENT = 0x4
 FOF_NOCONFIRMATION = 0x10
 FOF_ALLOWUNDO = 0x40
 FOF_NOERRORUI = 0x400
+FOF_WANTNUKEWARNING = 0x4000  # a file that cannot be recycled is deleted only after a warning
+RECYCLE_FLAGS = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | FOF_WANTNUKEWARNING
 
 
 # -- the duration, from the first and the last lines ---------------------------------------
@@ -142,8 +144,9 @@ def _capture_chooser(folder):
 
 
 def recycle_file(path) -> bool:
-    """Send a file to the Recycle Bin (SHFileOperationW, undoable, silent,
-    no dialog of its own); True when it went."""
+    """Send a file to the Recycle Bin (SHFileOperationW, undoable, silent);
+    True when it went. A drive with no Recycle Bin (a USB stick, a network
+    share) would delete it for good: Windows warns first, never silently."""
     import ctypes
     from ctypes import wintypes
 
@@ -158,7 +161,7 @@ def recycle_file(path) -> bool:
     operation.wFunc = FO_DELETE
     operation.pFrom = str(Path(path).resolve()) + "\0"  # the list ends in two NULs
     operation.pTo = None
-    operation.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI
+    operation.fFlags = RECYCLE_FLAGS
     result = ctypes.windll.shell32.SHFileOperationW(ctypes.byref(operation))
     return result == 0 and not operation.fAnyOperationsAborted
 

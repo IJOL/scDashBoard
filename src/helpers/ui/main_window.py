@@ -6,8 +6,9 @@ call it the way they called the old frame: Show() and Close(). Close() only
 hides the window to the tray, and the first time a balloon says the app is
 still running. That covers the ✕, Alt+F4 and the updater's frame.Close().
 quit() closes everything, once: the tray's Quit calls it, gui.py calls it
-again after the main loop returns, and a close Windows does not let the app
-refuse (the session ends) calls it too.
+again after the main loop returns, and so does the end of the Windows
+session. A log off or a shut down is never refused: wx would ask the window
+to close first, which the tray-hiding close would refuse.
 
 One 250 ms timer drives the pages: STATUS refreshes, CAPTURES updates its
 recording line, and the title dot follows STATUS's chrome_state(). The
@@ -74,6 +75,13 @@ class MainWindow:
         if icon.IsOk():
             self.frame.SetIcon(icon)
         self.frame.Bind(wx.EVT_CLOSE, self._on_close_event)
+        app = wx.GetApp()
+        if app is not None:
+            # the window Windows' session end reaches (wx closes the top window)
+            app.SetTopWindow(self.frame)
+            self._session_handlers = (self._on_query_end_session, self._on_end_session)
+            app.Bind(wx.EVT_QUERY_END_SESSION, self._session_handlers[0])
+            app.Bind(wx.EVT_END_SESSION, self._session_handlers[1])
         self.timer = wx.Timer(self.frame)
         self.frame.Bind(wx.EVT_TIMER, self.tick, self.timer)
         self.timer.Start(TICK_MS)
@@ -104,12 +112,23 @@ class MainWindow:
 
     def _on_close_event(self, event):
         """wx's close (Alt+F4, frame.Close()): hide to the tray like the ✕;
-        a close Windows does not let the app refuse quits instead."""
+        a close the app may not refuse quits instead."""
         if event.CanVeto() and not self._quitted:
             event.Veto()
             self.Close()
         else:
             self.quit()
+
+    def _on_query_end_session(self, event):
+        """Windows asks whether the session may end: never refuse. Not passed
+        on (no Skip): wx's default would close the window, which hides to the
+        tray and so would refuse the log off."""
+
+    def _on_end_session(self, event):
+        """The session ends: everything closes now, and the main loop ends so
+        gui.py finishes the way it always does. Not passed on (no Skip):
+        wx's default would call exit() at once, in the middle of it all."""
+        self.quit()
 
     # -- the tick -----------------------------------------------------------------------------
 
@@ -204,4 +223,8 @@ class MainWindow:
                 log.exception("quitting: the %s step failed", name)
         app = wx.GetApp()
         if app is not None:
+            handlers = getattr(self, "_session_handlers", None)
+            if handlers is not None:
+                app.Unbind(wx.EVT_QUERY_END_SESSION, handler=handlers[0])
+                app.Unbind(wx.EVT_END_SESSION, handler=handlers[1])
             app.ExitMainLoop()

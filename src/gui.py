@@ -249,10 +249,11 @@ def main():
     # the switches in the config decide what runs now.
     services = AppServices(bus, config, service, captures,
                            channel_override=realtime_channel_override(sys.argv))
-    services.start_configured()
-
-    # The window drawn with wxhud, and its tray icon (plan 4).
+    # The window drawn with wxhud, and its tray icon (plan 4), built before the
+    # parts start: it hears their first messages (the group's state, the
+    # Game.log's mission), which some of them send only once.
     window = MainWindow(bus, config, services, captures, VERSION)
+    services.start_configured()
     window.Show()
     start_updater(is_frozen(), VERSION, app, window)
 

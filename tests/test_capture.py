@@ -421,6 +421,25 @@ with tempfile.TemporaryDirectory() as tmp:
     check("a hundreds-of-digits t is skipped, not fatal (item 59)",
           len(records) == 1 and records[0][0] == 1.0, len(records))
 
+# The telemetry switch flipped while a capture plays decides what Stop brings
+# back (plan 4's final review): CaptureController.resume_live.
+for _before, _wanted in ((True, False), (False, True)):
+    with tempfile.TemporaryDirectory() as tmp:
+        _service = FakeService(running=_before)
+        _controller = capture.CaptureController(FakeBus(), _service, folder=tmp)
+        _controller.resume_live = True  # outside a playback: no effect
+        _idle = _controller.resume_live
+        _controller.play_records([(0.0, frame(1)), (0.05, frame(2))], "x.jsonl")
+        check(f"resume_live starts as 'it ran before Play' (ran: {_before})", _controller.resume_live is _before,
+              _controller.resume_live)
+        _controller.resume_live = _wanted
+        _controller.stop_playback()
+        check(f"Stop follows the switch flipped during the playback (ran: {_before}, switch: {_wanted})",
+              _service.is_running is _wanted, _service.is_running)
+        check("outside a playback resume_live stays False", _idle is False and _controller.resume_live is False,
+              (_idle, _controller.resume_live))
+        _controller.close()
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

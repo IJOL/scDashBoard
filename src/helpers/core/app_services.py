@@ -22,6 +22,8 @@ from .channels import GAMELOG_CHANNEL, PARTICIPANTS_CHANNEL
 log = logging.getLogger(__name__)
 
 PARTS = ("telemetry", "realtime", "gamelog", "overlay")
+# start_configured's order: the overlay first, so it hears telemetry's first status
+START_ORDER = ("overlay", "telemetry", "realtime", "gamelog")
 
 SWITCH_KEYS = {
     "telemetry": "telemetry.auto_connect",
@@ -173,18 +175,27 @@ class AppServices:
     def set_enabled(self, part, on):
         """The switch is the setting: save the key, then start or stop the
         part now. The key is saved even when the part cannot start — the
-        switch shows the setting, POWER shows the reason."""
+        switch shows the setting, POWER shows the reason. A part switched off
+        keeps no error. While a capture plays, the telemetry switch decides
+        what Stop brings back (the capture owns the frames until then)."""
         self._known(part)
         self._config.set(SWITCH_KEYS[part], bool(on))
+        captures = self._captures
+        if part == "telemetry" and captures is not None and captures.playing:
+            self._errors["telemetry"] = ""
+            captures.resume_live = bool(on)
+            return
         if on:
             self.start(part)
         else:
+            self._errors[part] = ""
             self.stop(part)
 
     def start_configured(self):
-        """Start every part whose switch is on; one that cannot start leaves
-        the rest running."""
-        for part in PARTS:
+        """Start every part whose switch is on, the overlay first (it then
+        hears telemetry's first status); one that cannot start leaves the rest
+        running."""
+        for part in START_ORDER:
             if self._config.get(SWITCH_KEYS[part]):
                 self.start(part)
 

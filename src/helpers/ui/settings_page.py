@@ -273,7 +273,7 @@ class SettingsPage:
 
     def _show_error(self, key, message):
         error = self.rows[key].error
-        error.set_text(message)
+        error.set_text(f"Not saved: {message}")  # under a field that shows the saved value again
         error.set_visible(True)
 
     def _hide_error(self, key):

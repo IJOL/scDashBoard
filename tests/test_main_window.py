@@ -606,6 +606,10 @@ def app_checks():
     gui = (ROOT / "src" / "gui.py").read_text(encoding="utf-8")
     check("gui.py builds the MainWindow", "MainWindow(" in gui and "MainFrame" not in gui)
     check("gui.py has no --hud switch", "--hud" not in gui)
+    body = gui[gui.find("def main("):]
+    check("gui.py builds the window before it starts the parts (it hears their first messages)",
+          0 <= body.find("MainWindow(") < body.find("start_configured()"),
+          (body.find("MainWindow("), body.find("start_configured()")))
     loop = gui.find("app.MainLoop()")
     check("gui.py runs quit() after the main loop, whatever ended it",
           loop != -1 and "window.quit()" in gui[loop:], gui[loop:loop + 200] if loop != -1 else "no MainLoop")
@@ -647,6 +651,43 @@ section("tray", tray_checks)
 section("geometry", geometry_checks)
 section("quit", quit_checks)
 section("app", app_checks)
+
+
+def session_checks():
+    # wx's default END_SESSION handler calls exit(): a handler bound before the
+    # window's (so called after it) swallows the event when nothing else does,
+    # so this test always reports instead of the process just vanishing
+    swallowed = []
+
+    def swallow(event):
+        swallowed.append(True)
+
+    app.Bind(wx.EVT_END_SESSION, swallow)
+    try:
+        _session_body()
+    finally:
+        app.Unbind(wx.EVT_END_SESSION, handler=swallow)
+
+
+def _session_body():
+    env = make()
+    window = env.window
+    check("the window is the app's top window (the one a session end reaches)", app.GetTopWindow() is window.frame)
+    before = sum(1 for name, icon, _args in TRAY_CALLS if name == "ShowBalloon" and icon == id(window.tray))
+    query = wx.CloseEvent(wx.wxEVT_QUERY_END_SESSION)
+    query.SetCanVeto(True)
+    app.ProcessEvent(query)
+    check("a log off or shut down query is never refused", query.GetVeto() is False, query.GetVeto())
+    after = sum(1 for name, icon, _args in TRAY_CALLS if name == "ShowBalloon" and icon == id(window.tray))
+    check("the query shows no balloon and closes nothing",
+          after == before and "close" not in env.services.calls and alive(window.frame),
+          (after - before, env.services.calls))
+    app.ProcessEvent(wx.CloseEvent(wx.wxEVT_END_SESSION))
+    check("the session's end quits: the services are closed once", env.services.calls.count("close") == 1,
+          env.services.calls)
+
+
+section("session end", session_checks)
 for _window in WINDOWS:
     try:
         _window.quit()

@@ -10,13 +10,15 @@ status colours come from the overlay's own helpers.
 The widgets change only in refresh() (the window's 4 Hz tick) and only where
 a value changed: a frame or a message only updates the page's state. POWER
 is read again on every tick, because a switch can flip from the tray or from
-SETTINGS without a message on the bus. A playback start or stop resets the
-Tracker, so ME and GROUP never mix live and replayed state.
+SETTINGS without a message on the bus. A capture's frames go to a Tracker of
+their own (the overlay's split), so ME, the mission and GROUP never mix live
+and replayed state; the replayed one goes when the playback stops.
 """
 
 import collections
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 import wx
 from wxhud import Bar, Label, Section, StatusDot, Table, TableColumn, Toggle
@@ -29,10 +31,11 @@ from ..core.channels import (
     FRAME_CHANNEL, GAMELOG_CHANNEL, GAMELOG_MISSION_CHANNEL, PARTICIPANTS_CHANNEL,
     PLAYBACK_CHANNEL, REALTIME_STATUS_CHANNEL, STATUS_CHANNEL,
 )
-from ..core.game_env import GameEnvironment
+from ..core.game_env import GAME_LOG, GameEnvironment
 from ..overlay.panel import STATUS_COLORS, participant_shard_color
 from ..overlay.panel import tags as overlay_tags
 from ..overlay.state import EVENT_KINDS, EVENT_TEXT, Tracker, short_shard
+from ..services.capture import REPLAY_KEY
 from .hud_parts import FixedLabel
 from .view_text import mission_lines, mission_progress, select_mission
 
@@ -44,6 +47,7 @@ DEFAULT_TARGET = "127.0.0.1:2942"
 FPS_WINDOW_S = 1.0
 PART_NAMES = {"telemetry": "Telemetry", "realtime": "Group", "gamelog": "Game.log", "overlay": "Overlay"}
 PLAYING_STATES = ("playing", "paused")
+GAMELOG_LOOKUP_EVERY = 20  # refreshes: the install in use is looked up again every 5 s
 
 
 @dataclass
@@ -78,8 +82,10 @@ class StatusPage:
         self._started = clock()
         self._closed = False
 
-        self._tracker = Tracker()
-        self._state = None             # the Tracker's last PanelState
+        self._tracker = Tracker()      # the live frames
+        self._replay_tracker = None    # a capture's frames while one plays (the overlay's split)
+        self._state = None             # the last PanelState, live or replayed
+        self._saw_contract = False     # live telemetry has shown a tracked contract
         self._last_sequence = None     # the last frame's header.sequence
         self._frame_times = collections.deque()
         self._dirty = False            # ME, mission, events or group changed
@@ -89,9 +95,10 @@ class StatusPage:
         self._log_mission = None
         self._events = collections.deque(maxlen=MAX_EVENTS)  # newest first
         self._playing = bool(getattr(captures, "playing", False))
-        self._was_running = {part: services.running(part) for part in PARTS}
+        self._environment = GameEnvironment(config)
         self._gamelog_key = None
-        self._gamelog_name = ""
+        self._gamelog_active = None    # (name, folder) of the install in use, or None
+        self._gamelog_reads = 0
 
         self.widget = ScrollView(Column(
             self._build_power(), self._build_me(), self._build_mission(), self._build_group(),
@@ -184,7 +191,21 @@ class StatusPage:
         now = self._clock()
         self._frame_times.append(now)
         self._prune_frames(now)
-        self._state = self._tracker.update(frame, now - self._started)
+        replay = bool(frame.get(REPLAY_KEY))
+        if replay:
+            if self._replay_tracker is None:
+                self._replay_tracker = Tracker()
+                self._replay_tracker.set_participants(self._participants)
+            self._state = self._replay_tracker.update(frame, now - self._started)
+        else:
+            self._state = self._tracker.update(frame, now - self._started)
+            if self._state.mission is not None:
+                self._saw_contract = True
+            elif (frame.get("game") or {}).get("state") == "GAME_STATE_IN_GAME" and self._saw_contract:
+                # positive evidence the tracked contract ended (review item 28):
+                # the Game.log's list goes with it; without frames nothing is wiped
+                self._log_mission = None
+                self._saw_contract = False
         stamp = time.strftime("%H:%M:%S")
         for event in (frame.get("events") or {}).get("events") or []:
             kind = EVENT_KINDS.get((event or {}).get("type"))
@@ -209,7 +230,9 @@ class StatusPage:
 
     def _on_participants(self, participants):
         self._participants = list(participants or [])
-        self._tracker.set_participants(self._participants)
+        for tracker in (self._tracker, self._replay_tracker):
+            if tracker is not None:
+                tracker.set_participants(self._participants)
         self._dirty = True
 
     def _on_gamelog_event(self, event):
@@ -224,15 +247,21 @@ class StatusPage:
         self._dirty = True
 
     def _on_playback(self, status):
+        """A start or a stop (not a pause or a seek). The player publishes its
+        first, seeded frame before its "playing" state, so the replay's own
+        Tracker is kept at the start; the live state leaves the screen until
+        replayed frames come. A stop drops the replay's Tracker."""
         playing = (status or {}).get("state") in PLAYING_STATES
-        if playing != self._playing:  # a start or a stop, not a pause or a seek
-            self._playing = playing
-            self._reset_tracker()
-
-    def _reset_tracker(self):
-        self._tracker = Tracker()
-        self._tracker.set_participants(self._participants)
-        self._state = None
+        if playing == self._playing:
+            return
+        self._playing = playing
+        if playing:
+            if self._state is not None and not self._state.replay:
+                self._state = None
+        else:
+            self._replay_tracker = None
+            if self._state is not None and self._state.replay:
+                self._state = None
         self._last_sequence = None
         self._dirty = True
 
@@ -264,12 +293,19 @@ class StatusPage:
         state = (self._telemetry_status or {}).get("state")
         return {"connected": "ok", "error": "error"}.get(state, "busy")
 
+    def _off_view(self, part, text="Off"):
+        """A part that does not run: why it could not start while its switch is
+        on, else simply off (a part switched off is not an error)."""
+        error = self._services.last_error(part)
+        if error and self._config.get(SWITCH_KEYS[part], False):
+            return "error", error
+        return "off", text
+
     def _telemetry_view(self):
         if getattr(self._captures, "playing", False):
             return "off", "Off while a capture plays"
         if not self._services.running("telemetry"):
-            error = self._services.last_error("telemetry")
-            return ("error", error) if error else ("off", "Stopped")
+            return self._off_view("telemetry", "Stopped")
         status = self._telemetry_status or {}
         state = status.get("state")
         target = status.get("target") or self._config.get("telemetry.target", DEFAULT_TARGET) or DEFAULT_TARGET
@@ -283,8 +319,7 @@ class StatusPage:
 
     def _realtime_view(self):
         if not self._services.running("realtime"):
-            error = self._services.last_error("realtime")
-            return ("error", error) if error else ("off", "Off")
+            return self._off_view("realtime")
         status = self._realtime_status or {}
         state = status.get("state")
         if state == "connected":
@@ -298,20 +333,24 @@ class StatusPage:
 
     def _gamelog_view(self):
         if not self._services.running("gamelog"):
-            error = self._services.last_error("gamelog")
-            return ("error", error) if error else ("off", "Off")
+            return self._off_view("gamelog")
         installs = self._config.get("game.installs", {}) or {}
         key = (str(self._config.get("game.environment", "auto")), tuple(sorted(installs.items())))
-        if key != self._gamelog_key:  # the install is looked up again only when it can change
+        self._gamelog_reads += 1
+        if key != self._gamelog_key or self._gamelog_reads % GAMELOG_LOOKUP_EVERY == 0:
+            # AUTO follows the newest Game.log: looked up again on a change, and every 5 s
             self._gamelog_key = key
-            active = GameEnvironment(self._config).active()
-            self._gamelog_name = active[0] if active else ""
-        return "ok", f"Reading {self._gamelog_name}" if self._gamelog_name else "Reading the Game.log"
+            self._gamelog_active = self._environment.active()
+        if self._gamelog_active is None:
+            return "warn", "No game folder set (SETTINGS > GAME)"
+        name, folder = self._gamelog_active
+        if not (Path(folder) / GAME_LOG).is_file():
+            return "warn", f"No Game.log in the {name} folder yet"
+        return "ok", f"Reading {name}"
 
     def _overlay_view(self):
         if not self._services.running("overlay"):
-            error = self._services.last_error("overlay")
-            return ("error", error) if error else ("off", "Off")
+            return self._off_view("overlay")
         return "ok", "On screen"
 
     # -- refresh -----------------------------------------------------------------------------
@@ -329,17 +368,15 @@ class StatusPage:
             self._refresh_group()
 
     def _refresh_power(self):
-        for part in PARTS:
-            running = self._services.running(part)
-            if running and not self._was_running[part]:
-                # a restart starts from a clean slate: the old status no longer applies
-                if part == "telemetry":
-                    self._telemetry_status = None
-                elif part == "realtime":
-                    self._realtime_status = None
-            if part == "realtime" and self._was_running[part] and not running and self._participants:
+        # A part seen stopped forgets its status: the next run starts clean. Never
+        # at the start itself, where the new run's first status (the group's
+        # "no key" says it once) may already have arrived.
+        if not self._services.running("telemetry"):
+            self._telemetry_status = None
+        if not self._services.running("realtime"):
+            self._realtime_status = None
+            if self._participants:
                 self._on_participants([])  # the group is gone with the bridge
-            self._was_running[part] = running
         views = {"telemetry": self._telemetry_view(), "realtime": self._realtime_view(),
                  "gamelog": self._gamelog_view(), "overlay": self._overlay_view()}
         playing = bool(getattr(self._captures, "playing", False))
@@ -388,8 +425,12 @@ class StatusPage:
         self.tag_replay.set_text(replay)
 
     def _refresh_mission(self):
-        telemetry_mission = self._state.mission if self._state is not None else None
-        mission, detailed = select_mission(self._log_mission, telemetry_mission)
+        S = self._state
+        if self._playing or (S is not None and S.replay):
+            # a capture's mission alone: the live Game.log list comes back on Stop
+            mission, detailed = (S.mission if S is not None and S.replay else None), False
+        else:
+            mission, detailed = select_mission(self._log_mission, S.mission if S is not None else None)
         if mission:
             title = mission.get("title") or ""
             progress = mission_progress(mission, detailed)

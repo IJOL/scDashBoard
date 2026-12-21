@@ -411,6 +411,18 @@ class CaptureController:
     def player(self):
         return self._player
 
+    @property
+    def resume_live(self) -> bool:
+        """Whether Stop brings the live telemetry back: decided at the first
+        Play (it ran before), and changed while a capture plays by the
+        telemetry switch. Outside a playback it stays False."""
+        return self._resume_live
+
+    @resume_live.setter
+    def resume_live(self, on):
+        if self._player is not None:
+            self._resume_live = bool(on)
+
     def record(self) -> Path:
         """Start recording. Refused while a capture plays (RuntimeError): a
         replay is never recorded. Raises OSError when the file cannot be made."""

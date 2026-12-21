@@ -459,6 +459,9 @@ def delete_checks():
     dict(page.table.actions)["delete"](env.key("new.jsonl"))
     check("a Recycle Bin that fails says so and keeps the row", "new.jsonl" in env.names()
           and "new.jsonl" in page.message.text, page.message.text)
+    flags = getattr(captures_page, "RECYCLE_FLAGS", 0)
+    check("the Recycle Bin call is undoable and warns before deleting for good (a drive with no bin)",
+          bool(flags & 0x40) and bool(flags & 0x4000), hex(flags))
 
 
 # 5. Record -------------------------------------------------------------------------------

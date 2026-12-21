@@ -788,6 +788,46 @@ def close_more_checks():
 
 section("close (more)", close_more_checks)
 
+
+# 13. The final review's fixes ---------------------------------------------------------------
+
+def review_fix_checks():
+    env = Env(ALL_ON)
+    s = env.services
+    env.parts.factory_error["realtime"] = RuntimeError("no Supabase key")
+    attempt(s.start, "realtime")
+    attempt(s.set_enabled, "realtime", False)
+    check("a part switched off keeps no start error", s.last_error("realtime") == "", s.last_error("realtime"))
+    attempt(s.close)
+
+    env = Env()
+    s = env.services
+    env.captures.playing = True
+    attempt(s.start, "telemetry")  # refused: a capture plays
+    _, exc = attempt(s.set_enabled, "telemetry", True)
+    check("the telemetry switch on while a capture plays: Stop will bring it back, and no error is left",
+          exc is None and getattr(env.captures, "resume_live", None) is True and s.last_error("telemetry") == ""
+          and env.service.starts == 0,
+          (exc, getattr(env.captures, "resume_live", None), s.last_error("telemetry"), env.service.starts))
+    attempt(s.set_enabled, "telemetry", False)
+    check("the telemetry switch off while a capture plays: Stop will leave it off",
+          getattr(env.captures, "resume_live", None) is False and env.service.stops == 0,
+          (getattr(env.captures, "resume_live", None), env.service.stops))
+    attempt(s.close)
+
+    env = Env(ALL_ON)
+    s = env.services
+    order = []
+    real_start = s.start
+    s.start = lambda part: (order.append(part), real_start(part))[1]
+    attempt(s.start_configured)
+    check("start_configured starts the overlay first, so it hears telemetry's first status",
+          order[:1] == ["overlay"] and sorted(order) == sorted(PARTS), order)
+    attempt(s.close)
+
+
+section("final review fixes", review_fix_checks)
+
 for _bus in buses:
     _bus.stop()
 
