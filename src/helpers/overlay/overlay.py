@@ -433,6 +433,9 @@ class Overlay:
         if kind == "down":
             if self._dragging:
                 return  # the poll saw the press first and drags already: keep its offset
+            # This press is the message's: the next poll must not start a drag for
+            # it too (a mode-button click, a capture refused below).
+            self._pressed = True
             ctrl, alt = self._input.keys()
             if not (ctrl and alt):
                 # Ctrl+Alt was let go less than one tick ago and the grab

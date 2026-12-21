@@ -492,6 +492,34 @@ timed._on_tick()
 check("letting go goes back to the redraw interval", timed._timer.started == [15, timed._interval_ms],
       timed._timer.started)
 
+# Final review: in the usual order the window's "down" is handled before the next
+# poll (WM_TIMER comes last). A press a message handled is never started again by
+# the poll: not a click on the mode button (checked against the new layout's
+# button, the old one missed and the click dragged), not a refused capture.
+for compact in (False, True):
+    clicked, clicked_cfg, clicked_keys = grabbed({"overlay.compact": compact})
+    bx, by, _bw, _bh = mode_button_rect(CW if compact else W)
+    clicked_keys.at = (clicked._window.x + bx + 5, clicked._window.y + by + 5)
+    clicked_keys.pressed = True
+    clicked._on_mouse("down", bx + 5, by + 5)  # the message first: the layout switches
+    clicked_keys.at = (clicked_keys.at[0] + 6, clicked_keys.at[1] + 3)  # the hand moves a little
+    clicked._on_tick()
+    moved = [value for path, value in clicked_cfg.saved if path == "overlay.position"]
+    check(f"a click on the {'compact' if compact else 'full'} layout's mode button switches it and is not a drag",
+          clicked._compact is (not compact) and not clicked._dragging and moved == [],
+          (clicked._compact, clicked._dragging, moved))
+
+refused_poll, _refused_poll_cfg, refused_poll_keys = grabbed()
+refused_poll._window = RefusingWindow(refused_poll._window.x, refused_poll._window.y)
+refused_poll_keys.at = (refused_poll._window.x + 50, refused_poll._window.y + 10)
+refused_poll_keys.pressed = True
+try:
+    refused_poll._on_mouse("down", 50, 10)
+except OSError:
+    pass
+refused_poll._on_tick()
+check("a drag that could not take the mouse never starts, not even on the next poll", not refused_poll._dragging)
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))
