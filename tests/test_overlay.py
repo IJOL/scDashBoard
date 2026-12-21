@@ -854,6 +854,53 @@ else:
     old = [text for text, _colour in participant_tags({"armistice": False, "crime_stat": 0})]
     check("a row from an old client (no game mode) has no mode tag", old == [], old)
 
+
+# On foot (2026-12-21, user): FOOD and DRINK apart, instead of O2 (blood oxygen,
+# always 100 in the live capture) and one FOOD bar that showed min(hunger,
+# thirst); NO AIR where the air cannot be breathed (the API does not say whether
+# the helmet is on; ActorEnvironment.breathable_atmosphere says when it is needed).
+try:
+    from helpers.overlay.panel import own_bars, own_chips  # noqa: E402
+except ImportError as exc:
+    check("own_bars and own_chips import", False, f"{type(exc).__name__}: {exc}")
+else:
+    def on_foot(hunger=80.0, thirst=30.0, environment=None):
+        actor = {"vitals": {"health": {"current": 90.0}, "oxygen": {"current": 1.0},
+                            "hunger": {"current": hunger}, "thirst": {"current": thirst}},
+                 "state": {"locomotion": "ACTOR_LOCOMOTION_STATE_ON_FOOT", "player_name": "Nachito"}}
+        if environment is not None:
+            actor["environment"] = environment
+        built = frame(actor=actor)
+        built.pop("vehicle", None)
+        return built
+
+    walker = Tracker()
+    walking = walker.update(on_foot(environment={"breathable_atmosphere": True}), 1.0)
+    bars = own_bars(walking)
+    check("on foot the bars are HEALTH, FOOD and DRINK (no O2)", [b[0] for b in bars] == ["HEALTH", "FOOD", "DRINK"],
+          [b[0] for b in bars])
+    check("FOOD is the hunger and DRINK the thirst, each on its own",
+          [round(b[1], 2) for b in bars] == [0.9, 0.8, 0.3], [round(b[1], 2) for b in bars])
+    check("in a ship the bars stay HULL, BOOST and H2",
+          [b[0] for b in own_bars(Tracker().update(frame(), 1.0))] == ["HULL", "BOOST", "H2"])
+    check("breathable air: no chip", own_chips(walking) == [], own_chips(walking))
+    no_air = walker.update(on_foot(environment={}), 1.1)  # proto3 leaves a false flag out
+    check("air that cannot be breathed, on foot: NO AIR", [chip[0] for chip in own_chips(no_air)] == ["NO AIR"],
+          own_chips(no_air))
+    gap = frame()
+    gap.pop("actor")
+    gap.pop("vehicle", None)
+    check("a frame without the actor keeps the last air reading", walker.update(gap, 1.2).breathable is False)
+    check("an actor without its environment keeps the last air reading", walker.update(on_foot(), 1.3).breathable is False)
+    check("nothing heard yet: breathable (no false alarm)", Tracker().update(frame(), 1.0).breathable is True)
+    seated = Tracker().update(frame(actor=dict(frame()["actor"], environment={})), 1.0)
+    check("in a ship no NO AIR chip (the ship's alarms speak there)", own_chips(seated) == [], own_chips(seated))
+    watch = Changes()
+    watch.visible(walker.update(on_foot(thirst=30.0, environment={"breathable_atmosphere": True}), 2.0))
+    check("a new DRINK level redraws",
+          watch.visible(walker.update(on_foot(thirst=20.0, environment={"breathable_atmosphere": True}), 2.05)))
+    check("the air turning unbreathable redraws", watch.visible(walker.update(on_foot(thirst=20.0, environment={}), 2.1)))
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

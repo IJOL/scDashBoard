@@ -181,6 +181,33 @@ def tags(armistice: bool, crime_stat: int, short: bool = False):
     return out
 
 
+def own_bars(S):
+    """The own block's three bars, [(label, value 0..1, color)]: HULL, BOOST
+    and H2 in a ship; on foot HEALTH, FOOD (hunger) and DRINK (thirst), each
+    on its own. The blood oxygen is not one: it reads 100 nearly always."""
+    if S.ship:
+        return [
+            ("HULL", S.hull, hull_color(S.hull)),
+            ("BOOST", S.boost, AMBER if S.boost_on or S.boost < 0.3 else CYAN),
+            ("H2", S.h2, CYAN if S.h2 > 0.25 else RED),
+        ]
+    food, drink = S.hunger / 100, S.thirst / 100
+    return [
+        ("HEALTH", S.health / 100, hull_color(S.health / 100)),
+        ("FOOD", food, CYAN if food > 0.3 else AMBER),
+        ("DRINK", drink, CYAN if drink > 0.3 else AMBER),
+    ]
+
+
+def own_chips(S):
+    """[(text, color)] for the own block's chip row on foot: NO AIR where the
+    air cannot be breathed, so the helmet is needed (the API says nothing about
+    whether it is on). In a ship the alarms use that row."""
+    if S.ship or S.dead or getattr(S, "breathable", True):
+        return []
+    return [("NO AIR", AMBER)]
+
+
 def participant_tags(p):
     """[(text, color)] of a participant row: its game mode's tag first (AC,
     MENU), then the short ARM and CS tags."""
@@ -368,7 +395,7 @@ class Changes:
             self.held, round(S.health), S.decoy, S.noise,
             status_line(S),
             tuple(alarms(S)) if S.ship else (
-                round(S.o2 * 100), round(min(S.hunger, S.thirst))
+                round(S.hunger), round(S.thirst), S.breathable
             ),
             (blink(t, 2.2), blink(t, 2.2, 0.75)) if hot or any_fire or flashing else 0,
             blink(t, 4) if S.under_fire else 0,
@@ -463,18 +490,7 @@ def _own(c, S):
             "--" if S.in_quantum else f"{S.speed:.0f} m/s",
             12, A(AMBER if S.boost_on else TEXT), "r", 600,
         )
-        bars = [
-            ("HULL", S.hull, hull_color(S.hull)),
-            ("BOOST", S.boost, AMBER if S.boost_on or S.boost < 0.3 else CYAN),
-            ("H2", S.h2, CYAN if S.h2 > 0.25 else RED),
-        ]
-    else:
-        bars = [
-            ("HEALTH", S.health / 100, hull_color(S.health / 100)),
-            ("O2", S.o2, CYAN if S.o2 > 0.3 else RED),
-            ("FOOD", min(S.hunger, S.thirst) / 100, CYAN),
-        ]
-    for i, (label, value, color) in enumerate(bars):
+    for i, (label, value, color) in enumerate(own_bars(S)):
         x = x0 + i * 95
         c.text(x, 36, label, 10, A(DIM), "l", 600)
         c.text(x + 86, 36, f"{value * 100:.0f}", 11, A(TEXT), "r", 600)
@@ -499,6 +515,12 @@ def _own(c, S):
             x_right, 59, f"G {S.g:.1f}   CM {S.decoy}/{S.noise}", 11,
             A(DIM if S.decoy > 8 else AMBER), "r", 600,
         )
+    else:
+        for name, color in own_chips(S):
+            width = c.text_width(name, 10, 700) + 10
+            c.rect(x, 49, width, 13, A(color, 0.92), None, 0, 2)
+            c.text(x + width / 2, 59, name, 10, A(DARK), "c", 700)
+            x += width + 3
     text, color = status_line(S)
     urgent = color == RED
     c.text(

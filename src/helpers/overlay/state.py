@@ -227,6 +227,7 @@ class Tracker:
         self._session_name = None   # last non-empty player name
         self._shard = ""
         self._game_mode = ""        # the last game mode heard (proto3 omits an empty one)
+        self._breathable = True     # the air where the player stands; unknown: no alarm
         self._location = ""         # cached like the shard (actor-less frames)
         self._crime_stat = 0
         self._armistice = False
@@ -291,6 +292,9 @@ class Tracker:
         # last values then. With an actor, proto3's omitted defaults mean
         # unknown location, CrimeStat 0 and outside any armistice zone.
         if actor:
+            if "environment" in actor:
+                # proto3 leaves a false flag out: an environment without it is not breathable
+                self._breathable = bool((actor.get("environment") or {}).get("breathable_atmosphere"))
             location = actor_state.get("location") or {}
             self._location = location_text(location)
             self._armistice = bool(location.get("armistice_zone"))
@@ -300,6 +304,7 @@ class Tracker:
                 self._crime_stat = 0
         S.location = self._location
         S.crime_stat = self._crime_stat
+        S.breathable = self._breathable
         S.armistice = self._armistice
         health = real((vitals.get("health") or {}).get("current")) or 0.0
         S.health = float(health)

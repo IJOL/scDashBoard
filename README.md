@@ -70,7 +70,10 @@ values change). Top to bottom:
 
 - the own block: shield compass, hull, mode, speed, bars, alarms and one
   status line, where `MISSILE LOCK` blinks red while the missile warning
-  is on (only pilot down and ship disabled rank above it);
+  is on (only pilot down and ship disabled rank above it). On foot the bars
+  are health, food and drink, and a `NO AIR` chip shows where the air cannot
+  be breathed (the helmet is needed there; the API does not say whether it
+  is on);
 - a location line: the player's position as its two innermost levels
   (`Nyx › People's Service Station Alpha`), an `ARMISTICE` tag in green,
   a `CS n` CrimeStat tag (amber for 1-2, red for 3 or more), and the shard
