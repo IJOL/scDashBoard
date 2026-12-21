@@ -247,11 +247,12 @@ def own_chips(S):
 
 def participant_tags(p):
     """[(text, color)] of a participant row: its game mode's tag first (AC,
-    MENU), then the short ARM and CS tags. A MENU or LOADING status already
-    says where the peer is: no mode tag next to it."""
+    MENU), then the short ARM and CS tags. Next to a MENU or LOADING status
+    the MENU tag would repeat it and is left out; AC stays (a peer loading
+    into Arena Commander still says where they are going)."""
     out = []
     tag = mode_tag(p.get("game_mode") or "")
-    if tag and p.get("status") not in PHASE_STATUSES:
+    if tag and not (tag == "MENU" and p.get("status") in PHASE_STATUSES):
         out.append((tag, CYAN))
     out.extend(tags(bool(p.get("armistice")), p.get("crime_stat") or 0, short=True))
     return out

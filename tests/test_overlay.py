@@ -1092,6 +1092,10 @@ tag_words = [text for text, _colour in participant_tags(dict(menu_peer, status="
 check("a v0.1.2 peer at the menu (DOWN) keeps its MENU tag", tag_words == ["MENU"], tag_words)
 tag_words = [text for text, _colour in participant_tags({"status": "FLYING", "game_mode": "EA_Duel"})]
 check("the AC tag stays", tag_words == ["AC"], tag_words)
+# Final review: the spec drops only the MENU tag ("the AC tag stays as it is"): a
+# friend loading into Arena Commander still says where they are going.
+tag_words = [text for text, _colour in participant_tags({"status": "LOADING", "game_mode": "EA_Duel"})]
+check("the AC tag stays next to LOADING too", tag_words == ["AC"], tag_words)
 
 menu_row = dict(participant(handle="Ana", ship="", status="MENU", location="", shard="pub_euw1b_13459838_230"),
                 faces=[], hull=0.0, health=0.0, game_mode="SC_Frontend")
