@@ -146,6 +146,20 @@ check("a missile warning is MISSILE, above UNDER FIRE",
                                        annunciators={"misl": "ANNUNCIATOR_STATE_MAJOR_FLASHING",
                                                      "hit": "ANNUNCIATOR_STATE_MAJOR_FLASHING"})}) == "MISSILE")
 
+# The main menu and the loading screen are not a death (2026-12-21, user): the game
+# sends no actor there (5.0 capture), and the group saw DOWN in red.
+MENU_FRAME = {"header": {"sequence": "1"},
+              "game": {"state": "GAME_STATE_FRONT_END", "game_mode": "SC_Frontend", "debug": {"shard_id": "local_shard"}}}
+LOADING_FRAME = {"header": {"sequence": "1"}, "game": {"state": "GAME_STATE_LOADING", "debug": {"shard_id": "local_shard"}}}
+menu_status = participant_status(Tracker().update(MENU_FRAME, 1.0))
+check("at the main menu the group sees MENU, not DOWN", menu_status == "MENU", menu_status)
+loading_status = participant_status(Tracker().update(LOADING_FRAME, 1.0))
+check("on the loading screen the group sees LOADING", loading_status == "LOADING", loading_status)
+check("a real death in game is still DOWN",
+      status_of(actor={"vitals": {}, "state": frame()["actor"]["state"]}) == "DOWN")
+menu_payload = player_state_payload(Tracker().update(MENU_FRAME, 1.0), "Nachito")
+check("the broadcast at the main menu says MENU", menu_payload["status"] == "MENU", menu_payload["status"])
+
 # 3b. location, CrimeStat and armistice travel with the player state ----------------
 
 LOC = {"hierarchy": [{"name": "nyx", "display_name": "Nyx System"}, {"display_name": "Nyx"},

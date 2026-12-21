@@ -37,7 +37,9 @@ from ..core.channels import (
     PLAYBACK_CHANNEL, REALTIME_STATUS_CHANNEL, STATUS_CHANNEL,
 )
 from ..core.game_env import GAME_LOG, GameEnvironment
-from ..overlay.panel import STATUS_COLORS, participant_shard_color, participant_tags
+from ..overlay.panel import (
+    PHASE_STATUSES, STATUS_COLORS, own_shard, participant_shard_color, participant_tags,
+)
 from ..overlay.state import EVENT_KINDS, EVENT_TEXT, Tracker, short_shard
 from ..services.capture import REPLAY_KEY
 from .hud_parts import FixedLabel
@@ -392,7 +394,7 @@ class StatusPage:
         _fill(self.event_lines, list(self._events))
 
     def _refresh_group(self):
-        own_shard = self._state.shard if self._state is not None else ""
+        mine = own_shard(self._state) if self._state is not None else ""
         rows, seen = [], collections.Counter()
         for p in self._participants:
             handle = p.get("handle") or "?"
@@ -401,14 +403,20 @@ class StatusPage:
             status = p.get("status") or ""
             mission = p.get("mission")
             shard = p.get("shard") or ""
+            if status in PHASE_STATUSES:
+                bar = 0.0  # at the main menu or loading: wxhud's bar column keeps only its track
+            elif p.get("ship"):
+                bar = float(p.get("hull") or 0.0)
+            else:
+                bar = float(p.get("health") or 0.0) / 100.0
             rows.append((key, [
                 handle,
                 p.get("ship") or "",
                 (status, STATUS_COLORS.get(status, T.dim)),
-                float(p.get("hull") or 0.0) if p.get("ship") else float(p.get("health") or 0.0) / 100.0,
+                bar,
                 " \u203a ".join(part for part in mission if part) if mission else "",
                 p.get("location") or "",
-                (short_shard(shard), participant_shard_color(own_shard, shard)) if shard else "",
+                (short_shard(shard), participant_shard_color(mine, shard)) if shard else "",
                 "  ".join(text for text, _colour in participant_tags(p)),
             ]))
         self.group.set_rows(rows)

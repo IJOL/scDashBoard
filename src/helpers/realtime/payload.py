@@ -29,6 +29,11 @@ STATUS_UNDER_FIRE = "UNDER FIRE"
 STATUS_QUANTUM = "QUANTUM"
 STATUS_LANDED = "LANDED"
 STATUS_FLYING = "FLYING"
+# Outside the game (2026-12-21): the main menu and the loading screen send no
+# player, which is not DOWN. Keyed by helpers.overlay.state's phases.
+STATUS_MENU = "MENU"
+STATUS_LOADING = "LOADING"
+PHASE_STATUS = {"menu": STATUS_MENU, "loading": STATUS_LOADING}
 
 
 def supabase_url_from_key(api_key: str):
@@ -74,6 +79,9 @@ def resolve_supabase_url(api_key: str, url_override: str = ""):
 
 def participant_status(S) -> str:
     """The participant-row status word for one panel state."""
+    outside = PHASE_STATUS.get(getattr(S, "phase", ""))
+    if outside:
+        return outside
     if S.dead:
         return STATUS_DOWN
     if not S.ship:

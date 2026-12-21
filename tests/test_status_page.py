@@ -706,6 +706,31 @@ def game_mode_checks():
 
 section("game mode", game_mode_checks)
 
+
+def menu_group_checks():
+    # 2026-12-21: a peer at the main menu sends MENU (not DOWN); at the menu my own
+    # shard is only local_shard, which must not paint every peer's shard amber.
+    dim = (126, 152, 166)
+    env = Env(values={"realtime.enabled": True}, running={"telemetry": True, "realtime": True})
+    menu = {"header": {"sequence": "menu-1"},
+            "game": {"state": "GAME_STATE_FRONT_END", "game_mode": "SC_Frontend", "debug": {"shard_id": "local_shard"}}}
+    env.send(FRAME_CHANNEL, menu)
+    env.send(PARTICIPANTS_CHANNEL, [dict(participant("Ana", "pub_euw1b_13459838_230", ship="", status="MENU",
+                                                     location="", hull=0.0), game_mode="SC_Frontend")])
+    env.page.refresh()
+    ana = dict(env.page.group._rows).get("Ana", [])
+    status_cell = ana[2] if len(ana) > 2 else None
+    check("a MENU peer's status cell is MENU in grey",
+          isinstance(status_cell, tuple) and status_cell[0] == "MENU" and tuple(status_cell[1]) == dim, status_cell)
+    check("... its hull cell is an empty track", ana[3:4] == [0.0], ana[3:4])
+    check("... and no MENU tag next to it", ana[7:8] == [""], ana[7:8])
+    shard_cell = ana[6] if len(ana) > 6 else None
+    check("at the menu my local_shard does not paint the peer's shard amber",
+          not (isinstance(shard_cell, tuple) and tuple(shard_cell[1]) == AMBER), shard_cell)
+
+
+section("group at the menu", menu_group_checks)
+
 for bus in BUSES:
     bus.stop()
 finish()

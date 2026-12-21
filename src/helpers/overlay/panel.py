@@ -79,7 +79,10 @@ SHORT_SHIPS = {"AVENGER TITAN": "TITAN", "CONSTELLATION TAURUS": "TAURUS"}
 STATUS_COLORS = {
     "UNDER FIRE": RED, "MISSILE": RED, "DISABLED": RED, "DOWN": RED,
     "QUANTUM": CYAN, "FLYING": CYAN, "LANDED": GREEN, "ON FOOT": DIM,
+    "MENU": DIM, "LOADING": DIM,
 }
+# A peer outside the game (main menu, loading screen): no bars, no mode tag.
+PHASE_STATUSES = ("MENU", "LOADING")
 
 # kind -> (prefix word, color); empty word means the text stands alone
 EVENT_STYLES = {
@@ -199,6 +202,12 @@ def participant_shard_color(own_shard: str, other: str):
     return AMBER if own_shard and other and own_shard != other else DIM
 
 
+def own_shard(S) -> str:
+    """My shard for the comparison with the group's: only in game. At the main
+    menu the game's shard is only local_shard, which no peer is on."""
+    return S.shard if in_game(S) else ""
+
+
 def tags(armistice: bool, crime_stat: int, short: bool = False):
     """[(text, color)]: armistice in green, CrimeStat amber (1-2) or red (3+)."""
     out = []
@@ -238,10 +247,11 @@ def own_chips(S):
 
 def participant_tags(p):
     """[(text, color)] of a participant row: its game mode's tag first (AC,
-    MENU), then the short ARM and CS tags."""
+    MENU), then the short ARM and CS tags. A MENU or LOADING status already
+    says where the peer is: no mode tag next to it."""
     out = []
     tag = mode_tag(p.get("game_mode") or "")
-    if tag:
+    if tag and p.get("status") not in PHASE_STATUSES:
         out.append((tag, CYAN))
     out.extend(tags(bool(p.get("armistice")), p.get("crime_stat") or 0, short=True))
     return out
@@ -648,7 +658,7 @@ def _row_end(c, S, p, y, panel_width, location_col, tags_x, shard_width):
         x += c.text_width(text, 10, 700) + 5
     if p["shard"]:
         c.text(panel_width - 12, base, fit(c, short_shard(p["shard"]), 11, shard_width, 600), 11,
-               A(participant_shard_color(S.shard, p["shard"])), "r", 600)
+               A(participant_shard_color(own_shard(S), p["shard"])), "r", 600)
 
 
 def _participant_row(c, S, p, y):
@@ -662,7 +672,9 @@ def _participant_row(c, S, p, y):
            11, A(DIM), "l", 600)
 
     x, width = COL_BARS
-    if p["ship"]:
+    if p["status"] in PHASE_STATUSES:
+        pass  # at the main menu or loading: no shield, hull or health to show
+    elif p["ship"]:
         face_count = max(1, len(p["faces"]))
         segment = (width - 2 * (face_count - 1)) / face_count
         for k in range(face_count):

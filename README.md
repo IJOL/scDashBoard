@@ -80,8 +80,10 @@ values change). Top to bottom:
   on the right, shortened from `pub_euw1b_13459838_230` to `euw1b-230`;
 - the player's tracked mission;
 - one line per participant: handle, ship, shield and hull bars, status
-  (`MISSILE` blinks like `UNDER FIRE`), mission, location, `ARM` and
-  `CS n` tags, and shard, in amber when it differs from the player's own;
+  (`MISSILE` blinks like `UNDER FIRE`; `MENU` or `LOADING` in grey, without
+  bars, for one at the main menu or loading), mission, location, `ARM` and
+  `CS n` tags, and shard, in amber when it differs from the player's own
+  (compared only in game: the menu's `local_shard` is nobody's shard);
 - the latest Game.log event.
 
 At the main menu and on the loading screen the game sends no player at all,

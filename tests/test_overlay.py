@@ -1071,6 +1071,44 @@ else:
     check_shown("... and presents the menu panel without the own block",
                 where._window.presented[-1:] == [LOCATION_H + MISSION_H + 3 + 1], where._window.presented)
 
+
+# The group at the menu (2026-12-21): a peer at the main menu or loading sends
+# MENU / LOADING instead of DOWN; such rows are grey, without bars, and the MENU
+# tag is not repeated next to them. A v0.1.2 peer still sends DOWN with its game
+# mode, and keeps its MENU tag.
+from helpers.overlay.panel import STATUS_COLORS, participant_tags  # noqa: E402
+
+menu_peer = {"status": "MENU", "game_mode": "SC_Frontend", "armistice": False, "crime_stat": 0}
+check("MENU and LOADING are grey", (STATUS_COLORS.get("MENU"), STATUS_COLORS.get("LOADING")) == (DIM, DIM),
+      (STATUS_COLORS.get("MENU"), STATUS_COLORS.get("LOADING")))
+tag_words = [text for text, _colour in participant_tags(menu_peer)]
+check("a MENU status gets no MENU tag next to it", tag_words == [], tag_words)
+tag_words = [text for text, _colour in participant_tags(dict(menu_peer, status="LOADING"))]
+check("a LOADING status neither", tag_words == [], tag_words)
+tag_words = [text for text, _colour in participant_tags(dict(menu_peer, status="DOWN"))]
+check("a v0.1.2 peer at the menu (DOWN) keeps its MENU tag", tag_words == ["MENU"], tag_words)
+tag_words = [text for text, _colour in participant_tags({"status": "FLYING", "game_mode": "EA_Duel"})]
+check("the AC tag stays", tag_words == ["AC"], tag_words)
+
+menu_row = dict(participant(handle="Ana", ship="", status="MENU", location="", shard="pub_euw1b_13459838_230"),
+                faces=[], hull=0.0, health=0.0, game_mode="SC_Frontend")
+row_state = Tracker().update(in_game(ALIVE), 1.0)
+row_state.participants = [menu_row]
+row_y = OWN_H + LOCATION_H + MISSION_H
+drawn_row = recorded(panel, row_state)
+check("a MENU row shows MENU in grey", ("MENU", DIM) in drawn_row.texts, drawn_row.texts)
+bar_rects = [r for r in drawn_row.rects if 200 <= r[0] < 270 and row_y <= r[1] < row_y + ROW_H]
+check("a MENU row draws no shield, hull or health bar", bar_rects == [], bar_rects)
+
+menu_mine = Tracker().update(MENU, 1.0)  # my shard is local_shard
+menu_mine.participants = [dict(menu_row, status="FLYING", ship="TITAN")]
+shard_colours = [colour for text, colour in recorded(panel, menu_mine).texts if text == "euw1b-230"]
+check("at the menu my local_shard does not paint a peer's shard amber", shard_colours == [DIM], shard_colours)
+playing = Tracker().update(in_game(ALIVE), 1.0)  # in game on pub_euw1b_13459838_230
+playing.participants = [dict(menu_row, status="FLYING", ship="TITAN", shard="pub_euw1b_13459838_117")]
+shard_colours = [colour for text, colour in recorded(panel, playing).texts if text == "euw1b-117"]
+check("in game a peer on another shard is still amber", shard_colours == [AMBER], shard_colours)
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))
