@@ -84,6 +84,13 @@ values change). Top to bottom:
   `CS n` tags, and shard, in amber when it differs from the player's own;
 - the latest Game.log event.
 
+At the main menu and on the loading screen the game sends no player at all,
+which is not a death: the own block is left out (the panel starts at the
+location line) and, where the shard goes, `LIVE · MENU` or `LIVE · LOADING`
+shows in cyan (the install in use, as in the window's subtitle; the menu's
+shard is only `local_shard`). Nothing turns red or blinks there; `PILOT DOWN`
+and the red edge are for a death in game.
+
 The panel is 840 px wide and up to 307 px tall (eight participants and an
 event line). Own data comes from telemetry, participants from the realtime
 layer, events from the Game.log analyzer. The overlay ran against the live

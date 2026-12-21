@@ -901,6 +901,176 @@ else:
           watch.visible(walker.update(on_foot(thirst=20.0, environment={"breathable_atmosphere": True}), 2.05)))
     check("the air turning unbreathable redraws", watch.visible(walker.update(on_foot(thirst=20.0, environment={}), 2.1)))
 
+
+# The main menu and the loading screen (2026-12-21, user): "no me gusta que cuando
+# estamos en el menú ponga PILOT DOWN y parpadee en rojo el borde; es una situación
+# habitual"; "preferiría que LIVE - MENU se viera en el overlay mejor que lo de
+# local_shard". In the 5.0 capture the menu and the loading screen send no actor at
+# all (game.state FRONT_END / LOADING, shard id local_shard); a real death sends the
+# actor with vitals but no health (proto3 omits 0); 26 actor-less in-game frames
+# follow a death until the respawn.
+def game_frame(state, game_mode=None, shard="local_shard", actor=None, sequence="1"):
+    built = {"header": {"sequence": sequence}, "game": {"state": state, "debug": {"shard_id": shard}}}
+    if game_mode:
+        built["game"]["game_mode"] = game_mode
+    if actor is not None:
+        built["actor"] = actor
+    return built
+
+
+WALKER = {"state": {"locomotion": "ACTOR_LOCOMOTION_STATE_ON_FOOT", "player_name": "Nachito"},
+          "environment": {"breathable_atmosphere": True}}
+ALIVE = dict(WALKER, vitals={"health": {"current": 100.0}, "hunger": {"current": 80.0},
+                             "thirst": {"current": 70.0}})
+DEAD = dict(WALKER, vitals={})  # the live death frames: vitals without health
+MENU = game_frame("GAME_STATE_FRONT_END", "SC_Frontend")
+LOADING = game_frame("GAME_STATE_LOADING")
+
+
+def in_game(actor=None):
+    return game_frame("GAME_STATE_IN_GAME", "SC_Default", shard="pub_euw1b_13459838_230", actor=actor)
+
+
+class Recorder:
+    """A canvas that records what the panel draws: every text with its colour,
+    every polygon's stroke and every rectangle; widths come from a real GDI+ canvas."""
+
+    def __init__(self):
+        self.texts, self.strokes, self.rects = [], [], []
+        self._measure = GdipCanvas(W, HMAX)
+
+    def text(self, x, y, s, size, color, align="l", weight=400, glow=None):
+        self.texts.append((s, tuple(color[:3])))
+
+    def text_width(self, s, size, weight=400):
+        return self._measure.text_width(s, size, weight)
+
+    def poly(self, points, fill=None, stroke=None, sw=1, closed=True, glow=None):
+        self.strokes.append(tuple(stroke[:3]) if stroke else None)
+
+    def rect(self, x, y, w, h, fill=None, stroke=None, sw=1, r=0, glow=None):
+        self.rects.append((x, y, w, h, tuple(fill[:3]) if fill else None))
+
+    def line(self, *args, **kwargs):
+        pass
+
+    def arc(self, *args, **kwargs):
+        pass
+
+    def circle(self, *args, **kwargs):
+        pass
+
+
+def recorded(draw, S):
+    canvas = Recorder()
+    draw(canvas, S)
+    return canvas
+
+
+class InstallConfig:
+    """The overlay's config with an install in use; nothing is written to disk."""
+
+    def __init__(self, values):
+        self.values = dict(values)
+
+    def get(self, key, default=None):
+        return self.values.get(key, default)
+
+    def set(self, key, value, save=True):
+        self.values[key] = value
+
+
+try:
+    from helpers.overlay.panel import own_block_height, phase_tag  # noqa: E402
+except ImportError as exc:
+    check("own_block_height and phase_tag import", False, f"{type(exc).__name__}: {exc}")
+else:
+    menu_S = Tracker().update(MENU, 1.0)
+    check("the main menu is the menu phase, not a death",
+          getattr(menu_S, "phase", None) == "menu" and menu_S.dead is False, (getattr(menu_S, "phase", None), menu_S.dead))
+    check("... and its status line is not red", status_line(menu_S)[1] != RED, status_line(menu_S))
+    loading_S = Tracker().update(LOADING, 1.0)
+    check("the loading screen is the loading phase, not a death",
+          getattr(loading_S, "phase", None) == "loading" and loading_S.dead is False,
+          (getattr(loading_S, "phase", None), loading_S.dead))
+
+    dying = Tracker()
+    died = dying.update(in_game(DEAD), 1.0)
+    check("a real death in game is still PILOT DOWN in red",
+          died.dead is True and status_line(died) == ("PILOT DOWN", RED), (died.dead, status_line(died)))
+    check("the actor-less frames after a death keep it", dying.update(in_game(), 1.1).dead is True)
+    walking = Tracker()
+    walking.update(in_game(ALIVE), 1.0)
+    gap = walking.update(in_game(), 1.1)
+    check("an actor-less frame in game keeps the last vitals: alive, health 100",
+          gap.dead is False and gap.health == 100.0, (gap.dead, gap.health))
+    kept = Tracker()
+    kept.update(MENU, 1.0)
+    check("a frame without a state keeps the phase",
+          getattr(kept.update({"header": {"sequence": "2"}, "game": {}}, 1.1), "phase", None) == "menu")
+    check("the first phase is the game (today's behaviour)",
+          getattr(Tracker().update({"header": {"sequence": "1"}}, 1.0), "phase", None) == "game")
+    quitter = Tracker()
+    quitter.update(in_game(DEAD), 1.0)
+    quitter.update(MENU, 1.1)
+    back = quitter.update(in_game(), 1.2)
+    check("a game-state change clears the vitals cache: no death carried out of the menu",
+          back.dead is False, (back.dead, back.health))
+    leaving = Tracker().update(game_frame("GAME_STATE_FRONT_END", "SC_Frontend", actor=ALIVE), 1.0)
+    check("the menu phase wins over an actor that is still there",
+          getattr(leaving, "phase", None) == "menu" and own_block_height(leaving) == 0,
+          (getattr(leaving, "phase", None), own_block_height(leaving)))
+
+    game_S = Tracker().update(in_game(ALIVE), 1.0)
+    heights = (own_block_height(menu_S), own_block_height(loading_S), own_block_height(game_S),
+               own_block_height(menu_S, compact=True), own_block_height(game_S, compact=True))
+    check("the own block: none at the menu or while loading, its height in game",
+          heights == (0, 0, OWN_H, 0, COMPACT_OWN_H), heights)
+    check("the panel is the own block shorter at the menu", height(menu_S) == height(game_S) - OWN_H,
+          (height(menu_S), height(game_S)))
+    check("... in the compact layout too", compact_height(menu_S) == compact_height(game_S) - COMPACT_OWN_H,
+          (compact_height(menu_S), compact_height(game_S)))
+
+    menu_S.install = loading_S.install = game_S.install = "LIVE"
+    tags_seen = (phase_tag(menu_S), phase_tag(loading_S), phase_tag(game_S), phase_tag(Tracker().update(MENU, 1.0)))
+    check("phase tags: LIVE \u00b7 MENU, LIVE \u00b7 LOADING, nothing in game, MENU without an install",
+          tags_seen == ("LIVE \u00b7 MENU", "LIVE \u00b7 LOADING", "", "MENU"), tags_seen)
+
+    for name, draw in (("panel", panel), ("compact panel", compact_panel)):
+        canvas = recorded(draw, menu_S)
+        words = [text for text, _colour in canvas.texts]
+        check(f"the {name} at the menu shows LIVE \u00b7 MENU in cyan where the shard goes",
+              ("LIVE \u00b7 MENU", CYAN) in canvas.texts, canvas.texts)
+        check(f"the {name} at the menu has no own block, no PILOT DOWN and no local_shard",
+              not ({"PILOT", "PILOT DOWN", "HEALTH", "local_shard"} & set(words)), words)
+        check(f"the {name} at the menu strokes nothing in red", RED not in canvas.strokes, canvas.strokes)
+    in_game_words = [text for text, _colour in recorded(panel, game_S).texts]
+    check("in game the short shard shows and the phase tag does not",
+          "euw1b-230" in in_game_words and "LIVE \u00b7 MENU" not in in_game_words, in_game_words)
+
+    phases = Tracker()
+    at_menu = phases.update(game_frame("GAME_STATE_FRONT_END", "SC_Frontend", sequence="1"), 1.0)
+    watch_phase = Changes()
+    watch_phase.visible(at_menu)
+    loading_again = phases.update(game_frame("GAME_STATE_LOADING", "SC_Frontend", sequence="2"), 1.0)
+    check("the phase changing redraws", watch_phase.visible(loading_again))
+    watch_install = Changes()
+    at_menu.install = "LIVE"
+    watch_install.visible(at_menu)
+    at_menu.install = "PTU"
+    check("the install changing at the menu redraws", watch_install.visible(at_menu))
+
+    where = Overlay(MessageBus(), InstallConfig({"game.installs": {"LIVE": "C:/x"}, "game.environment": "LIVE"}),
+                    inputs=NoKeys())
+    where._window = FakeWindow()
+    where._canvas = GdipCanvas(W, HMAX)
+    where._on_frame(game_frame("GAME_STATE_FRONT_END", "SC_Frontend", sequence="77"))
+    where._on_tick()
+    check("the overlay hands the install in use to the panel", getattr(where._state, "install", None) == "LIVE",
+          getattr(where._state, "install", None))
+    check_shown("... and presents the menu panel without the own block",
+                where._window.presented[-1:] == [LOCATION_H + MISSION_H + 3 + 1], where._window.presented)
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

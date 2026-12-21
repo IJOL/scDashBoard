@@ -48,6 +48,19 @@ QT_ALIGNING = "QUANTUM_TRAVEL_STATE_ALIGNING"
 LOCO_ON_FOOT = "ACTOR_LOCOMOTION_STATE_ON_FOOT"
 LOCO_EVA = "ACTOR_LOCOMOTION_STATE_EVA"
 
+# Where the game is, from GameFrame.game.state (2026-12-21, user: the main menu
+# is a usual place, not a death). In the 5.0 capture the main menu (FRONT_END)
+# and the loading screen (LOADING) send no actor at all, so only the game phase
+# can have a dead player; a frame without a state keeps the last phase.
+PHASE_MENU = "menu"
+PHASE_LOADING = "loading"
+PHASE_GAME = "game"
+GAME_PHASES = {
+    "GAME_STATE_FRONT_END": PHASE_MENU,
+    "GAME_STATE_LOADING": PHASE_LOADING,
+    "GAME_STATE_IN_GAME": PHASE_GAME,
+}
+
 FACE_NAMES = ["FRONT", "REAR", "LEFT", "RIGHT"]  # official face order
 
 SHIP_NAMES = {
@@ -227,6 +240,8 @@ class Tracker:
         self._session_name = None   # last non-empty player name
         self._shard = ""
         self._game_mode = ""        # the last game mode heard (proto3 omits an empty one)
+        self._phase = PHASE_GAME    # menu, loading or game; the last one heard
+        self._vitals = None         # (health, o2, hunger, thirst, locomotion) of the last actor seen
         self._breathable = True     # the air where the player stands; unknown: no alarm
         self._location = ""         # cached like the shard (actor-less frames)
         self._crime_stat = 0
@@ -275,9 +290,12 @@ class Tracker:
                 self._session_name = name
             self._shard = ""
             self._location, self._crime_stat, self._armistice = "", 0, False
+            self._vitals = None  # a death never outlives the game state it happened in
         if shard:
             self._shard = shard
         S.shard = self._shard
+        self._phase = GAME_PHASES.get(state, self._phase)
+        S.phase = self._phase
         game_mode = (game.get("game_mode") or "").strip()
         if game_mode:  # absent while loading: the last one stays
             self._game_mode = game_mode
@@ -306,14 +324,21 @@ class Tracker:
         S.crime_stat = self._crime_stat
         S.breathable = self._breathable
         S.armistice = self._armistice
-        health = real((vitals.get("health") or {}).get("current")) or 0.0
-        S.health = float(health)
-        S.o2 = float(real((vitals.get("oxygen") or {}).get("current")) or 0.0)
-        S.hunger = float(real((vitals.get("hunger") or {}).get("current")) or 0.0)
-        S.thirst = float(real((vitals.get("thirst") or {}).get("current")) or 0.0)
-        loco = actor_state.get("locomotion")
-        S.loco = 1 if loco == LOCO_ON_FOOT else (2 if loco == LOCO_EVA else 0)
-        S.dead = S.health <= 0
+        # The vitals, like the location: an actor-less frame in game (the 26 of
+        # the respawn gap) keeps the last actor's; nothing seen yet is unknown.
+        if actor:
+            loco = actor_state.get("locomotion")
+            self._vitals = (
+                float(real((vitals.get("health") or {}).get("current")) or 0.0),
+                float(real((vitals.get("oxygen") or {}).get("current")) or 0.0),
+                float(real((vitals.get("hunger") or {}).get("current")) or 0.0),
+                float(real((vitals.get("thirst") or {}).get("current")) or 0.0),
+                1 if loco == LOCO_ON_FOOT else (2 if loco == LOCO_EVA else 0),
+            )
+        S.health, S.o2, S.hunger, S.thirst, S.loco = self._vitals or (0.0, 0.0, 0.0, 0.0, 0)
+        # Dead only in game, from an actor seen there: at the main menu and on the
+        # loading screen the game sends no actor, which is not a death.
+        S.dead = S.phase == PHASE_GAME and self._vitals is not None and S.health <= 0
 
         vehicle = (get("vehicle") or {}).get("state") or {}
         S.ship = bool(vehicle) and not S.dead

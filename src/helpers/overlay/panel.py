@@ -21,7 +21,7 @@ the overlay redraws at a fixed rate only when the drawn values changed.
 
 import math
 
-from .state import ANNUNCIATORS, FACE_NAMES, mode_tag, short_shard
+from .state import ANNUNCIATORS, FACE_NAMES, PHASE_GAME, PHASE_LOADING, PHASE_MENU, mode_tag, short_shard
 
 # --- geometry ----------------------------------------------------------------
 
@@ -155,10 +155,38 @@ def event_line(S):
     return None
 
 
+def in_game(S) -> bool:
+    """Whether the game is in play: not at the main menu, not loading."""
+    return getattr(S, "phase", PHASE_GAME) == PHASE_GAME
+
+
+def own_block_height(S, compact: bool = False) -> int:
+    """The own block's height: none at the main menu or while loading (the
+    game sends no player there; 2026-12-21, user: no PILOT DOWN for a usual
+    place), the full or compact block in game."""
+    if not in_game(S):
+        return 0
+    return COMPACT_OWN_H if compact else OWN_H
+
+
+PHASE_WORDS = {PHASE_MENU: "MENU", PHASE_LOADING: "LOADING"}
+
+
+def phase_tag(S) -> str:
+    """`<install> · MENU` or `<install> · LOADING` outside the game, where the
+    shard goes (the menu's shard is only local_shard); `MENU` / `LOADING`
+    without an install; "" in game. The overlay puts the install on the state."""
+    word = PHASE_WORDS.get(getattr(S, "phase", PHASE_GAME), "")
+    if not word:
+        return ""
+    install = (getattr(S, "install", "") or "").strip()
+    return f"{install} \u00b7 {word}" if install else word
+
+
 def height(S):
     """Panel height in logical pixels for the current state."""
     return (
-        OWN_H + LOCATION_H + MISSION_H + ROW_H * len(S.participants)
+        own_block_height(S) + LOCATION_H + MISSION_H + ROW_H * len(S.participants)
         + (EVENT_H if event_line(S) else 3)
     )
 
@@ -388,6 +416,7 @@ class Changes:
         hot = (S.ship and S.under_fire) or S.dead or S.disabled or S.missile
         event = event_line(S)
         signature = (
+            getattr(S, "phase", PHASE_GAME), getattr(S, "install", ""),
             S.ship, S.dead, S.name, S.mode, S.in_quantum, S.boost_on,
             S.hit_face, S.hit_face is not None and S.hit_age < 0.35,
             round(S.hull * 100),
@@ -555,16 +584,19 @@ def _mission_text(c, x, y, title, objective, width, size, title_color, objective
 
 
 def _location_line(c, S, y, width=W):
-    """My location, then the ARMISTICE and CS tags, and my shard on the right."""
-    c.line(10, y, width - 10, y, A(CYAN, 0.22), 1)
+    """My location, then the ARMISTICE and CS tags, and on the right my shard,
+    or `LIVE · MENU` / `LIVE · LOADING` in cyan outside the game."""
+    if y:
+        c.line(10, y, width - 10, y, A(CYAN, 0.22), 1)  # no own block above: the edge is the line
     base = y + 13
     c.circle(14, y + 9, 3, None, A(CYAN, 0.8 if S.location else 0.4), 1.2)
     right = width - 12
-    shard = short_shard(S.shard)
-    if shard:
-        shard = fit(c, shard, 11, 160, 600)
-        c.text(right, base, shard, 11, A(DIM), "r", 600)
-        right -= c.text_width(shard, 11, 600) + 16
+    where = phase_tag(S)  # outside the game the shard is only local_shard
+    right_text = where or short_shard(S.shard)
+    if right_text:
+        right_text = fit(c, right_text, 11, 160, 600)
+        c.text(right, base, right_text, 11, A(CYAN if where else DIM), "r", 600)
+        right -= c.text_width(right_text, 11, 600) + 16
     own_tags = tags(S.armistice, S.crime_stat)
     replay = replay_tag(S)
     replay_width = 0
@@ -801,18 +833,21 @@ def status_panel(c, status, width=W, grab=False):
 def compact_height(S):
     """Height of the compact layout for the current state."""
     return (
-        COMPACT_OWN_H + LOCATION_H + MISSION_H + ROW_H * len(S.participants)
+        own_block_height(S, compact=True) + LOCATION_H + MISSION_H + ROW_H * len(S.participants)
         + (EVENT_H if event_line(S) else 3)
     )
 
 
 def compact_panel(c, S, grab=False):
-    """Draw the compact layout (CW wide, the same font sizes) at the origin."""
+    """Draw the compact layout (CW wide, the same font sizes) at the origin;
+    outside the game it starts at the location line (no own block)."""
     panel_height = compact_height(S)
+    own = own_block_height(S, compact=True)
     _frame(c, S, panel_height, CW)
-    _compact_own(c, S)
-    _location_line(c, S, COMPACT_OWN_H, CW)
-    y = _mission_line(c, S, COMPACT_OWN_H + LOCATION_H, CW)
+    if own:
+        _compact_own(c, S)
+    _location_line(c, S, own, CW)
+    y = _mission_line(c, S, own + LOCATION_H, CW)
     for p in S.participants:
         _compact_row(c, S, p, y)
         y += ROW_H
@@ -822,13 +857,16 @@ def compact_panel(c, S, grab=False):
 
 
 def panel(c, S, region=None, grab=False):
-    """Draw the whole panel at the origin; `region` is unused (kept for
-    compatibility with the spike's concept signature)."""
+    """Draw the whole panel at the origin; outside the game it starts at the
+    location line (no own block). `region` is unused (kept for compatibility
+    with the spike's concept signature)."""
     panel_height = height(S)
+    own = own_block_height(S)
     _frame(c, S, panel_height, W)
-    _own(c, S)
-    _location_line(c, S, OWN_H, W)
-    y = _mission_line(c, S, OWN_H + LOCATION_H, W)
+    if own:
+        _own(c, S)
+    _location_line(c, S, own, W)
+    y = _mission_line(c, S, own + LOCATION_H, W)
     for p in S.participants:
         _participant_row(c, S, p, y)
         y += ROW_H

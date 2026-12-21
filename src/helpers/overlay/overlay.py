@@ -31,6 +31,10 @@ Threading and rates, after review items 10-12:
 - 2026-12-19 (user): a capture played in the app shows a REPLAY tag (with
   the speed, and the pause); its frame stays on screen while the capture
   plays or is paused, and Stop takes it off at once.
+- 2026-12-21 (user): at the main menu and on the loading screen the panel
+  leaves its own block out and shows `<install> · MENU` / `· LOADING` where
+  the shard goes; the overlay puts the install in use (SETTINGS > GAME, the
+  name the window's title shows) on the state, looked up every 5 s.
 
 Configuration (src/config.json.template):
 
@@ -48,6 +52,7 @@ import wx
 
 from ..core.channels import FRAME_CHANNEL, PLAYBACK_CHANNEL, STATUS_CHANNEL
 from ..core.config_utils import ConfigManager
+from ..core.game_env import GameEnvironment
 from ..services.capture import REPLAY_KEY
 from .canvas import GdipCanvas
 from .grab import Win32Input, clamp_position, drag_position, hit, wants_grab
@@ -75,6 +80,10 @@ DEFAULT_MARGIN_PX = 24
 
 # A frame older than this is stale: show the telemetry status until one arrives.
 STALE_AFTER_S = 4.0
+
+# The install in use (LIVE, PTU...) is looked up again this often; with AUTO it
+# follows the newest Game.log, a couple of stat calls (helpers.core.game_env).
+INSTALL_EVERY_S = 5.0
 
 
 class _Tick(wx.Timer):
@@ -124,6 +133,9 @@ class Overlay:
         self._window_shown = False
         self._status = None           # latest telemetry status (a retry keeps the last error)
         self._playback = None         # the capture player's latest state while one plays
+        self._environment = GameEnvironment(self._config)
+        self._install = ""            # the install in use, e.g. LIVE ("" when none is set)
+        self._install_at = None       # perf_counter of the last lookup
         hz = int(self._config.get("overlay.refresh_hz", 10))
         self._interval_ms = max(10, int(1000 / max(1, min(30, hz))) - 4)
         self._subscription = bus.subscribe(FRAME_CHANNEL, self._on_frame_message)
@@ -308,6 +320,7 @@ class Overlay:
         state.t = now - self._started_at
         state.replay_speed = float(self._playback.get("speed") or 1.0) if replaying else 1.0
         state.replay_paused = replaying and self._playback.get("state") == "paused"
+        state.install = self._install_name(now)  # LIVE in `LIVE · MENU`
         drawn = ("live", self._compact, self._grabbing)
         if self._drawn != drawn:
             # Back from the status panel, or another layout or grab state:
@@ -328,6 +341,15 @@ class Overlay:
         # Present only the part of the bitmap in use (the panel grows with
         # participants and event lines; the compact layout is narrower).
         self._window.present(int(rows * self._scale) + 1, int(round(width * self._scale)))
+
+    def _install_name(self, now: float) -> str:
+        """The install in use, looked up at the first call and then at most
+        every INSTALL_EVERY_S; "" when no install is configured."""
+        if self._install_at is None or not 0 <= now - self._install_at < INSTALL_EVERY_S:
+            self._install_at = now
+            active = self._environment.active()
+            self._install = active[0] if active else ""
+        return self._install
 
     def _draw_status(self):
         """Draw the telemetry status panel, only when what it shows changed."""
