@@ -398,6 +398,100 @@ check("a drag that could not take the mouse never starts", not refused._dragging
 check("the live input reads the primary mouse button",
       isinstance(getattr(Win32Input(), "button", lambda: None)(), bool))
 
+
+# 6. the drag polled while grabbed (2026-12-21, user): "si pulso Ctrl+Alt y muevo el
+# ratón encima del overlay se ve el puntero de movimiento pero no arrastras la
+# ventana; en algún momento lo he visto funcionar". Recorded with a read-only
+# watcher: with VS Code in front the window's mouse messages arrived and the drag
+# worked; with the game in front they may not, while the key and button states
+# and the cursor still read. The drag no longer needs the window's messages.
+try:
+    from helpers.overlay.overlay import FAST_POLL_MS  # noqa: E402
+except ImportError as exc:
+    check("FAST_POLL_MS imports", False, f"{type(exc).__name__}: {exc}")
+    FAST_POLL_MS = None
+
+
+class FakeTimer:
+    """The overlay's redraw timer: records the intervals it is started with."""
+
+    def __init__(self):
+        self.started = []
+
+    def Start(self, ms):  # noqa: N802 - wx's name
+        self.started.append(ms)
+
+    def Stop(self):  # noqa: N802 - wx's name
+        pass
+
+
+polled, polled_cfg, polled_keys = grabbed()
+x0, y0 = polled._window.x, polled._window.y
+polled_keys.at = (x0 + 50, y0 + 20)
+polled_keys.pressed = True
+polled._on_tick()
+check("a press seen by the poll while grabbed starts a drag, with no window message",
+      polled._dragging and (polled._window.x, polled._window.y) == (x0, y0),
+      (polled._dragging, polled._window.x, polled._window.y))
+polled_keys.at = (x0 + 350, y0 + 120)
+polled._on_tick()
+check("... the window follows the cursor on the poll, keeping the grab offset",
+      (polled._window.x, polled._window.y) == (x0 + 300, y0 + 100), (polled._window.x, polled._window.y))
+polled_keys.pressed = False
+polled._on_tick()
+check("... until the button goes up: the drop ends the drag and is saved",
+      not polled._dragging and polled_cfg.saved[-1:] == [("overlay.position", f"{x0 + 300},{y0 + 100}")],
+      (polled._dragging, polled_cfg.saved[-1:]))
+
+followed, _followed_cfg, followed_keys = grabbed()
+x0, y0 = followed._window.x, followed._window.y
+followed_keys.pressed = True
+followed._on_mouse("down", 50, 20)
+followed_keys.at = (x0 + 250, y0 + 70)  # the move message never comes
+followed._on_tick()
+check("a drag started by a window message follows the cursor on the poll too",
+      (followed._window.x, followed._window.y) == (x0 + 200, y0 + 50), (followed._window.x, followed._window.y))
+
+early, _early_cfg, early_keys = windowed()
+early._on_status(UNREACHABLE)
+early._on_tick()
+early_keys.pressed = True  # held before Ctrl+Alt, e.g. in the game
+early._on_tick()
+early_keys.ctrl = early_keys.alt = True
+early_keys.at = (early._window.x + 10, early._window.y + 10)
+early._on_tick()
+early._on_tick()
+check("a button already held when the grab starts does not start a drag",
+      early._grabbing and not early._dragging, (early._grabbing, early._dragging))
+
+button, _button_cfg, button_keys = grabbed()
+bx, by, _bw, _bh = mode_button_rect(W)
+button_keys.at = (button._window.x + bx + 5, button._window.y + by + 5)
+button_keys.pressed = True
+button._on_tick()
+check("a press on the mode button does not start a drag from the poll", not button._dragging)
+
+kept, _kept_cfg, kept_keys = grabbed()
+kept_keys.at = (kept._window.x + 50, kept._window.y + 20)
+kept_keys.pressed = True
+kept._on_tick()
+kept._on_mouse("down", 5, 5)
+check("a down message during a drag the poll started keeps that drag",
+      kept._dragging and kept._drag_offset == (50, 20), (kept._dragging, kept._drag_offset))
+
+timed, _timed_cfg, timed_keys = windowed()
+timed._timer = FakeTimer()
+timed._on_status(UNREACHABLE)
+timed._on_tick()
+timed_keys.ctrl = timed_keys.alt = True
+timed_keys.at = (timed._window.x + 10, timed._window.y + 10)
+timed._on_tick()
+check("grabbing polls every 15 ms", FAST_POLL_MS == 15 and timed._timer.started == [15], timed._timer.started)
+timed_keys.ctrl = timed_keys.alt = False
+timed._on_tick()
+check("letting go goes back to the redraw interval", timed._timer.started == [15, timed._interval_ms],
+      timed._timer.started)
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

@@ -545,6 +545,9 @@ class NoKeys:
     def keys(self):
         return False, False
 
+    def button(self):  # the poll reads the primary button on every tick
+        return False
+
     def cursor(self):
         return -10_000, -10_000
 

@@ -112,7 +112,10 @@ button over the flight mode, and lets clicks through again when you let go.
 On keyboards where AltGr counts as Ctrl+Alt (the Spanish one among them),
 typing `@` or `#` with the cursor over the overlay grabs it for an instant;
 nothing moves without a click.
-Drag it to move it; where you drop it is saved (`overlay.position`). The
+Drag it to move it; where you drop it is saved (`overlay.position`). While
+it is grabbed the overlay reads the mouse button and the cursor itself every
+15 ms, so the drag does not depend on the window receiving the mouse
+messages (the game in front may keep them). The
 button switches between the full panel and a compact one, 420 px wide with
 the same font sizes (`overlay.compact`): the own line and status, location,
 mission, one short line per participant (handle, status, location, tags,

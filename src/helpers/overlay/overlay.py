@@ -28,6 +28,10 @@ Threading and rates, after review items 10-12:
   it (polled on the tick, nothing hooked): it takes the mouse without ever
   taking focus, a drag moves it and saves its top-left, and a button on it
   switches between the full panel and the 420 px compact layout.
+- 2026-12-21 (user): the move arrows showed but the overlay did not move.
+  While grabbed the poll runs every 15 ms and drives the drag itself (press,
+  follow the cursor, release), so it no longer needs the window's mouse
+  messages, which the game in front may keep; the messages still work.
 - 2026-12-19 (user): a capture played in the app shows a REPLAY tag (with
   the speed, and the pause); its frame stays on screen while the capture
   plays or is paused, and Stop takes it off at once.
@@ -85,6 +89,11 @@ STALE_AFTER_S = 4.0
 # follows the newest Game.log, a couple of stat calls (helpers.core.game_env).
 INSTALL_EVERY_S = 5.0
 
+# While grabbed the overlay polls the mouse this often (ms), and the poll drives
+# the drag: the window's mouse messages may never come with the game in front
+# (2026-12-21, user: the move arrows showed but the overlay did not move).
+FAST_POLL_MS = 15
+
 
 class _Tick(wx.Timer):
     """An ownerless timer.
@@ -115,6 +124,7 @@ class Overlay:
         self._dragging = False
         self._drag_offset = (0, 0)    # cursor offset from the window's top-left at the click
         self._drag_origin = None      # top-left at "down"; saved only if it changed
+        self._pressed = False         # the primary mouse button at the last poll
         self._drawn = None            # what the bitmap holds: ("live"|"status", ...), None = redraw
         self._tracker = Tracker()
         # A capture played in the app gets its own tracker, so a replay never
@@ -371,24 +381,58 @@ class Overlay:
 
     def _poll_grab(self):
         """Ctrl+Alt held over the window grabs it; letting go, or the cursor
-        leaving, releases it, never in the middle of a drag."""
-        if self._dragging and not self._input.button():
+        leaving, releases it, never in the middle of a drag.
+
+        While grabbed the poll runs every FAST_POLL_MS and drives the drag
+        itself, so it needs none of the window's mouse messages: a new press
+        of the primary button starts it, the cursor moves it, the release
+        ends it. A button already held when the grab began starts nothing."""
+        pressed = self._input.button()
+        if self._dragging and not pressed:
             # The release never reached the window (another process took the
             # mouse, a desktop switch): end the drag as the release would.
             self._end_drag(release=True)
+        elif self._dragging:
+            self._follow_cursor()
         ctrl, alt = self._input.keys()
         grab = wants_grab(ctrl, alt, self._input.cursor(), self._window.rect(), self._dragging)
-        if grab == self._grabbing:
+        if grab != self._grabbing:
+            self._grabbing = grab
+            self._window.set_click_through(not grab)
+            self._window.grab_cursor = grab
+            self._drawn = None  # draw or remove the grab marks now
+            if self._timer is not None:
+                self._timer.Start(FAST_POLL_MS if grab else self._interval_ms)
+        if self._grabbing and not self._dragging and pressed and not self._pressed:
+            self._start_polled_drag()
+        self._pressed = pressed
+
+    def _start_polled_drag(self):
+        """A press the poll saw while grabbed: drag from where the cursor holds
+        the window. The mode button's click is left to the window's message;
+        no capture is taken, the poll moves the window."""
+        cx, cy = self._input.cursor()
+        left, top, _w, _h = self._window.rect()
+        offset = (cx - left, cy - top)
+        s = self._scale
+        bx, by, bw, bh = mode_button_rect(CW if self._compact else W)
+        if hit((bx * s, by * s, bw * s, bh * s), *offset):
             return
-        self._grabbing = grab
-        self._window.set_click_through(not grab)
-        self._window.grab_cursor = grab
-        self._drawn = None  # draw or remove the grab marks now
+        self._drag_offset = offset
+        self._dragging = True
+        self._drag_origin = (left, top)
+
+    def _follow_cursor(self):
+        """Move the window under the cursor, keeping the grab offset, on screen."""
+        self._window.move(*drag_position(self._input.cursor(), self._drag_offset,
+                                         self._max_size(self._scale), self._input.bounds()))
 
     def _on_mouse(self, kind: str, x: int, y: int):
         """Mouse on the grabbed window, in client pixels: a click on the mode
         button switches the layout, a click anywhere else starts a drag."""
         if kind == "down":
+            if self._dragging:
+                return  # the poll saw the press first and drags already: keep its offset
             ctrl, alt = self._input.keys()
             if not (ctrl and alt):
                 # Ctrl+Alt was let go less than one tick ago and the grab
@@ -407,8 +451,7 @@ class Overlay:
             self._dragging = True  # only once the window holds the mouse
             self._drag_origin = self._window.rect()[:2]
         elif kind == "move" and self._dragging:
-            self._window.move(*drag_position(self._input.cursor(), self._drag_offset,
-                                             self._max_size(self._scale), self._input.bounds()))
+            self._follow_cursor()
         elif kind in ("up", "lost") and self._dragging:
             self._end_drag(release=kind == "up")
 
