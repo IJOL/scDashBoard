@@ -1,4 +1,8 @@
-"""The STATUS page: POWER, ME, MISSION + EVENTS and GROUP, drawn with wxhud.
+"""The STATUS page: POWER, MISSION + EVENTS and GROUP, drawn with wxhud.
+
+There is no ME section: the overlay already shows the player's own state
+(2026-12-21, user: "que repita el estado del overlay en ME es un desperdicio
+de espacio"); where the player is stays in the window's title (game_mode).
 
 The page listens to the same bus channels as the old window, and every
 message hops to the wx main thread through wx.CallAfter. Every frame goes
@@ -11,8 +15,9 @@ The widgets change only in refresh() (the window's 4 Hz tick) and only where
 a value changed: a frame or a message only updates the page's state. POWER
 is read again on every tick, because a switch can flip from the tray or from
 SETTINGS without a message on the bus. A capture's frames go to a Tracker of
-their own (the overlay's split), so ME, the mission and GROUP never mix live
-and replayed state; the replayed one goes when the playback stops.
+their own (the overlay's split), so the mission, GROUP and the game mode
+never mix live and replayed state; the replayed one goes when the playback
+stops.
 """
 
 import collections
@@ -21,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import wx
-from wxhud import Bar, Label, Section, StatusDot, Table, TableColumn, Toggle
+from wxhud import Label, Section, StatusDot, Table, TableColumn, Toggle
 from wxhud.layout import Column, Row, Spacer
 from wxhud.scroll import ScrollView
 from wxhud.theme import DEFAULT_THEME as T
@@ -33,8 +38,7 @@ from ..core.channels import (
 )
 from ..core.game_env import GAME_LOG, GameEnvironment
 from ..overlay.panel import STATUS_COLORS, participant_shard_color, participant_tags
-from ..overlay.panel import tags as overlay_tags
-from ..overlay.state import EVENT_KINDS, EVENT_TEXT, Tracker, mode_name, short_shard
+from ..overlay.state import EVENT_KINDS, EVENT_TEXT, Tracker, short_shard
 from ..services.capture import REPLAY_KEY
 from .hud_parts import FixedLabel
 from .view_text import mission_lines, mission_progress, select_mission
@@ -42,7 +46,6 @@ from .view_text import mission_lines, mission_progress, select_mission
 MAX_EVENTS = 6
 MAX_OBJECTIVES = 6
 GROUP_EMPTY = "Nobody else in the group right now"
-NO_DATA = "No live data"
 DEFAULT_TARGET = "127.0.0.1:2942"
 FPS_WINDOW_S = 1.0
 PART_NAMES = {"telemetry": "Telemetry", "realtime": "Group", "gamelog": "Game.log", "overlay": "Overlay"}
@@ -88,7 +91,7 @@ class StatusPage:
         self._saw_contract = False     # live telemetry has shown a tracked contract
         self._last_sequence = None     # the last frame's header.sequence
         self._frame_times = collections.deque()
-        self._dirty = False            # ME, mission, events or group changed
+        self._dirty = False            # the mission, the events or the group changed
         self._telemetry_status = None
         self._realtime_status = None
         self._participants = []
@@ -101,7 +104,7 @@ class StatusPage:
         self._gamelog_reads = 0
 
         self.widget = ScrollView(Column(
-            self._build_power(), self._build_me(), self._build_mission(), self._build_group(),
+            self._build_power(), self._build_mission(), self._build_group(),
             padding=12, gap=10))
 
         hops = (
@@ -132,28 +135,6 @@ class StatusPage:
             self.power[part] = row
             rows.append(Row(row.dot, row.name, row.line, row.switch, gap=10, align="center"))
         return Section("POWER", *rows)
-
-    def _build_me(self):
-        self.ship = Label(NO_DATA, size=T.size_name, weight=700)
-        self.motion = Label("", color=T.dim)
-        self.game_mode_label = Label("", color=T.dim)  # where the player is: PU, Arena Commander...
-        self.hull = Bar(0.0)
-        self.hull_text = Label("", color=T.dim)
-        self.location = Label("")
-        self.location.flex = 1
-        self.shard = Label("", color=T.dim)
-        self.tag_armistice = Label("", color=T.green, weight=700)
-        self.tag_crime = Label("", color=T.amber, weight=700)
-        self.tag_missile = Label("", color=T.red, weight=700)
-        self.tag_replay = Label("", color=T.cyan, weight=700)
-        return Section(
-            "ME",
-            Row(self.ship, self.motion, self.game_mode_label, gap=12, align="center"),
-            Row(FixedLabel("HULL", 44, color=T.dim, weight=700), self.hull, self.hull_text,
-                gap=8, align="center"),
-            Row(self.location, self.shard, gap=12, align="center"),
-            Row(self.tag_armistice, self.tag_crime, self.tag_missile, self.tag_replay, gap=12),
-        )
 
     def _build_mission(self):
         self.mission_title = Label("No mission tracked", weight=700)
@@ -369,7 +350,6 @@ class StatusPage:
         self._refresh_power()
         if self._dirty:
             self._dirty = False
-            self._refresh_me()
             self._refresh_mission()
             self._refresh_group()
 
@@ -392,44 +372,6 @@ class StatusPage:
             row.line.set_text(line)
             row.switch.set_value(bool(self._config.get(SWITCH_KEYS[part], False)))
         self.power["telemetry"].switch.set_enabled(not playing)
-
-    def _refresh_me(self):
-        S = self._state
-        armistice = crime = missile = replay = ""
-        crime_colour = T.amber
-        if S is None:
-            ship, motion, hull, hull_text, location, shard = NO_DATA, "", 0.0, "", "", ""
-        else:
-            if S.ship:
-                ship = S.name or "Ship"
-                motion = " \u00b7 ".join(part for part in (S.mode, f"{S.speed:.0f} m/s") if part)
-                hull, hull_text = S.hull, f"{S.hull * 100:.0f}%"
-            else:
-                ship = "Pilot down" if S.dead else ("EVA" if S.loco == 2 else "On foot")
-                motion, hull, hull_text = "", 0.0, ""
-            location = S.location or "Unknown location"
-            shard = f"Shard {S.shard}" if S.shard else ""
-            for text, colour in overlay_tags(S.armistice, S.crime_stat):
-                if text.startswith("CS"):
-                    crime, crime_colour = text, colour
-                else:
-                    armistice = text
-            missile = "MISSILE LOCK" if S.missile else ""
-            replay = "REPLAY" if S.replay else ""
-        self.ship.set_text(ship)
-        self.motion.set_text(motion)
-        self.game_mode_label.set_text(mode_name(S.game_mode) if S is not None else "")
-        self.hull.set_value(hull)
-        self.hull_text.set_text(hull_text)
-        self.location.set_text(location)
-        self.shard.set_text(shard)
-        self.tag_armistice.set_text(armistice)
-        if tuple(self.tag_crime.color) != tuple(crime_colour):
-            self.tag_crime.color = crime_colour
-            self.tag_crime.invalidate()
-        self.tag_crime.set_text(crime)
-        self.tag_missile.set_text(missile)
-        self.tag_replay.set_text(replay)
 
     def _refresh_mission(self):
         S = self._state

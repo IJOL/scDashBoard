@@ -1,5 +1,6 @@
-r"""Tests for the STATUS page (helpers.ui.status_page): POWER, ME, MISSION +
-EVENTS and GROUP drawn with wxhud and fed by the message bus.
+r"""Tests for the STATUS page (helpers.ui.status_page): POWER, MISSION + EVENTS
+and GROUP drawn with wxhud and fed by the message bus. ME is gone (2026-12-21,
+user: "que repita el estado del overlay en ME es un desperdicio de espacio").
 
 Run from the project root:  .venv\Scripts\python.exe tests\test_status_page.py
 
@@ -280,8 +281,8 @@ def build_checks():
     page = env.page
     check("widget is a wxhud ScrollView", isinstance(page.widget, ScrollView), type(page.widget).__name__)
     titles = [node.title.upper() for node in walk(page.widget) if isinstance(node, Section)]
-    check("sections POWER, ME, MISSION + EVENTS, GROUP in that order",
-          titles == ["POWER", "ME", "MISSION + EVENTS", "GROUP"], titles)
+    check("sections POWER, MISSION + EVENTS, GROUP in that order (no ME: the overlay shows it)",
+          titles == ["POWER", "MISSION + EVENTS", "GROUP"], titles)
     check("one POWER row per part", tuple(page.power) == tuple(PARTS), tuple(page.power))
     check("every POWER row has a dot, a line and a switch",
           all(isinstance(row.dot, StatusDot) and isinstance(row.switch, Toggle) and hasattr(row.line, "text")
@@ -293,7 +294,11 @@ def build_checks():
     check("GROUP's fourth column is the hull bar", kinds[3:4] == ["bar"], kinds)
     check("GROUP shows at most 8 rows", group.max_rows == 8, group.max_rows)
     check("GROUP's empty text", group.empty == "Nobody else in the group right now", group.empty)
-    check("ME has a hull Bar", isinstance(page.hull, Bar), type(page.hull).__name__)
+    left = [name for name in ("ship", "motion", "hull", "hull_text", "location", "shard", "game_mode_label")
+            if hasattr(page, name)]
+    check("no ME widget is left on the page", left == [], left)
+    check("no Bar is left on the page (ME's hull was the only one)",
+          not any(isinstance(node, Bar) for node in walk(page.widget)))
     check("constants: 6 events, 6 objectives",
           (status_page.MAX_EVENTS, status_page.MAX_OBJECTIVES) == (6, 6),
           (getattr(status_page, "MAX_EVENTS", None), getattr(status_page, "MAX_OBJECTIVES", None)))
@@ -454,36 +459,7 @@ def switch_checks():
           env.page.power["overlay"].switch.value is False)
 
 
-# 5. ME ------------------------------------------------------------------------------------
-
-def me_checks():
-    env = Env()
-    env.page.refresh()
-    check("before any frame: 'No live data'", "No live data" in texts(env.page.widget))
-    env.send(FRAME_CHANNEL, frame())
-    env.page.refresh()
-    shown = texts(env.page.widget)
-    check("the ship's name", "RSI Constellation Taurus GS" in shown)
-    check("mode and speed: 'SCM \u00b7 120 m/s'", "SCM \u00b7 120 m/s" in shown)
-    check("hull bar at 0.9", abs(env.page.hull.value - 0.9) < 1e-6, env.page.hull.value)
-    check("hull percentage '90%'", "90%" in shown)
-    check("no location: 'Unknown location'", "Unknown location" in shown)
-    env.send(FRAME_CHANNEL, frame(location=["Nyx", "Levski"], shard="pub_euw1b_13459838_230",
-                                  crime_stat=3, armistice=True, missile=True))
-    env.page.refresh()
-    shown = texts(env.page.widget)
-    check("the location from the actor", "Nyx \u203a Levski" in shown, [t for t in shown if "Nyx" in t])
-    check("the shard", any("pub_euw1b_13459838_230" in t for t in shown))
-    check("tags ARMISTICE, CS 3 and MISSILE LOCK",
-          {"ARMISTICE", "CS 3", "MISSILE LOCK"} <= set(shown), [t for t in shown if t.isupper()])
-    env.send(FRAME_CHANNEL, frame(ship=False, on_foot=True))
-    env.page.refresh()
-    shown = texts(env.page.widget)
-    check("without a ship: 'On foot'", "On foot" in shown)
-    check("without a ship: no hull percentage", "90%" not in shown)
-
-
-# 6. MISSION + EVENTS ----------------------------------------------------------------------
+# 5. MISSION + EVENTS ----------------------------------------------------------------------
 
 def mission_checks():
     env = Env()
@@ -568,10 +544,12 @@ def group_table_checks():
 def refresh_checks():
     env = Env()
     env.send(STATUS_CHANNEL, {"state": "connected", "target": "127.0.0.1:2942"})
-    env.send(FRAME_CHANNEL, frame(location=["Nyx", "Levski"]))
-    check("a frame alone changes no widget", "No live data" in texts(env.page.widget))
     env.page.refresh()
-    check("refresh() shows it", "RSI Constellation Taurus GS" in texts(env.page.widget))
+    env.send(FRAME_CHANNEL, frame(contract=("Patrol Levski", "Go to Levski")))
+    check("a frame alone changes no widget", "No mission tracked" in texts(env.page.widget))
+    env.page.refresh()
+    check("refresh() shows it", any(t.startswith("Patrol Levski") for t in texts(env.page.widget)),
+          [t for t in texts(env.page.widget) if "ission" in t or "Patrol" in t])
     env.invalidations = 0
     env.page.refresh()
     check("a second refresh() with nothing new changes nothing", env.invalidations == 0, env.invalidations)
@@ -581,22 +559,25 @@ def playback_checks():
     env = Env()
     env.send(FRAME_CHANNEL, frame())
     env.page.refresh()
+    check("a live frame: the page knows where I am", env.page.game_mode == "SC_Default", env.page.game_mode)
     env.send(PLAYBACK_CHANNEL, {"state": "playing", "file": "x.jsonl", "position_s": 0.0,
                                 "duration_s": 10.0, "speed": 1.0, "ended": False})
     env.page.refresh()
-    check("a playback start resets ME", "No live data" in texts(env.page.widget))
-    env.send(FRAME_CHANNEL, frame(replay=True))
+    check("a playback start drops the live state", env.page.game_mode == "", env.page.game_mode)
+    env.send(FRAME_CHANNEL, frame(replay=True, contract=("Replayed patrol", "Go")))
     env.page.refresh()
-    shown = texts(env.page.widget)
-    check("replayed frames show, tagged REPLAY", "RSI Constellation Taurus GS" in shown and "REPLAY" in shown)
+    check("replayed frames show: their state and their mission",
+          env.page.game_mode == "SC_Default"
+          and any(t.startswith("Replayed patrol") for t in texts(env.page.widget)),
+          (env.page.game_mode, [t for t in texts(env.page.widget) if "atrol" in t]))
     env.send(PLAYBACK_CHANNEL, {"state": "paused", "file": "x.jsonl", "position_s": 1.0,
                                 "duration_s": 10.0, "speed": 1.0, "ended": False})
     env.page.refresh()
-    check("a pause is not a new start", "RSI Constellation Taurus GS" in texts(env.page.widget))
+    check("a pause is not a new start", env.page.game_mode == "SC_Default", env.page.game_mode)
     env.send(PLAYBACK_CHANNEL, {"state": "stopped", "file": "x.jsonl", "position_s": 1.0,
                                 "duration_s": 10.0, "speed": 1.0, "ended": False})
     env.page.refresh()
-    check("a playback stop resets ME", "No live data" in texts(env.page.widget))
+    check("a playback stop drops the replayed state", env.page.game_mode == "", env.page.game_mode)
 
 
 def close_checks():
@@ -612,7 +593,7 @@ def close_checks():
     check("a second close() does nothing", env.bus.live == {})
     env.send(FRAME_CHANNEL, frame())
     env.page.refresh()
-    check("after close() a frame changes nothing", "No live data" in texts(env.page.widget))
+    check("after close() a frame changes nothing", env.page.game_mode == "", env.page.game_mode)
 
 
 PLAYING = {"state": "playing", "file": "x.jsonl", "position_s": 0.0, "duration_s": 10.0, "speed": 1.0,
@@ -692,7 +673,6 @@ section("telemetry stopped", telemetry_stopped_checks)
 section("group", group_checks)
 section("Game.log and overlay", gamelog_overlay_checks)
 section("switches", switch_checks)
-section("ME", me_checks)
 section("mission", mission_checks)
 section("events", events_checks)
 section("group table", group_table_checks)
@@ -708,7 +688,6 @@ def game_mode_checks():
     env.send(PARTICIPANTS_CHANNEL, [dict(participant("Ana", "s1"), game_mode="EA_SquadronBattle"),
                                     dict(participant("Pepe", "s1"), game_mode="SC_Default")])
     env.page.refresh()
-    check("ME says where I am: Persistent Universe", "Persistent Universe" in texts(env.page.widget))
     check("the page tells the window the game mode", getattr(env.page, "game_mode", None) == "SC_Default",
           getattr(env.page, "game_mode", None))
     rows = dict(env.page.group._rows)
@@ -722,7 +701,7 @@ def game_mode_checks():
     menu["game"] = {"state": "GAME_STATE_FRONT_END", "game_mode": "SC_Frontend"}
     env.send(FRAME_CHANNEL, menu)
     env.page.refresh()
-    check("at the main menu ME says so", "Main menu" in texts(env.page.widget))
+    check("at the main menu the page tells the window so", env.page.game_mode == "SC_Frontend", env.page.game_mode)
 
 
 section("game mode", game_mode_checks)

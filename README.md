@@ -116,14 +116,13 @@ with wxhud, with three tabs:
 
 - **STATUS** — POWER: one switch per part (telemetry, group, Game.log,
   overlay) with its live state, e.g. `Connected to 127.0.0.1:2942 · 19 fps`,
-  or the error code and its hint (a retry keeps the error on screen); ME:
-  ship, mode, speed, where you are (Persistent Universe, Arena Commander ·
-  Squadron Battle, Main menu: the API's `game.game_mode`), hull, location,
-  shard and tags; MISSION + EVENTS: the tracked mission with its objectives
-  and the latest events; GROUP: every participant in a table, the shard in
-  amber when it is not yours, an `AC` or `MENU` tag when they are not in the
-  Persistent Universe (also on their overlay line). The window's subtitle
-  ends with where you are (`PU`, `AC`, `MENU`).
+  or the error code and its hint (a retry keeps the error on screen);
+  MISSION + EVENTS: the tracked mission with its objectives and the latest
+  events; GROUP: every participant in a table, the shard in amber when it is
+  not yours, an `AC` tag when they are in Arena Commander (also on their
+  overlay line). Your own ship, hull, location and tags are on the overlay,
+  not repeated here; the window's subtitle ends with where you are (`PU`,
+  `AC`, `MENU`, from the API's `game.game_mode`).
 - **SETTINGS** — every setting of the template, generated: switches,
   choices, install folders, the Supabase key (masked) and numbers, the rare
   ones under ADVANCED, the group's shared values shown locked. A change is
