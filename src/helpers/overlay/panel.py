@@ -21,7 +21,7 @@ the overlay redraws at a fixed rate only when the drawn values changed.
 
 import math
 
-from .state import ANNUNCIATORS, FACE_NAMES, short_shard
+from .state import ANNUNCIATORS, FACE_NAMES, mode_tag, short_shard
 
 # --- geometry ----------------------------------------------------------------
 
@@ -178,6 +178,17 @@ def tags(armistice: bool, crime_stat: int, short: bool = False):
         out.append(("ARM" if short else "ARMISTICE", GREEN))
     if crime_stat:
         out.append((f"CS {crime_stat}", AMBER if crime_stat < 3 else RED))
+    return out
+
+
+def participant_tags(p):
+    """[(text, color)] of a participant row: its game mode's tag first (AC,
+    MENU), then the short ARM and CS tags."""
+    out = []
+    tag = mode_tag(p.get("game_mode") or "")
+    if tag:
+        out.append((tag, CYAN))
+    out.extend(tags(bool(p.get("armistice")), p.get("crime_stat") or 0, short=True))
     return out
 
 
@@ -578,7 +589,7 @@ def _row_end(c, S, p, y, panel_width, location_col, tags_x, shard_width):
     c.text(x, base, fit(c, location or "-", 11, width), 11,
            A(DIM, 1 if location else 0.6), "l", 400)
     x = tags_x
-    for text, tag_color in tags(p["armistice"], p["crime_stat"], short=True):
+    for text, tag_color in participant_tags(p):
         c.text(x, base, text, 10, A(tag_color), "l", 700)
         x += c.text_width(text, 10, 700) + 5
     if p["shard"]:

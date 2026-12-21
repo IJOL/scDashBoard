@@ -821,6 +821,39 @@ carry._on_frame(with_contract("51"))  # live again: the tracked contract, no det
 check("after a replay the live mission comes back, not the replayed one",
       mission_title(carry) == "Live mission A", mission_title(carry))
 
+
+# Game mode (2026-12-21, user): game.game_mode from the API, kept like the shard.
+try:
+    from helpers.overlay.panel import participant_tags  # noqa: E402
+    from helpers.overlay.state import mode_name, mode_short, mode_tag  # noqa: E402
+except ImportError as exc:
+    check("the game mode helpers import", False, f"{type(exc).__name__}: {exc}")
+else:
+    gm = Tracker()
+    first = gm.update(frame(), 1.0)
+    check("the game mode comes from game.game_mode", getattr(first, "game_mode", None) == "SC_Default",
+          getattr(first, "game_mode", None))
+    loading = frame(game={"state": "GAME_STATE_LOADING"})
+    check("a frame without a game mode keeps the last one", gm.update(loading, 1.1).game_mode == "SC_Default")
+    menu = frame(game={"state": "GAME_STATE_FRONT_END", "game_mode": "SC_Frontend"})
+    check("the main menu's mode replaces it", gm.update(menu, 1.2).game_mode == "SC_Frontend")
+    check("no game mode heard yet: empty", Tracker().update(loading, 1.0).game_mode == "")
+    names = (mode_name("SC_Default"), mode_name("SC_Frontend"), mode_name("EA_SquadronBattle"),
+             mode_name("EA_Duel"), mode_name(""), mode_name("SC_Other"))
+    check("mode names", names == ("Persistent Universe", "Main menu", "Arena Commander \u00b7 Squadron Battle",
+                                  "Arena Commander \u00b7 Duel", "", "SC_Other"), names)
+    tags_of = (mode_tag("EA_Duel"), mode_tag("SC_Frontend"), mode_tag("SC_Default"), mode_tag(""), mode_tag("SC_Other"))
+    check("mode tags: AC for Electronic Access, MENU for the main menu, none in the PU or unknown",
+          tags_of == ("AC", "MENU", "", "", ""), tags_of)
+    shorts = (mode_short("SC_Default"), mode_short("EA_Duel"), mode_short("SC_Frontend"), mode_short(""))
+    check("short names for the window's subtitle", shorts == ("PU", "AC", "MENU", ""), shorts)
+    ac = [text for text, _colour in participant_tags({"armistice": False, "crime_stat": 0, "game_mode": "EA_Duel"})]
+    check("a participant in Arena Commander carries the AC tag", ac == ["AC"], ac)
+    pu = [text for text, _colour in participant_tags({"armistice": True, "crime_stat": 2, "game_mode": "SC_Default"})]
+    check("in the PU the tags are ARM and CS as before", pu == ["ARM", "CS 2"], pu)
+    old = [text for text, _colour in participant_tags({"armistice": False, "crime_stat": 0})]
+    check("a row from an old client (no game mode) has no mode tag", old == [], old)
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

@@ -207,7 +207,7 @@ from wxhud import HudFrame, Tabs  # noqa: E402
 from wxhud.testing import shortcut, type_text  # noqa: E402
 
 from helpers.core.app_services import SWITCH_KEYS  # noqa: E402
-from helpers.core.channels import STATUS_CHANNEL  # noqa: E402
+from helpers.core.channels import FRAME_CHANNEL, STATUS_CHANNEL  # noqa: E402
 from helpers.core.message_bus import MessageBus  # noqa: E402
 
 try:
@@ -688,6 +688,20 @@ def _session_body():
 
 
 section("session end", session_checks)
+
+
+def subtitle_mode_checks():
+    env = make(running=("overlay", "telemetry"))
+    window = env.window
+    env.bus.publish(FRAME_CHANNEL, {"header": {"sequence": "1"},
+                                    "game": {"state": "GAME_STATE_IN_GAME", "game_mode": "SC_Default"}})
+    settle(env.bus)
+    window.tick()
+    check("the subtitle adds where I am: PU", window.frame.chrome.subtitle == "v1.2.3 \u00b7 LIVE \u00b7 PU",
+          window.frame.chrome.subtitle)
+
+
+section("game mode in the subtitle", subtitle_mode_checks)
 for _window in WINDOWS:
     try:
         _window.quit()

@@ -24,6 +24,7 @@ from wxhud import confirm as hud_confirm
 
 from ..core.app_services import SWITCH_KEYS
 from ..core.game_env import GameEnvironment
+from ..overlay.state import mode_short
 from ..core.paths import resource_dir
 from .captures_page import CapturesPage
 from .settings_page import SettingsPage
@@ -62,6 +63,7 @@ class MainWindow:
         self._balloon_shown = False
         self._quitted = False
         self._ticks = 0
+        self._install = self._install_in_use()
 
         self.status = StatusPage(bus, config, services, captures)
         self.settings = SettingsPage(config, services, version)
@@ -142,11 +144,20 @@ class MainWindow:
         self.frame.chrome.set_status(self.status.chrome_state())
         self._ticks += 1
         if self._ticks % SUBTITLE_EVERY == 0:
-            self.frame.chrome.set_subtitle(self._subtitle())
+            self._install = self._install_in_use()
+        self.frame.chrome.set_subtitle(self._subtitle())  # nothing repaints when it is the same
+
+    def _install_in_use(self):
+        active = self._environment.active()
+        return active[0] if active else "no game install"
 
     def _subtitle(self):
-        active = self._environment.active()
-        return f"v{self._version} \u00b7 {active[0] if active else 'no game install'}"
+        """v<version> · <install> · <where the player is: PU, AC, MENU>."""
+        parts = [f"v{self._version}", self._install]
+        short = mode_short(self.status.game_mode)
+        if short:
+            parts.append(short)
+        return " \u00b7 ".join(parts)
 
     def _tab_changed(self, index):
         if index == 1:

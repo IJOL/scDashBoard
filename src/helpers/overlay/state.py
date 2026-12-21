@@ -96,6 +96,49 @@ def location_text(location) -> str:
 
 _SHARD_ID = re.compile(r"^[a-z]+_([a-z0-9]+)_\d+_(\d+)$")
 
+# The game mode (GameFrame.game_mode, e.g. "SC_Default"), as the app names it.
+# Seen live: SC_Default in game and SC_Frontend at the main menu; Electronic
+# Access (Arena Commander, Star Marine) ids start with "EA_", e.g.
+# EA_SquadronBattle. (name, short name for the window, tag for a participant)
+GAME_MODES = {
+    "SC_Default": ("Persistent Universe", "PU", ""),
+    "SC_Frontend": ("Main menu", "MENU", "MENU"),
+}
+ELECTRONIC_ACCESS = "EA_"
+
+
+def _spaced(name):
+    """SquadronBattle -> Squadron Battle."""
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", name.replace("_", " ")).strip()
+
+
+def mode_name(game_mode: str) -> str:
+    """Where the player is: Persistent Universe, Main menu, Arena Commander ·
+    Squadron Battle; an unknown id as it comes; "" when unknown."""
+    game_mode = (game_mode or "").strip()
+    if game_mode in GAME_MODES:
+        return GAME_MODES[game_mode][0]
+    if game_mode.startswith(ELECTRONIC_ACCESS):
+        return f"Arena Commander \u00b7 {_spaced(game_mode[len(ELECTRONIC_ACCESS):])}"
+    return game_mode
+
+
+def mode_tag(game_mode: str) -> str:
+    """A participant's tag: AC in Electronic Access, MENU at the main menu,
+    nothing in the Persistent Universe or when unknown."""
+    game_mode = (game_mode or "").strip()
+    if game_mode.startswith(ELECTRONIC_ACCESS):
+        return "AC"
+    return GAME_MODES.get(game_mode, ("", "", ""))[2]
+
+
+def mode_short(game_mode: str) -> str:
+    """The window subtitle's short form: PU, AC, MENU, or ""."""
+    game_mode = (game_mode or "").strip()
+    if game_mode in GAME_MODES:
+        return GAME_MODES[game_mode][1]
+    return mode_tag(game_mode)
+
 
 def short_shard(raw: str) -> str:
     """pub_euw1b_13459838_230 -> euw1b-230; names and other forms as they come."""
@@ -183,6 +226,7 @@ class Tracker:
         self._session_state = None  # game state: shard cache scope
         self._session_name = None   # last non-empty player name
         self._shard = ""
+        self._game_mode = ""        # the last game mode heard (proto3 omits an empty one)
         self._location = ""         # cached like the shard (actor-less frames)
         self._crime_stat = 0
         self._armistice = False
@@ -233,6 +277,10 @@ class Tracker:
         if shard:
             self._shard = shard
         S.shard = self._shard
+        game_mode = (game.get("game_mode") or "").strip()
+        if game_mode:  # absent while loading: the last one stays
+            self._game_mode = game_mode
+        S.game_mode = self._game_mode
 
         actor = get("actor") or {}
         vitals = actor.get("vitals") or {}

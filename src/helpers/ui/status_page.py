@@ -32,9 +32,9 @@ from ..core.channels import (
     PLAYBACK_CHANNEL, REALTIME_STATUS_CHANNEL, STATUS_CHANNEL,
 )
 from ..core.game_env import GAME_LOG, GameEnvironment
-from ..overlay.panel import STATUS_COLORS, participant_shard_color
+from ..overlay.panel import STATUS_COLORS, participant_shard_color, participant_tags
 from ..overlay.panel import tags as overlay_tags
-from ..overlay.state import EVENT_KINDS, EVENT_TEXT, Tracker, short_shard
+from ..overlay.state import EVENT_KINDS, EVENT_TEXT, Tracker, mode_name, short_shard
 from ..services.capture import REPLAY_KEY
 from .hud_parts import FixedLabel
 from .view_text import mission_lines, mission_progress, select_mission
@@ -136,6 +136,7 @@ class StatusPage:
     def _build_me(self):
         self.ship = Label(NO_DATA, size=T.size_name, weight=700)
         self.motion = Label("", color=T.dim)
+        self.game_mode_label = Label("", color=T.dim)  # where the player is: PU, Arena Commander...
         self.hull = Bar(0.0)
         self.hull_text = Label("", color=T.dim)
         self.location = Label("")
@@ -147,7 +148,7 @@ class StatusPage:
         self.tag_replay = Label("", color=T.cyan, weight=700)
         return Section(
             "ME",
-            Row(self.ship, self.motion, gap=12, align="center"),
+            Row(self.ship, self.motion, self.game_mode_label, gap=12, align="center"),
             Row(FixedLabel("HULL", 44, color=T.dim, weight=700), self.hull, self.hull_text,
                 gap=8, align="center"),
             Row(self.location, self.shard, gap=12, align="center"),
@@ -285,6 +286,11 @@ class StatusPage:
         self._prune_frames(self._clock())
         return len(self._frame_times)
 
+    @property
+    def game_mode(self) -> str:
+        """The game mode of the state on screen (live or replayed), or ""."""
+        return getattr(self._state, "game_mode", "") if self._state is not None else ""
+
     def chrome_state(self) -> str:
         """The window's title dot: ok connected, busy connecting, error on an
         error, off otherwise (telemetry stopped or a capture playing)."""
@@ -412,6 +418,7 @@ class StatusPage:
             replay = "REPLAY" if S.replay else ""
         self.ship.set_text(ship)
         self.motion.set_text(motion)
+        self.game_mode_label.set_text(mode_name(S.game_mode) if S is not None else "")
         self.hull.set_value(hull)
         self.hull_text.set_text(hull_text)
         self.location.set_text(location)
@@ -460,8 +467,7 @@ class StatusPage:
                 " \u203a ".join(part for part in mission if part) if mission else "",
                 p.get("location") or "",
                 (short_shard(shard), participant_shard_color(own_shard, shard)) if shard else "",
-                "  ".join(text for text, _colour in overlay_tags(bool(p.get("armistice")),
-                                                                p.get("crime_stat") or 0, short=True)),
+                "  ".join(text for text, _colour in participant_tags(p)),
             ]))
         self.group.set_rows(rows)
 

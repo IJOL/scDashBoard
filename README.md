@@ -25,7 +25,7 @@ The Supabase realtime layer is built (December 2026), ported from
 SCLogAnalyzer's bridge design in this project's style: one channel with
 broadcast + presence, own player state broadcast at ~1 Hz (handle, shard,
 ship class, shield faces, hull, health, status, current mission, location,
-CrimeStat and armistice),
+CrimeStat, armistice and game mode),
 heartbeat and peer-silence reconnect, all network work on its own thread
 so the message bus is never stalled. The shard rides on GameDebugInfo, so
 it only arrives with the game's "Game Telemetry Debug Info" option on.
@@ -114,9 +114,13 @@ with wxhud, with three tabs:
 - **STATUS** — POWER: one switch per part (telemetry, group, Game.log,
   overlay) with its live state, e.g. `Connected to 127.0.0.1:2942 · 19 fps`,
   or the error code and its hint (a retry keeps the error on screen); ME:
-  ship, mode, speed, hull, location, shard and tags; MISSION + EVENTS: the
-  tracked mission with its objectives and the latest events; GROUP: every
-  participant in a table, the shard in amber when it is not yours.
+  ship, mode, speed, where you are (Persistent Universe, Arena Commander ·
+  Squadron Battle, Main menu: the API's `game.game_mode`), hull, location,
+  shard and tags; MISSION + EVENTS: the tracked mission with its objectives
+  and the latest events; GROUP: every participant in a table, the shard in
+  amber when it is not yours, an `AC` or `MENU` tag when they are not in the
+  Persistent Universe (also on their overlay line). The window's subtitle
+  ends with where you are (`PU`, `AC`, `MENU`).
 - **SETTINGS** — every setting of the template, generated: switches,
   choices, install folders, the Supabase key (masked) and numbers, the rare
   ones under ADVANCED, the group's shared values shown locked. A change is

@@ -701,6 +701,32 @@ section("playback", playback_checks)
 section("close", close_checks)
 section("final review fixes", review_checks)
 
+
+def game_mode_checks():
+    env = Env(values={"realtime.enabled": True}, running={"telemetry": True, "realtime": True})
+    env.send(FRAME_CHANNEL, frame())
+    env.send(PARTICIPANTS_CHANNEL, [dict(participant("Ana", "s1"), game_mode="EA_SquadronBattle"),
+                                    dict(participant("Pepe", "s1"), game_mode="SC_Default")])
+    env.page.refresh()
+    check("ME says where I am: Persistent Universe", "Persistent Universe" in texts(env.page.widget))
+    check("the page tells the window the game mode", getattr(env.page, "game_mode", None) == "SC_Default",
+          getattr(env.page, "game_mode", None))
+    rows = dict(env.page.group._rows)
+
+    def value(cell):
+        return cell[0] if isinstance(cell, tuple) else cell
+
+    check("a participant in Arena Commander has the AC tag", value(rows["Ana"][7]) == "AC", rows.get("Ana"))
+    check("one in the PU has none", value(rows["Pepe"][7]) == "", rows.get("Pepe"))
+    menu = frame()
+    menu["game"] = {"state": "GAME_STATE_FRONT_END", "game_mode": "SC_Frontend"}
+    env.send(FRAME_CHANNEL, menu)
+    env.page.refresh()
+    check("at the main menu ME says so", "Main menu" in texts(env.page.widget))
+
+
+section("game mode", game_mode_checks)
+
 for bus in BUSES:
     bus.stop()
 finish()

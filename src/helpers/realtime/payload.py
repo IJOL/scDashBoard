@@ -116,6 +116,7 @@ def player_state_payload(S, handle: str) -> dict:
         "location": S.location,
         "crime_stat": S.crime_stat,
         "armistice": S.armistice,
+        "game_mode": getattr(S, "game_mode", ""),
     }
 
 
@@ -217,6 +218,7 @@ def participant_from_envelope(handle: str, event_data: dict) -> dict:
         "location": _text(event_data.get("location")),
         "crime_stat": _crime_stat(event_data.get("crime_stat")),
         "armistice": event_data.get("armistice") is True,
+        "game_mode": _text(event_data.get("game_mode")),
     }
 
 

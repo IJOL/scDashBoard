@@ -755,6 +755,19 @@ finally:
 check("the dead-loop log names the cause (item 71)",
       any("RuntimeError" in message for message in cause_records), cause_records)
 
+
+# Game mode (2026-12-21, user): sent with the state, read back as one bounded line.
+moded = Tracker().update(frame(game={"state": "GAME_STATE_IN_GAME", "game_mode": "EA_SquadronBattle",
+                                     "debug": {"shard_name": "Cato"}}), 1.0)
+sent_mode = player_state_payload(moded, "Nachito")
+check("the payload carries the game mode", sent_mode.get("game_mode") == "EA_SquadronBattle", sent_mode.get("game_mode"))
+check("the row reads it back", participant_from_envelope("IronMike", sent_mode).get("game_mode") == "EA_SquadronBattle")
+check("an old client's row has an empty game mode",
+      participant_from_envelope("Old", {"type": "player_state"}).get("game_mode") == "")
+check("a non-text game mode is ignored", participant_from_envelope("X", {"game_mode": ["EA_Duel"]}).get("game_mode") == "")
+check("a long game mode is cut to one bounded line",
+      len(participant_from_envelope("X", {"game_mode": "EA_" + "x" * 500}).get("game_mode") or "x" * 999) <= 120)
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))
