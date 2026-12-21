@@ -111,6 +111,49 @@ def gui_wiring_checks():
 
 section("gui.py wiring", gui_wiring_checks)
 
+
+# 2026-12-21 (user): "cuando la ventana está visible no tiene el icono de la app
+# sino el genérico". From source the window belongs to the base Python's
+# pythonw.exe, and Windows groups taskbar buttons by the process's application
+# id: the app takes an id of its own before any window exists.
+
+class FakeShell32:
+    def __init__(self, result=0, error=None):
+        self.result, self.error, self.ids = result, error, []
+
+    def SetCurrentProcessExplicitAppUserModelID(self, app_id):  # noqa: N802 - the Win32 name
+        self.ids.append(app_id)
+        if self.error is not None:
+            raise self.error
+        return self.result
+
+
+def app_id_checks():
+    import ast
+
+    import gui
+
+    shell = FakeShell32()
+    check("set_app_id gives the process the app's own taskbar identity",
+          gui.set_app_id(shell) is True and shell.ids == ["IJOL.scDashBoard"], shell.ids)
+    check("an HRESULT error is False, never raised", gui.set_app_id(FakeShell32(result=-2147024809)) is False)
+    check("a call that raises is False, never raised", gui.set_app_id(FakeShell32(error=OSError("no shell32"))) is False)
+
+    tree = ast.parse((ROOT / "src" / "gui.py").read_text(encoding="utf-8"))
+    main = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "main")
+    lines = {}
+    for node in ast.walk(main):
+        if isinstance(node, ast.Call):
+            func = node.func
+            name = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else ""
+            lines.setdefault(name, node.lineno)
+    order = (lines.get("set_app_id"), lines.get("App"), lines.get("MainWindow"))
+    check("main() takes the identity before wx.App() and before the window",
+          None not in order and order[0] < order[1] < order[2], order)
+
+
+section("the taskbar identity", app_id_checks)
+
 # 2. The module ----------------------------------------------------------------------
 
 try:

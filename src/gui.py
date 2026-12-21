@@ -205,6 +205,30 @@ def _set_dpi_awareness():
         log.warning("could not set DPI awareness")
 
 
+APP_ID = "IJOL.scDashBoard"
+
+
+def set_app_id(shell32=None) -> bool:
+    """Give the process the app's own taskbar identity, before any window.
+
+    2026-12-21 (user): the taskbar showed a generic icon for the window. From
+    source the window belongs to the base Python's pythonw.exe (the venv
+    launcher starts it as a child), and Windows groups taskbar buttons by
+    the process's application id. Returns whether the id was taken; a
+    failure is logged, never raised.
+    """
+    try:
+        shell32 = shell32 if shell32 is not None else ctypes.windll.shell32
+        result = shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
+    except Exception as exc:
+        log.warning("could not set the taskbar identity: %s", exc)
+        return False
+    if result != 0:  # an HRESULT; S_OK is 0
+        log.warning("could not set the taskbar identity (HRESULT %s)", result)
+        return False
+    return True
+
+
 def _install_excepthook():
     def hook(etype, value, tb):
         log.exception("unhandled exception", exc_info=(etype, value, tb))
@@ -235,6 +259,7 @@ def main():
     from version import VERSION
 
     _set_dpi_awareness()
+    set_app_id()  # before any window: the taskbar button is the app's, not pythonw.exe's
     _install_excepthook()
 
     app = wx.App()
