@@ -20,7 +20,7 @@ their words:
 **What the game sends** (5.0 capture `session-02`, 25,263 frames):
 
 | moment | `game.state` | actor sub-frame | shard id |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | main menu | `GAME_STATE_FRONT_END` | absent | `local_shard` |
 | loading (≈35 s in, ≈3 s out) | `GAME_STATE_LOADING` | absent | `local_shard`, then the real id |
 | in game | `GAME_STATE_IN_GAME` | present | the real id |
