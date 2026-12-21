@@ -728,6 +728,19 @@ def menu_group_checks():
     check("at the menu my local_shard does not paint the peer's shard amber",
           not (isinstance(shard_cell, tuple) and tuple(shard_cell[1]) == AMBER), shard_cell)
 
+    # Final review: a v0.1.2 peer at the menu sends DOWN and local_shard; the rows
+    # come from the realtime bridge (participant_from_envelope), which drops it.
+    from helpers.realtime.payload import participant_from_envelope
+
+    playing = Env(values={"realtime.enabled": True}, running={"telemetry": True, "realtime": True})
+    playing.send(FRAME_CHANNEL, frame(shard="pub_euw1b_13459838_230"))
+    old = participant_from_envelope("Old", {"type": "player_state", "status": "DOWN", "shard": "local_shard",
+                                            "game_mode": "SC_Frontend", "health": 0.0})
+    playing.send(PARTICIPANTS_CHANNEL, [old])
+    playing.page.refresh()
+    old_row = dict(playing.page.group._rows).get("Old", [])
+    check("a v0.1.2 friend at the menu has no local_shard in the GROUP table", old_row[6:7] == [""], old_row[6:7])
+
 
 section("group at the menu", menu_group_checks)
 

@@ -83,15 +83,18 @@ values change). Top to bottom:
   (`MISSILE` blinks like `UNDER FIRE`; `MENU` or `LOADING` in grey, without
   bars, for one at the main menu or loading), mission, location, `ARM` and
   `CS n` tags, and shard, in amber when it differs from the player's own
-  (compared only in game: the menu's `local_shard` is nobody's shard);
+  (compared only in game);
 - the latest Game.log event.
 
-At the main menu and on the loading screen the game sends no player at all,
-which is not a death: the own block is left out (the panel starts at the
-location line) and, where the shard goes, `LIVE · MENU` or `LIVE · LOADING`
-shows in cyan (the install in use, as in the window's subtitle; the menu's
-shard is only `local_shard`). Nothing turns red or blinks there; `PILOT DOWN`
-and the red edge are for a death in game.
+At the main menu and on the loading screen the game sends no player (only
+a few frames at the transitions still carry one), which is not a death: the
+game state says where it is. The own block is left out (the panel starts at
+the location line) and, where the shard goes, `LIVE · MENU` or
+`LIVE · LOADING` shows in cyan (the install in use, as in the window's
+subtitle). The shard id the game reports there, `local_shard`, is nobody's
+shard: it is never shown, kept or sent to the group, and dropped when an
+older version still sends it. Nothing turns red or blinks there;
+`PILOT DOWN` and the red edge are for a death in game.
 
 The panel is 840 px wide and up to 307 px tall (eight participants and an
 event line). Own data comes from telemetry, participants from the realtime

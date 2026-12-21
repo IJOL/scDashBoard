@@ -55,6 +55,10 @@ LOCO_EVA = "ACTOR_LOCOMOTION_STATE_EVA"
 PHASE_MENU = "menu"
 PHASE_LOADING = "loading"
 PHASE_GAME = "game"
+
+# The shard id the game reports at the main menu and early in the loading (5.0
+# capture). It is nobody's shard: not kept, not broadcast, dropped from peers.
+MENU_SHARD = "local_shard"
 GAME_PHASES = {
     "GAME_STATE_FRONT_END": PHASE_MENU,
     "GAME_STATE_LOADING": PHASE_LOADING,
@@ -291,7 +295,7 @@ class Tracker:
             self._shard = ""
             self._location, self._crime_stat, self._armistice = "", 0, False
             self._vitals = None  # a death never outlives the game state it happened in
-        if shard:
+        if shard and shard != MENU_SHARD:
             self._shard = shard
         S.shard = self._shard
         self._phase = GAME_PHASES.get(state, self._phase)

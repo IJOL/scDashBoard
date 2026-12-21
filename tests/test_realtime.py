@@ -160,6 +160,22 @@ check("a real death in game is still DOWN",
 menu_payload = player_state_payload(Tracker().update(MENU_FRAME, 1.0), "Nachito")
 check("the broadcast at the main menu says MENU", menu_payload["status"] == "MENU", menu_payload["status"])
 
+# Final review: at the menu the game's shard is only local_shard; broadcast, it showed
+# in amber on every in-game friend's overlay ("on another shard") — the very signal
+# the user asked to replace. It is nobody's shard: not kept, not sent, and dropped on
+# arrival from a peer still on v0.1.2 (which sends DOWN and local_shard at the menu).
+check("at the menu no shard is broadcast (local_shard is nobody's shard)",
+      menu_payload["shard"] == "", menu_payload["shard"])
+old_peer_row = participant_from_envelope("Old", dict(menu_payload, status="DOWN", shard="local_shard"))
+check("a v0.1.2 peer's local_shard is dropped on arrival", old_peer_row["shard"] == "", old_peer_row["shard"])
+joining = Tracker()
+joining.update(LOADING_FRAME, 1.0)
+joined = joining.update({"header": {"sequence": "2"},
+                         "game": {"state": "GAME_STATE_LOADING", "debug": {"shard_id": "pub_euw1b_13459838_230"}}}, 1.1)
+joined_shard = player_state_payload(joined, "Nachito")["shard"]
+check("while loading into the PU the real shard is kept and sent", joined_shard == "pub_euw1b_13459838_230",
+      joined_shard)
+
 # 3b. location, CrimeStat and armistice travel with the player state ----------------
 
 LOC = {"hierarchy": [{"name": "nyx", "display_name": "Nyx System"}, {"display_name": "Nyx"},

@@ -1112,6 +1112,20 @@ playing.participants = [dict(menu_row, status="FLYING", ship="TITAN", shard="pub
 shard_colours = [colour for text, colour in recorded(panel, playing).texts if text == "euw1b-117"]
 check("in game a peer on another shard is still amber", shard_colours == [AMBER], shard_colours)
 
+# Final review: a friend at the menu, built from the real broadcast (this version)
+# and as a v0.1.2 peer sends it (DOWN, local_shard), seen from my overlay in game.
+from helpers.realtime.payload import player_state_payload  # noqa: E402
+
+menu_broadcast = player_state_payload(Tracker().update(MENU, 1.0), "Ana")
+for version, sent in (("this version", menu_broadcast),
+                      ("v0.1.2", dict(menu_broadcast, status="DOWN", shard="local_shard"))):
+    viewer = Tracker().update(in_game(ALIVE), 1.0)
+    viewer.participants = [participant_from_envelope("Ana", sent)]
+    for layout, draw in (("full", panel), ("compact", compact_panel)):
+        drawn_texts = recorded(draw, viewer).texts
+        check(f"a friend at the menu ({version}) shows no local_shard on my {layout} overlay",
+              not any(text.startswith("local_sha") for text, _colour in drawn_texts), drawn_texts)
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

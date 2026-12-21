@@ -213,10 +213,12 @@ def participant_from_envelope(handle: str, event_data: dict) -> dict:
     row draws goes through _text and every number through _number, so
     whatever a peer sends stays one bounded line with bars in range.
     """
-    from ..overlay.state import ship_name  # local import: keeps this module dependency-light
+    from ..overlay.state import MENU_SHARD, ship_name  # local import: keeps this module dependency-light
+    shard = _text(event_data.get("shard"))
     return {
         "handle": peer_handle(handle),
-        "shard": _text(event_data.get("shard")),
+        # a v0.1.2 peer at the menu still sends the menu's local_shard: nobody's shard
+        "shard": "" if shard == MENU_SHARD else shard,
         "ship": ship_name(_text(event_data.get("cls"))),
         "faces": _faces(event_data.get("faces")),
         "hull": _number(event_data.get("hull"), 0.0, 1.0),
