@@ -31,6 +31,7 @@ from ..core.config_utils import TEMPLATE_PATH
 from .hud_parts import FixedLabel, LockGlyph
 from .settings_model import build_sections, environment_choices, parse_value
 from .settings_schema import APPLICATION
+from .view_text import version_label
 
 log = logging.getLogger(__name__)
 
@@ -159,7 +160,7 @@ class SettingsPage:
         return values
 
     def _application_rows(self):
-        return [Label(f"scDashBoard v{self._version}", weight=700),
+        return [Label(f"scDashBoard {version_label(self._version)}", weight=700),
                 Label(READS, color=T.dim), Label(SENDS, color=T.dim)]
 
     def _row(self, setting):

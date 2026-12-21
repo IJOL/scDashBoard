@@ -334,7 +334,7 @@ BUSES = []
 LIVE_FOLDER = tempfile.mkdtemp(prefix="scdash-live-")
 
 
-def make(values=None, running=("overlay",)):
+def make(values=None, running=("overlay",), version="1.2.3"):
     config_values = copy.deepcopy(TEMPLATE)
     config_values["game"]["installs"] = {"LIVE": LIVE_FOLDER, "PTU": "", "EPTU": "", "TECH-PREVIEW": "",
                                          "HOTFIX": ""}
@@ -350,7 +350,7 @@ def make(values=None, running=("overlay",)):
     config = FakeConfig(config_values)
     services = FakeServices(config, running)
     captures = FakeCaptures()
-    window = MainWindow(bus, config, services, captures, "1.2.3")
+    window = MainWindow(bus, config, services, captures, version)
     WINDOWS.append(window)
     return types.SimpleNamespace(window=window, bus=bus, config=config, services=services, captures=captures)
 
@@ -702,6 +702,17 @@ def subtitle_mode_checks():
 
 
 section("game mode in the subtitle", subtitle_mode_checks)
+
+
+def version_v_checks():
+    # 2026-12-21 (user): "en el título de la ventana se ve vv0.1.2" — version.VERSION
+    # already starts with v.
+    window = make(version="v1.2.3").window
+    check("a version that already starts with v gets no second one in the subtitle",
+          window.frame.chrome.subtitle == "v1.2.3 \u00b7 LIVE", window.frame.chrome.subtitle)
+
+
+section("one v in the version", version_v_checks)
 for _window in WINDOWS:
     try:
         _window.quit()

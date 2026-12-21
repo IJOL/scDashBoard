@@ -1,5 +1,5 @@
 """The main window's pure view helpers: the mission box lines, the clock,
-the playback line and the time-bar maths.
+the playback line, the time-bar maths and the version label.
 
 Moved out of main_frame.py unchanged in behaviour (plan 4, Task 1): every
 helper here is a plain function over dicts and numbers — no wx, no bus, no
@@ -8,6 +8,15 @@ bar is a fraction (0..1) of the capture's length: slider_fraction turns a
 position into the fraction the bar shows, fraction_seconds turns the
 fraction back into seconds.
 """
+
+
+def version_label(version: str) -> str:
+    """The version with exactly one leading v: version.VERSION already has one
+    (v0.1.2-a70692e-quartz), a bare "1.2.3" gets it; an empty version stays empty."""
+    bare = (version or "").strip()
+    if bare[:1] in ("v", "V"):
+        bare = bare[1:]
+    return f"v{bare}" if bare else ""
 
 
 def mission_lines(mission, detailed=False):

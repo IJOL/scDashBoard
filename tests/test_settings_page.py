@@ -227,7 +227,11 @@ def build_checks():
     check("one Section per settings section, in order", titles == TITLES, titles)
     check("page.sections names the five Sections", list(page.sections) == TITLES, list(page.sections))
     application = texts(page.sections["APPLICATION"])
-    check("APPLICATION shows the version", any("1.2.3" in t for t in application), application)
+    check("APPLICATION shows the version with one v", "scDashBoard v1.2.3" in application, application)
+    prefixed = SettingsPage(env.config, env.services, "v1.2.3", choose_folder=env._choose)
+    shown = texts(prefixed.sections["APPLICATION"])
+    check("a version that already starts with v gets no second one (version.VERSION does)",
+          "scDashBoard v1.2.3" in shown and not any("vv1.2.3" in t for t in shown), shown)
     check("APPLICATION says what the app reads (telemetry on this PC, the Game.log)",
           any("telemetry" in t.lower() and "Game.log" in t for t in application), application)
     check("APPLICATION says what it sends to the group, only while the group switch is on",

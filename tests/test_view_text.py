@@ -152,4 +152,15 @@ fraction = safe(slider_fraction, 83.0, 1308.0)
 back = safe(fraction_seconds, fraction, 1308.0) if isinstance(fraction, (int, float)) else fraction
 check("position -> fraction -> seconds gives the position back", close_to(back, 83.0), back)
 
+# One v in the version (2026-12-21, user: "en el título de la ventana se ve vv0.1.2").
+# version.VERSION already starts with v (v0.1.2-a70692e-quartz).
+try:
+    from helpers.ui.view_text import version_label
+except ImportError as exc:
+    check("version_label imports", False, f"{type(exc).__name__}: {exc}")
+else:
+    labels = [version_label(text) for text in ("v0.1.2-a70692e-quartz", "1.2.3", "V1.2.3", "")]
+    check("the version with exactly one leading v, an empty one stays empty",
+          labels == ["v0.1.2-a70692e-quartz", "v1.2.3", "v1.2.3", ""], labels)
+
 finish()

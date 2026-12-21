@@ -29,6 +29,7 @@ from ..core.paths import resource_dir
 from .captures_page import CapturesPage
 from .settings_page import SettingsPage
 from .status_page import StatusPage
+from .view_text import version_label
 
 log = logging.getLogger(__name__)
 
@@ -152,8 +153,9 @@ class MainWindow:
         return active[0] if active else "no game install"
 
     def _subtitle(self):
-        """v<version> · <install> · <where the player is: PU, AC, MENU>."""
-        parts = [f"v{self._version}", self._install]
+        """v<version> · <install> · <where the player is: PU, AC, MENU>; the
+        version gets one v, whether or not it already starts with one."""
+        parts = [version_label(self._version), self._install]
         short = mode_short(self.status.game_mode)
         if short:
             parts.append(short)
