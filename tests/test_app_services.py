@@ -292,14 +292,16 @@ class FakePart:
         self.start_error, self.stop_error = start_error, stop_error
         self.starts = 0
         self.stops = 0
+        self.leave_group = []  # the leave_group of each stop
 
     def start(self):
         self.starts += 1
         if self.start_error is not None:
             raise self.start_error
 
-    def stop(self, timeout=5.0):
+    def stop(self, timeout=5.0, leave_group=False):
         self.stops += 1
+        self.leave_group.append(leave_group)
         if self.stop_error is not None:
             raise self.stop_error
 
@@ -870,6 +872,32 @@ def review_fix_checks():
 
 
 section("final review fixes", review_fix_checks)
+
+
+# 14. Quitting leaves the group; switching it off does not (user decision 2026-12-22) ---------
+
+def leave_checks():
+    env = Env(ALL_ON)
+    s = env.services
+    attempt(s.start_configured)
+    realtime, gamelog = env.parts.last("realtime"), env.parts.last("gamelog")
+    attempt(s.close)
+    check("close() (the app quits) stops the group with leave_group",
+          realtime is not None and realtime.leave_group == [True], realtime and realtime.leave_group)
+    check("close() stops the other parts as before", gamelog is not None and gamelog.leave_group == [False],
+          gamelog and gamelog.leave_group)
+
+    env = Env(ALL_ON)
+    s = env.services
+    attempt(s.start_configured)
+    realtime = env.parts.last("realtime")
+    attempt(s.set_enabled, "realtime", False)
+    check("switching the group off keeps the group: no leave_group, a quick off and on stays in",
+          realtime is not None and realtime.leave_group == [False], realtime and realtime.leave_group)
+    attempt(s.close)
+
+
+section("quit leaves the group", leave_checks)
 
 for _bus in buses:
     _bus.stop()

@@ -847,6 +847,9 @@ class FakeGroupsApi:
             raise answer
         return answer
 
+    def leave(self, group_id, member):
+        self.calls.append(("leave", group_id, member))
+
 
 class NamingRealtime(FakeRealtime):
     """Records the channel names the session subscribes to."""
@@ -981,6 +984,19 @@ def group_checks():
     check("start() starts the membership at once and stop() stops it",
           ready and membership._stop.is_set() and api.calls[:1] == [("join", None, "", "a1b2c3d4e5f6", "Solo")],
           (ready, api.calls))
+    membership._thread.join(2.0)
+    check("a plain stop (the group switched off) leaves nothing", not [c for c in api.calls if c[0] == "leave"],
+          api.calls)
+
+    api = FakeGroupsApi(joins=["grp-g"])
+    env = group_bridge(stored={"id": "g", "name": "Bounty", "private": False, "password": ""}, api=api)
+    env.bridge._membership = None
+    env.bridge._run = lambda: None
+    env.bridge.start()
+    env.bridge._membership.ready.wait(2.0)
+    env.bridge.stop(leave_group=True)
+    check("stop(leave_group) (the app quits) leaves the group", [c for c in api.calls if c[0] == "leave"]
+          == [("leave", "g", "a1b2c3d4e5f6")], api.calls)
 
     private = {"id": "p", "name": "Night Ops", "private": True, "password": GROUP_PASSWORD}
     env = group_bridge(stored=private, api=FakeGroupsApi(joins=["grp-" + "ab" * 32]))

@@ -42,6 +42,7 @@ log = logging.getLogger(__name__)
 
 DEFAULT_GROUP_NAME = "Everyone"
 HEARTBEAT_S = 10.0
+LEAVE_WAIT_S = 2.0  # how long quitting waits for the LEAVE: the app must not hang
 NAME_MAX = 32
 PASSWORD_MIN = 6
 GROUP_KEY = "realtime.group"
@@ -314,6 +315,8 @@ class GroupMembership:
         self._joined = None
         self._stop = threading.Event()
         self._thread = None
+        self._leave = False  # quitting: leave the group once the last call is back
+        self._left = False
         self.ready = threading.Event()
         self.changed = threading.Event()
         self.off = False
@@ -423,7 +426,40 @@ class GroupMembership:
             if wait is None:
                 break
             self._stop.wait(wait)
+        if self._leave:
+            self._leave_now()
 
-    def stop(self):
-        """Stops at once: a call still out is let finish, its answer unused."""
+    def stop(self, leave=False):
+        """Stops at once: a call still out is let finish, its answer unused.
+
+        With leave (the app quits) the group is left too, so the last one
+        out deletes it at once. The LEAVE goes from the membership's own
+        thread after its last call is back, so nothing it sent can land
+        after it; stop waits up to LEAVE_WAIT_S for that. A call stuck on
+        the network gets no LEAVE: the 30 s rule and the JOIN's pruning
+        take over. A plain stop (the group switched off) leaves nothing, so
+        a quick off and on keeps the group."""
+        if leave:
+            self._leave = True
         self._stop.set()
+        if not leave:
+            return
+        thread = self._thread
+        if thread is not None and thread.is_alive():
+            thread.join(LEAVE_WAIT_S)
+            if thread.is_alive():
+                return
+        self._leave_now()  # never started, or its thread has ended: once only
+
+    def _leave_now(self):
+        with self._lock:
+            if self._left:
+                return
+            self._left = True
+            joined = self._joined
+        if self.off or joined is None or not joined.registered:
+            return
+        try:
+            self._api.leave(joined.group_id, member_id(self._config))
+        except GroupsError as exc:
+            log.warning("groups: could not leave the group: %s", exc.code)

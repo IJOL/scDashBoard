@@ -126,15 +126,17 @@ The user handed me the how ("no entiendo las opciones"); these were weighed:
   - create: name 1-32 characters after trimming, unique; a private group's
     password at least 6 characters; makes the group and puts the creator in
     it; returns the group, its channel and an owner token;
-  - join: checks a private group's password; puts the member in it and takes
-    the member out of any other group (one group at a time); returns the
-    channel;
+  - join: first drops the members silent for 30 s and the groups left
+    empty, as the list does, so a member coming back after a crash cannot
+    revive a dead group; checks a private group's password; puts the member
+    in it and takes the member out of any other group (one group at a time);
+    returns the channel;
   - heartbeat: renews a member already in the group (true), says false when
     the group is gone and nothing when the member is no longer in it (pruned
     or moved), and the app then joins again; it never adds a member, so a
     late heartbeat cannot pull a pilot back into a group they left;
-  - leave: takes the member out; deletes the group if it is now empty and not
-    permanent;
+  - leave: takes the member out (no group: Everyone); deletes the group if
+    it is now empty and not permanent;
   - delete: with the owner token, deletes a non-permanent group and its
     members.
 - **Channels.** A public group's channel comes from its id; a private
@@ -162,9 +164,12 @@ The user handed me the how ("no entiendo las opciones"); these were weighed:
   the switch is on and the bridge runs, since the heartbeat lives in the
   bridge. CREATE and JOIN switch the group on, like PASTE CONNECTION: they
   are deliberate player actions and the switch shows it. Switching the group
-  off (POWER, SETTINGS, the tray) or quitting stops the heartbeat, so after
-  about 30 s you are out and, if you were the last, the group goes; a quick
-  off and on keeps you in. Reading the list sends nothing of yours, so the
+  off (POWER, SETTINGS, the tray) stops the heartbeat, so after about 30 s
+  you are out and, if you were the last, the group goes; a quick off and on
+  keeps you in. Quitting leaves the group at once (user decision,
+  2026-12-22): the last one to quit deletes it. The LEAVE waits at most 2 s;
+  when it cannot reach the server the 30 s rule applies, and the JOIN's
+  pruning keeps the dead group from coming back. Reading the list sends nothing of yours, so the
   GROUPS tab lists the groups whenever a connection is configured, switch on
   or off; without a URL and key it says to use PASTE CONNECTION first.
 - **The GROUPS page** reads the list when shown and every 5 s while shown on

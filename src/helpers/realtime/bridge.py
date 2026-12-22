@@ -173,9 +173,12 @@ class RealtimeBridge:
         latest frame's, else the configured fallback."""
         return self._handle or self._handle_from_frame() or self._fallback_handle
 
-    def stop(self, timeout: float = 5.0):
+    def stop(self, timeout: float = 5.0, leave_group: bool = False):
+        """Stop the session and the membership. leave_group (the app quits)
+        also leaves the group, waiting a moment for the LEAVE; switching the
+        group off does not, so a quick off and on keeps the group."""
         if self._membership is not None:
-            self._membership.stop()  # at once: a call still out is let finish unused
+            self._membership.stop(leave=leave_group)  # a call still out is let finish unused
         self._stop.set()
         thread = self._thread
         if thread is not None:

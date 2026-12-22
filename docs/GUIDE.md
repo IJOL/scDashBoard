@@ -173,10 +173,12 @@ overlay and STATUS › GROUP show the pilots of your group. **Everyone** is the
 default group, the shared `realtime.channel`, and never goes away; apps
 older than groups keep meeting everyone who stays there.
 
-A group lives while somebody is in it: the last one out deletes it at once,
-and an app that crashed or lost the network counts as out after about 30 s
-without its 10 s heartbeat. Switching the group off or quitting does the
-same. Its creator can delete it with people in it, and they go back to
+A group lives while somebody is in it: the last one out deletes it at once.
+Quitting the app leaves your group, so the last one to quit deletes it.
+Switching the group off only stops the 10 s heartbeat: after about 30 s you
+count as out, and a quick off and on keeps you in. An app that crashed or
+lost the network also counts as out after about 30 s, and coming back later
+cannot revive a group that died meanwhile. Its creator can delete it with people in it, and they go back to
 Everyone at their next heartbeat. At start the app re-enters its last group
 when it still exists (it keeps a private group's password locally), else
 Everyone. The heartbeat runs on its own thread, so a dropped realtime
@@ -194,7 +196,8 @@ key. A private group's password is kept only as a bcrypt hash, and its
 realtime channel is a digest of the group's id and its password, which the
 server hands out only after the right password. The project's owner
 installs them once by running `tools\supabase_setup.py` again (it applies
-`supabase/migrations/20261222000000_groups.sql`); until then the app stays
+`supabase/migrations/20261222000000_groups.sql` and
+`20261222100000_groups_join_prunes.sql`); until then the app stays
 on the shared channel and GROUPS says groups are not installed yet.
 
 Roadmap: the rest of SCLogAnalyzer's functionality will be imported into

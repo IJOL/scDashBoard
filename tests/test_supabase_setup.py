@@ -356,6 +356,36 @@ check("the permanent group is Everyone",
       "'everyone'" in groups and "'everyone'" in _statement(groups, "insert into public.groups")
       and "permanent" in _statement(groups, "insert into public.groups"))
 
+# 8. a JOIN prunes first, and LEAVE reads no group as Everyone -----------------
+# User decision 2026-12-22: Quit leaves the group, and a JOIN first drops the
+# members silent for 30 s, so a member coming back never revives a dead group.
+
+PRUNE_SQL = MIGRATIONS / "20261222100000_groups_join_prunes.sql"
+check("a migration makes JOIN prune first", PRUNE_SQL.is_file())
+prune = PRUNE_SQL.read_text(encoding="utf-8").lower() if PRUNE_SQL.is_file() else ""
+join = _function_body(prune, "groups_join")
+lookup = join.find("select * into v_group")
+check("the JOIN drops members silent for 30 s, then empty groups, before it looks the group up",
+      bool(join) and "where gm.last_seen < now() - interval '30 seconds'" in join
+      and -1 < join.find("delete from public.group_members") < lookup
+      and -1 < join.find("delete from public.groups") < lookup
+      and "not g.permanent" in join[:lookup], join[:700])
+check("the JOIN keeps its checks and its channels",
+      all(part in join for part in ("'bad_member'", "'no_group'", "'wrong_password'", "extensions.crypt(",
+                                    "extensions.digest(", "public._groups_move(")))
+leave = _function_body(prune, "groups_leave")
+check("LEAVE with no group leaves Everyone, as JOIN and the heartbeat read it",
+      bool(leave) and "p_group is null" in leave and "g.permanent" in leave, leave[-500:])
+REPLACED = ("groups_join", "groups_leave")
+prune_grants = [line.strip() for line in prune.splitlines() if line.strip().startswith("grant ")]
+check("the replaced functions stay security definer, empty search_path, granted to the client roles only",
+      prune.count("create or replace function") == prune.count("security definer")
+      == prune.count("set search_path = ''") == len(REPLACED)
+      and all("from public" in _statement(prune, f"revoke execute on function public.{name}(") for name in REPLACED)
+      and all("to anon, authenticated" in _statement(prune, f"grant execute on function public.{name}(")
+              for name in REPLACED)
+      and "create table" not in prune and not any(TABLE_WORD.search(line) for line in prune_grants), prune_grants)
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

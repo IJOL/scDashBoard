@@ -145,9 +145,10 @@ class AppServices:
             return
         self._errors["telemetry"] = ""
 
-    def stop(self, part):
+    def stop(self, part, leave_group=False):
         """Stop one part exactly once; a stopped part is left alone. A stop
-        that raises leaves the message in last_error and raises nothing."""
+        that raises leaves the message in last_error and raises nothing.
+        leave_group (quitting only) makes the group part leave its group."""
         self._known(part)
         if part == "telemetry":
             if not self._service.is_running:
@@ -168,7 +169,10 @@ class AppServices:
             made = self._parts.pop(part, None)
         if made is not None:
             try:
-                made.stop()
+                if leave_group:
+                    made.stop(leave_group=True)
+                else:
+                    made.stop()
             except Exception as exc:
                 self._errors[part] = _message(exc)
 
@@ -201,14 +205,15 @@ class AppServices:
 
     def close(self):
         """The app is closing: stop every running part exactly once — even
-        when one stop raises — and leave no subscription behind. A second
-        close does nothing, and nothing raises."""
+        when one stop raises — and leave no subscription behind. The group
+        part leaves its group (the last one out deletes it). A second close
+        does nothing, and nothing raises."""
         if self._closed:
             return
         self._closed = True
         for part in PARTS:
             try:
-                self.stop(part)
+                self.stop(part, leave_group=(part == "realtime"))
             except Exception:  # a part that will not stop must not keep the others running
                 log.exception("stopping %s failed", part)
 

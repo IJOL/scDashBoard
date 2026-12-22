@@ -13,6 +13,8 @@ import io
 import json
 import re
 import sys
+import threading
+import time
 import urllib.error
 from pathlib import Path
 
@@ -322,15 +324,21 @@ def review_client_checks():
 
 
 class FakeGroupsApi:
-    """Scripted join and heartbeat answers (an exception is raised)."""
+    """Scripted join, heartbeat and leave answers (an exception is raised);
+    `block_join` is an Event the joins wait on, for a call still out."""
 
-    def __init__(self, joins=(), beats=()):
+    def __init__(self, joins=(), beats=(), leaves=(), block_join=None):
         self.joins = list(joins)
         self.beats = list(beats)
+        self.leaves = list(leaves)
+        self.block_join = block_join
         self.calls = []
+        self.leave_threads = []
 
     def join(self, group_id, password, member, handle):
         self.calls.append(("join", group_id, password, member, handle))
+        if self.block_join is not None:
+            self.block_join.wait(5.0)
         answer = self.joins.pop(0) if self.joins else None
         if isinstance(answer, Exception):
             raise answer
@@ -342,6 +350,13 @@ class FakeGroupsApi:
         if isinstance(answer, Exception):
             raise answer
         return answer
+
+    def leave(self, group_id, member):
+        self.calls.append(("leave", group_id, member))
+        self.leave_threads.append(threading.current_thread().name)
+        answer = self.leaves.pop(0) if self.leaves else None
+        if isinstance(answer, Exception):
+            raise answer
 
 
 def membership(api, stored=None, handle="Vexa"):
@@ -454,6 +469,92 @@ def membership_checks():
           api.calls)
 
 
+# -- quitting leaves the group (user decision 2026-12-22) ------------------------------
+
+def leaves(api):
+    return [c for c in api.calls if c[0] == "leave"]
+
+
+def quit_checks():
+    api = FakeGroupsApi(joins=["grp-g"])
+    keeper, _config, _ = membership(api, stored=dict(BOUNTY))
+    keeper.start()
+    keeper.ready.wait(2.0)
+    keeper.stop(leave=True)
+    check("stop(leave) leaves the group: its id and this PC's member, from the membership's own thread",
+          leaves(api) == [("leave", "g", "a1b2c3d4e5f6")] and api.leave_threads == ["group-membership"],
+          (api.calls, api.leave_threads))
+    check("and the LEAVE is the last call", api.calls[-1][0] == "leave", api.calls)
+
+    api = FakeGroupsApi(joins=[None])
+    keeper, _config, _ = membership(api)
+    keeper.start()
+    keeper.ready.wait(2.0)
+    keeper.stop(leave=True)
+    check("in Everyone, stop(leave) leaves Everyone (no group id)", leaves(api) == [("leave", None, "a1b2c3d4e5f6")],
+          api.calls)
+
+    api = FakeGroupsApi(joins=["grp-g"])
+    keeper, _config, _ = membership(api, stored=dict(BOUNTY))
+    keeper.start()
+    keeper.ready.wait(2.0)
+    thread = keeper._thread
+    keeper.stop()
+    thread.join(2.0)
+    check("a plain stop (the group switched off) leaves nothing", leaves(api) == [] and not thread.is_alive(),
+          api.calls)
+
+    api = FakeGroupsApi(joins=["grp-g"], leaves=[GroupsError("network")])
+    keeper, _config, _ = membership(api, stored=dict(BOUNTY))
+    keeper.start()
+    keeper.ready.wait(2.0)
+    raised = None
+    try:
+        keeper.stop(leave=True)
+    except Exception as exc:  # noqa: BLE001 - the check is that nothing escapes
+        raised = exc
+    check("a LEAVE the server refuses raises nothing", raised is None and len(leaves(api)) == 1, (raised, api.calls))
+
+    api = FakeGroupsApi(joins=[GroupsError("network")])
+    keeper, _config, _ = membership(api)
+    keeper.step()  # Everyone on the shared channel, not registered
+    keeper.stop(leave=True)
+    check("not registered anywhere: no LEAVE", leaves(api) == [], api.calls)
+
+    api = FakeGroupsApi(joins=[GroupsError("missing")])
+    keeper, _config, _ = membership(api)
+    keeper.step()
+    keeper.stop(leave=True)
+    check("groups not installed: no LEAVE", leaves(api) == [], api.calls)
+
+    api = FakeGroupsApi(joins=["grp-g"])
+    keeper, _config, _ = membership(api, stored=dict(BOUNTY))
+    keeper.step()  # never started: stopped from the caller's thread
+    keeper.stop(leave=True)
+    keeper.stop(leave=True)
+    check("a membership never started leaves from the caller, once", leaves(api) == [("leave", "g", "a1b2c3d4e5f6")],
+          api.calls)
+
+    gate = threading.Event()
+    api = FakeGroupsApi(joins=["grp-g"], block_join=gate)
+    keeper, _config, _ = membership(api, stored=dict(BOUNTY))
+    real_wait = groups.LEAVE_WAIT_S
+    groups.LEAVE_WAIT_S = 0.3
+    try:
+        keeper.start()
+        time.sleep(0.1)  # the join is out and stuck
+        began = time.monotonic()
+        keeper.stop(leave=True)
+        took = time.monotonic() - began
+    finally:
+        groups.LEAVE_WAIT_S = real_wait
+        gate.set()
+    keeper._thread.join(2.0)
+    check("a call stuck on the network: stop(leave) gives up after LEAVE_WAIT_S, no LEAVE racing it",
+          0.25 <= took < 1.0 and leaves(api) == [], (round(took, 2), api.calls))
+    check("LEAVE_WAIT_S is a few seconds at most: quitting must not hang", 0 < real_wait <= 3.0, real_wait)
+
+
 section("calls", call_checks)
 section("errors", error_checks)
 section("local", local_checks)
@@ -461,4 +562,5 @@ section("rules", rule_checks)
 section("schema", schema_checks)
 section("review fixes: client", review_client_checks)
 section("review fixes: membership", membership_checks)
+section("quit leaves the group", quit_checks)
 finish()
