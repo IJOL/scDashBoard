@@ -145,9 +145,10 @@ with wxhud, with three tabs:
 
 The window starts hidden in the tray at every start: only the overlay shows
 until the tray icon opens the window. ✕ hides the window to the tray again,
-and the first time a balloon says scDashBoard is still running. The tray icon's menu shows the window,
-switches the overlay, records and quits; a click on the icon shows the
-window. Minimize works as usual, and the window remembers where it was.
+and the first time a balloon says scDashBoard is still running. The tray
+icon's menu shows the window, switches the overlay, records and quits; a
+click on the icon shows the window. Minimize works as usual, and the window
+remembers where it was.
 
 Roadmap: the rest of SCLogAnalyzer's functionality will be imported into
 the new UI later.
@@ -312,9 +313,9 @@ over local values, and the last ones read are cached (`shared_cache` in
 `src/config.json`, written by the app) for offline starts.
 
 **App users never authenticate.** They only paste the project URL and the
-publishable key; with it they are the anonymous `anon` role, which can read
-`public.config` and join the realtime channel, and nothing else: no role a
-client can reach may write the table or run SQL.
+publishable key (PASTE CONNECTION); with it they are the anonymous `anon`
+role, which can read `public.config` and join the realtime channel, and
+nothing else: no role a client can reach may write the table or run SQL.
 
 The project owner prepares the project once, and changes a shared value by
 running the same script again (it needs Node.js 20+ for `npx`; it uses the
@@ -325,7 +326,9 @@ Supabase CLI pinned to 3.7.0 and installs nothing globally):
 It logs in to the CLI and links the repository if needed, applies
 `supabase/migrations` (the CLI shows its plan and asks to confirm), asks
 each shared value with its current one (Enter keeps it), runs the security
-advisors, and prints the URL and publishable key participants paste.
+advisors, and ends with two bare lines, the project URL then the publishable
+key, to post in the group's Discord as they are: participants copy the
+message and press PASTE CONNECTION.
 
 ## Releases
 

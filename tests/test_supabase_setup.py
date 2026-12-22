@@ -206,8 +206,17 @@ with tempfile.TemporaryDirectory() as tmp:
           not list((Path(tmp) / "full" / "supabase" / ".temp").glob("*.sql")))
     check("advisors check security",
           any(c.startswith("db advisors --remote --type security") for c in full_run.calls))
-    check("the end prints the URL and the publishable key",
-          "https://abcdefghijklmnopqrst.supabase.co" in output and "sb_publishable_abc" in output)
+    # the two lines participants copy from Discord into PASTE CONNECTION
+    lines = output.splitlines()
+    url = "https://abcdefghijklmnopqrst.supabase.co"
+    at = lines.index(url) if url in lines else -1
+    check("the end prints the URL alone on its line, the key alone on the next",
+          at > 0 and at + 1 < len(lines) and lines[at + 1] == "sb_publishable_abc", lines[-4:])
+    check("a line above them says to post them in the group's Discord",
+          at > 0 and lines[at - 1].startswith("Post these two lines in the group's Discord"), lines[-4:])
+    from helpers.realtime.connection import parse_connection
+    check("PASTE CONNECTION reads those two lines",
+          at > 0 and parse_connection("\n".join(lines[at - 1:at + 2])) == (url, "sb_publishable_abc"))
     check("no secret key ever printed", "eyJhbGciOiJIUzI1NiJ9" not in output)
 
     all_rows = [{"key": k, "value": json.dumps(v)} for k, v in DEFAULTS.items()]

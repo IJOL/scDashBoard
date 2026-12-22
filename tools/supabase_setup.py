@@ -15,8 +15,9 @@ setting must change. Every step is skipped when it is already done:
 5. shows each shared setting with its current value and asks for a new one
    (Enter keeps it), then writes the changes;
 6. runs the CLI's security advisors;
-7. prints the project URL and the publishable key that participants paste
-   into the app.
+7. prints two bare lines, the project URL then the publishable key, to post
+   in the group's Discord: participants copy the message and press PASTE
+   CONNECTION in the app.
 
 App users never authenticate: they only use the publishable key, as the
 anonymous ``anon`` role, which can read public.config and nothing else.
@@ -250,13 +251,16 @@ def main(runner=subprocess.run, ask=input, say=print, root=REPO_ROOT, which=shut
     run_cli(["db", "advisors", "--remote", "--type", "security", "--level", "warn"], runner, root=root)
 
     key = publishable_key(runner, root)
+    # Two bare lines, URL then key: participants copy the Discord message
+    # and the app's PASTE CONNECTION finds both in it.
     say("")
-    say("Participants paste these two values into the app's settings (no account, no login):")
-    say(f"  Project URL:     https://{ref}.supabase.co")
+    say("Post these two lines in the group's Discord, as they are (no account, no login):")
+    say(f"https://{ref}.supabase.co")
     if key:
-        say(f"  Publishable key: {key}")
+        say(key)
     else:
-        say("  Publishable key: copy it from the dashboard, Project Settings > API Keys (sb_publishable_...).")
+        say("Then add the publishable key on the next line: copy it from the dashboard, "
+            "Project Settings > API Keys (sb_publishable_...).")
     return 0
 
 
