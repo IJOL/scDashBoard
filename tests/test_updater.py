@@ -217,17 +217,22 @@ check("frozen: the check runs in the background and stays quiet when nothing is 
 
 import logging  # noqa: E402
 
+SECRET_CHANNEL = "grp-" + "cd" * 32  # a private group's channel (groups, 2026-12-22)
+
 with tempfile.TemporaryDirectory() as tmp:
     log_path = gui.configure_logging(True, Path(tmp))
     logging.getLogger("scdashboard.test").warning("hello from the frozen exe")
+    logging.getLogger("realtime._async.channel").info("channel realtime:%s leave", SECRET_CHANNEL)
     root = logging.getLogger()
     for handler in list(root.handlers):
         if getattr(handler, "baseFilename", None) == str(log_path):
             handler.close()
             root.removeHandler(handler)
+    written = log_path.read_text(encoding="utf-8")
     check("frozen: logs go to a file next to the exe",
-          log_path == Path(tmp) / "scDashBoard.log"
-          and "hello from the frozen exe" in log_path.read_text(encoding="utf-8"))
+          log_path == Path(tmp) / "scDashBoard.log" and "hello from the frozen exe" in written)
+    check("a private group's channel never reaches the log file",
+          SECRET_CHANNEL not in written and "grp-<private>" in written, written[-300:])
 
 notes = []
 code = gui.updater_entry(["u", "x", APP_EXE], Path("own.exe"), notify=lambda text, title: notes.append(text),

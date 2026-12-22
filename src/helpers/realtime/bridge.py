@@ -20,14 +20,15 @@ _archive/research/sclog-code-map.md §3) in this project's style:
 - Heartbeat (presence track + ping broadcast) and a peer-silence check
   that reconnects, as in the original design. Solo sessions (no peer has
   ever pinged) never trigger the reconnect: there is no one to miss.
-- Groups (2026-12-22): every session first joins the group this PC is in
-  (helpers.realtime.groups; none stored means Everyone) and subscribes to
-  the channel the server hands back, the shared ``channel`` for Everyone.
-  A membership heartbeat to the server every HEARTBEAT_S keeps the group
-  alive; a group that is gone (its creator deleted it, or it expired) sends
-  the bridge back to Everyone. A project without the groups functions keeps
-  the shared channel, as before groups existed. The test channel override
-  skips all of it.
+- Groups (2026-12-22): a GroupMembership (helpers.realtime.groups), started
+  with the bridge and stopped with it, keeps this PC in its group from its
+  own thread: it joins at once and beats every HEARTBEAT_S, whatever the
+  websocket, the first telemetry frame or the reconnect backoff are doing.
+  Each session waits for its channel (the shared ``channel`` for
+  Everyone) and moves when the group is gone (its creator deleted it, or
+  it expired). A project without the groups functions keeps the shared
+  channel, as before groups existed. The test channel override skips all
+  of it.
 
 Configuration (src/config.json.template, section ``realtime``):
 
@@ -53,15 +54,7 @@ from ..core.config_utils import ConfigManager
 from ..core.shared_config import refresh_shared
 from ..overlay.state import Tracker
 from ..services.capture import REPLAY_KEY
-from . import groups as groups_module
-from .groups import (
-    DEFAULT_GROUP_NAME,
-    GroupsError,
-    api_from_config,
-    current_group,
-    member_id,
-    set_current_group,
-)
+from .groups import DEFAULT_GROUP_NAME, GroupMembership, api_from_config
 from .payload import (
     is_publishable_key,
     merge_participants,
@@ -114,6 +107,7 @@ class RealtimeBridge:
         self._channel_override = (channel_override or "").strip() or None
         # config -> GroupsApi | None; None here means api_from_config.
         self._groups_api_factory = groups_api_factory
+        self._membership = None  # the GroupMembership while the bridge runs
         self._load_settings()
 
         self._stop = threading.Event()
@@ -158,10 +152,30 @@ class RealtimeBridge:
             return
         self._stop.clear()
         self._subscription = self._bus.subscribe(FRAME_CHANNEL, self._on_frame_message)
+        self._membership = self._make_membership()
+        if self._membership is not None:
+            self._membership.start()
         self._thread = threading.Thread(target=self._run, name="realtime-bridge", daemon=True)
         self._thread.start()
 
+    def _make_membership(self):
+        """The group membership for this run, or None: a test channel, or no
+        project configured for the groups (the shared channel then)."""
+        if self._channel_override:
+            return None
+        api = (self._groups_api_factory or api_from_config)(self._config)
+        if api is None:
+            return None
+        return GroupMembership(self._config, api, handle=self._current_handle, on_status=self._status)
+
+    def _current_handle(self):
+        """The name for the group's member row: the session's handle, else the
+        latest frame's, else the configured fallback."""
+        return self._handle or self._handle_from_frame() or self._fallback_handle
+
     def stop(self, timeout: float = 5.0):
+        if self._membership is not None:
+            self._membership.stop()  # at once: a call still out is let finish unused
         self._stop.set()
         thread = self._thread
         if thread is not None:
@@ -244,25 +258,21 @@ class RealtimeBridge:
         if handle is None:
             return False, False  # stopped while waiting
 
-        # The group: its channel, and the API that keeps its membership alive
-        # (None: no heartbeat this session).
-        api, group_id, group_name = None, None, DEFAULT_GROUP_NAME
-        if not self._channel_override:
-            api = (self._groups_api_factory or api_from_config)(self._config)
-        if api is not None:
-            try:
-                channel_name, group_id, group_name = await self._join_group(api, handle)
-            except GroupsError as exc:
-                if exc.code != "missing":
-                    log.warning("realtime: could not join the group: %s", exc.code)
-                    self._status("error", code=exc.code, details=str(exc))
-                    return True, False
-                log.info("realtime: groups are not installed on this project; the shared channel")
-                api = None
-            else:
-                if channel_name:
-                    self._channel_name = channel_name
-        member = member_id(self._config) if api is not None else ""
+        # The group's channel, from the membership (it joined on its own
+        # thread, already before any handle): wait until it has one.
+        membership = self._membership
+        group_name = DEFAULT_GROUP_NAME
+        if membership is not None:
+            while not membership.ready.is_set():
+                if self._stop.is_set():
+                    return False, False
+                await asyncio.sleep(0.1)
+            membership.changed.clear()
+            joined = membership.joined()
+            if joined is not None:
+                group_name = joined.name
+                if joined.channel:
+                    self._channel_name = joined.channel
 
         # Lazy import: the supabase package is heavy and must not run at
         # import time of the app. `connect` is a test seam: the tests drive
@@ -320,22 +330,13 @@ class RealtimeBridge:
             last_broadcast = 0.0
             last_heartbeat = 0.0
             last_check = 0.0
-            last_beat = time.monotonic()  # the join just renewed the membership
             while not self._stop.is_set():
                 now = time.monotonic()
 
-                if api is not None and now - last_beat >= groups_module.HEARTBEAT_S:
-                    last_beat = now
-                    try:
-                        alive = await asyncio.to_thread(api.heartbeat, group_id, member, self._handle)
-                    except GroupsError as exc:
-                        log.warning("realtime: group heartbeat failed: %s", exc.code)
-                    else:
-                        if not alive and group_id is not None:
-                            log.info("realtime: %s is gone; back to %s", group_name, DEFAULT_GROUP_NAME)
-                            set_current_group(self._config, None)
-                            self._status("group_gone", group=group_name)
-                            return True, True
+                if membership is not None and membership.changed.is_set():
+                    # the group is gone: the membership joined Everyone
+                    log.info("realtime: the group changed; moving channel")
+                    return True, True
 
                 if now - last_broadcast >= self._broadcast_interval:
                     envelope = self._own_envelope(now)
@@ -396,27 +397,6 @@ class RealtimeBridge:
                 pass
             self._channel = None
         return False, True
-
-    async def _join_group(self, api, handle):
-        """(channel or None, group id or None, group name): the stored group
-        joined again, or Everyone. A stored group that no longer exists or
-        whose password no longer opens it is forgotten (group_gone) and
-        Everyone is joined instead. Other GroupsErrors go to the caller."""
-        member = member_id(self._config)
-        group = current_group(self._config)
-        if group is not None:
-            try:
-                channel = await asyncio.to_thread(api.join, group.id, group.password, member, handle)
-                return channel, group.id, group.name
-            except GroupsError as exc:
-                if exc.code not in ("no_group", "wrong_password"):
-                    raise
-                log.info("realtime: could not re-enter %s (%s); back to %s",
-                         group.name, exc.code, DEFAULT_GROUP_NAME)
-                set_current_group(self._config, None)
-                self._status("group_gone", group=group.name)
-        channel = await asyncio.to_thread(api.join, None, "", member, handle)
-        return channel, None, DEFAULT_GROUP_NAME
 
     def _wire_channel(self, channel):
         """Register this bridge's presence and broadcast callbacks on `channel`

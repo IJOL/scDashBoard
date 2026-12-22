@@ -339,6 +339,19 @@ CODES = ("bad_name", "name_taken", "short_password", "bad_member", "too_many_gro
          "wrong_password", "not_owner", "permanent")
 check("every error code the client knows is raised", all(f"'{code}'" in groups for code in CODES),
       [code for code in CODES if f"'{code}'" not in groups])
+def _function_body(text, name):
+    """From `create or replace function public.<name>(` to the end of its body."""
+    at = text.find(f"create or replace function public.{name}(")
+    end = text.find("$$;", at)
+    return text[at:end] if at != -1 and end != -1 else ""
+
+
+# Final review: a heartbeat still on its way after a JOIN or CREATE must not
+# pull the member back into the old group, nor put anybody into a group.
+beat = _function_body(groups, "groups_heartbeat")
+check("the heartbeat only renews a member already in the group",
+      beat and "_groups_move" not in beat and "update public.group_members" in beat
+      and "insert into" not in beat and "return null" in beat, beat[-400:])
 check("the permanent group is Everyone",
       "'everyone'" in groups and "'everyone'" in _statement(groups, "insert into public.groups")
       and "permanent" in _statement(groups, "insert into public.groups"))

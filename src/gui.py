@@ -45,12 +45,18 @@ def configure_logging(frozen, log_dir):
     update check, a missing passphrase, errors in wx callbacks) would be
     lost. Returns the log file path when one is used.
     """
+    from helpers.realtime.groups import PrivateChannelFilter
+
     if not frozen:
         logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
+        for handler in logging.getLogger().handlers:
+            handler.addFilter(PrivateChannelFilter())  # realtime logs channel names at INFO
         return None
     path = Path(log_dir) / "scDashBoard.log"
     handler = logging.handlers.RotatingFileHandler(path, maxBytes=1_000_000, backupCount=2, encoding="utf-8")
     handler.setFormatter(logging.Formatter(LOG_FORMAT))
+    # a private group's channel never reaches the file (realtime logs topics at INFO)
+    handler.addFilter(PrivateChannelFilter())
     root = logging.getLogger()
     root.addHandler(handler)
     root.setLevel(logging.INFO)

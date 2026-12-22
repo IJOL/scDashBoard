@@ -146,7 +146,8 @@ class MainWindow:
         if self._quitted:
             return
         self.status.refresh()
-        self.groups.tick(visible=self.tabs.index == GROUPS_TAB)
+        on_screen = self.frame.IsShown() and not self.frame.IsIconized()  # the tray or the taskbar: no polling
+        self.groups.tick(visible=on_screen and self.tabs.index == GROUPS_TAB)
         self.captures_page.refresh()
         self.frame.chrome.set_status(self.status.chrome_state())
         self._ticks += 1

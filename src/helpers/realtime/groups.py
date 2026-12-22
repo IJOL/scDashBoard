@@ -13,15 +13,24 @@ not_owner, permanent) or the client's own (network, server, missing: the
 functions are not installed on the project, no_connection). Its text never
 holds the key, a password, an owner token or the URL.
 
-The group this PC is in, its password (to re-enter it at start) and the
-owner token of a group it created are kept in the hidden config key
-``realtime.group``; ``realtime.member_id`` is this install's random id, with
-which the server counts its pilots. Neither is ever shown.
+The group this PC is in and its password (to re-enter it at start) are kept
+in the hidden config key ``realtime.group``; the owner tokens of the groups
+it created, per group, in ``realtime.owned`` (switching groups keeps them);
+``realtime.member_id`` is this install's random id, with which the server
+counts its pilots. None of them is ever shown.
+
+GroupMembership keeps this PC in its group from its own thread, apart from
+the realtime websocket: it joins at once (the stored group, else Everyone)
+and beats every HEARTBEAT_S, so a group outlives a slow connection or a game
+that is not running. The realtime bridge only reads the channel it got.
 """
 
 import dataclasses
+import http.client
 import json
+import logging
 import re
+import threading
 import unicodedata
 import urllib.error
 import urllib.request
@@ -29,12 +38,19 @@ import uuid
 
 from .payload import resolve_supabase_url
 
+log = logging.getLogger(__name__)
+
 DEFAULT_GROUP_NAME = "Everyone"
 HEARTBEAT_S = 10.0
 NAME_MAX = 32
 PASSWORD_MIN = 6
 GROUP_KEY = "realtime.group"
 MEMBER_KEY = "realtime.member_id"
+OWNED_KEY = "realtime.owned"
+# A private group's channel is a digest of its id and its password: it must
+# never reach a log line (the realtime library logs topics at INFO).
+PRIVATE_CHANNEL = re.compile(r"grp-[0-9a-f]{64}")
+PRIVATE_SHOWN = "grp-<private>"
 RPC_PATH = "/rest/v1/rpc/"
 MEMBER_ID = re.compile(r"[0-9a-f-]{8,64}")
 
@@ -54,6 +70,7 @@ ERROR_TEXT = {
     "server": "the server refused the request",
     "missing": "groups are not installed on this project yet (its owner runs tools/supabase_setup.py)",
     "no_connection": "no connection yet: use PASTE CONNECTION in SETTINGS > GROUP (REALTIME)",
+    "public_password": "a public group takes no password: choose PRIVATE or clear it",
 }
 
 
@@ -82,7 +99,18 @@ class CurrentGroup:
     name: str
     private: bool
     password: str = ""
-    owner_token: str = ""
+
+
+@dataclasses.dataclass(frozen=True)
+class JoinedGroup:
+    """What the membership got: the group (None: Everyone), its name, its
+    channel (None: the shared realtime.channel), and whether the server has
+    this PC in it yet (Everyone is entered on the shared channel even while
+    the server cannot be reached)."""
+    group_id: str | None
+    name: str
+    channel: str | None
+    registered: bool = True
 
 
 class GroupsApi:
@@ -107,7 +135,8 @@ class GroupsApi:
                 raw = response.read()
         except urllib.error.HTTPError as exc:
             raise GroupsError(_code_of(exc)) from None
-        except (urllib.error.URLError, OSError):
+        except (urllib.error.URLError, OSError, http.client.HTTPException, ValueError):
+            # unreachable, a broken answer, or a URL urllib cannot use
             raise GroupsError("network") from None
         if not raw or not raw.strip():
             return None
@@ -141,9 +170,11 @@ class GroupsApi:
             raise GroupsError("server")
         return channel or None
 
-    def heartbeat(self, group_id, member: str, handle: str) -> bool:
+    def heartbeat(self, group_id, member: str, handle: str):
+        """True: renewed; False: the group is gone; None: the group is there
+        but this member is not in it (join again)."""
         alive = self._call("heartbeat", {"p_group": group_id, "p_member": member, "p_handle": handle})
-        if not isinstance(alive, bool):
+        if alive is not None and not isinstance(alive, bool):
             raise GroupsError("server")
         return alive
 
@@ -198,8 +229,7 @@ def current_group(config):
     group_id, name = stored.get("id"), stored.get("name")
     if not isinstance(group_id, str) or not group_id or not isinstance(name, str) or not name:
         return None
-    return CurrentGroup(group_id, name, bool(stored.get("private")), str(stored.get("password") or ""),
-                        str(stored.get("owner_token") or ""))
+    return CurrentGroup(group_id, name, bool(stored.get("private")), str(stored.get("password") or ""))
 
 
 def set_current_group(config, group) -> None:
@@ -207,12 +237,193 @@ def set_current_group(config, group) -> None:
     config.set(GROUP_KEY, dataclasses.asdict(group) if group is not None else None)
 
 
+def _owned(config) -> dict:
+    stored = config.get(OWNED_KEY, None)
+    if not isinstance(stored, dict):
+        return {}
+    return {str(k): str(v) for k, v in stored.items() if isinstance(k, str) and isinstance(v, str) and v}
+
+
+def owned_token(config, group_id) -> str:
+    """The owner token of a group this PC created, or ""."""
+    return _owned(config).get(str(group_id or ""), "")
+
+
+def remember_owned(config, group_id: str, token: str) -> None:
+    owned = _owned(config)
+    owned[group_id] = token
+    config.set(OWNED_KEY, owned)
+
+
+def forget_owned(config, keep) -> None:
+    """Drop the tokens of every group not in `keep` (ids still listed)."""
+    owned = _owned(config)
+    kept = {group_id: token for group_id, token in owned.items() if group_id in set(keep)}
+    if kept != owned:
+        config.set(OWNED_KEY, kept or None)
+
+
 def check_new_group(name: str, private: bool, password: str):
-    """The code the server would refuse a new group with, or None: instant
-    feedback before any network call."""
+    """The code a new group is refused with before any network call (the
+    server's own rules, and a password typed with PUBLIC chosen), or None."""
     name = (name or "").strip()
     if not 1 <= len(name) <= NAME_MAX or any(unicodedata.category(ch) == "Cc" for ch in name):
         return "bad_name"
     if private and len(password or "") < PASSWORD_MIN:
         return "short_password"
+    if not private and password:
+        return "public_password"
     return None
+
+
+class PrivateChannelFilter(logging.Filter):
+    """Masks a private group's channel in every log record: it is a digest of
+    the group's id and its password, and anyone with the key could listen
+    with it or guess the password from it."""
+
+    def filter(self, record):
+        try:
+            message = record.getMessage()
+        except Exception:  # noqa: BLE001 - a broken record is left to logging
+            return True
+        if PRIVATE_CHANNEL.search(message):
+            record.msg = PRIVATE_CHANNEL.sub(PRIVATE_SHOWN, message)
+            record.args = None
+        return True
+
+
+class GroupMembership:
+    """Keeps this PC in its group from a thread of its own.
+
+    step() is one round: join when not in a group yet (the stored group,
+    else Everyone), else a heartbeat. A stored group that is gone or no
+    longer opens is forgotten (only if it is still the stored one) and
+    Everyone is joined; `changed` then tells the bridge to move channel.
+    `ready` is set once there is a channel to use: a joined group, Everyone
+    on the shared channel while the server cannot be reached, or the shared
+    channel for good when the functions are missing (`off`).
+    `on_status(state, **details)` publishes group_gone and errors; no
+    password, token or channel goes in them or in the log."""
+
+    def __init__(self, config, api, handle=lambda: "", on_status=lambda state, **details: None):
+        self._config = config
+        self._api = api
+        self._handle = handle
+        self._on_status = on_status
+        self._lock = threading.Lock()
+        self._joined = None
+        self._stop = threading.Event()
+        self._thread = None
+        self.ready = threading.Event()
+        self.changed = threading.Event()
+        self.off = False
+
+    def joined(self):
+        with self._lock:
+            return self._joined
+
+    def _set(self, joined):
+        with self._lock:
+            before, self._joined = self._joined, joined
+        if self.ready.is_set() and before is not None and before.channel != joined.channel:
+            self.changed.set()
+        self.ready.set()
+
+    def step(self):
+        """One round; the seconds to wait before the next, None to stop."""
+        if self._stop.is_set() or self.off:
+            return None
+        joined = self.joined()
+        if joined is None or not joined.registered:
+            return self._join()
+        return self._beat(joined)
+
+    def _join(self):
+        member, handle = member_id(self._config), self._handle() or ""
+        stored = current_group(self._config)
+        if stored is not None:
+            try:
+                channel = self._api.join(stored.id, stored.password, member, handle)
+            except GroupsError as exc:
+                if self._stop.is_set():
+                    return None
+                if exc.code == "missing":
+                    return self._go_off()
+                if exc.code not in ("no_group", "wrong_password"):
+                    log.warning("groups: could not join the group: %s", exc.code)
+                    self._on_status("error", code=exc.code, details=str(exc))
+                    return HEARTBEAT_S
+                self._forget(stored)
+            else:
+                if self._stop.is_set():
+                    return None
+                self._set(JoinedGroup(stored.id, stored.name, channel))
+                return HEARTBEAT_S
+        try:
+            channel = self._api.join(None, "", member, handle)
+        except GroupsError as exc:
+            if self._stop.is_set():
+                return None
+            if exc.code == "missing":
+                return self._go_off()
+            # Everyone's channel is known here: use it, register later
+            log.warning("groups: could not join %s: %s", DEFAULT_GROUP_NAME, exc.code)
+            self._set(JoinedGroup(None, DEFAULT_GROUP_NAME, None, registered=False))
+            return HEARTBEAT_S
+        if self._stop.is_set():
+            return None
+        self._set(JoinedGroup(None, DEFAULT_GROUP_NAME, channel))
+        return HEARTBEAT_S
+
+    def _beat(self, joined):
+        try:
+            alive = self._api.heartbeat(joined.group_id, member_id(self._config), self._handle() or "")
+        except GroupsError as exc:
+            log.warning("groups: heartbeat failed: %s", exc.code)
+            return HEARTBEAT_S
+        if self._stop.is_set():
+            return None
+        if alive is None:  # pruned or moved meanwhile: join again
+            with self._lock:
+                self._joined = dataclasses.replace(joined, registered=False)
+            return self._join()
+        if alive is False and joined.group_id is not None:
+            stored = current_group(self._config)
+            if stored is not None and stored.id == joined.group_id:
+                self._forget(stored)
+            with self._lock:
+                self._joined = dataclasses.replace(joined, registered=False)
+            return self._join()
+        return HEARTBEAT_S
+
+    def _forget(self, stored):
+        log.info("groups: %s is gone; back to %s", stored.name, DEFAULT_GROUP_NAME)
+        set_current_group(self._config, None)
+        self._on_status("group_gone", group=stored.name)
+
+    def _go_off(self):
+        log.info("groups: not installed on this project; the shared channel")
+        self.off = True
+        self.ready.set()
+        return None
+
+    def start(self):
+        if self._thread is not None:
+            return
+        self._thread = threading.Thread(target=self._run, name="group-membership", daemon=True)
+        self._thread.start()
+
+    def _run(self):
+        while not self._stop.is_set():
+            try:
+                wait = self.step()
+            except Exception:  # a bug of ours must not end the membership
+                log.exception("groups: a membership round failed")
+                wait = HEARTBEAT_S
+            if wait is None:
+                break
+            self._stop.wait(wait)
+
+    def stop(self):
+        """Stops at once: a call still out is let finish, its answer unused."""
+        self._stop.set()

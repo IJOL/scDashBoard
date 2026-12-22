@@ -35,7 +35,8 @@
     "heartbeat_interval_s": 30,
     "stale_after_s": 120,
     "group": null,
-    "member_id": ""
+    "member_id": "",
+    "owned": null
   },
   "ui": {
     "window": null

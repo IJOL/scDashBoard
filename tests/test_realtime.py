@@ -872,23 +872,30 @@ group_log_handler = GroupLogs(logging.DEBUG)
 logging.getLogger().addHandler(group_log_handler)
 
 
-def group_session(stored=None, api=None, beat_s=None, stop_after=0.6, override=None, factory=None):
-    """One _session with a fake groups API; returns what it did."""
+def group_bridge(stored=None, api=None, override=None, with_frame=True):
+    """A bridge on a fake groups API, its membership made but not started."""
     values = {"realtime.supabase_key": "x", "realtime.supabase_url": "https://abc.supabase.co",
-              "realtime.channel": "scdashboard", "realtime.member_id": "a1b2c3d4e5f6", "realtime.group": stored}
+              "realtime.channel": "scdashboard", "realtime.member_id": "a1b2c3d4e5f6", "realtime.group": stored,
+              "realtime.username": "Fallback"}
     config = GroupsConfig(values)
-    statuses, names = [], []
-    made = []
+    statuses, made = [], []
 
-    def default_factory(cfg):
+    def factory(cfg):
         made.append(cfg)
         return api
 
-    bridge = RealtimeBridge(StatusBus(statuses), config, channel_override=override,
-                            groups_api_factory=factory or default_factory)
-    solo = frame()
-    solo["actor"]["state"]["player_name"] = "Solo"
-    bridge._frame = solo
+    bridge = RealtimeBridge(StatusBus(statuses), config, channel_override=override, groups_api_factory=factory)
+    if with_frame:
+        solo = frame()
+        solo["actor"]["state"]["player_name"] = "Solo"
+        bridge._frame = solo
+    bridge._membership = bridge._make_membership()
+    return types.SimpleNamespace(bridge=bridge, config=config, statuses=statuses, made=made)
+
+
+def run_session(env, stop_after=0.6, during=None):
+    """One _session of `env.bridge`; `during(env)` runs 0.3 s in."""
+    names = []
 
     async def naming_connect(_url, _key):
         task = asyncio.get_running_loop().create_future()  # a live receive loop
@@ -896,80 +903,91 @@ def group_session(stored=None, api=None, beat_s=None, stop_after=0.6, override=N
         client.realtime = NamingRealtime(task, names)
         return client
 
-    stopper = threading.Timer(stop_after, bridge._stop.set)
+    stopper = threading.Timer(stop_after, env.bridge._stop.set)
     stopper.start()
-    real_refresh, real_beat = bridge_module.refresh_shared, groups_module.HEARTBEAT_S
+    poke = threading.Timer(0.3, lambda: during(env)) if during else None
+    if poke:
+        poke.start()
+    real_refresh = bridge_module.refresh_shared
     bridge_module.refresh_shared = lambda _config: "defaults"
-    if beat_s is not None:
-        groups_module.HEARTBEAT_S = beat_s
     try:
-        result = asyncio.run(bridge._session(connect=naming_connect))
+        result = asyncio.run(env.bridge._session(connect=naming_connect))
     finally:
         stopper.cancel()
+        if poke:
+            poke.cancel()
         bridge_module.refresh_shared = real_refresh
-        groups_module.HEARTBEAT_S = real_beat
-    connected = [s for s in statuses if s.get("state") == "connected"]
-    return types.SimpleNamespace(result=result, statuses=statuses, names=names, config=config,
-                                 connected=connected[-1] if connected else {}, made=made)
+    connected = [s for s in env.statuses if s.get("state") == "connected"]
+    return types.SimpleNamespace(result=result, names=names, connected=connected[-1] if connected else {})
 
 
 def group_checks():
-    public = {"id": "g", "name": "Bounty", "private": False, "password": "", "owner_token": ""}
-    run = group_session(stored=public, api=FakeGroupsApi(joins=["grp-g"]))
-    check("a stored public group: joined, its channel subscribed",
+    public = {"id": "g", "name": "Bounty", "private": False, "password": ""}
+    env = group_bridge(stored=public, api=FakeGroupsApi(joins=["grp-g"]))
+    env.bridge._membership.step()
+    run = run_session(env)
+    check("a stored public group: its channel subscribed, its name told",
           run.names == ["grp-g"] and run.connected.get("group") == "Bounty", (run.names, run.connected))
 
-    api = FakeGroupsApi(joins=[None])
-    run = group_session(api=api)
+    env = group_bridge(api=FakeGroupsApi(joins=[None]))
+    env.bridge._membership.step()
+    run = run_session(env)
     check("no stored group: Everyone on the shared channel",
-          run.names == ["scdashboard"] and run.connected.get("group") == "Everyone"
-          and api.calls[0] == ("join", None, "", "a1b2c3d4e5f6", "Solo"), (run.names, api.calls[:1]))
-
-    api = FakeGroupsApi(joins=[GroupsError("missing")])
-    run = group_session(stored=public, api=api, beat_s=0.01)
-    check("missing functions keep the shared channel",
-          run.names == ["scdashboard"] and run.connected.get("group") == "Everyone"
-          and [c[0] for c in api.calls] == ["join"], (run.names, api.calls))
-
-    private = {"id": "p", "name": "Night Ops", "private": True, "password": GROUP_PASSWORD,
-               "owner_token": GROUP_TOKEN}
-    api = FakeGroupsApi(joins=[GroupsError("wrong_password"), None])
-    run = group_session(stored=private, api=api)
-    check("a failed start-up join clears the group",
-          run.config.get("realtime.group") is None
-          and {"state": "group_gone", "group": "Night Ops"} in run.statuses
-          and run.names == ["scdashboard"] and api.calls[1][:3] == ("join", None, ""),
-          (run.config.get("realtime.group"), run.statuses, run.names, api.calls))
-
-    api = FakeGroupsApi(joins=["grp-g"], beats=[False])
-    run = group_session(stored=public, api=api, beat_s=0.01, stop_after=3.0)
-    check("heartbeat false falls back to the default group",
-          run.result == (True, True) and run.config.get("realtime.group") is None
-          and {"state": "group_gone", "group": "Bounty"} in run.statuses, (run.result, run.statuses))
-
-    api = FakeGroupsApi(joins=["grp-g"], beats=[GroupsError("network"), True, True, True])
-    run = group_session(stored=public, api=api, beat_s=0.01)
-    beats = [c for c in api.calls if c[0] == "heartbeat"]
-    check("a heartbeat error is not fatal",
-          run.result == (False, True) and len(beats) >= 2
-          and not any(s.get("state") == "group_gone" for s in run.statuses), (run.result, len(beats)))
-    check("the heartbeat names the group, this PC and the handle",
-          beats and beats[0][1:] == ("g", "a1b2c3d4e5f6", "Solo"), beats[:1])
-
-    api = FakeGroupsApi(joins=[GroupsError("network")])
-    run = group_session(stored=public, api=api)
-    check("a join that cannot reach the server retries later",
-          run.result == (True, False) and run.names == []
-          and any(s.get("state") == "error" and s.get("code") == "network" for s in run.statuses),
-          (run.result, run.statuses))
-
-    run = group_session(api=FakeGroupsApi(joins=["grp-g"]), override="scdashboard-test")
-    check("the test channel skips groups", run.made == [] and run.names == ["scdashboard-test"],
-          (run.made, run.names))
-
-    run = group_session(api=None)
-    check("no connection for groups: Everyone on the shared channel",
           run.names == ["scdashboard"] and run.connected.get("group") == "Everyone", (run.names, run.connected))
+
+    env = group_bridge(stored=public, api=FakeGroupsApi(joins=[GroupsError("missing")]))
+    env.bridge._membership.step()
+    run = run_session(env)
+    check("missing functions keep the shared channel",
+          run.names == ["scdashboard"] and run.connected.get("group") == "Everyone", (run.names, run.connected))
+
+    env = group_bridge(stored=public, api=FakeGroupsApi(joins=[GroupsError("network")]))
+    env.bridge._membership.step()
+    run = run_session(env, stop_after=0.5)
+    check("the session waits for its group's channel, and a stop ends the wait",
+          run.result == (False, False) and run.names == [], (run.result, run.names))
+
+    env = group_bridge(stored=public, api=FakeGroupsApi(joins=["grp-g"]))
+    env.bridge._membership.step()
+    run = run_session(env, stop_after=3.0, during=lambda e: e.bridge._membership.changed.set())
+    check("a group that is gone moves the session to the new channel",
+          run.result == (True, True) and run.names == ["grp-g"], (run.result, run.names))
+
+    api = FakeGroupsApi(joins=[None])
+    env = group_bridge(api=api, with_frame=False)
+    env.bridge._membership.step()
+    check("membership joins before any telemetry handle, with the fallback name (no 60 s wait)",
+          api.calls == [("join", None, "", "a1b2c3d4e5f6", "Fallback")], api.calls)
+
+    env = group_bridge(api=FakeGroupsApi(joins=["grp-g"]), override="scdashboard-test")
+    run = run_session(env)
+    check("the test channel skips groups", env.made == [] and env.bridge._membership is None
+          and run.names == ["scdashboard-test"], (env.made, run.names))
+
+    env = group_bridge(api=None)
+    run = run_session(env)
+    check("no connection for groups: Everyone on the shared channel",
+          env.bridge._membership is None and run.names == ["scdashboard"]
+          and run.connected.get("group") == "Everyone", (run.names, run.connected))
+
+    api = FakeGroupsApi(joins=[None])
+    env = group_bridge(api=api)
+    env.bridge._membership = None
+    env.bridge._run = lambda: None  # no session: only the membership's lifetime
+    env.bridge.start()
+    ready = env.bridge._membership is not None and env.bridge._membership.ready.wait(2.0)
+    membership = env.bridge._membership
+    env.bridge.stop()
+    check("start() starts the membership at once and stop() stops it",
+          ready and membership._stop.is_set() and api.calls[:1] == [("join", None, "", "a1b2c3d4e5f6", "Solo")],
+          (ready, api.calls))
+
+    private = {"id": "p", "name": "Night Ops", "private": True, "password": GROUP_PASSWORD}
+    env = group_bridge(stored=private, api=FakeGroupsApi(joins=["grp-" + "ab" * 32]))
+    env.bridge._membership.step()
+    run = run_session(env)
+    check("no group password in any status",
+          not any(GROUP_PASSWORD in repr(s) for s in env.statuses), env.statuses)
 
 
 group_checks()

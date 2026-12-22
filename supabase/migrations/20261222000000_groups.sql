@@ -198,7 +198,11 @@ revoke execute on function public.groups_join(uuid, text, text, text) from publi
 grant execute on function public.groups_join(uuid, text, text, text) to anon, authenticated;
 
 
--- Still here (null: Everyone). False when the group no longer exists.
+-- Still here (null: Everyone). True: renewed; false: the group no longer
+-- exists; null: the group exists but this member is not in it (it was
+-- pruned, or it moved elsewhere): the app joins again, with the password a
+-- private group needs. It only renews, never moves a member: a heartbeat
+-- still on its way after a JOIN must not pull the member back.
 create or replace function public.groups_heartbeat(p_group uuid, p_member text, p_handle text)
 returns boolean
 language plpgsql
@@ -220,7 +224,12 @@ begin
   if v_id is null then
     return false;
   end if;
-  perform public._groups_move(v_id, p_member, p_handle);
+  update public.group_members gm
+     set last_seen = now(), handle = left(btrim(coalesce(p_handle, '')), 32)
+   where gm.group_id = v_id and gm.member = p_member;
+  if not found then
+    return null;
+  end if;
   return true;
 end;
 $$;

@@ -179,10 +179,16 @@ class Runner:
             work, done = self.held.pop(0)
             done(work())
 
+    def run_one(self, index):
+        """Land one held call out of order (an answer that overtakes another)."""
+        work, done = self.held.pop(index)
+        done(work())
+
 
 class Env:
-    def __init__(self, api=None, group=None, running=(), no_api=False):
+    def __init__(self, api=None, group=None, running=(), no_api=False, owned=None):
         self.config = FakeConfig(group)
+        self.config.values["realtime"]["owned"] = owned
         self.services = FakeServices(running)
         self.api = api if api is not None else FakeApi()
         self.runner = Runner()
@@ -262,8 +268,8 @@ def join_checks():
     env.press(env.page.rows["g2"].join)
     check("join a public group: the call", ("join", "g2", "", MEMBER, "Vexa") in env.api.calls, env.api.calls)
     check("join a public group: it becomes yours",
-          env.config.get("realtime.group") == {"id": "g2", "name": "Mining Pyro", "private": False, "password": "",
-                                               "owner_token": ""}, env.config.get("realtime.group"))
+          env.config.get("realtime.group") == {"id": "g2", "name": "Mining Pyro", "private": False, "password": ""},
+          env.config.get("realtime.group"))
     check("join a public group: the group switch goes on", env.services.calls == [("set_enabled", "realtime", True)],
           env.services.calls)
     check("join a public group: the list is read again", env.lists() == 2, env.lists())
@@ -294,16 +300,18 @@ def join_checks():
 
 
 def create_checks():
-    env = Env()
+    bounty = GroupInfo("g9", "Bounty", True, False, 1)
+    env = Env(api=FakeApi(lists=[[EVERYONE, MINING, NIGHT], [EVERYONE, MINING, NIGHT, bounty]]))
     env.page.show()
     env.type_into(env.page.new_name, "Bounty")
     env.page.new_kind.set_index(1)
     env.type_into(env.page.new_password, PASSWORD)
     env.press(env.page.create_button)
     check("create: the call", ("create", "Bounty", True, PASSWORD, MEMBER, "Vexa") in env.api.calls, env.api.calls)
-    check("create: stored with its password and owner token",
-          env.config.get("realtime.group") == {"id": "g9", "name": "Bounty", "private": True, "password": PASSWORD,
-                                               "owner_token": TOKEN})
+    check("create: stored with its password; the owner token kept apart, per group",
+          env.config.get("realtime.group") == {"id": "g9", "name": "Bounty", "private": True, "password": PASSWORD}
+          and env.config.get("realtime.owned") == {"g9": TOKEN},
+          (env.config.get("realtime.group"), env.config.get("realtime.owned")))
     check("create: the group switch goes on", env.services.calls == [("set_enabled", "realtime", True)],
           env.services.calls)
     check("create: the form is cleared",
@@ -335,7 +343,7 @@ def create_checks():
 
 
 def leave_delete_checks():
-    mine = {"id": "g9", "name": "Bounty", "private": True, "password": PASSWORD, "owner_token": TOKEN}
+    mine = {"id": "g9", "name": "Bounty", "private": True, "password": PASSWORD}
     lists = [[EVERYONE, MINING, GroupInfo("g9", "Bounty", True, False, 2)]]
     env = Env(api=FakeApi(lists=lists), group=dict(mine), running=("realtime",))
     env.page.show()
@@ -345,7 +353,7 @@ def leave_delete_checks():
           env.config.get("realtime.group") is None
           and env.services.calls == [("stop", "realtime"), ("start", "realtime")], env.services.calls)
 
-    env = Env(api=FakeApi(lists=lists), group=dict(mine), running=("realtime",))
+    env = Env(api=FakeApi(lists=lists), group=dict(mine), running=("realtime",), owned={"g9": TOKEN})
     env.page.show()
     env.press(env.page.delete_button)
     check("DELETE: the call with the owner token", ("delete", "g9", TOKEN) in env.api.calls, env.api.calls)
@@ -353,8 +361,7 @@ def leave_delete_checks():
           env.config.get("realtime.group") is None
           and env.services.calls == [("stop", "realtime"), ("start", "realtime")], env.services.calls)
 
-    joined = dict(mine, owner_token="")
-    env = Env(api=FakeApi(lists=lists), group=joined)
+    env = Env(api=FakeApi(lists=lists), group=dict(mine))
     env.page.show()
     check("a group you joined but did not create: LEAVE, no DELETE",
           env.page.leave_button.visible and not env.page.delete_button.visible)
@@ -419,9 +426,9 @@ def secret_checks():
     root.addHandler(grab)
     root.setLevel(logging.DEBUG)
     try:
-        mine = {"id": "g9", "name": "Bounty", "private": True, "password": PASSWORD, "owner_token": TOKEN}
+        mine = {"id": "g9", "name": "Bounty", "private": True, "password": PASSWORD}
         env = Env(api=FakeApi(lists=[[EVERYONE, GroupInfo("g9", "Bounty", True, False, 2)]],
-                              delete=[GroupsError("network")]), group=mine)
+                              delete=[GroupsError("network")]), group=mine, owned={"g9": TOKEN})
         env.page.show()
         env.press(env.page.delete_button)
         texts = [node.text for node in walk(env.page.widget)
@@ -434,6 +441,68 @@ def secret_checks():
     check("a failed delete says why", "Not deleted: the server cannot be reached" in texts, texts)
 
 
+def review_checks():
+    """The final review's findings on this page (2026-12-22)."""
+    # M1: the way back to Everyone is its row's JOIN: it stores no group
+    env = Env(api=FakeApi(lists=[[EVERYONE, MINING, GroupInfo("g9", "Bounty", True, False, 2)]]),
+              group={"id": "g9", "name": "Bounty", "private": True, "password": PASSWORD})
+    env.page.show()
+    env.press(env.page.rows["e"].join)
+    check("JOIN on Everyone stores no group: Everyone is the default",
+          env.config.get("realtime.group") is None, env.config.get("realtime.group"))
+    env.page.show()
+    check("back in Everyone: no LEAVE", not env.page.leave_button.visible
+          and env.page.current_name.text == "Everyone", env.page.current_name.text)
+
+    # I5: the creator keeps DELETE after hopping away and back
+    lists = [[EVERYONE, GroupInfo("g9", "Bounty", False, False, 2)]]
+    env = Env(api=FakeApi(lists=lists), owned={"g9": TOKEN})
+    env.page.show()
+    env.press(env.page.rows["g9"].join)
+    env.page.show()
+    check("a creator who comes back keeps DELETE", env.page.delete_button.visible
+          and env.config.get("realtime.owned") == {"g9": TOKEN}, env.config.get("realtime.owned"))
+    gone = Env(api=FakeApi(lists=[[EVERYONE]]), owned={"g9": TOKEN, "gX": "other"})
+    gone.page.show()
+    check("tokens of groups no longer listed are dropped", not gone.config.get("realtime.owned"),
+          gone.config.get("realtime.owned"))
+
+    # a list sent before a CREATE that lands after it must not drop the new token
+    env = Env()
+    env.page.show()
+    env.runner.hold = True
+    env.now[0] += 5
+    env.page.tick(visible=True)  # a list goes out (held)
+    env.type_into(env.page.new_name, "Bounty")
+    env.press(env.page.create_button)  # the create goes out (held)
+    env.runner.run_one(1)  # the create lands first...
+    env.runner.run_one(0)  # ...then the older list, without the new group
+    check("an older list landing after a CREATE keeps the new owner token",
+          env.config.get("realtime.owned") == {"g9": TOKEN}, env.config.get("realtime.owned"))
+    env.runner.run()
+
+    # M7: a password typed with PUBLIC chosen is refused, never silently dropped
+    env = Env()
+    env.page.show()
+    env.type_into(env.page.new_name, "Bounty")
+    env.type_into(env.page.new_password, PASSWORD)
+    env.press(env.page.create_button)
+    check("a password with PUBLIC chosen: refused before the network",
+          shown(env.page.create_error) == "Not created: a public group takes no password: choose PRIVATE or clear it"
+          and not any(c[0] == "create" for c in env.api.calls), shown(env.page.create_error))
+
+    # I4: no flicker on a project without the groups functions
+    env = Env(api=FakeApi(lists=[GroupsError("missing")]))
+    env.page.show()
+    env.runner.hold = True
+    env.now[0] += 5
+    env.page.tick(visible=True)
+    check("missing functions: the sections stay hidden while the next list is out",
+          not env.page.your_section.visible and not env.page.all_section.visible
+          and not env.page.new_section.visible and env.runner.held)
+    env.runner.run()
+
+
 section("connection", connection_checks)
 section("list", list_checks)
 section("join", join_checks)
@@ -442,4 +511,5 @@ section("leave and delete", leave_delete_checks)
 section("one at a time", busy_checks)
 section("refresh", refresh_checks)
 section("secrets", secret_checks)
+section("review fixes", review_checks)
 finish()

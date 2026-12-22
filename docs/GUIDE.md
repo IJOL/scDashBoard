@@ -179,8 +179,12 @@ without its 10 s heartbeat. Switching the group off or quitting does the
 same. Its creator can delete it with people in it, and they go back to
 Everyone at their next heartbeat. At start the app re-enters its last group
 when it still exists (it keeps a private group's password locally), else
-Everyone. The list is read when the tab is shown and every 5 s while it
-stays shown; every server call runs off the window's thread.
+Everyone. The heartbeat runs on its own thread, so a dropped realtime
+connection does not take you out of your group. The list is read when the
+tab is shown and every 5 s while it stays on screen (not while the window
+waits in the tray or is minimised); every server call runs off the window's
+thread. DELETE stays on a group you created even after you switch away from
+it, and a private group's channel is masked as `grp-<private>` in the log.
 
 The groups live in the project's database (`public.groups` and
 `public.group_members`), out of the clients' reach: the app only calls six

@@ -49,8 +49,8 @@ try:
     from helpers.realtime import groups  # noqa: E402
     from helpers.realtime.groups import (  # noqa: E402
         DEFAULT_GROUP_NAME, ERROR_TEXT, HEARTBEAT_S, NAME_MAX, PASSWORD_MIN, CurrentGroup, GroupInfo,
-        GroupsApi, GroupsError, api_from_config, check_new_group, current_group, member_id,
-        set_current_group,
+        GroupMembership, GroupsApi, GroupsError, PrivateChannelFilter, api_from_config, check_new_group,
+        current_group, forget_owned, member_id, owned_token, remember_owned, set_current_group,
     )
 except ImportError as exc:
     check("helpers.realtime.groups imports", False, f"{type(exc).__name__}: {exc}")
@@ -247,7 +247,7 @@ def local_checks():
           and config.sets == [("realtime.member_id", first)], (first, config.sets))
 
     config = FakeConfig()
-    mine = CurrentGroup("g", "Bounty", True, PASSWORD, TOKEN)
+    mine = CurrentGroup("g", "Bounty", True, PASSWORD)
     set_current_group(config, mine)
     check("current group round trip", current_group(config) == mine and len(config.sets) == 1,
           (current_group(config), config.sets))
@@ -271,11 +271,187 @@ def rule_checks():
 def schema_checks():
     from helpers.ui.settings_schema import SCHEMA
     template = json.loads((ROOT / "src" / "config.json.template").read_text(encoding="utf-8"))
-    check("the two keys are in the template",
+    check("the three keys are in the template",
           "group" in template["realtime"] and template["realtime"]["group"] is None
-          and template["realtime"].get("member_id") == "", template["realtime"])
-    check("the two keys are hidden in SETTINGS",
-          SCHEMA["realtime.group"].hidden is True and SCHEMA["realtime.member_id"].hidden is True)
+          and template["realtime"].get("member_id") == "" and "owned" in template["realtime"]
+          and template["realtime"]["owned"] is None, template["realtime"])
+    check("the three keys are hidden in SETTINGS",
+          SCHEMA["realtime.group"].hidden is True and SCHEMA["realtime.member_id"].hidden is True
+          and SCHEMA["realtime.owned"].hidden is True)
+
+
+# -- final review fixes ---------------------------------------------------------------
+
+def review_client_checks():
+    import http.client
+    client, _ = api(b"null")
+    check("a heartbeat for a member not in the group answers None",
+          client.heartbeat("g", "m1m1m1m1", "Vexa") is None)
+    client, _ = api(http.client.IncompleteRead(b""))
+    exc = error_of(client.list)
+    check("a broken HTTP answer is network", exc is not None and exc.code == "network", exc)
+    client, _ = api(ValueError("unknown url type"))
+    exc = error_of(client.list)
+    check("an unusable URL is network, not a crash", exc is not None and exc.code == "network", exc)
+
+    import logging
+    secret_channel = "grp-" + "ab" * 32
+    record = logging.LogRecord("realtime", logging.INFO, __file__, 1, "channel realtime:%s leave", (secret_channel,),
+                               None)
+    PrivateChannelFilter().filter(record)
+    check("a private channel never reaches a log line",
+          secret_channel not in record.getMessage() and "grp-<private>" in record.getMessage(), record.getMessage())
+    public = logging.LogRecord("realtime", logging.INFO, __file__, 1, "joined grp-0c8a3f0e-6f4e", None, None)
+    PrivateChannelFilter().filter(public)
+    check("a public channel is left as it is", public.getMessage() == "joined grp-0c8a3f0e-6f4e", public.getMessage())
+
+    config = FakeConfig()
+    remember_owned(config, "g9", TOKEN)
+    remember_owned(config, "g8", "other")
+    check("the owner tokens are kept per group, apart from the current group",
+          owned_token(config, "g9") == TOKEN and owned_token(config, "g8") == "other"
+          and owned_token(config, "g1") == "")
+    forget_owned(config, keep={"g9"})
+    check("tokens of groups that are gone are dropped", owned_token(config, "g8") == "" and owned_token(config, "g9") == TOKEN)
+    config.values["realtime"]["owned"] = "junk"
+    check("a malformed owned map reads as empty", owned_token(config, "g9") == "")
+
+    check("a password with PUBLIC chosen is refused, not dropped",
+          check_new_group("Bounty", False, PASSWORD) == "public_password"
+          and "PRIVATE" in ERROR_TEXT["public_password"])
+
+
+class FakeGroupsApi:
+    """Scripted join and heartbeat answers (an exception is raised)."""
+
+    def __init__(self, joins=(), beats=()):
+        self.joins = list(joins)
+        self.beats = list(beats)
+        self.calls = []
+
+    def join(self, group_id, password, member, handle):
+        self.calls.append(("join", group_id, password, member, handle))
+        answer = self.joins.pop(0) if self.joins else None
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def heartbeat(self, group_id, member, handle):
+        self.calls.append(("heartbeat", group_id, member, handle))
+        answer = self.beats.pop(0) if self.beats else True
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+def membership(api, stored=None, handle="Vexa"):
+    config = FakeConfig()
+    config.values["realtime"]["member_id"] = "a1b2c3d4e5f6"
+    config.values["realtime"]["group"] = stored
+    statuses = []
+    made = GroupMembership(config, api, handle=lambda: handle,
+                           on_status=lambda state, **details: statuses.append(dict(details, state=state)))
+    return made, config, statuses
+
+
+BOUNTY = {"id": "g", "name": "Bounty", "private": False, "password": ""}
+NIGHT = {"id": "p", "name": "Night Ops", "private": True, "password": PASSWORD}
+
+
+def membership_checks():
+    api = FakeGroupsApi(joins=[None])
+    keeper, _config, _ = membership(api)
+    wait = keeper.step()
+    joined = keeper.joined()
+    check("no stored group: Everyone joined at once, before any handle or websocket",
+          api.calls == [("join", None, "", "a1b2c3d4e5f6", "Vexa")] and joined.name == DEFAULT_GROUP_NAME
+          and joined.channel is None and keeper.ready.is_set() and wait == HEARTBEAT_S, (api.calls, joined))
+
+    api = FakeGroupsApi(joins=["grp-g"])
+    keeper, _config, _ = membership(api, stored=dict(BOUNTY))
+    keeper.step()
+    check("a stored group is joined with its channel", keeper.joined().channel == "grp-g"
+          and keeper.joined().group_id == "g" and keeper.joined().name == "Bounty", keeper.joined())
+    keeper.step()
+    check("then it beats every HEARTBEAT_S", api.calls[-1] == ("heartbeat", "g", "a1b2c3d4e5f6", "Vexa"), api.calls)
+
+    api = FakeGroupsApi(joins=[GroupsError("wrong_password"), None])
+    keeper, config, statuses = membership(api, stored=dict(NIGHT))
+    keeper.step()
+    check("a stored group that no longer opens: forgotten, Everyone joined",
+          current_group(config) is None and {"state": "group_gone", "group": "Night Ops"} in statuses
+          and keeper.joined().name == DEFAULT_GROUP_NAME, (statuses, keeper.joined()))
+
+    api = FakeGroupsApi(joins=[GroupsError("missing")])
+    keeper, _config, _ = membership(api)
+    wait = keeper.step()
+    check("missing functions: off, ready, the shared channel, no more steps",
+          keeper.off and keeper.ready.is_set() and keeper.joined() is None and wait is None)
+
+    api = FakeGroupsApi(joins=[GroupsError("network"), None])
+    keeper, _config, _ = membership(api)
+    keeper.step()
+    check("Everyone without the server: ready on the shared channel, not yet registered",
+          keeper.ready.is_set() and keeper.joined().channel is None and keeper.joined().registered is False,
+          keeper.joined())
+    keeper.step()
+    check("and registered at the next step", keeper.joined().registered is True
+          and [c[0] for c in api.calls] == ["join", "join"], api.calls)
+
+    api = FakeGroupsApi(joins=[GroupsError("network"), "grp-g"])
+    keeper, _config, statuses = membership(api, stored=dict(BOUNTY))
+    keeper.step()
+    check("a stored group without the server: not ready, the reason said",
+          not keeper.ready.is_set() and any(s["state"] == "error" and s.get("code") == "network" for s in statuses),
+          statuses)
+    keeper.step()
+    check("then ready once the server answers", keeper.ready.is_set() and keeper.joined().channel == "grp-g")
+
+    api = FakeGroupsApi(joins=["grp-g", "grp-g"], beats=[None])
+    keeper, _config, _ = membership(api, stored=dict(BOUNTY))
+    keeper.step()
+    keeper.step()  # the heartbeat answers "not a member": it joins again in the same round
+    check("a heartbeat for a member no longer in the group joins it again",
+          [c[0] for c in api.calls] == ["join", "heartbeat", "join"] and not keeper.changed.is_set(), api.calls)
+
+    api = FakeGroupsApi(joins=["grp-g", None], beats=[False])
+    keeper, config, statuses = membership(api, stored=dict(BOUNTY))
+    keeper.step()
+    keeper.step()
+    check("the group is gone: forgotten, Everyone joined, the bridge told to move",
+          current_group(config) is None and {"state": "group_gone", "group": "Bounty"} in statuses
+          and keeper.joined().name == DEFAULT_GROUP_NAME and keeper.changed.is_set(), (statuses, keeper.joined()))
+
+    api = FakeGroupsApi(joins=["grp-g", None], beats=[False])
+    keeper, config, _ = membership(api, stored=dict(BOUNTY))
+    keeper.step()
+    set_current_group(config, CurrentGroup("g2", "Mining", False))  # the page joined another meanwhile
+    keeper.step()
+    check("a gone group never clears a group stored meanwhile", current_group(config).id == "g2", current_group(config))
+
+    api = FakeGroupsApi(joins=["grp-g"], beats=[GroupsError("network"), True])
+    keeper, config, statuses = membership(api, stored=dict(BOUNTY))
+    keeper.step()
+    keeper.step()
+    keeper.step()
+    check("a heartbeat error keeps the group", current_group(config).id == "g" and keeper.joined().group_id == "g"
+          and not any(s["state"] == "group_gone" for s in statuses))
+
+    api = FakeGroupsApi(joins=["grp-g"], beats=[False])
+    keeper, config, _ = membership(api, stored=dict(BOUNTY))
+    keeper.step()
+    keeper.stop()
+    keeper.step()
+    check("a stopped membership touches nothing", current_group(config).id == "g"
+          and [c[0] for c in api.calls] == ["join"], api.calls)
+
+    api = FakeGroupsApi(joins=[None])
+    keeper, _config, _ = membership(api)
+    keeper.start()
+    ready = keeper.ready.wait(2.0)
+    keeper.stop()
+    check("its own thread joins at start", ready and api.calls[:1] == [("join", None, "", "a1b2c3d4e5f6", "Vexa")],
+          api.calls)
 
 
 section("calls", call_checks)
@@ -283,4 +459,6 @@ section("errors", error_checks)
 section("local", local_checks)
 section("rules", rule_checks)
 section("schema", schema_checks)
+section("review fixes: client", review_client_checks)
+section("review fixes: membership", membership_checks)
 finish()

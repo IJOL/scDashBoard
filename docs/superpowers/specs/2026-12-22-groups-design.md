@@ -129,7 +129,10 @@ The user handed me the how ("no entiendo las opciones"); these were weighed:
   - join: checks a private group's password; puts the member in it and takes
     the member out of any other group (one group at a time); returns the
     channel;
-  - heartbeat: renews the member; says whether the group still exists;
+  - heartbeat: renews a member already in the group (true), says false when
+    the group is gone and nothing when the member is no longer in it (pruned
+    or moved), and the app then joins again; it never adds a member, so a
+    late heartbeat cannot pull a pilot back into a group they left;
   - leave: takes the member out; deletes the group if it is now empty and not
     permanent;
   - delete: with the owner token, deletes a non-permanent group and its
@@ -143,12 +146,18 @@ The user handed me the how ("no entiendo las opciones"); these were weighed:
   key), never shown; with the handle it is how the server counts pilots.
 - **Locally kept** (hidden config keys, never shown in SETTINGS): the
   current group (id, name, private, channel), a private group's password to
-  re-enter at start, the owner token of a group you created.
+  re-enter at start, and apart from it the owner tokens of the groups you
+  created (`realtime.owned`, by group id), so switching group keeps DELETE
+  on a group you made; a token goes when its group is no longer listed.
 - **The bridge** joins the current group's channel instead of the shared
-  one, heartbeats every 10 s from its own thread, and when the group is gone
-  (deleted by its creator or expired) goes back to the default group and
-  says so in its status. Switching group restarts the realtime part with the
-  new channel, as a settings change does today.
+  one. The membership (the join, then a heartbeat every 10 s) runs on its own
+  thread, apart from the realtime connection, so a dropped connection does
+  not take you out of the group; the bridge waits for the membership to join
+  and uses its channel. When the group is gone (deleted by its creator or
+  expired) the membership goes back to the default group and says so in the
+  status. Switching group restarts the realtime part with the new channel,
+  as a settings change does today. A private group's channel never reaches
+  the log: the logging filter masks it as `grp-<private>`.
 - **The group switch** (`realtime.enabled`, my calls): being in a group means
   the switch is on and the bridge runs, since the heartbeat lives in the
   bridge. CREATE and JOIN switch the group on, like PASTE CONNECTION: they
@@ -158,7 +167,8 @@ The user handed me the how ("no entiendo las opciones"); these were weighed:
   off and on keeps you in. Reading the list sends nothing of yours, so the
   GROUPS tab lists the groups whenever a connection is configured, switch on
   or off; without a URL and key it says to use PASTE CONNECTION first.
-- **The GROUPS page** reads the list when shown and every 5 s while shown,
+- **The GROUPS page** reads the list when shown and every 5 s while shown on
+  screen (not while the window waits in the tray or is minimised),
   and after each action; every call runs off the wx thread and lands back
   with `wx.CallAfter`; a refused action (wrong password, taken name, short
   password, no connection configured, the server unreachable) says why

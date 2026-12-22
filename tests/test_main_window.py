@@ -482,10 +482,19 @@ def tab_checks():
     check("showing CAPTURES reads the folder again", calls == ["groups", "settings", "captures"], calls)
     ticks = []
     window.groups.tick = lambda visible: ticks.append(visible)
-    window.tick()
+    frame = {"shown": True, "iconized": False}
+    window.frame.IsShown = lambda: frame["shown"]
+    window.frame.IsIconized = lambda: frame["iconized"]
+    window.tick()  # CAPTURES is the tab
     window.tabs.select(1)
-    window.tick()
+    window.tick()  # GROUPS is the tab, the window is on screen
     check("each tick tells GROUPS whether it is shown", ticks == [False, True], ticks)
+    frame["shown"] = False
+    window.tick()  # the window waits in the tray
+    check("GROUPS in a window hidden in the tray is not shown: no polling", ticks[-1] is False, ticks)
+    frame["shown"], frame["iconized"] = True, True
+    window.tick()  # minimised to the taskbar
+    check("GROUPS in a minimised window is not shown: no polling", ticks[-1] is False, ticks)
 
 
 # 2. Closing hides to the tray ---------------------------------------------------------------

@@ -37,7 +37,10 @@ from ..realtime.groups import (
     api_from_config,
     check_new_group,
     current_group,
+    forget_owned,
     member_id,
+    owned_token,
+    remember_owned,
     set_current_group,
 )
 
@@ -117,6 +120,7 @@ class GroupsPage:
         self._listing = False       # a list call is out
         self._last_list = None      # when the last list call started
         self._groups = []           # the last list
+        self._creates = 0           # groups created here: an older list must not drop a new token
         self.rows = {}              # group id -> GroupRow
 
         self.notice = Label("", color=T.amber)
@@ -172,11 +176,13 @@ class GroupsPage:
             self._refresh()
 
     def _api(self):
+        """The API, or None without a connection (the sections hide and the
+        notice says so). Only a list that came back shows them again: a
+        refresh on a project without the functions must not flicker them."""
         api = self._api_factory(self._config)
-        connected = api is not None
-        for part in (self.your_section, self.all_section, self.new_section):
-            part.set_visible(connected)
-        if not connected:
+        if api is None:
+            for part in (self.your_section, self.all_section, self.new_section):
+                part.set_visible(False)
             self._say(ERROR_TEXT["no_connection"])
         return api
 
@@ -188,9 +194,10 @@ class GroupsPage:
         if api is None:
             return
         self._listing = True
-        self._runner(_guarded(api.list), self._listed)
+        creates = self._creates
+        self._runner(_guarded(api.list), lambda value: self._listed(value, creates))
 
-    def _listed(self, value):
+    def _listed(self, value, creates=None):
         self._listing = False
         if self._closed:
             return
@@ -207,6 +214,8 @@ class GroupsPage:
             part.set_visible(True)
         self._say("")
         self._groups = groups
+        if creates == self._creates:  # sent after the last CREATE: it knows every group made here
+            forget_owned(self._config, keep={g.id for g in groups})  # tokens of groups that are gone
         self._show_groups()
 
     def _say(self, text):
@@ -237,7 +246,7 @@ class GroupsPage:
         self.current_tag.set_text(tag)
         _recolour(self.current_tag, colour)
         self.leave_button.set_visible(mine is not None)
-        self.delete_button.set_visible(mine is not None and bool(mine.owner_token))
+        self.delete_button.set_visible(mine is not None and bool(owned_token(self._config, mine.id)))
 
         others = [g for g in self._groups if g.id != current_id]
         wanted = [g.id for g in others]
@@ -337,7 +346,9 @@ class GroupsPage:
                 self._show_error(self.join_error, f"Not joined: {error}")
                 return
             self._show_error(self.join_error, "")
-            set_current_group(self._config, CurrentGroup(info.id, info.name, info.private, password))
+            # Everyone is the default: joining it stores no group (no LEAVE there)
+            set_current_group(self._config, None if info.permanent
+                              else CurrentGroup(info.id, info.name, info.private, password))
             if row.password is not None:
                 row.password.set_text("")
             self._switch_on()
@@ -351,8 +362,9 @@ class GroupsPage:
             return
         name = (self.new_name.text or "").strip()
         private = self.new_kind.index == 1
-        password = self.new_password.text if private else ""
-        code = check_new_group(name, private, password)
+        typed = self.new_password.text or ""
+        code = check_new_group(name, private, typed)  # a password with PUBLIC chosen is refused, not dropped
+        password = typed if private else ""
         if code is not None:
             self._show_error(self.create_error, f"Not created: {ERROR_TEXT[code]}")
             return
@@ -367,7 +379,9 @@ class GroupsPage:
                 return
             self._show_error(self.create_error, "")
             group_id, _channel, token = made
-            set_current_group(self._config, CurrentGroup(group_id, name, private, password, token))
+            set_current_group(self._config, CurrentGroup(group_id, name, private, password))
+            self._creates += 1
+            remember_owned(self._config, group_id, token)  # kept apart: switching groups keeps it
             self.new_name.set_text("")
             self.new_password.set_text("")
             self.new_kind.set_index(0)
@@ -400,7 +414,8 @@ class GroupsPage:
         self._back_to_everyone("left", lambda api, mine: api.leave(mine.id, member))
 
     def _delete(self):
-        self._back_to_everyone("deleted", lambda api, mine: api.delete(mine.id, mine.owner_token))
+        token = owned_token(self._config, (current_group(self._config) or CurrentGroup("", "", False)).id)
+        self._back_to_everyone("deleted", lambda api, mine: api.delete(mine.id, token))
 
     def close(self):
         """Nothing lands after this; a second close() does nothing."""

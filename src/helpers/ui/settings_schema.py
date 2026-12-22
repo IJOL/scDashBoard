@@ -115,6 +115,7 @@ SCHEMA = {
     # The group this PC is in and its member id: kept by the GROUPS tab, never shown.
     "realtime.group": Field("Group", "The group this PC is in.", hidden=True),
     "realtime.member_id": Field("Member id", "This install's id for the group counts.", hidden=True),
+    "realtime.owned": Field("Owned groups", "The owner tokens of the groups this PC created.", hidden=True),
 
     # APPLICATION (the app's own state, never shown)
     "ui.window": Field("Window", "The window's place and size, as the app last left it.", hidden=True),
