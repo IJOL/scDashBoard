@@ -80,8 +80,11 @@ def guard_single_instance(acquire=acquire_instance, notify=_native_warning) -> b
     if acquire():
         return True
     log.warning("another scDashBoard is already running; this one does not start")
-    notify("Another instance of scDashBoard is already running.\n"
-           "Close it before starting a new one.", "scDashBoard")
+    # The window starts hidden: the running copy may show nothing at all
+    # (overlay off), so say where it is rather than ask to close it.
+    notify("scDashBoard is already running: it lives in the tray, next to the clock.\n"
+           "Click its icon to open the window (if you do not see it, look behind the ^ arrow).",
+           "scDashBoard")
     return False
 
 

@@ -300,8 +300,12 @@ class SettingsPage:
         except ConnectionTextError as exc:
             self.paste_error.set_text(f"Not saved: {exc}")
             self.paste_error.set_visible(True)
+            self.paste_note.hide()  # an earlier paste's "saved" would contradict it
+            if self._last_note is self.paste_note:
+                self._last_note = None
             return
-        self._config.set(URL_KEY, url)
+        # one write of config.json for both: never a new URL with the old key on disk
+        self._config.set(URL_KEY, url, save=False)
         self._config.set(KEY_KEY, key)
         for name, value in ((URL_KEY, url), (KEY_KEY, key)):
             self._settings[name].value = value

@@ -65,7 +65,12 @@ check("discord shapes: each line in single backticks", parsed(ticked) == (U, K),
 
 check("legacy JWT: an anon key with two dots", parsed(f"{U}\n{J}") == (U, J), parsed(f"{U}\n{J}"))
 upper = parsed(f"HTTPS://abcd.supabase.co\n{K}")
-check("upper-case scheme: still the URL line", upper[0] == "HTTPS://abcd.supabase.co", upper)
+# the supabase client matches ^https?:// case-sensitively: a saved HTTPS:// never connects
+check("upper-case scheme: the URL line, saved lower-case", upper == (U, K), upper)
+words = parsed(f"{U} (our project)\n{K}   <- the key")
+check("trailing words: only each line's first word is kept", words == (U, K), words)
+angled = parsed(f"<{U}>\n{K}")
+check("angle brackets (Discord's link without preview): still the URL", angled == (U, K), angled)
 
 check("empty clipboard: nothing", parsed("") == ("error", EMPTY), parsed(""))
 check("empty clipboard: only blank lines", parsed("  \n\n") == ("error", EMPTY), parsed("  \n\n"))

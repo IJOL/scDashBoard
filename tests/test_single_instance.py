@@ -67,6 +67,11 @@ notes = []
 allowed = gui.guard_single_instance(acquire=lambda: False, notify=lambda text, title: notes.append((text, title)))
 told = allowed is False and len(notes) == 1 and "already running" in notes[0][0]
 check("a second instance is told and does not start", told, "" if told else notes)
+# The window starts hidden (2026-12-22): the running copy may show nothing at
+# all, so the box says where it is instead of asking to close it.
+text = notes[0][0] if notes else ""
+check("the box says the running copy is in the tray and how to open it",
+      "tray" in text.lower() and "click" in text.lower() and "Close it" not in text, text)
 notes.clear()
 check("the only instance starts without a message",
       gui.guard_single_instance(acquire=lambda: True, notify=lambda text, title: notes.append(text)) is True

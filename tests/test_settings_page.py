@@ -97,6 +97,7 @@ class FakeConfig:
         self.values = copy.deepcopy(values)
         self.shared = dict(shared or {})
         self.sets = []
+        self.writes = []  # (key, save): whether each set() wrote config.json
 
     def get(self, key, default=None):
         if key in self.shared:
@@ -110,6 +111,7 @@ class FakeConfig:
 
     def set(self, key, value, save=True):
         self.sets.append((key, value))
+        self.writes.append((key, save))
         node = self.values
         *parents, last = key.split(".")
         for part in parents:
@@ -513,6 +515,9 @@ def paste_checks():
           env.config.sets)
     check("a stopped group is switched on, not stopped first",
           env.services.calls == [("set_enabled", "realtime", True)], env.services.calls)
+    pasted = [w for w in env.config.writes if w[0] in ("realtime.supabase_url", "realtime.supabase_key")]
+    check("one write of config.json for both: the URL waits for the key",
+          pasted[-2:] == [("realtime.supabase_url", False), ("realtime.supabase_key", True)], env.config.writes)
     check("the URL field shows the pasted URL", (url_field.text, url_field.saved) == (U, U), url_field.text)
     check("the key field holds the key, masked",
           (key_field.text, key_field.saved, key_field.masked) == (K, K, True), key_field.masked)
@@ -556,6 +561,11 @@ def paste_checks():
     press_paste(empty)
     check("a good paste after a refused one hides the error",
           paste_error(empty) == "" and empty.page.paste_note.text == "\u2713 saved",
+          (paste_error(empty), empty.page.paste_note.text))
+    empty.clipboard.text = U
+    press_paste(empty)
+    check("a refused paste after a good one drops the saved note: never both on screen",
+          paste_error(empty) == "Not saved: " + NO_KEY and empty.page.paste_note.text == "",
           (paste_error(empty), empty.page.paste_note.text))
 
     messages = []
