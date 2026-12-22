@@ -295,10 +295,13 @@ finds both lines in whatever was copied (either order, a greeting or a
 Discord code block around them), saves both or neither, and switches the
 group on (restarting it once when it ran). A clipboard without exactly one
 `https://` line and one key line saves nothing and says why under the
-button. The two fields can still be typed by hand (the key is
-`sb_publishable_...`; it carries no project URL, and only a legacy anon JWT
-still lets the URL be derived from the key), and the group switched on there
-or in STATUS > POWER. The
+button. COPY CONNECTION, beside it, does the reverse: the saved URL and key
+(for a legacy JWT without a URL, the URL its ref names) go onto the
+clipboard as the same two lines, ready to post; nothing is saved, and
+without both it copies nothing and says which is missing. The two fields
+can still be typed by hand (the key is `sb_publishable_...`; it carries no
+project URL, and only a legacy anon JWT still lets the URL be derived from
+the key), and the group switched on there or in STATUS > POWER. The
 presence key is the telemetry player handle (fallback `realtime.username`).
 Status reaches the UI on the `realtime.status` bus channel and participant
 rows on `realtime.participants`.

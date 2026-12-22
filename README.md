@@ -133,7 +133,8 @@ drawn by the app's own code from made-up data.</sub>
 4. **Fly with your group** (optional): copy the two lines your group's
    owner posts on Discord (the URL, then the key) and press
    **PASTE CONNECTION** in *SETTINGS › GROUP (REALTIME)*: it saves both and
-   switches the group on. No account, no login.
+   switches the group on. No account, no login. **COPY CONNECTION**, beside
+   it, puts your two lines back on the clipboard to share them.
 
 Every setting lives in SETTINGS, is saved at once and applies live:
 `config.json` is never edited by hand. LIVE, PTU, EPTU, TECH-PREVIEW and

@@ -18,7 +18,9 @@ group decides is shown with a lock, never edited.
 
 GROUP (REALTIME) starts with PASTE CONNECTION: it reads the two lines the
 group posts on Discord (the project URL and the key) from the clipboard,
-saves both or neither, and switches the group on with them.
+saves both or neither, and switches the group on with them. COPY CONNECTION
+beside it does the reverse: this PC's saved URL and key, as the same two
+lines, onto the clipboard to share them.
 """
 
 import json
@@ -34,6 +36,7 @@ from wxhud.theme import DEFAULT_THEME as T
 from ..core.app_services import SWITCH_KEYS
 from ..core.config_utils import TEMPLATE_PATH
 from ..realtime.connection import ConnectionTextError, parse_connection
+from ..realtime.payload import resolve_supabase_url
 from .hud_parts import FixedLabel, LockGlyph
 from .settings_model import build_sections, environment_choices, parse_value
 from .settings_schema import APPLICATION, GROUP
@@ -44,11 +47,17 @@ log = logging.getLogger(__name__)
 LABEL_W = 190
 LOCKED_HELP = "Set for the whole group"
 SAVED = "\u2713 saved"
+COPIED = "\u2713 copied"
 READS = "Reads the game's telemetry on this PC and its Game.log."
 SENDS = ("Sends to the group your ship, status, hull, mission, location, shard and tags, "
          "only while the group switch is on.")
 PASTE_LABEL = "PASTE CONNECTION"
-PASTE_HELP = "Copy the two lines the group posts (URL, then key) and press PASTE CONNECTION."
+COPY_LABEL = "COPY CONNECTION"
+PASTE_HELP = ("PASTE CONNECTION reads the two lines the group posts (URL, then key); "
+              "COPY CONNECTION puts this PC's two lines on the clipboard to share them.")
+NOTHING_TO_COPY = "there is no Supabase URL and key to copy yet"
+NO_URL_TO_COPY = "there is no Supabase URL to copy yet"
+NO_KEY_TO_COPY = "there is no Supabase key to copy yet"
 URL_KEY = "realtime.supabase_url"
 KEY_KEY = "realtime.supabase_key"
 GROUP_SWITCH = "realtime.enabled"
@@ -179,13 +188,14 @@ class SettingsPage:
                 Label(READS, color=T.dim), Label(SENDS, color=T.dim)]
 
     def _paste_row(self):
-        """PASTE CONNECTION, its saved note, its help line and its error line,
-        laid out like a setting row."""
+        """PASTE CONNECTION and COPY CONNECTION, their shared note, help line
+        and error line, laid out like a setting row."""
         self.paste_button = Button(PASTE_LABEL, on_click=self._paste_connection, kind="primary")
+        self.copy_button = Button(COPY_LABEL, on_click=self._copy_connection)
         self.paste_note = Note("")
         self.paste_error = Label("", color=T.red, size=T.size_small)
         self.paste_error.visible = False
-        return Column(Row(self.paste_button, self.paste_note, gap=10, align="center"),
+        return Column(Row(self.paste_button, self.copy_button, self.paste_note, gap=10, align="center"),
                       Label(PASTE_HELP, color=T.dim, size=T.size_small), self.paste_error, gap=2)
 
     def _row(self, setting):
@@ -298,11 +308,7 @@ class SettingsPage:
         try:
             url, key = parse_connection(self._clipboard.get_text())
         except ConnectionTextError as exc:
-            self.paste_error.set_text(f"Not saved: {exc}")
-            self.paste_error.set_visible(True)
-            self.paste_note.hide()  # an earlier paste's "saved" would contradict it
-            if self._last_note is self.paste_note:
-                self._last_note = None
+            self._refuse_connection(f"Not saved: {exc}")
             return
         # one write of config.json for both: never a new URL with the old key on disk
         self._config.set(URL_KEY, url, save=False)
@@ -327,13 +333,38 @@ class SettingsPage:
         self._show_note(self.paste_note)
         log.info("realtime: group connection pasted")
 
+    def _copy_connection(self):
+        """COPY CONNECTION: this PC's saved URL and key, as the two lines
+        PASTE CONNECTION reads, onto the clipboard. A legacy key without a
+        URL gives the URL its ref names. Saves nothing; no value is logged."""
+        key = (self._config.get(KEY_KEY, "") or "").strip()
+        url = resolve_supabase_url(key, self._config.get(URL_KEY, "") or "") or ""
+        if not url or not key:
+            reason = NOTHING_TO_COPY if not (url or key) else (NO_URL_TO_COPY if not url else NO_KEY_TO_COPY)
+            self._refuse_connection(f"Not copied: {reason}")
+            return
+        self._clipboard.set_text(f"{url}\n{key}")
+        self.paste_error.set_text("")
+        self.paste_error.set_visible(False)
+        self._show_note(self.paste_note, COPIED)
+        log.info("realtime: group connection copied")
+
+    def _refuse_connection(self, message):
+        """The connection row's refusal: the reason under the buttons, and
+        no earlier note beside them to contradict it."""
+        self.paste_error.set_text(message)
+        self.paste_error.set_visible(True)
+        self.paste_note.hide()
+        if self._last_note is self.paste_note:
+            self._last_note = None
+
     def _show_saved(self, key):
         self._show_note(self.rows[key].note)
 
-    def _show_note(self, note):
+    def _show_note(self, note, text=SAVED):
         if self._last_note is not None and self._last_note is not note:
             self._last_note.hide()
-        note.show(SAVED)
+        note.show(text)
         self._last_note = note
 
     def _show_error(self, key, message):

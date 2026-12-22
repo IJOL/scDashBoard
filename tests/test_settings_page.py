@@ -155,15 +155,21 @@ class FakeServices:
 
 
 class FakeClipboard:
-    """wxhud's clipboard seam: get_text() gives `text` and counts the reads."""
+    """wxhud's clipboard seam: get_text() gives `text` and counts the reads;
+    set_text() records what was written and holds it."""
 
     def __init__(self, text=""):
         self.text = text
         self.reads = 0
+        self.written = []
 
     def get_text(self):
         self.reads += 1
         return self.text
+
+    def set_text(self, s):
+        self.written.append(s)
+        self.text = s
 
 
 class Env:
@@ -594,6 +600,100 @@ def paste_checks():
           and "sb_publishable_other" not in paste_error(twice), paste_error(twice))
 
 
+# 12. COPY CONNECTION: this PC's two lines, ready to post -----------------------------------
+
+J = "eyJhbGciOiJIUzI1NiJ9.eyJyZWYiOiJhYmNkIn0.c2ln"  # a legacy anon JWT whose ref is abcd
+
+
+def press_copy(env):
+    click(env.surface, *centre(env.page.copy_button))
+
+
+def connected(env, url, key):
+    env.config.values["realtime"]["supabase_url"] = url
+    env.config.values["realtime"]["supabase_key"] = key
+
+
+def copy_checks():
+    from helpers.realtime.connection import parse_connection
+
+    env = Env(clipboard_text="")
+    first = env.page.sections["GROUP (REALTIME)"]._plain[0]
+    button = env.page.copy_button
+    check("COPY CONNECTION sits in the first GROUP row, beside PASTE CONNECTION",
+          any(node is button for node in walk(first)) and any(node is env.page.paste_button for node in walk(first))
+          and isinstance(button, Button) and button.text == "COPY CONNECTION", texts(first))
+    connected(env, U, K)
+    press_copy(env)
+    check("the two lines go to the clipboard, URL then key", env.clipboard.written == [f"{U}\n{K}"],
+          len(env.clipboard.written))
+    check("PASTE CONNECTION reads what COPY CONNECTION wrote",
+          env.clipboard.written and parse_connection(env.clipboard.written[0]) == (U, K))
+    check("copying saves nothing and touches no service",
+          env.config.sets == [] and env.services.calls == [], (env.config.sets, env.services.calls))
+    check("the row says it copied", env.page.paste_note.text == "\u2713 copied", env.page.paste_note.text)
+    check("no error under the buttons", paste_error(env) == "", paste_error(env))
+
+    legacy = Env(clipboard_text="")
+    connected(legacy, "", J)
+    press_copy(legacy)
+    check("a legacy key without a URL copies the URL its ref gives",
+          legacy.clipboard.written == [f"{U}\n{J}"], legacy.clipboard.written)
+
+    nothing = Env(clipboard_text="before")
+    press_copy(nothing)
+    check("nothing to copy: the clipboard is left alone", nothing.clipboard.written == [], nothing.clipboard.written)
+    check("nothing to copy: the reason under the buttons",
+          paste_error(nothing) == "Not copied: there is no Supabase URL and key to copy yet", paste_error(nothing))
+    check("nothing to copy: no note", nothing.page.paste_note.text == "", nothing.page.paste_note.text)
+
+    no_url = Env(clipboard_text="")
+    connected(no_url, "", K)
+    press_copy(no_url)
+    check("a publishable key without a URL: refused, nothing written",
+          no_url.clipboard.written == [] and paste_error(no_url) == "Not copied: there is no Supabase URL to copy yet",
+          paste_error(no_url))
+    no_key = Env(clipboard_text="")
+    connected(no_key, U, "")
+    press_copy(no_key)
+    check("a URL without a key: refused, nothing written",
+          no_key.clipboard.written == [] and paste_error(no_key) == "Not copied: there is no Supabase key to copy yet",
+          paste_error(no_key))
+
+    both = Env(clipboard_text=f"{U}\n{K}")
+    press_paste(both)
+    both.clipboard.text = ""
+    press_copy(both)
+    check("after a paste, COPY CONNECTION copies the pasted connection",
+          both.clipboard.written == [f"{U}\n{K}"], both.clipboard.written)
+    connected(both, "", "")
+    press_copy(both)
+    check("a refused copy drops the earlier note: never both on screen",
+          both.page.paste_note.text == "" and paste_error(both).startswith("Not copied:"),
+          (both.page.paste_note.text, paste_error(both)))
+
+    messages = []
+
+    class Grab(logging.Handler):
+        def emit(self, record):
+            messages.append(record.getMessage())
+
+    root = logging.getLogger()
+    grab, level = Grab(logging.DEBUG), root.level
+    root.addHandler(grab)
+    root.setLevel(logging.DEBUG)
+    try:
+        logged = Env(clipboard_text="")
+        connected(logged, U, K)
+        press_copy(logged)
+    finally:
+        root.removeHandler(grab)
+        root.setLevel(level)
+    check("the copy is logged, without its values",
+          any("group connection copied" in m for m in messages) and not any(K in m or U in m for m in messages),
+          messages)
+
+
 section("build", build_checks)
 section("toggles", toggle_checks)
 section("numbers", number_checks)
@@ -605,4 +705,5 @@ section("locked", locked_checks)
 section("refresh", refresh_checks)
 section("close", close_checks)
 section("paste", paste_checks)
+section("copy", copy_checks)
 finish()
