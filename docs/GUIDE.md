@@ -285,11 +285,17 @@ drag saves it too), and ADVANCED holds its redraw cap (default 10 Hz). The
 overlay is click-through and never takes focus; it does not appear in the
 taskbar.
 
-The realtime layer is off by default. To turn it on, paste the project URL
-and the publishable key (`sb_publishable_...`; it carries no project URL,
-and only a legacy anon JWT still lets the URL be derived from the key) in
-SETTINGS > GROUP (REALTIME), then switch the group on there or in STATUS >
-POWER. The
+The realtime layer is off by default. To turn it on, copy the two lines the
+group's owner posts on Discord (the project URL, then the publishable key)
+and press PASTE CONNECTION at the top of SETTINGS > GROUP (REALTIME): it
+finds both lines in whatever was copied (either order, a greeting or a
+Discord code block around them), saves both or neither, and switches the
+group on (restarting it once when it ran). A clipboard without exactly one
+`https://` line and one key line saves nothing and says why under the
+button. The two fields can still be typed by hand (the key is
+`sb_publishable_...`; it carries no project URL, and only a legacy anon JWT
+still lets the URL be derived from the key), and the group switched on there
+or in STATUS > POWER. The
 presence key is the telemetry player handle (fallback `realtime.username`).
 Status reaches the UI on the `realtime.status` bus channel and participant
 rows on `realtime.participants`.

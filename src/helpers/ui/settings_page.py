@@ -15,22 +15,28 @@ A value parse_value refuses is not saved. Its error shows under the field,
 and Escape or focus loss brings the saved value back: Escape also hides the
 error, focus loss keeps it to say why the text went back. A setting the
 group decides is shown with a lock, never edited.
+
+GROUP (REALTIME) starts with PASTE CONNECTION: it reads the two lines the
+group posts on Discord (the project URL and the key) from the clipboard,
+saves both or neither, and switches the group on with them.
 """
 
 import json
 import logging
 from dataclasses import dataclass, replace
 
-from wxhud import Label, Note, PathField, Section, Segmented, TextField, Toggle
+from wxhud import Button, Label, Note, PathField, Section, Segmented, TextField, Toggle
+from wxhud.clipboard import SystemClipboard
 from wxhud.layout import Column, Row
 from wxhud.scroll import ScrollView
 from wxhud.theme import DEFAULT_THEME as T
 
 from ..core.app_services import SWITCH_KEYS
 from ..core.config_utils import TEMPLATE_PATH
+from ..realtime.connection import ConnectionTextError, parse_connection
 from .hud_parts import FixedLabel, LockGlyph
 from .settings_model import build_sections, environment_choices, parse_value
-from .settings_schema import APPLICATION
+from .settings_schema import APPLICATION, GROUP
 from .view_text import version_label
 
 log = logging.getLogger(__name__)
@@ -41,6 +47,11 @@ SAVED = "\u2713 saved"
 READS = "Reads the game's telemetry on this PC and its Game.log."
 SENDS = ("Sends to the group your ship, status, hull, mission, location, shard and tags, "
          "only while the group switch is on.")
+PASTE_LABEL = "PASTE CONNECTION"
+PASTE_HELP = "Copy the two lines the group posts (URL, then key) and press PASTE CONNECTION."
+URL_KEY = "realtime.supabase_url"
+KEY_KEY = "realtime.supabase_key"
+GROUP_SWITCH = "realtime.enabled"
 SWITCH_PARTS = {key: part for part, key in SWITCH_KEYS.items()}
 # The parts a key's template group restarts when they run.
 RESTARTS = {
@@ -123,13 +134,15 @@ class SettingsPage:
     """The SETTINGS tab. `widget` is its wxhud root (a ScrollView); the window
     calls refresh() when the tab is shown or the group's settings arrive, and
     close() when the app quits. `choose_folder(current) -> str | None` picks
-    an install folder (None: the PathField's own folder dialog)."""
+    an install folder (None: the PathField's own folder dialog). `clipboard`
+    is anything with get_text() (default: the system clipboard)."""
 
-    def __init__(self, config, services, version: str, choose_folder=None, template=None):
+    def __init__(self, config, services, version: str, choose_folder=None, template=None, clipboard=None):
         self._config = config
         self._services = services
         self._version = version
         self._choose = choose_folder
+        self._clipboard = clipboard if clipboard is not None else SystemClipboard()
         self._template = template if template is not None else _load_template()
         self._closed = False
         self._last_note = None
@@ -143,6 +156,8 @@ class SettingsPage:
             advanced = [self._row(setting) for setting in group.advanced]
             if group.title == APPLICATION:
                 plain = self._application_rows() + plain
+            elif group.title == GROUP:
+                plain = [self._paste_row()] + plain
             block = Section(group.title, *plain, advanced=advanced)
             self.sections[group.title] = block
             blocks.append(block)
@@ -162,6 +177,16 @@ class SettingsPage:
     def _application_rows(self):
         return [Label(f"scDashBoard {version_label(self._version)}", weight=700),
                 Label(READS, color=T.dim), Label(SENDS, color=T.dim)]
+
+    def _paste_row(self):
+        """PASTE CONNECTION, its saved note, its help line and its error line,
+        laid out like a setting row."""
+        self.paste_button = Button(PASTE_LABEL, on_click=self._paste_connection, kind="primary")
+        self.paste_note = Note("")
+        self.paste_error = Label("", color=T.red, size=T.size_small)
+        self.paste_error.visible = False
+        return Column(Row(self.paste_button, self.paste_note, gap=10, align="center"),
+                      Label(PASTE_HELP, color=T.dim, size=T.size_small), self.paste_error, gap=2)
 
     def _row(self, setting):
         key = setting.key
@@ -265,8 +290,43 @@ class SettingsPage:
                 self._services.stop(part)
                 self._services.start(part)
 
+    def _paste_connection(self):
+        """PASTE CONNECTION: the URL and the key from the clipboard, both saved
+        or neither, then the group switched on with them (stopped first when
+        it ran, so it restarts once). A refusal says why and touches nothing;
+        no value ever reaches the log."""
+        try:
+            url, key = parse_connection(self._clipboard.get_text())
+        except ConnectionTextError as exc:
+            self.paste_error.set_text(f"Not saved: {exc}")
+            self.paste_error.set_visible(True)
+            return
+        self._config.set(URL_KEY, url)
+        self._config.set(KEY_KEY, key)
+        for name, value in ((URL_KEY, url), (KEY_KEY, key)):
+            self._settings[name].value = value
+            control = self.rows[name].control
+            if isinstance(control, _SettingField):
+                control.saved = value
+            if control_text(control) != value:
+                control.set_text(value)
+            self._hide_error(name)
+        if self._services.running("realtime"):
+            self._services.stop("realtime")
+        self._services.set_enabled("realtime", True)
+        self._settings[GROUP_SWITCH].value = True
+        switch = self.rows[GROUP_SWITCH].control
+        if isinstance(switch, Toggle):
+            switch.set_value(True)
+        self.paste_error.set_text("")
+        self.paste_error.set_visible(False)
+        self._show_note(self.paste_note)
+        log.info("realtime: group connection pasted")
+
     def _show_saved(self, key):
-        note = self.rows[key].note
+        self._show_note(self.rows[key].note)
+
+    def _show_note(self, note):
         if self._last_note is not None and self._last_note is not note:
             self._last_note.hide()
         note.show(SAVED)

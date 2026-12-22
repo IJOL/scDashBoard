@@ -128,9 +128,10 @@ drawn by the app's own code from made-up data.</sub>
    then keeps one in your profile and scDashBoard reads it from there.
 3. **Run `scDashBoard.exe`.** The overlay shows bottom-right on the primary
    display; ✕ sends the window to the tray, and the tray menu quits.
-4. **Fly with your group** (optional): paste the project URL and the
-   publishable key your group's owner gives you in *SETTINGS › GROUP
-   (REALTIME)* and switch the group on. No account, no login.
+4. **Fly with your group** (optional): copy the two lines your group's
+   owner posts on Discord (the URL, then the key) and press
+   **PASTE CONNECTION** in *SETTINGS › GROUP (REALTIME)*: it saves both and
+   switches the group on. No account, no login.
 
 Every setting lives in SETTINGS, is saved at once and applies live:
 `config.json` is never edited by hand. LIVE, PTU, EPTU, TECH-PREVIEW and

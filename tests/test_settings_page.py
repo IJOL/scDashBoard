@@ -8,11 +8,13 @@ shown. The config is a fake over a nested dict (as ConfigManager.all()
 gives it) that records every set() and never touches config.json; the
 services are a fake that records start, stop and set_enabled; the folder
 chooser is a fake, so no OS dialog ever opens. The template is the real
-src/config.json.template.
+src/config.json.template. PASTE CONNECTION reads a fake clipboard: the real
+one is never touched.
 """
 
 import copy
 import json
+import logging
 import sys
 from pathlib import Path
 
@@ -52,7 +54,7 @@ import wx  # noqa: E402
 app = wx.App(False)
 wx.Log.SetActiveTarget(wx.LogStderr())  # a wx log error never becomes a message box
 
-from wxhud import Label, Note, PathField, Section, Segmented, TextField, Toggle  # noqa: E402
+from wxhud import Button, Label, Note, PathField, Section, Segmented, TextField, Toggle  # noqa: E402
 from wxhud.scroll import ScrollView  # noqa: E402
 from wxhud.surface import Surface  # noqa: E402
 from wxhud.testing import click, press, shortcut, type_text  # noqa: E402
@@ -150,13 +152,28 @@ class FakeServices:
             self.on.discard(part)
 
 
+class FakeClipboard:
+    """wxhud's clipboard seam: get_text() gives `text` and counts the reads."""
+
+    def __init__(self, text=""):
+        self.text = text
+        self.reads = 0
+
+    def get_text(self):
+        self.reads += 1
+        return self.text
+
+
 class Env:
-    def __init__(self, running=("telemetry", "overlay"), shared=None):
+    def __init__(self, running=("telemetry", "overlay"), shared=None, clipboard_text=None):
         self.config = FakeConfig(TEMPLATE, shared)
         self.services = FakeServices(self.config, running)
         self.chosen = []
         self.answer = [None]
-        self.page = SettingsPage(self.config, self.services, "1.2.3", choose_folder=self._choose)
+        extra = {}
+        if clipboard_text is not None:
+            self.clipboard = extra["clipboard"] = FakeClipboard(clipboard_text)
+        self.page = SettingsPage(self.config, self.services, "1.2.3", choose_folder=self._choose, **extra)
         self.surface = Surface(self.page.widget)
         self.surface.resize(900, 3200)
 
@@ -460,6 +477,113 @@ def close_checks():
     check("close() runs twice without an error", True)
 
 
+# 11. PASTE CONNECTION: the two lines the group posts on Discord ----------------------------
+
+U = "https://abcd.supabase.co"
+K = "sb_publishable_0123456789abcdef"
+
+
+def press_paste(env):
+    click(env.surface, *centre(env.page.paste_button))
+
+
+def paste_error(env):
+    return env.page.paste_error.text if env.page.paste_error.visible else ""
+
+
+def paste_checks():
+    from helpers.realtime.connection import EMPTY, NO_KEY, TWO_KEYS
+    from helpers.ui.settings_page import PASTE_HELP
+
+    env = Env(clipboard_text=f"{U}\n{K}")
+    first = env.page.sections["GROUP (REALTIME)"]._plain[0]
+    button = env.page.paste_button
+    check("the GROUP section starts with PASTE CONNECTION",
+          any(node is button for node in walk(first)) and isinstance(button, Button)
+          and button.text == "PASTE CONNECTION" and PASTE_HELP in texts(first), texts(first))
+    url_field = env.row("realtime.supabase_url").control
+    key_field = env.row("realtime.supabase_key").control
+    env.edit(env.row("overlay.position").control, "5,5")  # another row's note is showing
+    env.config.sets.clear()
+    env.services.calls.clear()
+    press_paste(env)
+    check("the button reads the clipboard once", env.clipboard.reads == 1, env.clipboard.reads)
+    check("a paste saves both, then switches the group on",
+          env.config.sets == [("realtime.supabase_url", U), ("realtime.supabase_key", K), ("realtime.enabled", True)],
+          env.config.sets)
+    check("a stopped group is switched on, not stopped first",
+          env.services.calls == [("set_enabled", "realtime", True)], env.services.calls)
+    check("the URL field shows the pasted URL", (url_field.text, url_field.saved) == (U, U), url_field.text)
+    check("the key field holds the key, masked",
+          (key_field.text, key_field.saved, key_field.masked) == (K, K, True), key_field.masked)
+    check("the group switch shows on", env.row("realtime.enabled").control.value is True)
+    check("the paste row says it saved", env.page.paste_note.text == "\u2713 saved", env.page.paste_note.text)
+    check("the previous row's note goes", env.row("overlay.position").note.text == "",
+          env.row("overlay.position").note.text)
+    check("no error under the button", paste_error(env) == "" and env.page.paste_error.text == "",
+          env.page.paste_error.text)
+
+    running = Env(running=("telemetry", "overlay", "realtime"), clipboard_text=f"{U}\n{K}")
+    press_paste(running)
+    check("a running group restarts once",
+          running.services.calls == [("stop", "realtime"), ("set_enabled", "realtime", True)],
+          running.services.calls)
+
+    enabled = Env(clipboard_text=f"{U}\n{K}")
+    enabled.config.values["realtime"]["enabled"] = True
+    press_paste(enabled)
+    check("enabled but not running: started, no stop first",
+          enabled.services.calls == [("set_enabled", "realtime", True)], enabled.services.calls)
+
+    half = Env(clipboard_text=U)
+    url_before = half.row("realtime.supabase_url").control.text
+    key_before = half.row("realtime.supabase_key").control.text
+    press_paste(half)
+    check("url only: nothing saved, no service touched",
+          half.config.sets == [] and half.services.calls == [], (half.config.sets, half.services.calls))
+    check("url only: both fields keep their text",
+          (half.row("realtime.supabase_url").control.text, half.row("realtime.supabase_key").control.text)
+          == (url_before, key_before))
+    check("url only: the reason under the button", paste_error(half) == "Not saved: " + NO_KEY, paste_error(half))
+    check("url only: no saved note", half.page.paste_note.text == "", half.page.paste_note.text)
+
+    empty = Env(clipboard_text="")
+    press_paste(empty)
+    check("empty clipboard: the reason, nothing saved",
+          paste_error(empty) == "Not saved: " + EMPTY and empty.config.sets == [] and empty.services.calls == [],
+          (paste_error(empty), empty.config.sets))
+    empty.clipboard.text = f"{U}\n{K}"
+    press_paste(empty)
+    check("a good paste after a refused one hides the error",
+          paste_error(empty) == "" and empty.page.paste_note.text == "\u2713 saved",
+          (paste_error(empty), empty.page.paste_note.text))
+
+    messages = []
+
+    class Grab(logging.Handler):
+        def emit(self, record):
+            messages.append(record.getMessage())
+
+    root = logging.getLogger()
+    grab, level = Grab(logging.DEBUG), root.level
+    root.addHandler(grab)
+    root.setLevel(logging.DEBUG)
+    try:
+        logged = Env(running=("realtime",), clipboard_text=f"Hi!\n{U}\n{K}")
+        press_paste(logged)
+        twice = Env(clipboard_text=f"{U}\n{K}\nsb_publishable_other")
+        press_paste(twice)
+    finally:
+        root.removeHandler(grab)
+        root.setLevel(level)
+    check("the paste is logged, without its values",
+          any("group connection pasted" in m for m in messages) and not any(U in m for m in messages), messages)
+    check("the key never reaches the log", not any(K in m for m in messages), messages)
+    check("two keys: refused, and the error holds neither key",
+          paste_error(twice) == "Not saved: " + TWO_KEYS and K not in paste_error(twice)
+          and "sb_publishable_other" not in paste_error(twice), paste_error(twice))
+
+
 section("build", build_checks)
 section("toggles", toggle_checks)
 section("numbers", number_checks)
@@ -470,4 +594,5 @@ section("chooser", chooser_checks)
 section("locked", locked_checks)
 section("refresh", refresh_checks)
 section("close", close_checks)
+section("paste", paste_checks)
 finish()
