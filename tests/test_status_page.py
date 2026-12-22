@@ -434,6 +434,39 @@ def group_checks():
           (failed.page.power["realtime"].switch.value, failed.line("realtime"), failed.dot("realtime")))
 
 
+def group_name_checks():
+    """Groups (2026-12-22): STATUS names the group you are in."""
+    env = Env(values={"realtime.enabled": True}, running={"telemetry": True, "realtime": True})
+    env.page.refresh()
+    check("connecting: in no group yet", env.page.group_label.text == "In no group yet", env.page.group_label.text)
+    env.send(REALTIME_STATUS_CHANNEL, {"state": "connected", "channel": "grp-x", "handle": "Vexa", "group": "Bounty"})
+    env.send(PARTICIPANTS_CHANNEL, [participant("Pepe", "s1"), participant("Ana", "s1")])
+    env.page.refresh()
+    check("connected to a group: its name and the pilots online",
+          env.line("realtime") == "Bounty \u00b7 2 online" and env.dot("realtime") == "ok",
+          (env.line("realtime"), env.dot("realtime")))
+    check("the GROUP section says which group", env.page.group_label.text == "In Bounty", env.page.group_label.text)
+    check("the label sits first in the GROUP section",
+          env.page.group_section.children[0] is env.page.group_label,
+          type(env.page.group_section.children[0]).__name__)
+    env.send(REALTIME_STATUS_CHANNEL, {"state": "group_gone", "group": "Bounty"})
+    env.page.refresh()
+    check("a group that is gone: warn, and back in Everyone",
+          (env.line("realtime"), env.dot("realtime")) == ("Bounty is gone: back in Everyone", "warn")
+          and env.page.group_label.text == "In Everyone",
+          (env.line("realtime"), env.dot("realtime"), env.page.group_label.text))
+    old = Env(values={"realtime.enabled": True}, running={"telemetry": True, "realtime": True})
+    old.send(REALTIME_STATUS_CHANNEL, {"state": "connected", "channel": "scdashboard", "handle": "Vexa"})
+    old.page.refresh()
+    check("a status without a group: the channel, as before",
+          old.line("realtime").startswith("scdashboard \u00b7") and old.page.group_label.text == "In scdashboard",
+          (old.line("realtime"), old.page.group_label.text))
+    off = Env(values={"realtime.enabled": False}, running={"telemetry": True})
+    off.page.refresh()
+    check("the group switched off: in no group", off.page.group_label.text == "In no group (the group is off)",
+          off.page.group_label.text)
+
+
 def gamelog_overlay_checks():
     folder = tempfile.mkdtemp(prefix="scdash-status-")
     (Path(folder) / "Game.log").write_text("x", encoding="utf-8")
@@ -671,6 +704,7 @@ section("power before any message", power_initial_checks)
 section("telemetry", telemetry_checks)
 section("telemetry stopped", telemetry_stopped_checks)
 section("group", group_checks)
+section("group names", group_name_checks)
 section("Game.log and overlay", gamelog_overlay_checks)
 section("switches", switch_checks)
 section("mission", mission_checks)

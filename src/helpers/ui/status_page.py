@@ -41,6 +41,7 @@ from ..overlay.panel import (
     PHASE_STATUSES, STATUS_COLORS, own_shard, participant_shard_color, participant_tags,
 )
 from ..overlay.state import EVENT_KINDS, EVENT_TEXT, Tracker, short_shard
+from ..realtime.groups import DEFAULT_GROUP_NAME
 from ..services.capture import REPLAY_KEY
 from .hud_parts import FixedLabel
 from .view_text import mission_lines, mission_progress, select_mission
@@ -48,6 +49,8 @@ from .view_text import mission_lines, mission_progress, select_mission
 MAX_EVENTS = 6
 MAX_OBJECTIVES = 6
 GROUP_EMPTY = "Nobody else in the group right now"
+NO_GROUP_YET = "In no group yet"
+NO_GROUP_OFF = "In no group (the group is off)"
 DEFAULT_TARGET = "127.0.0.1:2942"
 FPS_WINDOW_S = 1.0
 PART_NAMES = {"telemetry": "Telemetry", "realtime": "Group", "gamelog": "Game.log", "overlay": "Overlay"}
@@ -148,12 +151,14 @@ class StatusPage:
                        *self.event_lines)
 
     def _build_group(self):
+        self.group_label = Label(NO_GROUP_YET, weight=700)
         self.group = Table(
             [TableColumn("Pilot", flex=2), TableColumn("Ship", flex=2), TableColumn("Status", flex=1),
              TableColumn("Hull", width=70, kind="bar"), TableColumn("Mission", flex=3),
              TableColumn("Location", flex=3), TableColumn("Shard", flex=1), TableColumn("Tags", flex=1)],
             rows=[], max_rows=8, empty=GROUP_EMPTY)
-        return Section("GROUP", self.group)
+        self.group_section = Section("GROUP", self.group_label, self.group)
+        return self.group_section
 
     # -- the bus (every handler runs on the wx main thread) ----------------------------------
 
@@ -312,13 +317,32 @@ class StatusPage:
         status = self._realtime_status or {}
         state = status.get("state")
         if state == "connected":
-            channel = status.get("channel") or self._config.get("realtime.channel", "") or "group"
-            return "ok", f"{channel} \u00b7 {len(self._participants)} online"
+            return "ok", f"{self._group_name(status)} \u00b7 {len(self._participants)} online"
+        if state == "group_gone":
+            return "warn", f"{status.get('group') or 'The group'} is gone: back in {DEFAULT_GROUP_NAME}"
         if state == "error":
             return "error", _error_text(status)
         if state in ("disabled", "stale"):
             return "warn", status.get("detail") or state
         return "busy", "Connecting\u2026"
+
+    def _group_name(self, status):
+        """The group a connected status names; an older bridge's status only
+        has the channel."""
+        return (status.get("group") or status.get("channel") or self._config.get("realtime.channel", "")
+                or "group")
+
+    def _group_line(self):
+        """GROUP's first row: which group you are in."""
+        if not self._services.running("realtime"):
+            return NO_GROUP_OFF
+        status = self._realtime_status or {}
+        state = status.get("state")
+        if state == "connected":
+            return f"In {self._group_name(status)}"
+        if state == "group_gone":
+            return f"In {DEFAULT_GROUP_NAME}"
+        return NO_GROUP_YET
 
     def _gamelog_view(self):
         if not self._services.running("gamelog"):
@@ -374,6 +398,7 @@ class StatusPage:
             row.line.set_text(line)
             row.switch.set_value(bool(self._config.get(SWITCH_KEYS[part], False)))
         self.power["telemetry"].switch.set_enabled(not playing)
+        self.group_label.set_text(self._group_line())
 
     def _refresh_mission(self):
         S = self._state
