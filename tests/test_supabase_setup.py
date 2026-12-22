@@ -7,6 +7,7 @@ records it and answers with canned output.
 """
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -270,8 +271,10 @@ with tempfile.TemporaryDirectory() as tmp:
 # 6. the migration keeps the table read-only for clients -----------------------
 # It cannot run here (no Docker); this guards its security-relevant lines.
 
-migrations = sorted((ROOT / "supabase" / "migrations").glob("*.sql"))
-schema = "\n".join(p.read_text(encoding="utf-8") for p in migrations).lower()
+# These checks are about the config table's own migration: the groups
+# migration needs security definer functions by design (checked below).
+MIGRATIONS = ROOT / "supabase" / "migrations"
+schema = (MIGRATIONS / "20261219000000_shared_config.sql").read_text(encoding="utf-8").lower()
 check("a migration creates public.config", "create table public.config" in schema)
 check("row level security is on", "alter table public.config enable row level security" in schema)
 check("clients may only select",
@@ -286,6 +289,59 @@ check("no SQL runner or write grant",
 # without an explicit grant.
 check("select is granted explicitly to the client roles",
       "grant select on public.config to anon, authenticated" in schema)
+
+# 7. the groups migration: clients reach the groups only through functions -----
+# It cannot run here either; the live check against the project covers what it
+# does. These lines guard who may do what.
+
+GROUPS_SQL = MIGRATIONS / "20261222000000_groups.sql"
+check("a groups migration exists", GROUPS_SQL.is_file())
+groups = GROUPS_SQL.read_text(encoding="utf-8").lower() if GROUPS_SQL.is_file() else ""
+CLIENT_FUNCTIONS = ("groups_list", "groups_create", "groups_join", "groups_heartbeat", "groups_leave",
+                    "groups_delete")
+ALL_FUNCTIONS = CLIENT_FUNCTIONS + ("_groups_move",)
+check("both tables are created with row level security on",
+      all(line in groups for line in ("create table public.groups", "create table public.group_members",
+                                      "alter table public.groups enable row level security",
+                                      "alter table public.group_members enable row level security")))
+grant_lines = [line.strip() for line in groups.splitlines() if line.strip().startswith("grant ")]
+# the tables as whole words: "public.groups_list(" is a function, not the table
+TABLE_WORD = re.compile(r"public\.(groups|group_members)\b")
+check("clients get nothing on the tables",
+      "revoke all on public.groups, public.group_members from anon, authenticated" in groups
+      and not any(TABLE_WORD.search(line) for line in grant_lines)
+      and "create policy" not in groups, grant_lines)
+check("every function is security definer with an empty search_path",
+      all(f"create or replace function public.{name}(" in groups for name in ALL_FUNCTIONS)
+      and groups.count("create or replace function") == groups.count("security definer")
+      == groups.count("set search_path = ''") == len(ALL_FUNCTIONS),
+      (groups.count("create or replace function"), groups.count("security definer"),
+       groups.count("set search_path = ''")))
+
+
+def _statement(text, start):
+    """The statement that begins with `start`, up to its semicolon ('' if absent)."""
+    at = text.find(start)
+    return text[at:text.find(";", at)] if at != -1 else ""
+
+
+check("execution is revoked from public and granted to the client roles only",
+      all("from public" in _statement(groups, f"revoke execute on function public.{name}(")
+          for name in ALL_FUNCTIONS)
+      and all("to anon, authenticated" in _statement(groups, f"grant execute on function public.{name}(")
+              for name in CLIENT_FUNCTIONS)
+      and "grant execute on function public._groups_move" not in groups)
+check("passwords are hashed with bcrypt, never stored as given",
+      "extensions.crypt(" in groups and "extensions.gen_salt('bf')" in groups)
+check("the private channel is a digest of id and password",
+      "extensions.digest(" in groups and "'grp-'" in groups)
+CODES = ("bad_name", "name_taken", "short_password", "bad_member", "too_many_groups", "no_group",
+         "wrong_password", "not_owner", "permanent")
+check("every error code the client knows is raised", all(f"'{code}'" in groups for code in CODES),
+      [code for code in CODES if f"'{code}'" not in groups])
+check("the permanent group is Everyone",
+      "'everyone'" in groups and "'everyone'" in _statement(groups, "insert into public.groups")
+      and "permanent" in _statement(groups, "insert into public.groups"))
 
 print()
 if failures:
