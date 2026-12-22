@@ -18,14 +18,7 @@ should be: copy the Discord message, one click.
 1. **The window starts hidden, always.** `gui.py` no longer shows it at
    start; only the overlay appears. The window opens from the tray icon
    (click, or the menu's Show window), as today.
-2. **A second launch shows the running window** (my call, from the piece 2
-   design, which planned it and was never built). Today a second copy shows
-   an "already running" message box and quits; with the window hidden at
-   start, and Windows 11 hiding new tray icons behind the ^ arrow, starting
-   the app again must be a way to reach it. The second copy signals the
-   first (a named event the first one waits on) and quits without a box; the
-   first shows its window and raises it.
-3. **PASTE CONNECTION** in SETTINGS › GROUP (REALTIME): a button that reads
+2. **PASTE CONNECTION** in SETTINGS › GROUP (REALTIME): a button that reads
    the clipboard, finds the Supabase URL and key in it, saves both and
    switches the group on.
    - The clipboard's non-empty lines, trimmed. The URL is the line that
@@ -41,16 +34,20 @@ should be: copy the Discord message, one click.
      switched on (`realtime.enabled`), restarted if it was already running.
      The row says Saved.
    - The key never reaches the log, an error text or an unmasked field.
-4. **`tools/supabase_setup.py` prints the two lines ready for Discord**: URL
+3. **`tools/supabase_setup.py` prints the two lines ready for Discord**: URL
    on the first line, key on the second, nothing else on them, under a line
    saying to paste them in Discord as they are.
-5. README and docs/GUIDE.md: the window starts in the tray; joining a group
+4. README and docs/GUIDE.md: the window starts in the tray; joining a group
    is copy and PASTE CONNECTION.
 
 ## Non-goals
 
 - Groups, the chat and ACTIONS: their own pieces, in that order.
 - A multi-line text field in wxhud (approach B below).
+- A second launch that shows the running window (planned in the piece 2
+  design, never built). The user, 2026-12-22: the tray icon is enough
+  ("ya tenemos el botón de taskbar, no se necesita más"). A second copy keeps
+  today's "already running" message box.
 - Start with Windows and `--start-hidden` from the piece 2 design: with the
   window always hidden at start, `--start-hidden` has nothing left to do.
 
@@ -75,6 +72,5 @@ The user picked **A**.
 
 ## Left to the builder
 
-The button's place in the section (first row of GROUP is my pick), the
-named event's name, how the second copy's signal reaches the wx main thread,
-and the test seams (fake clipboard, fake event).
+The button's place in the section (first row of GROUP is my pick) and the
+test seams (a fake clipboard).
