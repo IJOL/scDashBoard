@@ -72,7 +72,7 @@ game (HANDOVER §10.1, revision.md item 8).
      GEID is the local player)? (item 21);
    - re-run the repo's `LogParser` / `MissionTracker` over the NEW
      Game.log lines of this session and check the patterns still match
-     (README caveat: the log evidence must be re-verified).
+     (docs/GUIDE.md caveat: the log evidence must be re-verified).
 10. Restore: after the window, bring the basalt stack back with
     `~/git/llm-local/serve.sh qwen4` (the command that started it); the
     coding agent resumes once port 8088 answers again. Record in

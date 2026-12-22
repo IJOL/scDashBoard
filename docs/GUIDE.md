@@ -1,0 +1,365 @@
+# scDashBoard guide
+
+Everything in detail: what each part shows and why, running from source,
+developing without the game, the group's Supabase project, releases and the
+project's rules. The [README](../README.md) is the short tour.
+
+Stack decision (2026-11-24, measured): Python + wxPython. The overlay is a
+native Win32 layered window (per-pixel alpha, click-through, no focus
+stealing) driven by the wx main loop, drawing with GDI+ called directly —
+the cheapest of ten combinations measured in the November spike (3.1 % of
+one core in combat, 0 % own GPU).
+
+## Status
+
+Built (December 2026): telemetry client, message bus, configuration, the
+main window and the overlay, plus the record and replay tools below for
+development without the game. The main window is drawn with wxhud, the
+project's own toolkit on wxPython (`packages/wxhud`), in the overlay's look:
+see "The main window" below.
+
+The Supabase realtime layer is built (December 2026), ported from
+SCLogAnalyzer's bridge design in this project's style: one channel with
+broadcast + presence, own player state broadcast at ~1 Hz (handle, shard,
+ship class, shield faces, hull, health, status, current mission, location,
+CrimeStat, armistice and game mode),
+heartbeat and peer-silence reconnect, all network work on its own thread
+so the message bus is never stalled. The shard rides on GameDebugInfo, so
+it only arrives with the game's "Game Telemetry Debug Info" option on.
+Participant rows in the panel come from it. Nothing another client sends
+is trusted: texts become one line of at most 120 characters, numbers are
+clamped to the range their bar draws, and a malformed broadcast or presence
+message is dropped (and logged at most once a minute) instead of stopping
+reception. It is
+off by default and needs the project URL and publishable key printed by
+`tools/supabase_setup.py`; channel, event and rates come from the
+project's shared settings (see "Group settings (Supabase)"), with
+`scdashboard` / `scdashboard-event` as defaults.
+
+The Game.log analyzer is built (December 2026), reduced by user decision
+to what the telemetry API does not cover: vehicle kills (victim class and
+killer), own ship destroyed (class and killer), hangar queue and hangar
+request completed, and mission objective markers (contract and position,
+attributed to the local player). Every pattern was verified against 5.0
+PTU logs (builds 13359551 and 13371922/13381898); payments do not appear
+in any 5.0 log available on this machine, so no pattern was written for
+them. Per user decision (2026-12-18) those logs are not to be used as a
+basis for decisions: the final patch's log will differ, so re-verify every
+pattern — and re-check the absence of payments — against it before relying
+on the analyzer; the kill path has never been seen on a real log.
+
+Mission notifications (contract accepted, new objective, objective
+complete) are parsed with dedup against the game's re-notification dumps;
+the STATUS tab's mission shows the log objective list — every real
+text with its done mark — when present, falling back to the telemetry
+contract, and mission end is detected by telemetry (the contract
+disappearing), since no verifiable mission-end line exists in the
+available 5.0 logs. Events reach the panel's event line over the bus; marker events are
+published for future UI. Off by default (`gamelog.enabled`,
+`gamelog.poll_interval_s`); the file is the `Game.log` of the install in
+use (see "Game installs" below).
+
+The in-game overlay is built (December 2026): one compact panel, no 3D, in
+a native Win32 layered window (per-pixel alpha, click-through, never takes
+focus), drawn with GDI+ called directly inside the wx main loop, with the
+coalescing required by revision.md (fixed-rate redraw, only when the drawn
+values change). Top to bottom:
+
+- the own block: shield compass, hull, mode, speed, bars, alarms and one
+  status line, where `MISSILE LOCK` blinks red while the missile warning
+  is on (only pilot down and ship disabled rank above it). On foot the bars
+  are health, food and drink, and a `NO AIR` chip shows where the air cannot
+  be breathed (the helmet is needed there; the API does not say whether it
+  is on);
+- a location line: the player's position as its two innermost levels
+  (`Nyx › People's Service Station Alpha`), an `ARMISTICE` tag in green,
+  a `CS n` CrimeStat tag (amber for 1-2, red for 3 or more), and the shard
+  on the right, shortened from `pub_euw1b_13459838_230` to `euw1b-230`;
+- the player's tracked mission;
+- one line per participant: handle, ship, shield and hull bars, status
+  (`MISSILE` blinks like `UNDER FIRE`; `MENU` or `LOADING` in grey, without
+  bars, for one at the main menu or loading), mission, location, `ARM` and
+  `CS n` tags, and shard, in amber when it differs from the player's own
+  (compared only in game);
+- the latest Game.log event.
+
+At the main menu and on the loading screen the game sends no player (only
+a few frames at the transitions still carry one), which is not a death: the
+game state says where it is. The own block is left out (the panel starts at
+the location line) and, where the shard goes, `LIVE · MENU` or
+`LIVE · LOADING` shows in cyan (the install in use, as in the window's
+subtitle). The shard id the game reports there, `local_shard`, is nobody's
+shard: it is never shown, kept or sent to the group, and dropped when an
+older version still sends it. Nothing turns red or blinks there;
+`PILOT DOWN` and the red edge are for a death in game.
+
+The panel is 840 px wide and up to 307 px tall (eight participants and an
+event line). Own data comes from telemetry, participants from the realtime
+layer, events from the Game.log analyzer. The overlay ran against the live
+game on 2026-12-19; the location, shard and combat tags are checked against
+the PTU capture so far.
+
+Without live data (before the first frame, or 4 s after the last one) the
+overlay shows the telemetry status instead, never the last frame as if it
+were live: `CONNECTING TO 127.0.0.1:2942`, or the last error in red with
+the client's hint, e.g. `GAME NOT REACHABLE (UNAVAILABLE)` or
+`WRONG OR MISSING PASSPHRASE (UNAUTHENTICATED)`. A retry keeps the error on
+screen; the first frame brings the live panel back.
+
+Hold Ctrl+Alt with the cursor over the overlay to grab it: it takes the
+mouse (it still never takes focus from the game), shows a bright edge and a
+button over the flight mode, and lets clicks through again when you let go.
+On keyboards where AltGr counts as Ctrl+Alt (the Spanish one among them),
+typing `@` or `#` with the cursor over the overlay grabs it for an instant;
+nothing moves without a click.
+Drag it to move it; where you drop it is saved (`overlay.position`). While
+it is grabbed the overlay reads the mouse button and the cursor itself every
+15 ms, so the drag does not depend on the window receiving the mouse
+messages (the game in front may keep them). The
+button switches between the full panel and a compact one, 420 px wide with
+the same font sizes (`overlay.compact`): the own line and status, location,
+mission, one short line per participant (handle, status, location, tags,
+shard) and the event line.
+
+### The main window
+
+One dark window in the overlay's look (cut corners, cyan accents), drawn
+with wxhud, with three tabs:
+
+- **STATUS** — POWER: one switch per part (telemetry, group, Game.log,
+  overlay) with its live state, e.g. `Connected to 127.0.0.1:2942 · 19 fps`,
+  or the error code and its hint (a retry keeps the error on screen);
+  MISSION + EVENTS: the tracked mission with its objectives and the latest
+  events; GROUP: every participant in a table, the shard in amber when it is
+  not yours, an `AC` tag when they are in Arena Commander (also on their
+  overlay line). Your own ship, hull, location and tags are on the overlay,
+  not repeated here; the window's subtitle ends with where you are (`PU`,
+  `AC`, `MENU`, from the API's `game.game_mode`).
+- **SETTINGS** — every setting of the template, generated: switches,
+  choices, install folders, the Supabase key (masked) and numbers, the rare
+  ones under ADVANCED, the group's shared values shown locked. A change is
+  saved at once and applied live, and a value that cannot be used is refused
+  with the reason: config.json is never edited by hand.
+- **CAPTURES** — record, the captures folder (play, rename, delete) and the
+  player bar; see "Recording and playing in the app".
+
+✕ hides the window to the tray, and the first time a balloon says
+scDashBoard is still running. The tray icon's menu shows the window,
+switches the overlay, records and quits; a click on the icon shows the
+window. Minimize works as usual, and the window remembers where it was.
+
+Roadmap: the rest of SCLogAnalyzer's functionality will be imported into
+the new UI later.
+
+## Developing without the game
+
+The game cannot run at the same time as a local AI session, so live
+verification happens in its own window and day-to-day development runs on
+recorded data:
+
+1. While the game is running and loaded, record a session:
+   `$env:SCDASH_PASSPHRASE = "<passphrase>"` then
+   `.venv\Scripts\python.exe tools\record_telemetry.py --out captures\session-01.jsonl`
+2. With the game closed, serve the capture as a fake game service:
+   `.venv\Scripts\python.exe tools\replay_server.py --capture captures\session-01.jsonl`
+   It listens on port 2942 (the game's port) by default; while the game is
+   running, use `--port` and set SETTINGS > TELEMETRY AND GAME.LOG >
+   ADVANCED > Telemetry address to it. The replay loops by default
+   (`--no-loop` to stop, `--speed` to
+   fast-forward).
+3. Run the app as usual: it connects to the replay and shows the recorded
+   frames. Actions the app sends are answered OK and logged to
+   `<capture>.sent.jsonl`, so you can see exactly what it sends.
+
+Captures live in `captures/` and are never committed (game data).
+
+### Recording and playing in the app
+
+The **CAPTURES** tab does the same without the tools:
+
+- **Record** writes every frame the app receives to
+  `captures\YYYYMMDD-HHMMSS.jsonl` (next to the exe when frozen), in the
+  tools' format, so `tools\replay_server.py` plays app recordings and the
+  app plays tool recordings. **Stop recording** closes the file; the line
+  beside it shows the frame count, or why the disk stopped the recording.
+- The list is the captures folder, newest first (the replay tool's
+  `*.sent.jsonl` left out), with each capture's date, length and size. Play,
+  rename or delete one from its row (delete asks, then sends the file to the
+  Recycle Bin), click a row (or press Enter) to play it, or **Open…** any file. The live
+  telemetry stops and the capture plays from its first in-game frame (menus
+  and loading skipped), with the mission seeded as a client connected all
+  along would see it. **Pause**, the speed (1×, 2×, 4×) and the time bar
+  (drag, then release to seek) control it; at the end it pauses on the last
+  frame. **Stop** brings the live telemetry back if it was running before
+  Play.
+- While a capture plays the overlay shows a **REPLAY** tag (with the speed
+  and the pause), recording is off, and realtime does not broadcast your
+  own state: you still see the group and the group still sees you online,
+  but never a recording as if you were playing.
+
+### Realtime without the group
+
+`tools\realtime_tester.py` keeps fake pilots on the real Supabase realtime,
+on a private channel, so the participants view can be checked without
+involving anyone. Any number of pilots (`--pilots N`, default 2) sit on the
+app's shard, on others, or both (`--shards same|different|mixed`), and
+their status, shields, hull, mission, location, CrimeStat and armistice
+keep changing; `--malformed` also sends broken broadcasts. The tester
+prints what the app broadcasts, so both directions are proven.
+
+1. With the game closed, give the app frames to broadcast:
+   `.venv\Scripts\python.exe tools\replay_server.py --capture captures\session-02.jsonl`
+2. Start the app on the test channel:
+   `.venv\Scripts\python.exe src\gui.py --realtime-channel scdashboard-test`
+3. `.venv\Scripts\python.exe tools\realtime_tester.py`
+
+The tester refuses the group's channel and never writes the configuration;
+realtime must be configured (project URL and publishable key) as usual.
+
+## Layout
+
+```
+src/gui.py                    entry point (DPI awareness, wx app, wiring)
+src/version.py                VERSION
+src/config.json.template      default configuration (config.json is gitignored)
+src/helpers/core/             message bus, configuration, telemetry gRPC client
+src/helpers/services/         telemetry service (client ↔ bus)
+src/helpers/overlay/          in-game overlay: layered window, GDI+ canvas,
+                              panel design, state model, wx controller
+src/helpers/realtime/         Supabase realtime bridge: payload shaping and
+                              the broadcast/presence session thread
+src/helpers/gamelog/          Game.log residual patterns and tailing service
+src/helpers/ui/               main window: STATUS, SETTINGS and CAPTURES
+                              pages, the settings model and schema
+packages/wxhud/               the drawn toolkit (put on the path, never installed)
+src/sc/                       generated protobuf stubs (committed; see proto/)
+proto/                        official telemetry schemas + regeneration docs
+tools/                        record + replay dev tools (develop without the game)
+tests/                        dependency-free regression tests (see file docstrings)
+captures/                     recorded sessions (gitignored; never commit)
+_archive/                     archived research and spikes (never committed)
+```
+
+## Run
+
+1. Enable telemetry in the game (Options > Comms, FOIP, VR & Head Tracking,
+   or `user.cfg`) and copy the **Game Telemetry Passphrase**.
+2. `.venv\Scripts\pip install -r requirements.txt` (after `py -3 -m venv .venv`).
+3. `$env:SCDASH_PASSPHRASE = "<passphrase>"`
+4. `.venv\Scripts\python.exe src\gui.py`
+
+The passphrase comes from `SCDASH_PASSPHRASE` (or `telemetry.passphrase_env`)
+first; when unset it is read from the profile of the install in use (the
+`GameTelemetryPassphrase` attribute), which is what the game stores when
+Options left the field empty. On a fresh install telemetry is off and there
+is no passphrase until Game Telemetry is switched on in Options. Regenerate,
+or switching between PTU and LIVE, changes it and the client re-reads it on
+`UNAUTHENTICATED`. The value is a secret: it is never logged and never
+broadcast. Without any passphrase the client connects and reports
+`UNAUTHENTICATED` with a hint; the game's service requires one on every call.
+
+Only one scDashBoard runs per Windows session, as in SCLogAnalyzer: a second
+copy (source or exe) says another instance is already running and does not
+start, because two copies would run two telemetry clients and two overlays.
+
+### Game installs
+
+Machine paths live only in the configuration, set in SETTINGS > GAME: one
+folder for each channel, LIVE, PTU, EPTU, TECH-PREVIEW and HOTFIX (empty
+means not installed; the template lists this machine's LIVE on `C:` and PTU
+on `E:`). The code only knows the layout inside an install:
+`Game.log` at its root and the profile under
+`user\client\0\Profiles\default\attributes.xml`.
+
+Game in use (`game.environment`) picks the install: AUTO (default) uses the one whose
+`Game.log` was written last — the running game writes it all the time, and
+with the game closed it is the one played last (the rule SCLogAnalyzer
+uses). It is resolved on every poll, so starting PTU after LIVE needs no
+restart. A channel such as LIVE forces that install; the choices are AUTO
+and the channels that have a folder.
+
+The overlay shows by default, bottom-right of the primary display.
+SETTINGS > OVERLAY switches it, picks the compact layout and sets its
+position (`auto`, or `x,y` in physical pixels; dropping it after a Ctrl+Alt
+drag saves it too), and ADVANCED holds its redraw cap (default 10 Hz). The
+overlay is click-through and never takes focus; it does not appear in the
+taskbar.
+
+The realtime layer is off by default. To turn it on, paste the project URL
+and the publishable key (`sb_publishable_...`; it carries no project URL,
+and only a legacy anon JWT still lets the URL be derived from the key) in
+SETTINGS > GROUP (REALTIME), then switch the group on there or in STATUS >
+POWER. The
+presence key is the telemetry player handle (fallback `realtime.username`).
+Status reaches the UI on the `realtime.status` bus channel and participant
+rows on `realtime.participants`.
+
+### Group settings (Supabase)
+
+scDashBoard uses its own Supabase project. The settings every participant
+must share live in its read-only `public.config` table: `realtime.channel`,
+`realtime.event`, `realtime.broadcast_interval_s`,
+`realtime.heartbeat_interval_s` and `realtime.stale_after_s`. The app reads
+them at the start of every realtime session; for those five keys they win
+over local values, and the last ones read are cached (`shared_cache` in
+`src/config.json`, written by the app) for offline starts.
+
+**App users never authenticate.** They only paste the project URL and the
+publishable key; with it they are the anonymous `anon` role, which can read
+`public.config` and join the realtime channel, and nothing else: no role a
+client can reach may write the table or run SQL.
+
+The project owner prepares the project once, and changes a shared value by
+running the same script again (it needs Node.js 20+ for `npx`; it uses the
+Supabase CLI pinned to 3.7.0 and installs nothing globally):
+
+    .venv\Scripts\python.exe tools\supabase_setup.py
+
+It logs in to the CLI and links the repository if needed, applies
+`supabase/migrations` (the CLI shows its plan and asks to confirm), asks
+each shared value with its current one (Enter keeps it), runs the security
+advisors, and prints the URL and publishable key participants paste.
+
+## Releases
+
+Participants download `scDashBoard-<version>.zip` from the
+[releases page](https://github.com/IJOL/scDashBoard/releases) and run the
+`scDashBoard.exe` inside; no Python needed. `config.json` lives next to the
+exe. At startup the exe checks the releases and, when there is a newer one,
+asks before downloading it; Yes swaps the exe and restarts it.
+
+Versions read `vMAJOR.MINOR.RELEASE-<commit>-<maturity>` (SCLogAnalyzer's
+format; the maturity is a mineral per MINOR, starting with `quartz`). The
+owner releases with:
+
+    .venv\Scripts\python.exe tools\build.py --increment --push
+
+which bumps RELEASE when there are non-`[chore]` commits since the last
+tag, commits `[chore] Increment version to <v>`, tags it and pushes both;
+`--minor <mineral>` starts a new MINOR, `--test` makes a `test-` tag that
+only builds, `--dry-run` shows what would happen. The pushed tag runs
+`.github/workflows/build-on-tag.yml`, which builds the exe with
+`tools\build.py --build` (PyInstaller pinned in `requirements-build.txt`),
+self-tests it, publishes it zipped and keeps the latest three releases.
+`tools\build.py --build` alone builds `dist\scDashBoard.exe` locally;
+`dist\scDashBoard.exe --self-test <file>` checks the bundle without opening
+any window.
+
+## Data and schemas
+
+`proto/` holds the official telemetry schemas copied from the Star Citizen
+SDK (see `proto/README.md` for provenance and the regeneration command).
+Telemetry facts were verified live on 2026-11-22 and updated 2026-12-19:
+the official SDK (Alpha 5.0.0) documents the passphrase-authenticated
+service, and it works on LIVE 5.0 with Game Telemetry switched on in the
+game's options.
+
+## Rules
+
+- `_archive/` is never committed: the archived research and captures contain
+  personal data derived from game logs.
+- SCLogAnalyzer (`C:\Users\nacho\git\SCLogAnalyzer`): reuse its machinery,
+  but trust its code only — its documents are known to be wrong.
+- Only 5.0 logs and data are in scope as evidence: LIVE since 5.0 reached it
+  (2026-12-19, build 5.0.205.33738), and the earlier PTU 5.0 builds.
+  Pre-5.0 builds are out.

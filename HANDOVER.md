@@ -2,8 +2,8 @@
 
 - **To:** deepseek-harness (the agent taking over this project while it is in trial)
 - **From:** the previous harness session (OpenCode, local model qwen4-35b-a3b), 2026-12-18
-- **Repository:** `C:\Users\nacho\git\scDashBoard`, branch `main`, remote `origin` = https://github.com/IJOL/scDashBoard (public since 2026-12-19). **Never push or tag without being asked.** Releases: README, "Releases" (`tools\build.py`, the build-on-tag workflow, the in-app updater).
-- **Purpose:** everything needed to take over day-to-day work on scDashBoard. Read this first, then `README.md`, then `revision.md`.
+- **Repository:** `C:\Users\nacho\git\scDashBoard`, branch `main`, remote `origin` = https://github.com/IJOL/scDashBoard (public since 2026-12-19). **Never push or tag without being asked.** Releases: `docs/GUIDE.md`, "Releases" (`tools\build.py`, the build-on-tag workflow, the in-app updater).
+- **Purpose:** everything needed to take over day-to-day work on scDashBoard. Read this first, then `docs/GUIDE.md`, then `revision.md`.
 
 ---
 
@@ -234,7 +234,7 @@ Dependencies: `requirements.txt` (wxPython 4.4.0, grpcio 1.86.1, protobuf
   zones), `Vehicle Destroyed` with killer and ship class, mission end, mission
   marker coordinates.
 - **Supabase:** a project of its own, prepared and updated only by
-  `tools/supabase_setup.py` (README, "Group settings (Supabase)"). App users
+  `tools/supabase_setup.py` (`docs/GUIDE.md`, "Group settings (Supabase)"). App users
   never authenticate: they use the publishable key as `anon`, which can only
   read `public.config`.
 - **Machine setup:** LIVE on `C:\Roberts Space Industries\StarCitizen\LIVE`
@@ -318,7 +318,8 @@ Dependencies: `requirements.txt` (wxPython 4.4.0, grpcio 1.86.1, protobuf
 
 ## 11. Pointers
 
-- `README.md` — run instructions and project rules.
+- `README.md` — the front page on GitHub: what the app is, getting started, controls.
+- `docs/GUIDE.md` — run instructions, every feature in detail and the project rules.
 - `revision.md` — the review log (§9).
 - `proto/README.md` — schema provenance and regeneration command.
 - `_archive/research/sclog-code-map.md` — SCLogAnalyzer code map (§8).
