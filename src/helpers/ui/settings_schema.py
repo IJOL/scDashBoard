@@ -112,6 +112,9 @@ SCHEMA = {
         "Heartbeat interval (s)", "How often your presence is renewed.", kind="int", minimum=5, maximum=300),
     "realtime.stale_after_s": Field(
         "Stale after (s)", "A pilot silent for this long leaves the table.", kind="int", minimum=10, maximum=3600),
+    # The group this PC is in and its member id: kept by the GROUPS tab, never shown.
+    "realtime.group": Field("Group", "The group this PC is in.", hidden=True),
+    "realtime.member_id": Field("Member id", "This install's id for the group counts.", hidden=True),
 
     # APPLICATION (the app's own state, never shown)
     "ui.window": Field("Window", "The window's place and size, as the app last left it.", hidden=True),

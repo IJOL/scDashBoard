@@ -568,7 +568,10 @@ def hidden_and_flag_checks():
     shown_hidden = sorted(key for key in hidden if key in spots)
     check("a hidden field never appears (overlay.position, game.installs.HOTFIX, a hidden ui.window)",
           not shown_hidden, shown_hidden)
-    passed, detail = exactly_once(spots, set(leaves(grown)) - set(hidden))
+    # every field the schema hides (the app's own state, such as the group
+    # this PC is in) is left out too, not only the three hidden here
+    all_hidden = set(hidden) | {key for key in leaves(grown) if key in custom and custom[key].hidden}
+    passed, detail = exactly_once(spots, set(leaves(grown)) - all_hidden)
     check("every other leaf still appears exactly once next to hidden fields", passed, detail)
 
     custom = dict(SCHEMA)

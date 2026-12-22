@@ -1,0 +1,286 @@
+r"""Tests for the groups client (helpers.realtime.groups): the six server
+functions over PostgREST, their errors, and the group this PC is in, kept in
+hidden config keys.
+
+Run from the project root:  .venv\Scripts\python.exe tests\test_groups.py
+
+No network: every request goes to a fake opener that records it and answers
+with canned bodies or raises. The config is a fake over a nested dict.
+"""
+
+import copy
+import io
+import json
+import re
+import sys
+import urllib.error
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+failures = []
+
+
+def check(name, cond, detail=""):
+    line = ("OK   " if cond else "FAIL ") + name + (f"  [{detail}]" if detail else "")
+    print(line.encode("ascii", "backslashreplace").decode("ascii"))
+    if not cond:
+        failures.append(name)
+
+
+def finish():
+    print()
+    if failures:
+        print(f"FAILURES: {len(failures)}: " + ", ".join(failures))
+        sys.exit(1)
+    print("FAILURES: none")
+    sys.exit(0)
+
+
+def section(name, body):
+    try:
+        body()
+    except Exception as exc:  # reported, never a traceback
+        check(f"{name}: runs without an exception", False, f"{type(exc).__name__}: {exc}")
+
+
+try:
+    from helpers.realtime import groups  # noqa: E402
+    from helpers.realtime.groups import (  # noqa: E402
+        DEFAULT_GROUP_NAME, ERROR_TEXT, HEARTBEAT_S, NAME_MAX, PASSWORD_MIN, CurrentGroup, GroupInfo,
+        GroupsApi, GroupsError, api_from_config, check_new_group, current_group, member_id,
+        set_current_group,
+    )
+except ImportError as exc:
+    check("helpers.realtime.groups imports", False, f"{type(exc).__name__}: {exc}")
+    finish()
+
+URL = "https://abcd.supabase.co"
+KEY = "sb_publishable_0123456789abcdef"
+PASSWORD = "secret1"
+TOKEN = "0c8a3f0e-6f4e-4b52-9a39-3c3a1e4c9b1f"
+
+
+# -- fakes --------------------------------------------------------------------------
+
+class Response:
+    def __init__(self, body):
+        self._body = body
+
+    def read(self):
+        return self._body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+class FakeOpener:
+    """Records every request; answers the next scripted item: bytes (200),
+    (status, bytes) for an HTTP error, or an exception to raise."""
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
+        self.requests = []
+
+    def __call__(self, request, timeout=None):
+        body = request.data
+        self.requests.append({
+            "url": request.full_url,
+            "method": request.get_method(),
+            "headers": {name.lower(): value for name, value in request.header_items()},
+            "body": json.loads(body.decode("utf-8")) if body else None,
+            "timeout": timeout,
+        })
+        answer = self.answers.pop(0) if self.answers else b""
+        if isinstance(answer, Exception):
+            raise answer
+        if isinstance(answer, tuple):
+            status, data = answer
+            raise urllib.error.HTTPError(request.full_url, status, "error", {}, io.BytesIO(data))
+        return Response(answer)
+
+
+class FakeConfig:
+    def __init__(self, values=None):
+        self.values = copy.deepcopy(values or {"realtime": {"supabase_url": URL, "supabase_key": KEY,
+                                                            "group": None, "member_id": ""}})
+        self.sets = []
+
+    def get(self, key, default=None):
+        node = self.values
+        for part in key.split("."):
+            if not isinstance(node, dict) or part not in node:
+                return default
+            node = node[part]
+        return node
+
+    def set(self, key, value, save=True):
+        self.sets.append((key, copy.deepcopy(value)))
+        node = self.values
+        *parents, last = key.split(".")
+        for part in parents:
+            node = node.setdefault(part, {})
+        node[last] = copy.deepcopy(value)
+
+
+def api(*answers):
+    opener = FakeOpener(*answers)
+    return GroupsApi(URL, KEY, opener=opener), opener
+
+
+def error_of(call):
+    try:
+        call()
+    except GroupsError as exc:
+        return exc
+    return None
+
+
+# -- the calls ----------------------------------------------------------------------
+
+def call_checks():
+    client, opener = api(json.dumps([
+        {"id": "a", "name": "Everyone", "private": False, "permanent": True, "pilots": 7},
+        {"id": "b", "name": "Night Ops", "private": True, "permanent": False, "pilots": 5},
+    ]).encode())
+    rows = client.list()
+    check("list reads the rows",
+          rows == [GroupInfo("a", "Everyone", False, True, 7), GroupInfo("b", "Night Ops", True, False, 5)], rows)
+    sent = opener.requests[0]
+    check("list is one POST to rpc/groups_list with an empty body",
+          sent["url"] == f"{URL}/rest/v1/rpc/groups_list" and sent["method"] == "POST" and sent["body"] == {},
+          sent)
+    check("the key goes in apikey only, never as a bearer",
+          sent["headers"].get("apikey") == KEY and "authorization" not in sent["headers"]
+          and sent["headers"].get("content-type") == "application/json", sent["headers"])
+
+    client, opener = api(json.dumps([{"id": "g", "channel": "grp-x", "owner_token": TOKEN}]).encode())
+    made = client.create("Bounty", True, PASSWORD, "m1m1m1m1", "Vexa")
+    check("create sends its arguments", opener.requests[0]["url"].endswith("/rpc/groups_create")
+          and opener.requests[0]["body"] == {"p_name": "Bounty", "p_private": True, "p_password": PASSWORD,
+                                             "p_member": "m1m1m1m1", "p_handle": "Vexa"}, opener.requests[0])
+    check("create returns id, channel and token", made == ("g", "grp-x", TOKEN), made)
+
+    client, opener = api(b"null", b'"grp-g"')
+    default = client.join(None, "", "m1m1m1m1", "Vexa")
+    named = client.join("g", PASSWORD, "m1m1m1m1", "Vexa")
+    check("join sends its arguments, null for the default group",
+          opener.requests[0]["body"] == {"p_group": None, "p_password": "", "p_member": "m1m1m1m1",
+                                         "p_handle": "Vexa"}, opener.requests[0]["body"])
+    check("join returns the channel, None for the default", (default, named) == (None, "grp-g"), (default, named))
+
+    client, opener = api(b"true", b"false")
+    beats = (client.heartbeat("g", "m1m1m1m1", "Vexa"), client.heartbeat(None, "m1m1m1m1", "Vexa"))
+    check("heartbeat answers true or false", beats == (True, False), beats)
+    check("heartbeat sends its arguments", opener.requests[0]["url"].endswith("/rpc/groups_heartbeat")
+          and opener.requests[1]["body"] == {"p_group": None, "p_member": "m1m1m1m1", "p_handle": "Vexa"})
+
+    client, opener = api(b"", b"")
+    client.leave("g", "m1m1m1m1")
+    client.delete("g", TOKEN)
+    check("leave and delete send their bodies and accept an empty answer",
+          opener.requests[0]["url"].endswith("/rpc/groups_leave")
+          and opener.requests[0]["body"] == {"p_group": "g", "p_member": "m1m1m1m1"}
+          and opener.requests[1]["url"].endswith("/rpc/groups_delete")
+          and opener.requests[1]["body"] == {"p_group": "g", "p_owner_token": TOKEN}, opener.requests)
+
+
+# -- the errors ---------------------------------------------------------------------
+
+def error_checks():
+    texts = []
+    client, _ = api((400, json.dumps({"code": "P0001", "message": "wrong_password"}).encode()))
+    exc = error_of(lambda: client.join("g", PASSWORD, "m1m1m1m1", "Vexa"))
+    check("a raised server error becomes its code",
+          exc is not None and exc.code == "wrong_password" and str(exc) == ERROR_TEXT["wrong_password"], exc)
+    texts.append(str(exc))
+    client, _ = api((400, json.dumps({"code": "P0001", "message": "something new"}).encode()))
+    exc = error_of(client.list)
+    check("an unknown server message is server", exc is not None and exc.code == "server", exc)
+    texts.append(str(exc))
+    client, _ = api((404, json.dumps({"code": "PGRST202", "message": "Could not find the function"}).encode()))
+    exc = error_of(client.list)
+    check("missing functions", exc is not None and exc.code == "missing", exc)
+    texts.append(str(exc))
+    client, _ = api(urllib.error.URLError(OSError("refused")))
+    exc = error_of(lambda: client.create("Bounty", True, PASSWORD, "m1m1m1m1", "Vexa"))
+    check("network failure", exc is not None and exc.code == "network", exc)
+    texts.append(str(exc))
+    client, _ = api(b"<html>")
+    exc = error_of(client.list)
+    check("garbage answer", exc is not None and exc.code == "server", exc)
+    texts.append(str(exc))
+    client, _ = api((500, b"<html>oops</html>"))
+    exc = error_of(lambda: client.delete("g", TOKEN))
+    check("an unreadable error body is server", exc is not None and exc.code == "server", exc)
+    texts.append(str(exc))
+    check("no secret in any error text",
+          not any(secret in text for text in texts for secret in (KEY, PASSWORD, TOKEN, URL)), texts)
+    check("every code has its text", all(code in ERROR_TEXT for code in (
+        "bad_name", "name_taken", "short_password", "bad_member", "too_many_groups", "no_group",
+        "wrong_password", "not_owner", "permanent", "network", "server", "missing", "no_connection")))
+    check("the texts are the plan's copy",
+          ERROR_TEXT["wrong_password"] == "wrong password"
+          and ERROR_TEXT["no_connection"] == "no connection yet: use PASTE CONNECTION in SETTINGS > GROUP (REALTIME)"
+          and ERROR_TEXT["permanent"] == "Everyone cannot be deleted")
+
+
+# -- the local group ----------------------------------------------------------------
+
+def local_checks():
+    check("api_from_config: None without a key",
+          api_from_config(FakeConfig({"realtime": {"supabase_url": URL, "supabase_key": ""}})) is None)
+    check("api_from_config: None without a URL for a publishable key",
+          api_from_config(FakeConfig({"realtime": {"supabase_url": "", "supabase_key": KEY}})) is None)
+    made = api_from_config(FakeConfig(), opener=FakeOpener())
+    check("api_from_config: a client otherwise", isinstance(made, GroupsApi))
+
+    config = FakeConfig()
+    first = member_id(config)
+    second = member_id(config)
+    check("member_id is made once and kept",
+          re.fullmatch(r"[0-9a-f]{32}", first or "") is not None and first == second
+          and config.sets == [("realtime.member_id", first)], (first, config.sets))
+
+    config = FakeConfig()
+    mine = CurrentGroup("g", "Bounty", True, PASSWORD, TOKEN)
+    set_current_group(config, mine)
+    check("current group round trip", current_group(config) == mine and len(config.sets) == 1,
+          (current_group(config), config.sets))
+    set_current_group(config, None)
+    check("no group is None", current_group(config) is None and config.get("realtime.group") is None)
+    config.values["realtime"]["group"] = "junk"
+    check("a malformed stored group reads as None", current_group(config) is None)
+    config.values["realtime"]["group"] = {"id": "", "name": "x"}
+    check("a stored group without an id reads as None", current_group(config) is None)
+
+
+def rule_checks():
+    check("the pinned values", (DEFAULT_GROUP_NAME, HEARTBEAT_S, NAME_MAX, PASSWORD_MIN) == ("Everyone", 10.0, 32, 6))
+    cases = {("", False, ""): "bad_name", ("x" * 33, False, ""): "bad_name",
+             ("  Bounty  ", True, "12345"): "short_password", ("Bounty", True, "123456"): None,
+             ("Bounty", False, ""): None, ("a\nb", False, ""): "bad_name"}
+    got = {case: check_new_group(*case) for case in cases}
+    check("check_new_group", got == cases, got)
+
+
+def schema_checks():
+    from helpers.ui.settings_schema import SCHEMA
+    template = json.loads((ROOT / "src" / "config.json.template").read_text(encoding="utf-8"))
+    check("the two keys are in the template",
+          "group" in template["realtime"] and template["realtime"]["group"] is None
+          and template["realtime"].get("member_id") == "", template["realtime"])
+    check("the two keys are hidden in SETTINGS",
+          SCHEMA["realtime.group"].hidden is True and SCHEMA["realtime.member_id"].hidden is True)
+
+
+section("calls", call_checks)
+section("errors", error_checks)
+section("local", local_checks)
+section("rules", rule_checks)
+section("schema", schema_checks)
+finish()
