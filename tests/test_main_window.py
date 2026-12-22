@@ -610,6 +610,10 @@ def app_checks():
     check("gui.py builds the window before it starts the parts (it hears their first messages)",
           0 <= body.find("MainWindow(") < body.find("start_configured()"),
           (body.find("MainWindow("), body.find("start_configured()")))
+    # 2026-12-22, user: "de inicio solo se ve overlay, la ventana siempre inicia oculta"
+    shown = re.search(r"\bwindow\b[\w.]*\.Show\(", body)
+    check("gui.py never shows the window at start: only the overlay", shown is None,
+          shown.group(0) if shown else "")
     loop = gui.find("app.MainLoop()")
     check("gui.py runs quit() after the main loop, whatever ended it",
           loop != -1 and "window.quit()" in gui[loop:], gui[loop:loop + 200] if loop != -1 else "no MainLoop")

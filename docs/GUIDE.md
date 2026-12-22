@@ -143,8 +143,9 @@ with wxhud, with three tabs:
 - **CAPTURES** — record, the captures folder (play, rename, delete) and the
   player bar; see "Recording and playing in the app".
 
-✕ hides the window to the tray, and the first time a balloon says
-scDashBoard is still running. The tray icon's menu shows the window,
+The window starts hidden in the tray at every start: only the overlay shows
+until the tray icon opens the window. ✕ hides the window to the tray again,
+and the first time a balloon says scDashBoard is still running. The tray icon's menu shows the window,
 switches the overlay, records and quits; a click on the icon shows the
 window. Minimize works as usual, and the window remembers where it was.
 

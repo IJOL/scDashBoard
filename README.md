@@ -126,8 +126,10 @@ drawn by the app's own code from made-up data.</sub>
 2. **Switch telemetry on in the game:** *Options › Comms, FOIP, VR & Head
    Tracking › Game Telemetry*. Leave the passphrase field empty: the game
    then keeps one in your profile and scDashBoard reads it from there.
-3. **Run `scDashBoard.exe`.** The overlay shows bottom-right on the primary
-   display; ✕ sends the window to the tray, and the tray menu quits.
+3. **Run `scDashBoard.exe`.** Only the overlay shows, bottom-right on the
+   primary display. The window waits in the tray: click its icon to open it
+   (Windows may keep a new icon behind the ^ arrow until you pin it). ✕
+   sends the window back to the tray, and the tray menu quits.
 4. **Fly with your group** (optional): copy the two lines your group's
    owner posts on Discord (the URL, then the key) and press
    **PASTE CONNECTION** in *SETTINGS › GROUP (REALTIME)*: it saves both and

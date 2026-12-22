@@ -279,7 +279,9 @@ def main():
     # Game.log's mission), which some of them send only once.
     window = MainWindow(bus, config, services, captures, VERSION)
     services.start_configured()
-    window.Show()
+    # Only the overlay at start (2026-12-22, user): the window waits in the
+    # tray, and its icon or menu shows it. The updater's question is a
+    # parentless message box, so it needs no shown window.
     start_updater(is_frozen(), VERSION, app, window)
 
     app.MainLoop()
