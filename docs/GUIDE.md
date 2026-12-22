@@ -124,7 +124,7 @@ shard) and the event line.
 ### The main window
 
 One dark window in the overlay's look (cut corners, cyan accents), drawn
-with wxhud, with three tabs:
+with wxhud, with four tabs:
 
 - **STATUS** — POWER: one switch per part (telemetry, group, Game.log,
   overlay) with its live state, e.g. `Connected to 127.0.0.1:2942 · 19 fps`,
@@ -134,7 +134,10 @@ with wxhud, with three tabs:
   not yours, an `AC` tag when they are in Arena Commander (also on their
   overlay line). Your own ship, hull, location and tags are on the overlay,
   not repeated here; the window's subtitle ends with where you are (`PU`,
-  `AC`, `MENU`, from the API's `game.game_mode`).
+  `AC`, `MENU`, from the API's `game.game_mode`). GROUP's first line names
+  the group you are in.
+- **GROUPS** — the group you are in, every other group and a new one; see
+  "Groups" below.
 - **SETTINGS** — every setting of the template, generated: switches,
   choices, install folders, the Supabase key (masked) and numbers, the rare
   ones under ADVANCED, the group's shared values shown locked. A change is
@@ -149,6 +152,46 @@ and the first time a balloon says scDashBoard is still running. The tray
 icon's menu shows the window, switches the overlay, records and quits; a
 click on the icon shows the window. Minimize works as usual, and the window
 remembers where it was.
+
+### Groups
+
+Anyone with the project's key creates groups at will, public or private
+with a password, and everyone sees every group. The GROUPS tab shows:
+
+- **YOUR GROUP** — its name, `DEFAULT`, `PUBLIC` or `PRIVATE`, how many
+  pilots are in it, LEAVE (back to Everyone) and, for a group you created,
+  DELETE;
+- **ALL GROUPS** — every other group with JOIN, and a password field beside
+  a private one;
+- **NEW GROUP** — a name (1 to 32 characters, unique whatever the case),
+  PUBLIC or PRIVATE, a password for a private one (at least 6 characters),
+  CREATE.
+
+You are in one group at a time and switch freely: JOIN and CREATE switch
+the group on (a running group restarts once, into the new channel). The
+overlay and STATUS › GROUP show the pilots of your group. **Everyone** is the
+default group, the shared `realtime.channel`, and never goes away; apps
+older than groups keep meeting everyone who stays there.
+
+A group lives while somebody is in it: the last one out deletes it at once,
+and an app that crashed or lost the network counts as out after about 30 s
+without its 10 s heartbeat. Switching the group off or quitting does the
+same. Its creator can delete it with people in it, and they go back to
+Everyone at their next heartbeat. At start the app re-enters its last group
+when it still exists (it keeps a private group's password locally), else
+Everyone. The list is read when the tab is shown and every 5 s while it
+stays shown; every server call runs off the window's thread.
+
+The groups live in the project's database (`public.groups` and
+`public.group_members`), out of the clients' reach: the app only calls six
+functions (`groups_list`, `groups_create`, `groups_join`,
+`groups_heartbeat`, `groups_leave`, `groups_delete`) with the publishable
+key. A private group's password is kept only as a bcrypt hash, and its
+realtime channel is a digest of the group's id and its password, which the
+server hands out only after the right password. The project's owner
+installs them once by running `tools\supabase_setup.py` again (it applies
+`supabase/migrations/20261222000000_groups.sql`); until then the app stays
+on the shared channel and GROUPS says groups are not installed yet.
 
 Roadmap: the rest of SCLogAnalyzer's functionality will be imported into
 the new UI later.

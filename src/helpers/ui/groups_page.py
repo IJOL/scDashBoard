@@ -1,0 +1,407 @@
+"""The GROUPS tab: the group you are in, every other group, and a new one.
+
+Layout as the approved mockup (option B of 2026-12-22): YOUR GROUP (its
+name, DEFAULT / PUBLIC / PRIVATE, its pilots, LEAVE, DELETE when you created
+it), ALL GROUPS (every other group with JOIN, a password field beside a
+private one) and NEW GROUP (name, PUBLIC / PRIVATE, password, CREATE).
+
+Every server call runs off the wx thread through `runner(work, done)`: the
+default runs `work` in a daemon thread and hands its (result, error) back to
+`done` with wx.CallAfter. One action at a time: while one is out, the action
+buttons are off. The list is read when the tab is shown and every
+REFRESH_S while it stays shown.
+
+Joining or creating a group stores it (helpers.realtime.groups) and switches
+the group on, as PASTE CONNECTION does: a running group is stopped first so
+it restarts once, into the new channel. Leaving or deleting goes back to
+Everyone and restarts a running group. No password, owner token or key ever
+reaches a label or the log.
+"""
+
+import logging
+import threading
+import time
+from dataclasses import dataclass
+
+import wx
+from wxhud import Button, Label, Section, Segmented, TextField
+from wxhud.layout import Column, Row
+from wxhud.scroll import ScrollView
+from wxhud.theme import DEFAULT_THEME as T
+
+from ..realtime.groups import (
+    DEFAULT_GROUP_NAME,
+    ERROR_TEXT,
+    CurrentGroup,
+    GroupsError,
+    api_from_config,
+    check_new_group,
+    current_group,
+    member_id,
+    set_current_group,
+)
+
+log = logging.getLogger(__name__)
+
+REFRESH_S = 5.0
+KINDS = ("PUBLIC", "PRIVATE")
+NO_PASSWORD = "type the group's password"
+
+
+@dataclass
+class GroupRow:
+    """One other group in ALL GROUPS."""
+    group_id: str
+    name: Label
+    tag: Label
+    pilots: Label
+    password: TextField | None
+    join: Button
+    widget: Row
+
+
+def _tag(info):
+    if info.permanent:
+        return "DEFAULT", T.cyan
+    return ("PRIVATE", T.amber) if info.private else ("PUBLIC", T.green)
+
+
+def _pilots(count):
+    return f"{count} pilot" if count == 1 else f"{count} pilots"
+
+
+def _recolour(label, colour):
+    """A label's colour, repainted only when it changes."""
+    if label.color != colour:
+        label.color = colour
+        label.invalidate()
+
+
+def _thread_runner(work, done):
+    """Run `work` in a daemon thread; `done(value)` back on the wx thread."""
+    def run():
+        value = work()
+        wx.CallAfter(done, value)
+    threading.Thread(target=run, name="groups-call", daemon=True).start()
+
+
+def _guarded(call):
+    """`call` as a work that never raises: (result, None) or (None, GroupsError)."""
+    def work():
+        try:
+            return call(), None
+        except GroupsError as exc:
+            return None, exc
+        except Exception:  # a bug of ours must not kill the worker silently
+            log.exception("groups: a call failed unexpectedly")
+            return None, GroupsError("server")
+    return work
+
+
+class GroupsPage:
+    """The GROUPS tab. `widget` is its wxhud root; the window calls show() when
+    the tab is shown, tick(visible) on its 250 ms tick and close() at quit.
+    `handle()` names this pilot in the server's member row until the
+    bridge's heartbeat renews it with the telemetry handle."""
+
+    def __init__(self, config, services, api_factory=api_from_config, runner=None, clock=time.monotonic,
+                 handle=lambda: ""):
+        self._config = config
+        self._services = services
+        self._api_factory = api_factory
+        self._runner = runner or _thread_runner
+        self._clock = clock
+        self._handle = handle
+        self._closed = False
+        self._busy = False          # an action (join, create, leave, delete) is out
+        self._listing = False       # a list call is out
+        self._last_list = None      # when the last list call started
+        self._groups = []           # the last list
+        self.rows = {}              # group id -> GroupRow
+
+        self.notice = Label("", color=T.amber)
+        self.notice.visible = False
+
+        self.current_name = Label(DEFAULT_GROUP_NAME, weight=700)
+        self.current_tag = Label("DEFAULT", color=T.cyan, size=T.size_small, weight=700)
+        self.current_pilots = Label("", color=T.dim)
+        self.current_pilots.flex = 1
+        self.leave_button = Button("LEAVE", on_click=self._leave)
+        self.delete_button = Button("DELETE", on_click=self._delete, kind="danger")
+        self.leave_button.visible = self.delete_button.visible = False
+        self.current_error = Label("", color=T.red, size=T.size_small)
+        self.current_error.visible = False
+        self.your_section = Section(
+            "YOUR GROUP",
+            Row(self.current_name, self.current_tag, self.current_pilots, self.leave_button, self.delete_button,
+                gap=10, align="center"),
+            self.current_error)
+
+        self.list_column = Column(gap=4)
+        self.join_error = Label("", color=T.red, size=T.size_small)
+        self.join_error.visible = False
+        self.all_section = Section("ALL GROUPS", self.list_column, self.join_error)
+
+        self.new_name = TextField("", placeholder="name")
+        self.new_name.flex = 2
+        self.new_kind = Segmented(list(KINDS), 0)
+        self.new_password = TextField("", masked=True, placeholder="password (private only)")
+        self.new_password.flex = 1
+        self.create_button = Button("CREATE", on_click=self._create, kind="primary")
+        self.create_error = Label("", color=T.red, size=T.size_small)
+        self.create_error.visible = False
+        self.new_section = Section(
+            "NEW GROUP",
+            Row(self.new_name, self.new_kind, self.new_password, self.create_button, gap=10, align="center"),
+            self.create_error)
+
+        self.widget = ScrollView(Column(self.notice, self.your_section, self.all_section, self.new_section,
+                                        padding=12, gap=10))
+
+    # -- reading the list -------------------------------------------------------------------
+
+    def show(self):
+        """The tab was shown: read the list now."""
+        self._refresh()
+
+    def tick(self, visible: bool):
+        """The window's tick: while shown, the list again every REFRESH_S."""
+        if self._closed or not visible:
+            return
+        if self._last_list is None or self._clock() - self._last_list >= REFRESH_S:
+            self._refresh()
+
+    def _api(self):
+        api = self._api_factory(self._config)
+        connected = api is not None
+        for part in (self.your_section, self.all_section, self.new_section):
+            part.set_visible(connected)
+        if not connected:
+            self._say(ERROR_TEXT["no_connection"])
+        return api
+
+    def _refresh(self):
+        if self._closed or self._listing:
+            return
+        api = self._api()
+        self._last_list = self._clock()
+        if api is None:
+            return
+        self._listing = True
+        self._runner(_guarded(api.list), self._listed)
+
+    def _listed(self, value):
+        self._listing = False
+        if self._closed:
+            return
+        groups, error = value
+        if error is not None:
+            if error.code == "missing":
+                for part in (self.your_section, self.all_section, self.new_section):
+                    part.set_visible(False)
+                self._say(str(error))
+            else:
+                self._say(f"Could not refresh: {error}")  # the last rows stay
+            return
+        for part in (self.your_section, self.all_section, self.new_section):
+            part.set_visible(True)
+        self._say("")
+        self._groups = groups
+        self._show_groups()
+
+    def _say(self, text):
+        self.notice.set_text(text)
+        self.notice.set_visible(bool(text))
+
+    # -- showing it -------------------------------------------------------------------------
+
+    def _current_id(self):
+        """The id of the group you are in: the stored one, else Everyone's."""
+        mine = current_group(self._config)
+        if mine is not None:
+            return mine.id
+        return next((info.id for info in self._groups if info.permanent), None)
+
+    def _show_groups(self):
+        mine = current_group(self._config)
+        current_id = self._current_id()
+        info = next((g for g in self._groups if g.id == current_id), None)
+        if info is not None:
+            tag, colour = _tag(info)
+            self.current_name.set_text(info.name)
+            self.current_pilots.set_text(_pilots(info.pilots))
+        else:
+            tag, colour = (("PRIVATE", T.amber) if mine.private else ("PUBLIC", T.green)) if mine else ("DEFAULT", T.cyan)
+            self.current_name.set_text(mine.name if mine else DEFAULT_GROUP_NAME)
+            self.current_pilots.set_text("")
+        self.current_tag.set_text(tag)
+        _recolour(self.current_tag, colour)
+        self.leave_button.set_visible(mine is not None)
+        self.delete_button.set_visible(mine is not None and bool(mine.owner_token))
+
+        others = [g for g in self._groups if g.id != current_id]
+        wanted = [g.id for g in others]
+        for group_id in list(self.rows):
+            if group_id not in wanted:
+                del self.rows[group_id]
+        for g in others:
+            row = self.rows.get(g.id)
+            if row is None or (row.password is None) == g.private:
+                row = self.rows[g.id] = self._row(g)
+            tag, colour = _tag(g)
+            row.name.set_text(g.name)
+            row.tag.set_text(tag)
+            _recolour(row.tag, colour)
+            row.pilots.set_text(_pilots(g.pilots))
+        shown = [child for child in self.list_column.children]
+        target = [self.rows[group_id].widget for group_id in wanted]
+        if len(shown) != len(target) or any(a is not b for a, b in zip(shown, target)):
+            for child in shown:
+                self.list_column.remove(child)
+            if target:
+                self.list_column.add(*target)
+            surface = self.list_column.surface
+            if surface is not None:
+                surface.relayout()
+                surface.invalidate()
+        self._set_buttons()
+
+    def _row(self, info):
+        name = Label(info.name)
+        name.flex = 1
+        tag = Label("", size=T.size_small, weight=700)
+        pilots = Label("", color=T.dim)
+        password = TextField("", masked=True, placeholder="password") if info.private else None
+        join = Button("JOIN", on_click=lambda group_id=info.id: self._join(group_id))
+        parts = [name, tag, pilots] + ([password] if password is not None else []) + [join]
+        return GroupRow(info.id, name, tag, pilots, password, join, Row(*parts, gap=10, align="center"))
+
+    def _set_buttons(self):
+        enabled = not self._busy
+        for row in self.rows.values():
+            row.join.set_enabled(enabled)
+        for button in (self.create_button, self.leave_button, self.delete_button):
+            button.set_enabled(enabled)
+
+    # -- actions ----------------------------------------------------------------------------
+
+    def _start(self, call, done):
+        """One action at a time: off the wx thread, the buttons off meanwhile."""
+        if self._busy or self._closed:
+            return False
+        self._busy = True
+        self._set_buttons()
+
+        def finished(value):
+            self._busy = False
+            if self._closed:
+                return
+            self._set_buttons()
+            done(*value)
+
+        self._runner(_guarded(call), finished)
+        return True
+
+    def _switch_on(self):
+        """The group on, as PASTE CONNECTION does: a running one restarts once."""
+        if self._services.running("realtime"):
+            self._services.stop("realtime")
+        self._services.set_enabled("realtime", True)
+
+    def _restart_if_running(self):
+        if self._services.running("realtime"):
+            self._services.stop("realtime")
+            self._services.start("realtime")
+
+    @staticmethod
+    def _show_error(label, text):
+        label.set_text(text)
+        label.set_visible(bool(text))
+
+    def _join(self, group_id):
+        if self._busy:
+            return
+        info = next((g for g in self._groups if g.id == group_id), None)
+        row = self.rows.get(group_id)
+        api = self._api_factory(self._config)
+        if info is None or row is None or api is None:
+            return
+        password = row.password.text if row.password is not None else ""
+        if info.private and not password:
+            self._show_error(self.join_error, f"Not joined: {NO_PASSWORD}")
+            return
+        member, handle = member_id(self._config), self._handle() or ""
+
+        def done(_channel, error):
+            if error is not None:
+                self._show_error(self.join_error, f"Not joined: {error}")
+                return
+            self._show_error(self.join_error, "")
+            set_current_group(self._config, CurrentGroup(info.id, info.name, info.private, password))
+            if row.password is not None:
+                row.password.set_text("")
+            self._switch_on()
+            self._last_list = None
+            self._refresh()
+
+        self._start(lambda: api.join(info.id, password, member, handle), done)
+
+    def _create(self):
+        if self._busy:
+            return
+        name = (self.new_name.text or "").strip()
+        private = self.new_kind.index == 1
+        password = self.new_password.text if private else ""
+        code = check_new_group(name, private, password)
+        if code is not None:
+            self._show_error(self.create_error, f"Not created: {ERROR_TEXT[code]}")
+            return
+        api = self._api_factory(self._config)
+        if api is None:
+            return
+        member, handle = member_id(self._config), self._handle() or ""
+
+        def done(made, error):
+            if error is not None:
+                self._show_error(self.create_error, f"Not created: {error}")
+                return
+            self._show_error(self.create_error, "")
+            group_id, _channel, token = made
+            set_current_group(self._config, CurrentGroup(group_id, name, private, password, token))
+            self.new_name.set_text("")
+            self.new_password.set_text("")
+            self.new_kind.set_index(0)
+            self._switch_on()
+            self._last_list = None
+            self._refresh()
+
+        self._start(lambda: api.create(name, private, password, member, handle), done)
+
+    def _back_to_everyone(self, verb, call):
+        mine = current_group(self._config)
+        api = self._api_factory(self._config)
+        if self._busy or mine is None or api is None:
+            return
+
+        def done(_result, error):
+            if error is not None and error.code != "no_group":  # gone already: the same as done
+                self._show_error(self.current_error, f"Not {verb}: {error}")
+                return
+            self._show_error(self.current_error, "")
+            set_current_group(self._config, None)
+            self._restart_if_running()
+            self._last_list = None
+            self._refresh()
+
+        self._start(lambda: call(api, mine), done)
+
+    def _leave(self):
+        member = member_id(self._config)
+        self._back_to_everyone("left", lambda api, mine: api.leave(mine.id, member))
+
+    def _delete(self):
+        self._back_to_everyone("deleted", lambda api, mine: api.delete(mine.id, mine.owner_token))
+
+    def close(self):
+        """Nothing lands after this; a second close() does nothing."""
+        self._closed = True

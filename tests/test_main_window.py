@@ -387,7 +387,7 @@ def item(items, label):
 def edit_position(env, text):
     """Type into the SETTINGS position field, focused, without committing."""
     window = env.window
-    window.tabs.select(1)
+    window.tabs.select(2)
     field = window.settings.rows["overlay.position"].control
     surface = window.frame.window.surface
     surface.focus(field)
@@ -428,11 +428,11 @@ def build_checks():
     check("the subtitle is the version and the install in use", frame.chrome.subtitle == "v1.2.3 \u00b7 LIVE",
           frame.chrome.subtitle)
     check("the chrome's body is a wxhud Tabs", isinstance(window.tabs, Tabs) and frame.chrome.children[0] is window.tabs)
-    check("the tabs are Status, Settings and Captures",
-          [label for label, _page in window.tabs.pages] == ["Status", "Settings", "Captures"],
+    check("the tabs are Status, Groups, Settings and Captures",
+          [label for label, _page in window.tabs.pages] == ["Status", "Groups", "Settings", "Captures"],
           [label for label, _page in window.tabs.pages])
     check("each tab holds its page", [page for _label, page in window.tabs.pages]
-          == [window.status.widget, window.settings.widget, window.captures_page.widget])
+          == [window.status.widget, window.groups.widget, window.settings.widget, window.captures_page.widget])
     scale = frame.window.scale
     size = tuple(frame.GetSize())
     check("820 x 640 when no geometry is saved", size == (round(820 * scale), round(640 * scale)), (size, scale))
@@ -470,12 +470,22 @@ def tab_checks():
     window = env.window
     calls = []
     real_settings, real_list = window.settings.refresh, window.captures_page.refresh_list
+    real_groups = window.groups.show
     window.settings.refresh = lambda: calls.append("settings") or real_settings()
     window.captures_page.refresh_list = lambda: calls.append("captures") or real_list()
+    window.groups.show = lambda: calls.append("groups") or real_groups()
     window.tabs.select(1)
-    check("showing SETTINGS reads the values again", calls == ["settings"], calls)
+    check("showing GROUPS reads the groups again", calls == ["groups"], calls)
     window.tabs.select(2)
-    check("showing CAPTURES reads the folder again", calls == ["settings", "captures"], calls)
+    check("showing SETTINGS reads the values again", calls == ["groups", "settings"], calls)
+    window.tabs.select(3)
+    check("showing CAPTURES reads the folder again", calls == ["groups", "settings", "captures"], calls)
+    ticks = []
+    window.groups.tick = lambda visible: ticks.append(visible)
+    window.tick()
+    window.tabs.select(1)
+    window.tick()
+    check("each tick tells GROUPS whether it is shown", ticks == [False, True], ticks)
 
 
 # 2. Closing hides to the tray ---------------------------------------------------------------
@@ -571,7 +581,8 @@ def quit_checks():
     env = make()
     window = env.window
     closed = []
-    for name, page in (("status", window.status), ("settings", window.settings), ("captures", window.captures_page)):
+    for name, page in (("status", window.status), ("groups", window.groups), ("settings", window.settings),
+                       ("captures", window.captures_page)):
         real = page.close
         page.close = (lambda name, real: lambda: (EVENTS.append(("page", name)), real())[1])(name, real)
         closed.append(name)
@@ -587,7 +598,7 @@ def quit_checks():
     tail = [event for event in order if not isinstance(event, tuple)]
     check("Quit commits the edited field, then saves the geometry", order[:2] == expected_head, order)
     check("then closes every page", sorted(name for _kind, name in pages) == sorted(closed)
-          and order[2:5] == pages, order)
+          and order[2:2 + len(pages)] == pages, order)
     check("then closes the services, the captures, the tray, and ends the main loop",
           tail == ["services.close", "captures.close", "tray.Destroy", "ExitMainLoop"], tail)
     check("the services are closed once", env.services.calls.count("close") == 1, env.services.calls)

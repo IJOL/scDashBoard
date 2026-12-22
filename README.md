@@ -45,10 +45,11 @@ drink, and a `NO AIR` chip where the helmet is needed.
 </td>
 <td width="50%" valign="top">
 
-**The whole group, one line each**<br>
-Every pilot's ship, shields and hull, status (`UNDER FIRE`, `QUANTUM`,
-`LANDED`, `MENU`…), mission, location, CrimeStat and armistice tags, and
-their shard, in amber when it is not yours.
+**Your crew, one line each**<br>
+Create groups at will, public or private with a password, and switch
+between them. Every pilot of yours shows ship, shields and hull, status
+(`UNDER FIRE`, `QUANTUM`, `LANDED`, `MENU`…), mission, location, CrimeStat
+and armistice tags, and their shard, in amber when it is not yours.
 
 </td>
 </tr>
@@ -73,8 +74,8 @@ compact layout.
 <td valign="top">
 
 **A proper desktop app**<br>
-STATUS, SETTINGS and CAPTURES tabs, lives in the tray, one copy per Windows
-session, and updates itself from the GitHub releases (it asks first).
+STATUS, GROUPS, SETTINGS and CAPTURES tabs, lives in the tray, one copy per
+Windows session, and updates itself from the GitHub releases (it asks first).
 
 </td>
 <td valign="top">
@@ -134,7 +135,9 @@ drawn by the app's own code from made-up data.</sub>
    owner posts on Discord (the URL, then the key) and press
    **PASTE CONNECTION** in *SETTINGS › GROUP (REALTIME)*: it saves both and
    switches the group on. No account, no login. **COPY CONNECTION**, beside
-   it, puts your two lines back on the clipboard to share them.
+   it, puts your two lines back on the clipboard to share them. Then, in
+   **GROUPS**, join a group or create your own; everyone starts in
+   *Everyone*.
 
 Every setting lives in SETTINGS, is saved at once and applies live:
 `config.json` is never edited by hand. LIVE, PTU, EPTU, TECH-PREVIEW and
@@ -148,6 +151,7 @@ last.
 | Move the overlay | Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> with the cursor over it and drag; where you drop it is kept |
 | Switch full / compact | Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click the button over the flight mode |
 | Turn a part on or off | STATUS › POWER: telemetry, group, Game.log and overlay each have a switch |
+| Join or create a group | GROUPS: JOIN beside a group (with its password if it is private), or NEW GROUP › CREATE |
 | Show the window | Click the tray icon |
 | Quit | Tray icon menu › Quit |
 
@@ -158,7 +162,7 @@ flowchart LR
     game["Star Citizen<br/>telemetry · gRPC 127.0.0.1:2942"] --> bus(("message<br/>bus"))
     log["Game.log"] --> bus
     bus --> overlay["In-game overlay<br/>GDI+ layered window"]
-    bus --> window["Main window<br/>STATUS · SETTINGS · CAPTURES"]
+    bus --> window["Main window<br/>STATUS · GROUPS · SETTINGS · CAPTURES"]
     bus <--> realtime["Supabase Realtime<br/>broadcast + presence"]
     realtime <--> peers["The rest of<br/>your group"]
 ```
@@ -167,10 +171,13 @@ flowchart LR
   schemas of the Star Citizen SDK (`proto/`).
 - **`Game.log`** adds what telemetry does not cover: kills, lost ships,
   hangar requests and the mission's objective list.
-- **The group** rides on one Supabase Realtime channel: about once a second
-  each pilot broadcasts handle, ship, shields, hull, status, mission,
+- **Each group** rides on its own Supabase Realtime channel: about once a
+  second each pilot broadcasts handle, ship, shields, hull, status, mission,
   location, shard and tags. Nothing a peer sends is trusted: texts are cut to
-  one line, numbers clamped, malformed messages dropped.
+  one line, numbers clamped, malformed messages dropped. The groups
+  themselves live in the project's database behind six functions; a private
+  group's password is kept only as a bcrypt hash, and its channel is handed
+  out only after the right password.
 - **The overlay** draws with GDI+ straight into a per-pixel-alpha window and
   redraws only when something it shows has changed. It was the cheapest of
   ten setups measured: about 3 % of one CPU core in combat and no GPU of its
@@ -210,7 +217,7 @@ src/helpers/services/   telemetry, Game.log and capture services on the bus
 src/helpers/overlay/    the in-game overlay: layered window, GDI+ canvas, panel
 src/helpers/realtime/   Supabase realtime bridge (broadcast + presence)
 src/helpers/gamelog/    Game.log patterns and tailing
-src/helpers/ui/         the main window: STATUS, SETTINGS and CAPTURES
+src/helpers/ui/         the main window: STATUS, GROUPS, SETTINGS and CAPTURES
 packages/wxhud/         wxhud, the project's own drawn toolkit on wxPython
 proto/                  official telemetry schemas from the Star Citizen SDK
 tools/                  record, replay, realtime tester, Supabase setup, build
@@ -234,6 +241,8 @@ GDI+ through `ctypes` ·
 - [x] `Game.log` events and missions
 - [x] Main window drawn with wxhud, tray, self-update
 - [x] Record and replay inside the app
+- [x] Groups: public or private with a password, created by anyone
+- [ ] Group chat on the overlay
 - [ ] ACTIONS tab: game actions you trigger yourself, one deliberate press each
 - [ ] Voice commands
 - [ ] The rest of SCLogAnalyzer's tools

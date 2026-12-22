@@ -1,5 +1,5 @@
-"""The app's window: STATUS, SETTINGS and CAPTURES in a wxhud HudFrame, and
-the tray icon.
+"""The app's window: STATUS, GROUPS, SETTINGS and CAPTURES in a wxhud
+HudFrame, and the tray icon.
 
 MainWindow is a plain object around the HudFrame, so gui.py and the updater
 call it the way they called the old frame: Show() and Close(). Close() only
@@ -27,6 +27,7 @@ from ..core.game_env import GameEnvironment
 from ..overlay.state import mode_short
 from ..core.paths import resource_dir
 from .captures_page import CapturesPage
+from .groups_page import GroupsPage
 from .settings_page import SettingsPage
 from .status_page import StatusPage
 from .view_text import version_label
@@ -38,6 +39,7 @@ TOOLTIP = "scDashBoard"
 SIZE = (820, 640)
 MIN_SIZE = (560, 420)
 TICK_MS = 250
+GROUPS_TAB, SETTINGS_TAB, CAPTURES_TAB = 1, 2, 3
 SUBTITLE_EVERY = 20  # ticks: the install in use is looked up every 5 s
 GEOMETRY_KEY = "ui.window"
 BALLOON_TITLE = "scDashBoard"
@@ -67,10 +69,13 @@ class MainWindow:
         self._install = self._install_in_use()
 
         self.status = StatusPage(bus, config, services, captures)
+        # the member row's name until the bridge's heartbeat brings the telemetry handle
+        self.groups = GroupsPage(config, services, handle=lambda: config.get("realtime.username", "") or "")
         self.settings = SettingsPage(config, services, version)
         self.captures_page = CapturesPage(bus, captures, confirm=self._confirm)
-        self.tabs = Tabs([("Status", self.status.widget), ("Settings", self.settings.widget),
-                          ("Captures", self.captures_page.widget)], on_change=self._tab_changed)
+        self.tabs = Tabs([("Status", self.status.widget), ("Groups", self.groups.widget),
+                          ("Settings", self.settings.widget), ("Captures", self.captures_page.widget)],
+                         on_change=self._tab_changed)
         self.frame = HudFrame(TITLE, self.tabs, subtitle=self._subtitle(), size=SIZE, min_size=MIN_SIZE,
                               geometry=self._saved_geometry(), on_geometry=self._save_geometry,
                               on_close=self.Close)
@@ -141,6 +146,7 @@ class MainWindow:
         if self._quitted:
             return
         self.status.refresh()
+        self.groups.tick(visible=self.tabs.index == GROUPS_TAB)
         self.captures_page.refresh()
         self.frame.chrome.set_status(self.status.chrome_state())
         self._ticks += 1
@@ -162,9 +168,11 @@ class MainWindow:
         return " \u00b7 ".join(parts)
 
     def _tab_changed(self, index):
-        if index == 1:
+        if index == GROUPS_TAB:
+            self.groups.show()
+        elif index == SETTINGS_TAB:
             self.settings.refresh()  # the tray, the overlay or the group may have changed a value
-        elif index == 2:
+        elif index == CAPTURES_TAB:
             self.captures_page.refresh_list()
 
     # -- the tray -----------------------------------------------------------------------------
@@ -223,6 +231,7 @@ class MainWindow:
             ("commit", lambda: self.frame.window.surface.focus(None)),
             ("geometry", self._save_final_geometry),
             ("status page", self.status.close),
+            ("groups page", self.groups.close),
             ("settings page", self.settings.close),
             ("captures page", self.captures_page.close),
             ("services", self._services.close),
