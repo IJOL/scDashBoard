@@ -1,0 +1,86 @@
+<style>
+  .hud { background:#070b11; color:#e0eef5; font-family:"Segoe UI",sans-serif; font-size:13px;
+         border:1px solid rgba(53,224,255,.45); padding:0; }
+  .hud .title { display:flex; gap:10px; align-items:center; padding:8px 12px; border-bottom:1px solid rgba(53,224,255,.25); }
+  .hud .title b { color:#35e0ff; letter-spacing:1px; }
+  .hud .dim { color:#7e98a6; }
+  .hud .tabs { display:flex; gap:18px; padding:8px 12px 6px; font-weight:700; letter-spacing:.5px; color:#7e98a6; }
+  .hud .tabs .on { color:#35e0ff; border-bottom:2px solid #35e0ff; }
+  .hud .sec { padding:8px 12px 10px; border-top:1px solid rgba(53,224,255,.18); }
+  .hud .sec h5 { margin:0 0 6px; color:#7e98a6; font-size:11px; letter-spacing:1px; }
+  .hud .row { display:flex; align-items:center; gap:10px; padding:4px 0; }
+  .hud .btn { border:1px solid #35e0ff; color:#35e0ff; padding:2px 8px; font-size:11px; font-weight:700; }
+  .hud .btn.p { background:#35e0ff; color:#070b11; }
+  .hud .btn.r { border-color:#ff3b30; color:#ff3b30; }
+  .hud .tag { font-size:10px; font-weight:700; padding:1px 5px; }
+  .hud .pub { color:#3ce68a; border:1px solid #3ce68a; }
+  .hud .prv { color:#ffb000; border:1px solid #ffb000; }
+  .hud .in { background:#0d1622; border:1px solid rgba(53,224,255,.35); padding:2px 6px; color:#7e98a6; min-width:90px; }
+  .hud table { width:100%; border-collapse:collapse; font-size:12px; }
+  .hud td, .hud th { text-align:left; padding:3px 6px; }
+  .hud th { color:#7e98a6; font-size:10px; letter-spacing:1px; }
+  .hud .grow { flex:1; }
+  .hud .here { background:rgba(53,224,255,.10); }
+</style>
+
+<h2>¿Dónde se manejan los grupos?</h2>
+<p class="subtitle">Grupos inventados. En los dos casos el overlay y STATUS › GROUP enseñan la gente de tu grupo. Haz clic en la que prefieras y contesta en el terminal.</p>
+
+<div class="cards">
+  <div class="card" data-choice="a" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="hud">
+        <div class="title"><span style="color:#3ce68a">●</span><b>SCDASHBOARD</b><span class="dim">v0.1.3 · LIVE · PU</span></div>
+        <div class="tabs"><span class="on">STATUS</span><span>SETTINGS</span><span>CAPTURES</span></div>
+        <div class="sec">
+          <h5>GROUP</h5>
+          <div class="row"><b>Bounty Squad</b><span class="tag prv">PRIVATE</span><span class="dim">4 pilots</span><span class="grow"></span><span class="btn p">CHANGE GROUP</span><span class="btn">LEAVE</span></div>
+          <table>
+            <tr><th>PILOT</th><th>SHIP</th><th>STATUS</th><th>LOCATION</th></tr>
+            <tr><td>Vexa_Nova</td><td>TITAN</td><td style="color:#ff3b30">UNDER FIRE</td><td>Hurston › Everus Harbor</td></tr>
+            <tr><td>IronKestrel</td><td>HERCULES</td><td style="color:#35e0ff">QUANTUM</td><td>Crusader › Seraphim</td></tr>
+          </table>
+        </div>
+        <div class="sec" style="background:#0a121c">
+          <h5>CHANGE GROUP <span class="dim">(opens under the button)</span></h5>
+          <div class="row here"><b class="grow">Bounty Squad</b><span class="tag prv">PRIVATE</span><span class="dim">4</span><span class="dim">you are here</span></div>
+          <div class="row"><span class="grow">scdashboard</span><span class="tag pub">PUBLIC</span><span class="dim">7</span><span class="btn">JOIN</span></div>
+          <div class="row"><span class="grow">Mining Pyro</span><span class="tag pub">PUBLIC</span><span class="dim">3</span><span class="btn">JOIN</span></div>
+          <div class="row"><span class="grow">Night Ops</span><span class="tag prv">PRIVATE</span><span class="dim">5</span><span class="in">password</span><span class="btn">JOIN</span></div>
+          <div class="row" style="border-top:1px solid rgba(53,224,255,.18);margin-top:4px;padding-top:6px"><span class="dim">NEW</span><span class="in">name</span><span class="tag pub">PUBLIC</span><span class="tag prv" style="opacity:.5">PRIVATE</span><span class="in">password</span><span class="btn p">CREATE</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>A. Dentro de STATUS › GROUP</h3>
+      <p>Tu grupo y su gente en el mismo sitio de siempre. CHANGE GROUP despliega la lista de todos los grupos, con JOIN y la creación de uno nuevo. Sin pestaña nueva.</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="b" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <div class="hud">
+        <div class="title"><span style="color:#3ce68a">●</span><b>SCDASHBOARD</b><span class="dim">v0.1.3 · LIVE · PU</span></div>
+        <div class="tabs"><span>STATUS</span><span class="on">GROUPS</span><span>SETTINGS</span><span>CAPTURES</span></div>
+        <div class="sec">
+          <h5>YOUR GROUP</h5>
+          <div class="row"><b>Bounty Squad</b><span class="tag prv">PRIVATE</span><span class="dim">4 pilots · you created it</span><span class="grow"></span><span class="btn">LEAVE</span><span class="btn r">DELETE</span></div>
+        </div>
+        <div class="sec">
+          <h5>ALL GROUPS</h5>
+          <div class="row"><span class="grow">scdashboard</span><span class="tag pub">PUBLIC</span><span class="dim">7 pilots</span><span class="btn">JOIN</span></div>
+          <div class="row"><span class="grow">Mining Pyro</span><span class="tag pub">PUBLIC</span><span class="dim">3 pilots</span><span class="btn">JOIN</span></div>
+          <div class="row"><span class="grow">Night Ops</span><span class="tag prv">PRIVATE</span><span class="dim">5 pilots</span><span class="in">password</span><span class="btn">JOIN</span></div>
+        </div>
+        <div class="sec">
+          <h5>NEW GROUP</h5>
+          <div class="row"><span class="in" style="min-width:140px">name</span><span class="tag pub">PUBLIC</span><span class="tag prv" style="opacity:.5">PRIVATE</span><span class="in">password</span><span class="btn p">CREATE</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <h3>B. Pestaña nueva GROUPS</h3>
+      <p>Una pestaña solo para grupos: el tuyo arriba (LEAVE, y DELETE si lo creaste tú), la lista de todos con JOIN y el formulario para crear. STATUS › GROUP sigue enseñando la gente de tu grupo.</p>
+    </div>
+  </div>
+</div>
