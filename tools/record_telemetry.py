@@ -15,10 +15,10 @@ usage:
     python tools\record_telemetry.py --out captures\session-02.jsonl --target 127.0.0.1:2942
 
 The passphrase is resolved in this order: --passphrase, the
-SCDASH_PASSPHRASE environment variable, then the game profile
-(--profile-path, default the profile of the install in use, picked from
-game.installs in the configuration), so recording during a live window
-needs no copy-paste of the secret (review item 39). The value is never
+SCDASH_PASSPHRASE environment variable, the USER.cfg of the install in use
+(picked from game.installs in the configuration), then its game profile, so
+recording during a live window needs no copy-paste of the secret (review
+item 39). --profile-path reads that profile alone. The value is never
 printed.
 
 Ctrl+C stops the recording and prints the frame count.
@@ -35,6 +35,7 @@ SRC = Path(__file__).resolve().parents[1] / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
+from helpers.core.game_cfg import cfg_passphrase  # noqa: E402
 from helpers.core.game_env import GameEnvironment  # noqa: E402
 from helpers.core.game_profile import read_passphrase  # noqa: E402
 from helpers.core.telemetry_client import DEFAULT_TARGET, TelemetryClient  # noqa: E402
@@ -42,9 +43,11 @@ from helpers.core.telemetry_client import DEFAULT_TARGET, TelemetryClient  # noq
 PASSPHRASE_ENV = "SCDASH_PASSPHRASE"
 
 
-def resolve_passphrase(cli_passphrase, env_name, profile_path):
-    """--passphrase, then the env var, then the game profile; never logged."""
+def resolve_passphrase(cli_passphrase, env_name, profile_path, install=None):
+    """--passphrase, then the env var, then the install's USER.cfg, then the
+    game profile; never logged."""
     return (cli_passphrase or os.environ.get(env_name)
+            or (cfg_passphrase(install) if install else None)
             or (read_passphrase(profile_path) if profile_path else None))
 
 
@@ -94,7 +97,7 @@ def main():
     parser.add_argument(
         "--passphrase",
         default=None,
-        help=f"telemetry passphrase (default: {PASSPHRASE_ENV}, then the game profile)",
+        help=f"telemetry passphrase (default: {PASSPHRASE_ENV}, then the game's USER.cfg, then its profile)",
     )
     parser.add_argument(
         "--profile-path",
@@ -104,18 +107,19 @@ def main():
     )
     args = parser.parse_args()
 
-    profile_path = args.profile_path
+    profile_path, install = args.profile_path, None
     if profile_path is None:
         env = GameEnvironment()
         active = env.active()
         if active:
             print(f"using the {active[0]} install ({active[1]})", flush=True)
+            install = active[1]
         profile_path = env.profile_path()
-    passphrase = resolve_passphrase(args.passphrase, PASSPHRASE_ENV, profile_path)
+    passphrase = resolve_passphrase(args.passphrase, PASSPHRASE_ENV, profile_path, install)
     if not passphrase:
         print(
-            f"warning: no passphrase ({PASSPHRASE_ENV}, --passphrase or the "
-            "game profile); the game's service will answer UNAUTHENTICATED",
+            f"warning: no passphrase ({PASSPHRASE_ENV}, --passphrase, the game's "
+            "USER.cfg or its profile); the game's service will answer UNAUTHENTICATED",
             file=sys.stderr,
         )
 

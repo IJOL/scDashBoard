@@ -12,7 +12,9 @@ Contract (official Star Citizen SDK, docs/telemetry-service.md):
   RESOURCE_EXHAUSTED (burst of wrong passphrases, up to one second),
   UNAVAILABLE (game not running or service not started).
 
-The stream runs in a daemon thread with exponential-backoff reconnects.
+The stream runs in a daemon thread with exponential-backoff reconnects, 5 s
+apart at most: a player waits for that data. A failure that repeats is logged
+once, until the stream works or fails another way.
 on_frame(dict) fires on that thread for every frame (a plain dict with
 proto field names preserved); callers that touch the wx UI must marshal
 with wx.CallAfter.
@@ -30,7 +32,8 @@ from sc.game.telemetry.v1 import api_pb2, api_pb2_grpc
 log = logging.getLogger(__name__)
 
 DEFAULT_TARGET = "127.0.0.1:2942"
-MAX_BACKOFF_S = 30.0
+FIRST_RETRY_S = 1.0
+MAX_BACKOFF_S = 5.0
 
 STATUS_HINTS = {
     "UNAUTHENTICATED": (
@@ -108,7 +111,7 @@ class TelemetryClient:
             log.exception("on_status callback failed")
 
     def _run(self):
-        backoff = 1.0
+        backoff, logged = FIRST_RETRY_S, None
         while not self._stop.is_set():
             self._report("connecting", target=self.target)
             try:
@@ -127,7 +130,8 @@ class TelemetryClient:
                                 break
                             if first_frame:
                                 first_frame = False
-                                backoff = 1.0
+                                backoff, logged = FIRST_RETRY_S, None
+                                log.info("telemetry stream connected")
                                 self._report("connected", target=self.target)
                             if self.on_frame is None:
                                 continue
@@ -145,12 +149,16 @@ class TelemetryClient:
                 if code is grpc.StatusCode.CANCELLED:
                     break
                 name = code.name if code is not None else "UNKNOWN"
-                log.warning("telemetry stream ended: %s: %s", name, exc.details())
+                if name != logged:
+                    logged = name
+                    log.warning("telemetry stream ended: %s: %s", name, exc.details())
                 self._report("error", code=name, details=exc.details(), hint=STATUS_HINTS.get(name))
             except Exception:
                 if self._stop.is_set():
                     break
-                log.exception("telemetry client error")
+                if logged != "LOCAL":
+                    logged = "LOCAL"
+                    log.exception("telemetry client error")
                 self._report("error", code="LOCAL")
             if self._stop.is_set():
                 break

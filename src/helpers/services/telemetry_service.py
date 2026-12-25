@@ -4,6 +4,19 @@ Frames are published on the FRAME_CHANNEL as plain dicts; connection
 lifecycle and errors are published on the STATUS_CHANNEL as
 ``{"state": ..., ...details}`` where state is one of connecting, connected,
 error or stopped.
+
+Every call carries a passphrase, and this module says which (zero setup,
+2026-12-25). The game takes the one in its USER.cfg when it starts, and the app
+writes it there (game_setup); a game that was already open, or whose USER.cfg
+could not be written, has another. So the places are tried in turns, one for each
+refusal, and read again every time.
+
+A game that ends a running stream over its passphrase is a player who clicked
+Regenerate in the Options. The next start would bring the old one back from
+USER.cfg, so once the game accepts the new one it goes to SETTINGS, and from there
+to USER.cfg.
+
+A passphrase is a secret: it is never logged, only passed to the client.
 """
 
 import logging
@@ -11,9 +24,11 @@ import os
 
 from ..core.channels import FRAME_CHANNEL, STATUS_CHANNEL
 from ..core.config_utils import ConfigManager
-from ..core.game_env import GameEnvironment
+from ..core.game_cfg import cfg_passphrase, usable_passphrase
+from ..core.game_env import PROFILE, GameEnvironment
 from ..core.game_profile import read_passphrase
 from ..core.telemetry_client import TelemetryClient
+from .game_setup import PASSPHRASE_KEY
 
 log = logging.getLogger(__name__)
 
@@ -24,32 +39,28 @@ class TelemetryService:
         self._config = config or ConfigManager.get_instance()
         self._env = GameEnvironment(self._config)
         self._client: TelemetryClient | None = None
+        self._accepted = None      # the last passphrase a game accepted while the app runs
+        self._streaming = False    # the game is sending frames
+        self._regenerated = False  # it ended a running stream over its passphrase
 
-    def _read_profile_passphrase(self):
-        """The passphrase stored by the game in use (PTU and LIVE differ)."""
-        profile = self._env.profile_path()
-        return read_passphrase(profile) if profile else None
-
-    def _resolve_passphrase(self):
-        """The env var overrides; else the game profile (review item 35).
-
-        The value is a secret: it is never logged, only passed to the
-        client.
-        """
+    def _passphrases(self) -> list:
+        """The ones worth trying, best first and each once: the environment
+        variable, the USER.cfg of the install in use, the last one accepted
+        (a game open since before a change still has it) and its profile."""
         env_name = self._config.get("telemetry.passphrase_env", "SCDASH_PASSPHRASE")
-        passphrase = os.environ.get(env_name) if env_name else None
-        if not passphrase:
-            passphrase = self._read_profile_passphrase()
-        return passphrase
+        active = self._env.active()
+        in_file, in_profile = None, None
+        if active:
+            in_file, in_profile = cfg_passphrase(active[1]), read_passphrase(active[1] / PROFILE)
+        known = (os.environ.get(env_name) if env_name else None, in_file, self._accepted, in_profile)
+        return list(dict.fromkeys(filter(None, known)))
 
-    def _refresh_passphrase(self):
-        """Regenerate, or switching game, changes the passphrase: re-read it, silently."""
-        if self._client is None:
-            return
-        fresh = self._read_profile_passphrase()
-        if fresh and fresh != self._client.passphrase:
-            self._client.set_passphrase(fresh)
-            log.info("telemetry passphrase re-read from the game profile")
+    def _next_passphrase(self, refused=None):
+        """The best one, or the one after a refused one; None when none is known."""
+        known = self._passphrases()
+        if refused in known:
+            return known[(known.index(refused) + 1) % len(known)]
+        return known[0] if known else None
 
     @property
     def is_running(self) -> bool:
@@ -59,13 +70,9 @@ class TelemetryService:
         if self._client is not None:
             return
         target = self._config.get("telemetry.target", "127.0.0.1:2942")
-        passphrase = self._resolve_passphrase()
+        passphrase = self._next_passphrase()
         if not passphrase:
-            log.warning(
-                "no telemetry passphrase: set the telemetry.passphrase_env "
-                "environment variable or enable telemetry in the game "
-                "(the game's telemetry service requires one on every call)",
-            )
+            log.info("no telemetry passphrase yet: the game setup writes one once it knows where the game is")
         self._client = TelemetryClient(
             target=target,
             passphrase=passphrase,
@@ -83,7 +90,24 @@ class TelemetryService:
         self._bus.publish(FRAME_CHANNEL, frame)
 
     def _on_status(self, state: str, **details):
-        if state == "error" and details.get("code") == "UNAUTHENTICATED":
-            # Regenerate may have changed the stored passphrase.
-            self._refresh_passphrase()
+        client = self._client
+        if client is not None and state == "connected":
+            self._accept(client.passphrase)
+        elif client is not None and state == "error":
+            self._choose_after(details.get("code"), client)
         self._bus.publish(STATUS_CHANNEL, {"state": state, **details})
+
+    def _accept(self, passphrase):
+        if self._regenerated and passphrase != self._accepted and usable_passphrase(passphrase):
+            self._config.set(PASSPHRASE_KEY, passphrase)
+            log.info("the telemetry passphrase was changed in the game; SETTINGS has the new one")
+        self._accepted, self._streaming, self._regenerated = passphrase, True, False
+
+    def _choose_after(self, code, client):
+        """The passphrase of the next call, after one that failed."""
+        if code == "UNAUTHENTICATED":
+            self._regenerated = self._regenerated or self._streaming
+            client.set_passphrase(self._next_passphrase(refused=client.passphrase))
+        elif code == "UNAVAILABLE":  # no game: the next one to open reads USER.cfg
+            client.set_passphrase(self._next_passphrase())
+        self._streaming = False

@@ -238,6 +238,7 @@ def reading_checks():
         ("the last of two", block(OTHER) + line + SECRET.encode(), SECRET),
         ("one in quotes", line + b'"' + SECRET.encode() + b'"\r\n', SECRET),
         ("the player's, with characters SETTINGS would refuse", line + b"My secret_1!\r\n", "My secret_1!"),
+        ("one the SDK does not allow, which no call could carry", line + "contrase\u00f1a\r\n".encode("latin-1"), None),
         ("a file that is not plain text", block().decode().encode("utf-16"), None),
     ):
         with Install(data) as install:

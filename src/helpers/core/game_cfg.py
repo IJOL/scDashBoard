@@ -66,12 +66,13 @@ def new_passphrase() -> str:
 
 def cfg_passphrase(install):
     """The passphrase the game takes from the install's USER.cfg when it starts,
-    or None when the file has none or cannot be read."""
+    or None when the file has none (printable ASCII, by the SDK) or cannot be read."""
     try:
         data = _read(Path(install) / USER_CFG)
     except CfgError:
         return None
-    return _values((data or b"").splitlines(keepends=True)).get(PASSPHRASE) or None
+    found = _values((data or b"").splitlines(keepends=True)).get(PASSPHRASE)
+    return found if found and found.isascii() and found.isprintable() else None
 
 
 def turn_on_telemetry(install, passphrase: str) -> bool:
