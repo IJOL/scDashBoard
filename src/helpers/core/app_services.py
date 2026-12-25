@@ -85,7 +85,7 @@ class AppServices:
 
         def make_overlay(bus, config):
             from ..overlay.overlay import Overlay
-            overlay = Overlay(bus, config, say=self.say)
+            overlay = Overlay(bus, config, say=self.say, orders=lambda: self.orders.state)
             overlay.show()
             return overlay
 

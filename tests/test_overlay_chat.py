@@ -115,8 +115,8 @@ class Drawn:
 # 1. which ones show, and how -------------------------------------------------------------
 
 def which():
-    check("three lines, fifteen seconds each, and a bitmap with room for them and for the box", (CHAT_SHOW_S, CHAT_LINE_H, BOX_H, CHAT_MAX_H, BITMAP_H)
-          == (15.0, 19, 30, 91, HMAX + 91), (CHAT_SHOW_S, CHAT_LINE_H, BOX_H, CHAT_MAX_H, BITMAP_H))
+    check("three lines, fifteen seconds each, and a bitmap with room for them and for the box", (CHAT_SHOW_S, CHAT_LINE_H, BOX_H, CHAT_MAX_H)
+          == (15.0, 19, 30, 91) and BITMAP_H >= HMAX + 91, (CHAT_SHOW_S, CHAT_LINE_H, BOX_H, CHAT_MAX_H, BITMAP_H))
     S = state((5, "Ana", "one"), (4, "Ana", "two"), (3, "Bea", "three"), (2, "Ana", "four"), (1, "Bea", "five"))
     for name, draw, _height, _width in LAYOUTS:
         drawn = Drawn(draw, S)

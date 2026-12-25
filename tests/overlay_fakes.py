@@ -1,7 +1,7 @@
 r"""What the overlay's tests share: a window that is only its memory, a mouse, two
 monitors, and an overlay made with them. Nothing here is shown nor touches the desktop.
 
-Not a test file: tests/test_overlay_zoom.py and tests/test_overlay_place.py import it.
+Not a test file: tests/test_overlay_zoom.py, tests/test_overlay_place.py and others import it.
 """
 
 import copy
@@ -144,11 +144,11 @@ def fresh(frame=FRAME):
     return frame
 
 
-def overlay(live=True, pilots=2, monitors=(BIG, SMALL), windows=1.0, at=(100, 100), **values):
+def overlay(live=True, pilots=2, monitors=(BIG, SMALL), windows=1.0, at=(100, 100), orders=None, **values):
     """An overlay on a made-up window, held by its top left corner; `windows` is
-    Windows' own scale."""
+    Windows' own scale, and `orders()` the state of the desk of the orders."""
     config, mouse = Config({key.replace("_", ".", 1): value for key, value in values.items()}), Mouse(monitors)
-    made = Overlay(MessageBus(), config, inputs=mouse)
+    made = Overlay(MessageBus(), config, inputs=mouse, **({"orders": orders} if orders is not None else {}))
     made._dpi = made._scale = windows
     made._window = Window(*at, round(W * windows), round(BITMAP_H * windows))
     made._hold = Hold(*at, "tl")

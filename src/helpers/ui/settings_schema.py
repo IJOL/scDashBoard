@@ -90,6 +90,9 @@ SCHEMA = {
     "overlay.chat_key": Field(
         "Chat key", "With Ctrl+Alt it opens a line to write to your group. The game does not get your keys until Enter or Esc.",
         kind="choice", choices=("home", "end", "insert", "pageup", "pagedown", "off")),
+    "overlay.orders_key": Field(
+        "Orders key", "With Ctrl+Alt it stops or follows the orders of your group.",
+        kind="choice", choices=("home", "end", "insert", "pageup", "pagedown", "off")),
     "overlay.refresh_hz": Field(
         "Refresh rate (Hz)", "How many times a second the overlay redraws at most, unless you move it or write on it. "
                              "Below 5 a quick chat key may be missed.", kind="int",

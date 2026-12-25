@@ -22,6 +22,7 @@
     "mode": "pve",
     "zoom": 1,
     "chat_key": "home",
+    "orders_key": "end",
     "compact": false,
     "refresh_hz": 10
   },

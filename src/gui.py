@@ -132,7 +132,7 @@ def self_test(out_path) -> int:
             "helpers.core.config_utils", "helpers.core.message_bus", "helpers.services.telemetry_service",
             "helpers.core.app_services", "helpers.ui.view_text", "wxhud", "wxhud.icons",
             "helpers.ui.main_window", "helpers.ui.actions_page", "helpers.overlay.overlay", "helpers.overlay.pvp",
-            "helpers.overlay.chat_box", "helpers.ui.chat_field",
+            "helpers.overlay.orders_line", "helpers.overlay.chat_box", "helpers.ui.chat_field",
             "helpers.realtime.bridge", "helpers.realtime.orders", "helpers.realtime.clock",
             "helpers.realtime.pace",
             "helpers.gamelog.service", "helpers.services.updater", "helpers.services.game_setup", "helpers.services.orders_desk",

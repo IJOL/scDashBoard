@@ -945,6 +945,22 @@ def desk_checks():
     check("... that presses in the game through the services, and knows of the captures", desk._services is s and s.captures is env.captures)
     made = s._default_factories()["realtime"](env.bus, env.config)
     check("the group's bridge gets it", made._desk is desk and desk.send == made.send_order)
+    from helpers.overlay import overlay as overlay_module
+    real, asked = overlay_module.Overlay, []
+
+    class Shown:
+        def __init__(self, _bus, _config, **how):
+            asked.append(how)
+
+        def show(self):
+            pass
+
+    overlay_module.Overlay = Shown
+    try:
+        s._default_factories()["overlay"](env.bus, env.config)
+    finally:
+        overlay_module.Overlay = real
+    check("... and the overlay reads its state", asked and asked[0]["orders"]() is desk.state and set(asked[0]) == {"say", "orders"}, asked)
     order, closes = [], desk.close
     desk.close = lambda: (order.append(("orders", env.service.is_running)), closes())
     stop = s.stop

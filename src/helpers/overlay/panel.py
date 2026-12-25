@@ -31,6 +31,7 @@ OWN_H = 84       # own ship block
 LOCATION_H = 18  # own location, combat tags and shard
 MISSION_H = 19   # own mission line
 ROW_H = 21       # one participant row, a single line
+ORDERS_H = 21    # the orders' line, in a group that takes them (orders_line.py)
 EVENT_H = 18     # event line
 NO_EVENT_H = 3   # the panel's end without one
 MAX_PARTICIPANTS = 8
@@ -106,7 +107,7 @@ CHAT_LINE_H = 19
 CHAT_GAP_H = 4
 BOX_H = 30
 CHAT_MAX_H = CHAT_GAP_H + CHAT_LINES * CHAT_LINE_H + BOX_H
-BITMAP_H = HMAX + CHAT_MAX_H
+BITMAP_H = HMAX + ORDERS_H + CHAT_MAX_H
 CHAT_NAME = (25, 96)
 CHAT_TEXT_X = 126
 # The line being written: its frame and what its keys do are drawn here, and the words go in
@@ -213,6 +214,11 @@ def chat_height(S) -> int:
     return _said_height(S) + (BOX_H if writing(S) else 0)
 
 
+def orders_height(S) -> int:
+    """The line about the orders: only while one is in a group that takes them."""
+    return ORDERS_H if getattr(getattr(S, "orders", None), "role", "") else 0
+
+
 def _chat_alpha(S, at) -> float:
     """Whole until its last CHAT_FADE_S seconds; then it goes out in eight steps."""
     left = min(1.0, (CHAT_SHOW_S - (S.t - at)) / CHAT_FADE_S)
@@ -276,7 +282,8 @@ def box_rect(S, compact: bool = False):
     """(x, y, w, h) of the words being written, in logical pixels: what the box's own
     window covers."""
     width, (x, tall) = CW if compact else W, BOX_WORDS
-    top = own_block_height(S, compact) + LOCATION_H + _above_rows(S) + ROW_H * len(shown_pilots(S)) + _said_height(S)
+    top = (own_block_height(S, compact) + LOCATION_H + _above_rows(S) + ROW_H * len(shown_pilots(S)) + orders_height(S)
+           + _said_height(S))
     return x, top + 5, width - 28 - math.ceil(_box_says(S, width)[2]) - x, tall
 
 
@@ -284,7 +291,7 @@ def height(S, compact: bool = False):
     """Panel height in logical pixels for the current state."""
     return (
         own_block_height(S, compact) + LOCATION_H + _above_rows(S) + ROW_H * len(shown_pilots(S))
-        + chat_height(S) + (EVENT_H if event_line(S) else NO_EVENT_H)
+        + orders_height(S) + chat_height(S) + (EVENT_H if event_line(S) else NO_EVENT_H)
     )
 
 
@@ -552,6 +559,7 @@ class Changes:
             (event[0], round(min(1.0, event[2] / 0.25) * 4),
              round(max(0.0, event[2] - 7) * 4)) if event else None,
             *self._of_the_mode(S),
+            self._of_the_orders(S),
             tuple((line, _chat_alpha(S, line[0])) for line in chat_lines(S)), writing(S), getattr(S, "chat_note", ""),
             S.location, S.shard, S.crime_stat, S.armistice, S.missile,
             S.replay, S.replay_speed, S.replay_paused,
@@ -568,6 +576,12 @@ class Changes:
             return False
         self.last = signature
         return True
+
+    def _of_the_orders(self, S):
+        if not orders_height(S):
+            return None
+        from .orders_line import says  # made of this module's pieces
+        return says(S, self.compact)
 
     def _of_the_mode(self, S):
         """What only one of the two modes shows."""
@@ -1007,8 +1021,8 @@ def status_panel(c, status, width=W, grab=False, view=PVE):
 
 
 def _rows(c, S, y, width, compact):
-    """My mission and everybody's rows, or their PVP form, and what the group said.
-    Returns the y under them."""
+    """My mission and everybody's rows, or their PVP form, the orders and what the
+    group said. Returns the y under them."""
     if in_pvp(S):
         from . import pvp  # made of this module's pieces
         if S.participants:
@@ -1019,6 +1033,10 @@ def _rows(c, S, y, width, compact):
     for p in shown_pilots(S):
         draw(c, S, p, y)
         y += ROW_H
+    if orders_height(S):
+        from . import orders_line  # made of this module's pieces
+        orders_line.draw(c, S, y, width)
+        y += ORDERS_H
     return _chat(c, S, y, width)
 
 

@@ -66,6 +66,8 @@ Configuration (src/config.json.template):
     overlay.compact     the compact layout (default false); the button writes it
     overlay.mode        "pve" (default) or "pvp"; the button writes it
     overlay.zoom        1 (default) to 4, by the steps of helpers.overlay.place
+    overlay.orders_key  with Ctrl+Alt, stops the orders of the group: "end" (the desk
+                        of the orders looks at it, with the overlay off too)
     overlay.chat_key    with Ctrl+Alt, opens the line to write to the group: "home"
                         (default), "end", "insert", "pageup", "pagedown" or "off"
     overlay.refresh_hz  redraw rate cap, 1..30 (default 10)
@@ -83,13 +85,14 @@ from ..core.game_env import GameEnvironment
 from ..realtime.groups import DEFAULT_GROUP_NAME, current_group
 from ..services.capture import REPLAY_KEY
 from .canvas import GdipCanvas
-from .grab import CHAT_KEYS, Win32Input, drag_position, hit, is_drag, wants_grab
+from .grab import CHAT_KEYS, Win32Input, combination, drag_position, hit, is_drag, wants_grab
 from .layered_window import LayeredWindow
 from .panel import (
     BITMAP_H,
     CHMAX,
     CW,
     HMAX,
+    ORDERS_H,
     PVE,
     PVP,
     W,
@@ -101,6 +104,7 @@ from .panel import (
     compact_panel,
     height,
     mode_button_rect,
+    orders_height,
     panel,
     settled_height,
     status_height,
@@ -148,12 +152,14 @@ class _Tick(wx.Timer):
 
 class Overlay:
     """Owns the overlay window; one instance per application. `say(text, group)` is the
-    group's door (AppServices.say); without one there is nothing to write in."""
+    group's door (AppServices.say); without one there is nothing to write in. `orders()`
+    is how the group's orders are (helpers.services.orders_desk), read as it draws."""
 
-    def __init__(self, bus, config: ConfigManager | None = None, inputs=None, say=None):
+    def __init__(self, bus, config: ConfigManager | None = None, inputs=None, say=None, orders=lambda: None):
         self._bus = bus
         self._config = config or ConfigManager.get_instance()
         self._input = inputs or Win32Input()  # modifier keys, cursor, virtual screen
+        self._orders = orders
         self._compact = bool(self._config.get("overlay.compact", False))
         self._grabbing = False
         self._stay = False           # held by Ctrl+Alt and not dropped: it stays where it is
@@ -297,6 +303,8 @@ class Overlay:
     def _room(self):
         """What the layout takes up at most, at 1x."""
         width, rows = (CW, CHMAX) if self._compact else (W, HMAX)
+        if getattr(self._orders(), "role", ""):
+            rows += ORDERS_H
         return width * self._dpi, rows * self._dpi
 
     def _monitor(self):
@@ -324,6 +332,7 @@ class Overlay:
             return
         game = PanelState()
         game.view, game.participants, game.events = self._view(), self._participants, ()
+        game.orders = self._orders()
         tall = settled_height(game, self._compact) * self._dpi
         self._hold = nearest((self._hold.x, self._hold.y, round(room[0]), round(tall)), monitor)
         self._config.set("overlay.position", self._hold.text())
@@ -506,6 +515,8 @@ class Overlay:
         state.chat = (self._replay_tracker if state.replay else self._tracker).chat()
         state.install = self._install_name(now)  # LIVE in `LIVE · MENU`
         state.view = self._view()
+        state.orders = self._orders()
+        state.orders_keys = combination(self._config.get("overlay.orders_key", "end")) if orders_height(state) else ""
         opens, self._asked = self._asked and not box.writing and not self._dragging, False
         state.writing = opens or (box is not None and box.writing)
         state.chat_note = box.note if box is not None else ""

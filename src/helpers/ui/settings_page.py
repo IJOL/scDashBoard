@@ -83,6 +83,7 @@ RESTARTS = {
     "overlay.zoom": (),
     "overlay.compact": (),
     "overlay.chat_key": (),
+    "overlay.orders_key": (),
     "overlay": ("overlay",),
     "realtime": ("realtime",),
     "gamelog": ("gamelog",),
@@ -91,6 +92,11 @@ RESTARTS = {
 }
 
 
+# Two keys that cannot be the same one: each, the other, and what is said of it.
+TWO_KEYS = {
+    "overlay.chat_key": ("overlay.orders_key", "The orders key uses it."),
+    "overlay.orders_key": ("overlay.chat_key", "The chat key uses it."),
+}
 # What the overlay's own buttons change: SETTINGS follows them while it is on the screen.
 FOLLOWED = ("overlay.zoom", "overlay.mode", "overlay.compact")
 
@@ -302,8 +308,14 @@ class SettingsPage:
     def _chosen(self, key, value):
         """A toggle flipped: saved at once."""
         ok, parsed, message = parse_value(self._settings[key], value)
+        other, taken = TWO_KEYS.get(key, (None, ""))
+        if ok and other is not None and parsed != "off" and parsed == self._settings[other].value:
+            ok, message = False, taken
+            self.rows[key].control.set_index(_index(self._settings[key].field.choices, self._settings[key].value))
         if ok:
             self._save(key, parsed)
+            if other is not None:
+                self._hide_error(other)  # it may have been about this one
         else:
             self._show_error(key, message)
 
