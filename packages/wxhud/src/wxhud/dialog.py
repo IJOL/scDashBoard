@@ -1,16 +1,25 @@
-"""The confirm dialog: the drawn chrome around a message and two buttons.
+"""The confirm dialog: the drawn chrome around a message and its buttons.
 
 ConfirmDialog is a wx.Dialog with wx.BORDER_NONE (and no native caption)
 holding one SurfaceWindow whose root is a Chrome with the close button
 alone and no grip: the message is one Label per line, top to bottom, and
 below them Button(cancel) and Button(ok) — danger when asked for —
-right-aligned, Cancel left of OK. The dialog sizes itself to show them and
-its title whole — the sizes are logical and become physical pixels at the
-SurfaceWindow's scale, and a long message never makes it wider or taller
-than the display it is placed on — and places itself centred on its
-parent's screen rect (or on the target display without one), fully inside
-a display's client area. The first focus is set when the dialog is built:
-Cancel when danger, else OK.
+right-aligned, Cancel left of OK. cancel=None makes it a notice — there
+is nothing to choose, so OK is alone, at the right and focused, also when
+danger, and it answers True (Escape and the close icon answer False).
+A message line wider than WRAP_AT (480 px) is cut in as many lines as it
+needs with Painter.wrap — one Label per piece, in order, nothing lost; a
+line that fits stays exactly as it was written, an empty one too, since
+wrapping would join its double spaces. The rule of the display's height
+goes on over the lines after the cut. The wx window carries the title
+(what the taskbar and Alt+Tab say) and the icons of the app's top window
+when that one is another window and has any. The dialog sizes itself to
+show the lines and its title whole — the sizes are logical and become
+physical pixels at the SurfaceWindow's scale, and a long message never
+makes it wider or taller than the display it is placed on — and places
+itself centred on its parent's screen rect (or on the target display
+without one), fully inside a display's client area. The first focus is
+set when the dialog is built: Cancel when danger, else OK.
 
 OK answers True; Cancel, Escape and the close icon answer False — Escape
 wherever the focus is, through the surface's unhandled-key hook; each
@@ -35,6 +44,7 @@ from .window import SurfaceWindow
 MARGIN = 8.0     # the body's top and side margins
 BOTTOM = 12.0    # the body's bottom margin
 GAP = 8.0        # the spacing between the message and the buttons
+WRAP_AT = 480.0  # a message line wider than this is cut in as many as it needs
 
 
 def _display_for(parent, displays):
@@ -65,16 +75,19 @@ def _display_for(parent, displays):
 
 class _Body(_Themed):
     """The dialog's body: one Label per message line above a right-aligned
-    pair of buttons. Escape bubbles here from the focused button."""
+    pair of buttons — or OK alone at the right when cancel is None, a
+    notice. Escape bubbles here from the focused button."""
 
     def __init__(self, lines, cancel, ok):
         super().__init__()
         self._lines = [Label(line) for line in lines]
-        self._cancel = cancel
+        self._cancel = cancel  # None: OK alone, at the right
         self._ok = ok
         self.on_escape = None
         self.add(*self._lines)
-        self.add(self._cancel, self._ok)
+        if cancel is not None:
+            self.add(cancel)
+        self.add(ok)
 
     def on_key(self, event):
         if event.key == "escape" and self.is_active():
@@ -91,14 +104,16 @@ class _Body(_Themed):
         for line in self._lines:
             line.layout(x + MARGIN, cy, w - 2 * MARGIN, line_h)
             cy += line_h
-        # the buttons right-aligned at the bottom, Cancel left of OK
+        # the buttons right-aligned at the bottom, Cancel left of OK — or
+        # OK alone at the right when there is no Cancel
         mp = measuring_painter(theme)
         ok_w = math.ceil(self._ok.measure(mp, 1e9)[0])
-        cancel_w = math.ceil(self._cancel.measure(mp, 1e9)[0])
         by = y + h - BOTTOM - line_h
         ok_x = x + w - MARGIN - ok_w
         self._ok.layout(ok_x, by, ok_w, line_h)
-        self._cancel.layout(ok_x - GAP - cancel_w, by, cancel_w, line_h)
+        if self._cancel is not None:
+            cancel_w = math.ceil(self._cancel.measure(mp, 1e9)[0])
+            self._cancel.layout(ok_x - GAP - cancel_w, by, cancel_w, line_h)
 
     def set_lines(self, lines):
         """Replace the message lines: a display's height caps them (item
@@ -112,7 +127,10 @@ class _Body(_Themed):
         for child in old:
             child.parent = None
         self._lines = [Label(line) for line in lines]
-        self.add(*self._lines, self._cancel, self._ok)
+        self.add(*self._lines)
+        if self._cancel is not None:
+            self.add(self._cancel)
+        self.add(self._ok)
         surface = self.surface
         if surface is not None:
             surface.relayout()
@@ -126,14 +144,34 @@ class _Body(_Themed):
 
 
 class ConfirmDialog(wx.Dialog):
-    """The drawn confirm dialog: a message and two buttons."""
+    """The drawn confirm dialog: a message and its buttons — two, or one
+    (a notice) when cancel is None."""
 
     def __init__(self, parent, title, message, ok="OK", cancel="Cancel", danger=False):
-        super().__init__(parent, style=wx.BORDER_NONE)
+        super().__init__(parent, style=wx.BORDER_NONE, title=title)
+        # the taskbar and Alt+Tab say the title (above); the icons are the
+        # app's top window's when that one is another window and has any —
+        # alone on the screen the dialog would have neither name nor icon
+        app = wx.GetApp()
+        top = app.GetTopWindow() if app is not None else None
+        if top is not None and top is not self:
+            icons = top.GetIcons()
+            if not icons.IsEmpty():
+                self.SetIcons(icons)
         self.result = None
         self._answered = False
-        lines = message.split("\n")
-        cancel_button = Button(cancel, kind="normal")
+        theme = DEFAULT_THEME
+        mp = measuring_painter(theme)
+        # a line wider than WRAP_AT is cut in as many as it needs
+        # (Painter.wrap); one that fits stays exactly as it was written —
+        # wrapping would join its double spaces
+        lines = []
+        for line in message.split("\n"):
+            if mp.text_width(line, theme.size_body, 400) > WRAP_AT:
+                lines.extend(mp.wrap(line, theme.size_body, WRAP_AT))
+            else:
+                lines.append(line)
+        cancel_button = Button(cancel, kind="normal") if cancel is not None else None
         ok_button = Button(ok, kind="danger" if danger else "primary")
         body = _Body(lines, cancel_button, ok_button)
         self._chrome = chrome.Chrome(title, body, buttons=("close",), resizable=False)
@@ -144,8 +182,6 @@ class ConfirmDialog(wx.Dialog):
         # the dialog sizes itself to show the message whole: the longest
         # line, the button row's width and the title row's own room, the
         # rows and the buttons' heights
-        theme = DEFAULT_THEME
-        mp = measuring_painter(theme)
         scale = self.window.scale  # the surface paints at this scale
         displays = [tuple(wx.Display(i).GetClientArea())
                     for i in range(wx.Display.GetCount())]
@@ -165,14 +201,17 @@ class ConfirmDialog(wx.Dialog):
                      default=0.0)
         line_w = math.ceil(line_w) + 2
         ok_w = math.ceil(ok_button.measure(mp, 1e9)[0])
-        cancel_w = math.ceil(cancel_button.measure(mp, 1e9)[0])
+        # the button row's room: Cancel and OK side by side, or OK alone
+        # when there is nothing to choose
+        row_w = (ok_w if cancel_button is None
+                 else math.ceil(cancel_button.measure(mp, 1e9)[0]) + GAP + ok_w)
         # the title draws whole before the close icon: the width includes
         # the title row's room up to the first (only) icon button — with
         # the chrome's 8 px gap before it, as the chrome's own fit keeps
         # (item 240)
         title_w = math.ceil(mp.text_width(title, chrome.TITLE_SIZE, 700))
         title_room = 1 + chrome.PAD + 8 + chrome.GAP + title_w + chrome.GAP + 6 + chrome.BUTTON
-        width = max(line_w, cancel_w + GAP + ok_w, title_room) + 2 * MARGIN + 3
+        width = max(line_w, row_w, title_room) + 2 * MARGIN + 3
         if displays:
             # a long message never makes the dialog wider than the display
             # it is placed on (item 217); nor taller than it (item 218)
@@ -189,7 +228,8 @@ class ConfirmDialog(wx.Dialog):
         # no native caption either (wx 3.4): the client area is the window
         chrome.strip_native_caption(self.GetHandle())
         # the answers: the buttons, the close icon, Escape
-        cancel_button.on_click = lambda: self._answer(False)
+        if cancel_button is not None:
+            cancel_button.on_click = lambda: self._answer(False)
         ok_button.on_click = lambda: self._answer(True)
         self._chrome.on_close = lambda: self._answer(False)
         body.on_escape = lambda: self._answer(False)
@@ -199,8 +239,10 @@ class ConfirmDialog(wx.Dialog):
         # the title row drags the dialog, scheduled like HudFrame's
         self._chrome.on_move = lambda: wx.CallAfter(chrome.end_press, self, self.window,
                                                     chrome.HTCAPTION)
-        # the first focus is set when the dialog is built
-        self.window.surface.focus(cancel_button if danger else ok_button)
+        # the first focus is set when the dialog is built: Cancel when
+        # danger, else OK — and OK alone when there is no Cancel
+        self.window.surface.focus(cancel_button if danger and cancel_button is not None
+                                  else ok_button)
 
     def _place(self, parent, displays, target):
         """Centre on the parent's screen rect — a child-window parent's rect

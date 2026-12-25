@@ -86,6 +86,8 @@ packages/wxhud/
 - `Chrome` — the drawn window chrome: cut corners, title row, status dot, icon buttons.
 - `HudFrame` — the borderless main window: the chrome around a tree, the native caption stripped, drag to move.
 - `ConfirmDialog` — the modal confirm: a message, Cancel and OK; `confirm()` builds one, shows it and returns the answer.
+  `cancel=None` makes it a notice: OK alone, at the right and focused (also when danger). A message line wider
+  than 480 px is cut in as many Labels as it needs (`Painter.wrap`); one that fits stays as it was written.
 - `TrayIcon` — the tray icon: a tooltip, a menu built fresh from items, a left click, balloons. `destroy()` is final: call it once before exit.
 - `MenuItem` — one tray-menu entry: label, callback, check state, enabled.
 
