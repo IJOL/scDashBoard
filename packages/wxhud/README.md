@@ -20,7 +20,8 @@ packages/wxhud/
   pyproject.toml        name wxhud, version 0.1.0, wxPython only, Python 3.12+
   src/wxhud/
     theme.py            the palette, fonts and metrics in one place
-    painter.py          the drawing vocabulary on a wx.GraphicsContext
+    painter.py          the drawing vocabulary on a wx.GraphicsContext; fit() cuts a text to
+                        one line with an ellipsis, wrap() takes the lines that it needs
     events.py           the synthetic mouse and key events
     widget.py           the widget base class: rect, children, input hooks
     surface.py          the widget tree: layout, hit-testing, focus, invalidation
@@ -60,7 +61,9 @@ packages/wxhud/
 - `Toggle` — a switch; click and Space flip it.
 - `Segmented` — a segmented choice; click and Left/Right select.
 - `TextField` — a single-line editable field: caret, selection, paste, commit on Enter or focus
-  loss, and a masked mode with a SHOW / HIDE toggle.
+  loss, and a masked mode with a SHOW / HIDE toggle. `on_enter` and `on_escape` come after the
+  field's own part, never on a loss of focus; `placeholder_stays` keeps the placeholder while it
+  is focused and empty.
 - `PathField` — a text field with a folder button: the button asks (a `wx.DirDialog` by default),
   and the chosen path becomes the field's committed value.
 - `Slider` — a 0..1 bar you press, drag and release; the keys step it; the overlay's track and

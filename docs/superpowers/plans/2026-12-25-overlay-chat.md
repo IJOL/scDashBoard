@@ -129,7 +129,7 @@ CHAT has a list of 132 px, each message with its hour (`21:04`), its name and it
 - Test: create `tests/test_chat_box.py`; `tests/test_overlay_grab.py`, `tests/test_settings_model.py`
 
 **Interfaces:**
-- Consumes: `AppServices.say`, `TextField(on_enter, on_escape)`, `panel.BOX_H`.
+- Consumes: `AppServices.say(text, group)`, with the id of the group there was when the box was opened (`current_group(config)`, `""` for Everyone): one written for a group that is gone is not said to Everyone; `TextField(on_enter, on_escape)`, `panel.BOX_H`.
 - Produces: `LayeredWindow.set_hotkey(vk) -> bool` (Ctrl+Alt and that key, without repetition; `None` lets it go; it goes with the window) and `LayeredWindow.on_hotkey`; `chat_box.KEYS = {"home": 0x24, "end": 0x23, "insert": 0x2D, "pageup": 0x21, "pagedown": 0x22}`; `ChatBox(say, on_change, desktop=None, make_window=None)` with `open(rect, scale)`, `close()`, `writing: bool`, `note: str`; `S.writing` and `S.chat_note` on the state; `panel.box_rect(S, compact) -> (x, y, w, h)`, where the words go; `panel.chat_button_rect(width, height=HMAX)`, left of the zoom's buttons; `Overlay(…, say=None)` and `Overlay.chat_key_error: str`, what SETTINGS shows under the key when Windows refuses it.
 
 The overlay draws the box of the approved drawing (`>` and `ENTER sends · ESC closes`), and `ChatBox` puts over `box_rect` a borderless window with one wxhud `TextField`, at the overlay's own scale, always on top and out of the taskbar. `desktop` is the seam to Windows: `foreground() -> hwnd` and `give(hwnd) -> bool`. The overlay reads `overlay.chat_key` as it draws, like its mode, and changes the key when it changes.

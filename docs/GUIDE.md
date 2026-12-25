@@ -21,19 +21,19 @@ see "The main window" below.
 The Supabase realtime layer is built (December 2026), ported from
 SCLogAnalyzer's bridge design in this project's style: one channel with
 broadcast + presence, own player state broadcast at ~1 Hz (handle, shard, ship
-class, shield faces, hull, health, status, current mission, location,
-CrimeStat, armistice, game mode and what the PVP mode shows, see "PVE and PVP"
-below), heartbeat and peer-silence reconnect, all network work on its own
-thread so the message bus is never stalled. The shard rides on GameDebugInfo,
-so it only arrives with the game's "Game Telemetry Debug Info" option on.
-Participant rows in the panel come from it. Nothing another client sends is
-trusted: texts become one line of at most 120 characters, numbers are clamped
-to the range their bar draws, and a malformed broadcast or presence message is
-dropped (and logged at most once a minute) instead of stopping reception. It is
-off by default and needs the project URL and publishable key printed by
-`tools/supabase_setup.py`; channel, event and rates come from the project's
-shared settings (see "Group settings (Supabase)"), with `scdashboard` /
-`scdashboard-event` as defaults.
+class, shield faces, hull, health, status, current mission, location, CrimeStat,
+armistice, game mode and what the PVP mode shows, see "PVE and PVP" below),
+heartbeat and peer-silence reconnect, all network work on its own thread so the
+message bus is never stalled. The shard rides on GameDebugInfo, so it only
+arrives with the game's "Game Telemetry Debug Info" option on. Participant rows
+in the panel come from it. Nothing another client sends is trusted: texts become
+one line of at most 120 characters (200 in the chat) with two accents at most on
+a letter, numbers are clamped to the range their bar draws, and a malformed
+broadcast or presence message is dropped (and logged at most once a minute)
+instead of stopping reception. It is off by default and needs the project URL
+and publishable key printed by `tools/supabase_setup.py`; channel, event and
+rates come from the project's shared settings (see "Group settings (Supabase)"),
+with `scdashboard` / `scdashboard-event` as defaults.
 
 The Game.log analyzer is built (December 2026), reduced by user decision
 to what the telemetry API does not cover: vehicle kills (victim class and
@@ -95,7 +95,8 @@ older version still sends it. Nothing turns red or blinks there;
 `PILOT DOWN` and the red edge are for a death in game.
 
 At 1×, with Windows at 100 %, the panel is 840 px wide and up to 307 px tall
-(eight participants and an event line). Own data comes from telemetry,
+(eight participants, the first ones of a larger group, and an event line), and
+up to 61 px more while messages show. Own data comes from telemetry,
 participants from the realtime layer, events from the Game.log analyzer. The
 overlay ran against the live game on 2026-12-19; the location, shard and combat
 tags are checked against the PTU capture so far.
@@ -243,11 +244,13 @@ with a password, and everyone sees every group. The GROUPS tab shows:
   PUBLIC or PRIVATE, a password for a private one (at least 6 characters),
   CREATE.
 
-You are in one group at a time and switch freely: JOIN and CREATE switch
-the group on (a running group restarts once, into the new channel). The
-overlay and STATUS › GROUP show the pilots of your group. **Everyone** is the
-default group, the shared `realtime.channel`, and never goes away; apps
-older than groups keep meeting everyone who stays there.
+You are in one group at a time and switch freely: JOIN and CREATE switch the
+group on (a running group restarts once, into the new channel). The overlay and
+STATUS › GROUP show the pilots of your group. **Everyone** is the default group,
+the shared `realtime.channel`, and never goes away; apps older than groups keep
+meeting everyone who stays there. The app joins with the game closed too, under
+the *Name in the group* of SETTINGS, or as `Unknown` without one; when the game
+says your name, it joins again with it.
 
 A group lives while somebody is in it: the last one out deletes it at once.
 Quitting the app leaves your group, so the last one to quit deletes it.
@@ -290,11 +293,17 @@ channel, as another kind of event beside the pilots' states
 server nor on disk nor in the log: who joins later does not see what was said
 before. An app older than the chat ignores it.
 
-Yours shows at once. The library that sends does not tell when a message is lost,
-but the server returns each app its own ones: one that has not come back in six
-seconds shows again in red, as `not sent`. So does one whose group was deleted
-before it left; it never goes to another group. With the group switched off, or
-not connected, the field keeps what you wrote and says why.
+Yours shows at once. The library that sends does not tell when a message is
+lost, but the server returns each app its own ones: one that has not come back
+in six seconds shows again in red, as `not sent`, and once more as said if it
+does come back later, when the network had only stopped for a while. One whose
+group was deleted before it left shows in red too: it never goes to another
+group.
+
+What you are writing is for the group that the field names (`Write to
+Everyone`). When you go to another one, or the app does because yours is gone,
+it shows as `not sent` as well and the field is left empty. With the group
+switched off, or not connected, the field keeps what you wrote and says why.
 
 What others write is cleaned like the rest of what they send: one line, no
 control characters nor any that turn the text around. No more than one message a

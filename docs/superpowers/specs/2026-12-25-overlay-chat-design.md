@@ -86,6 +86,23 @@ each other; with the box, 30 more.
   wanted to avoid. Or **the game's own chat**: the app can neither read it nor write in it
   (the API has nothing for it, and typing for the player is not allowed).
 
+## Changed while building
+
+Seen in the final review:
+
+- **What you are writing is for one group**, the one that the field names (`Write to Everyone`).
+  A private group may be deleted, or expire, while you write, and the app goes to Everyone by
+  itself: the words show as `not sent` and leave the field, so that the next Enter does not
+  say them to other people.
+- **A message shown as `not sent` may have left after all**, when the network only stopped for
+  more than six seconds: when it comes back it shows again, as said.
+- **The name.** An app that starts before the game joined as `Unknown` a minute later, and kept
+  that name for as long as it ran. It joins at once, and again when the game says who plays.
+  Two pilots with the same name read each other.
+- **Eight pilots have a row.** With more, the rows pushed the messages off the overlay.
+- **Two accents at most on a letter**, in the messages and in all that comes from others: a pile
+  of them was drawn over the whole overlay.
+
 ## Done when
 
 Tests cover what is sent, what is accepted, how long it shows, and that the keyboard
