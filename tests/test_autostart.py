@@ -177,6 +177,9 @@ def registry_checks():
     except OSError as exc:
         raised = exc
     check("a Windows that refuses is an OSError for the page to tell", raised is not None and not refusing.on(), raised)
+    locked = FakeRegistry({"scDashBoard": f'"{EXE}"'}, refuses=True, marks={"scDashBoard": ON_THERE})
+    locked.refuses_marks = True
+    check("reading it needs no right to write", Autostart(EXE, registry=locked).on())
     source = Autostart(None, registry=registry)
     check("from source there is nothing to start: not available, off, and set() writes nothing",
           not source.available and not source.on(), registry.values)

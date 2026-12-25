@@ -32,7 +32,7 @@ class Autostart:
     off; the same path in another letter case is on, as a Windows path's case
     never matters. `set()` raises OSError when Windows refuses either step:
     switching on writes our Run value and takes our Startup-page mark out when
-    it says off (never another app's, and never making that key Windows' own);
+    it says off (never another app's; that key is Windows' own and never made);
     switching off removes our Run value when it is this copy's, whether or not
     the page marked it, and leaves another copy's alone. From source (exe None)
     there is nothing to start: off, and set() writes nothing whatever is asked.
