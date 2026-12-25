@@ -15,7 +15,7 @@ SHORTHAND = {  # and the rest of it, said as the game says it on the screen
     "gmeter": "G-meter", "gsafe": "G-safe", "hud": "HUD", "ifcs": "IFCS", "mobiglas": "mobiGlas", "nav": "NAV",
     "portlocks": "port locks", "qdrive": "quantum drive", "scm": "SCM", "vtol": "VTOL",
 }
-NO_WAY_BACK = ("self_destruct", "eject", "emergency_exit")  # the ship or the seat is lost
+NO_WAY_BACK = ("self_destruct", "eject", "emergency_exit", "jettison")  # the ship or the seat is lost
 NO_CATEGORY = "OTHER"
 NAME_MAX, TEXT_MAX = 60, 120  # characters of a name or a category, and of a message of the game
 
