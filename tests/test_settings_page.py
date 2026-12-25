@@ -328,6 +328,18 @@ def toggle_checks():
     check("an overlay key restarts the running overlay (stop, then start)",
           other.services.calls == [("stop", "overlay"), ("start", "overlay")], other.services.calls)
 
+    # Zero setup (2026-12-25): the app turns the game's telemetry on by itself, and this
+    # switch stops it. The running stream has nothing to do with it.
+    setup = Env()
+    row = setup.row("telemetry.auto_enable")
+    shown = texts(setup.page.sections["TELEMETRY AND GAME.LOG"])
+    check("the game's telemetry is turned on by the app unless switched off here",
+          "Turn the game's telemetry on" in shown and row.control.value is True, (row.control.value, shown[:12]))
+    click(setup.surface, *centre(row.control))
+    check("flipping it saves the key and restarts nothing",
+          setup.config.sets == [("telemetry.auto_enable", False)] and setup.services.calls == [],
+          (setup.config.sets, setup.services.calls))
+
 
 # 3. Text fields save on Enter or blur, never per keystroke -------------------------------
 

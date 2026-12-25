@@ -20,3 +20,7 @@ GAMELOG_MISSION_CHANNEL = "gamelog.mission"
 # Capture player (helpers.services.capture): playing, paused, stopped,
 # position and speed of the capture being replayed into FRAME_CHANNEL.
 PLAYBACK_CHANNEL = "playback.status"
+
+# Zero setup (helpers.services.game_setup): installs learned, and the game's
+# telemetry switched on, found off while the game runs, or left as it was.
+GAME_SETUP_CHANNEL = "game.setup"

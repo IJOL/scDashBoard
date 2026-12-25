@@ -81,6 +81,9 @@ SCHEMA = {
     "telemetry.auto_connect": Field(
         "Read the game's telemetry", "Connects to the game on this PC; the game needs its telemetry on.",
         kind="bool"),
+    "telemetry.auto_enable": Field(
+        "Turn the game's telemetry on", "With the game closed, switches on what the app reads from it (data, "
+                                        "shard, actions); it works from the next game start.", kind="bool"),
     "telemetry.target": Field(
         "Telemetry address", "The game's telemetry service, host:port.", kind="text", advanced=True),
     "telemetry.passphrase_env": Field(

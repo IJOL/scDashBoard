@@ -132,7 +132,7 @@ def self_test(out_path) -> int:
             "helpers.core.config_utils", "helpers.services.telemetry_service",
             "helpers.core.app_services", "helpers.ui.view_text", "wxhud",
             "helpers.ui.main_window", "helpers.overlay.overlay", "helpers.realtime.bridge",
-            "helpers.gamelog.service", "helpers.services.updater",
+            "helpers.gamelog.service", "helpers.services.updater", "helpers.services.game_setup",
         ):
             importlib.import_module(module)
         from helpers.core import config_utils
@@ -263,6 +263,7 @@ def main():
     from helpers.core.config_utils import ConfigManager
     from helpers.core.message_bus import MessageBus
     from helpers.services.capture import CaptureController
+    from helpers.services.game_setup import GameSetup
     from helpers.services.telemetry_service import TelemetryService
     from helpers.ui.main_window import MainWindow
     from version import VERSION
@@ -287,6 +288,11 @@ def main():
     # parts start: it hears their first messages (the group's state, the
     # Game.log's mission), which some of them send only once.
     window = MainWindow(bus, config, services, captures, VERSION)
+    # Zero setup (2026-12-25, user): finds the game and switches its telemetry on
+    # while it is closed. Started before the parts, so an exe kept in the game's
+    # folder starts them knowing the install.
+    setup = GameSetup(bus, config, exe_dir=app_dir() if is_frozen() else None)
+    setup.start()
     services.start_configured()
     # Only the overlay at start (2026-12-22, user): the window waits in the
     # tray, and its icon or menu shows it. The updater's question is a
@@ -299,6 +305,7 @@ def main():
     # ExitMainLoop), the cleanup runs once: pages, services, captures, the
     # tray and the frame. quit() does nothing the second time.
     window.quit()
+    setup.stop()
     bus.stop()
 
 

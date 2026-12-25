@@ -62,8 +62,9 @@ URL_KEY = "realtime.supabase_url"
 KEY_KEY = "realtime.supabase_key"
 GROUP_SWITCH = "realtime.enabled"
 SWITCH_PARTS = {key: part for part, key in SWITCH_KEYS.items()}
-# The parts a key's template group restarts when they run.
+# The parts a key's template group restarts when they run; a key of its own wins.
 RESTARTS = {
+    "telemetry.auto_enable": (),  # the next lookup of the game setup reads it; the stream goes on
     "overlay": ("overlay",),
     "realtime": ("realtime",),
     "gamelog": ("gamelog",),
@@ -295,7 +296,7 @@ class SettingsPage:
             self._sync_environment()
 
     def _restart(self, key):
-        for part in RESTARTS.get(key.split(".", 1)[0], ()):
+        for part in RESTARTS.get(key, RESTARTS.get(key.split(".", 1)[0], ())):
             if self._services.running(part):
                 self._services.stop(part)
                 self._services.start(part)

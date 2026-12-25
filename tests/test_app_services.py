@@ -112,6 +112,32 @@ def gui_wiring_checks():
 section("gui.py wiring", gui_wiring_checks)
 
 
+def game_setup_wiring_checks():
+    # Zero setup (2026-12-25): the window hears the first notice, the parts start knowing
+    # the install, and the thread ends before the bus it publishes on.
+    import ast
+
+    source = (ROOT / "src" / "gui.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    main = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "main")
+    lines = {}
+    for node in ast.walk(main):
+        if isinstance(node, ast.Call):
+            lines.setdefault(ast.unparse(node.func), node.lineno)
+    order = [lines.get(name) for name in ("MainWindow", "setup.start", "services.start_configured", "app.MainLoop",
+                                          "window.quit", "setup.stop", "bus.stop")]
+    check("the game setup starts after the window is built and before the parts, and stops before the bus",
+          None not in order and order == sorted(order), order)
+    made = [ast.unparse(node) for node in ast.walk(main)
+            if isinstance(node, ast.Call) and ast.unparse(node.func) == "GameSetup"]
+    check("only the packaged exe looks at its own folder",
+          len(made) == 1 and "app_dir() if is_frozen() else None" in made[0], made)
+    check("the exe's self-test imports it", '"helpers.services.game_setup"' in source)
+
+
+section("the game setup in gui.py", game_setup_wiring_checks)
+
+
 # 2026-12-21 (user): "cuando la ventana está visible no tiene el icono de la app
 # sino el genérico". From source the window belongs to the base Python's
 # pythonw.exe, and Windows groups taskbar buttons by the process's application

@@ -12,7 +12,8 @@
   "telemetry": {
     "target": "127.0.0.1:2942",
     "passphrase_env": "SCDASH_PASSPHRASE",
-    "auto_connect": true
+    "auto_connect": true,
+    "auto_enable": true
   },
   "overlay": {
     "enabled": true,
