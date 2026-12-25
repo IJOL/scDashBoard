@@ -2,6 +2,54 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-25, night: `LOCK`, and the question about a new version (316 to 319)
+
+Moved from `review-inbox.md` (gitignored) when taken. The reviewer's failing
+checks are on `lock-and-update-tests` (cut from main). Own worktree only, one
+commit per task with its title, no item numbers. NOT merged into main (the
+reviewer reviews first). Never stop or restart the running app (the user's);
+show no window — a dialog is built and read, never shown. 316 and 318 run at
+the same time (different files); 317 after 316, 319 after 318. Own edge cases
+in `tests/agent_lock.py` and `packages/wxhud/tests/agent_dialog_notice.py`.
+
+- [x] **316. (task)** Tell the group when somebody has you targeted, in `src/helpers/realtime/payload.py` and `tools/realtime_tester.py`. The game's `RADR` light goes red when targeted; it stays out of `alarms`. A ship's `combat` has one more key `"lock"`: `True` when the level of `S.ann["radr"]` is `"major"` (steady or flashing), `False` otherwise; what arrives is `True` only when it `is True` (missing or anything else is `False`). A person's part does not have it. Say what the light means over `SYSTEMS`. The tester: every ship says `"lock"`; the fighter has it while UNDER FIRE or MISSILE and also in the FLYING right before UNDER FIRE, never in quantum/landed/other flights; the hauler never. Checks: `tests/test_combat.py`, `tests/test_realtime_tester.py`, `tests/test_settings_page.py`. Commit: "Tell the group when somebody has you targeted".
+- [x] **317. (task)** `LOCK` on the overlay, in `src/helpers/overlay/pvp.py` and `panel.py`; after 316. In PVP, both layouts, a pilot whose `combat` has `lock` says `LOCK` in RED where the status goes (same size, weight, place) while the status is FLYING, LANDED or QUANTUM; any other status says more and stays. Nothing else of the row changes. `signature` has whether LOCK shows, not the bare key. One function tells it for both. On one's own block (`panel.py`) the `radr` light is written `LOCK` in both halves of its flash; the others keep their names. In PVE the others' rows stay. Documents: GUIDE.md "PVE and PVP" + "Changed while building" in the design spec. Checks: `tests/test_overlay_pvp.py`; `tests/test_overlay.py` stays green. Commit: "Show LOCK on the pilot somebody has targeted".
+- [x] **318. (task)** The dialog of wxhud as a notice, in `packages/wxhud/src/wxhud/dialog.py`. (a) `cancel=None` in `ConfirmDialog` and `confirm`: OK alone, at the right, with the focus, also when `danger`; answers `True`, Escape and the close icon `False`. (b) A message line wider than 480 px is cut in as many as it needs with `Painter.wrap`; one that fits stays exactly as written. The display-height rule goes on over the cut lines. (c) The wx window has the title (`title=` to `wx.Dialog`) and the icons of `wx.GetApp().GetTopWindow()` when it is another window and has any. Say (a) and (b) in the module docstring and wxhud's README (`ConfirmDialog`). Checks: `packages/wxhud/tests/test_dialog_notice.py`; `test_frame_dialog.py`, `agent_frame_dialog.py` and `test_review_p2t5.py` stay green. Commit: "Let the toolkit's dialog be a notice".
+- [x] **319. (task)** The question about a new version in the look of the app, in `src/gui.py`, `_offer_update`; after 318. Ask with wxhud's `confirm`: title `Update available`, `scDashBoard <tag> is available. Update now?`, `ok="Update"`, `cancel="Later"`, with the main window's frame as its parent (`frame.frame`, also while hidden in the tray; `None` when there is no window). A download that fails is told with the same `confirm`, through `wx.CallAfter`: title `Update failed`, `The update could not be downloaded: <reason>`, `cancel=None`. Import `wx` and `wxhud` inside the function. The rest stays. Two comments still talk of a native box (`start_updater` docstring + the one over its call in `main`). Checks: `tests/test_update_question.py`; `tests/test_updater.py` and `tests/test_build.py` stay green. Commit: "Ask about a new version in the look of the app".
+  Done on the branch, NOT merged into main (the reviewer reviews first). Two subagents
+  ran them at the same time on disjoint files (316 and 318 at once; 317 after 316, 319
+  after 318), one commit for each, named by its title in the item above. 316 "Tell the
+  group when somebody has you targeted" (payload.py, realtime_tester.py): a ship's
+  `combat` gains `"lock"` — `True` when `S.ann["radr"]` is `"major"` (steady or
+  flashing), `False` otherwise; what arrives is `True` only when it `is True`; a
+  person's part has none; the comment over `SYSTEMS` says what the light means and
+  where it goes; the tester's fighter is targeted while UNDER FIRE or MISSILE and in
+  the FLYING right before, never in quantum, landed or its other flights, and the
+  hauler never. 317 "Show LOCK on the pilot somebody has targeted" (pvp.py,
+  panel.py, GUIDE.md, the design spec): `shows_lock` is one function for both
+  layouts — a pilot whose `combat` has `lock` says `LOCK` in RED where the status
+  goes (same size, weight, place) while the status is FLYING, LANDED or QUANTUM, any
+  other status says more and stays; `signature` carries whether LOCK shows; the
+  own block's `radr` chip is written `LOCK` in both halves of its flash; PVE rows
+  stay. 318 "Let the toolkit's dialog be a notice" (wxhud dialog.py, README):
+  `cancel=None` leaves OK alone at the right with the focus (also when `danger`),
+  answering `True`, Escape and the close icon `False`; a message line wider than
+  480 px is cut with `Painter.wrap` (one that fits stays exactly as written) and the
+  display-height rule goes on over the cut lines; the wx window takes the title and
+  the top window's icons. 319 "Ask about a new version in the look of the app"
+  (gui.py): `_offer_update` asks with wxhud's `confirm` (Update available / Update
+  or Later, parented to the main window's frame, also hidden in the tray) and tells a
+  failed download with the same `confirm` (`cancel=None`) through `wx.CallAfter`;
+  `wx` and `wxhud` are imported inside the function; the two comments that talked of
+  a native box are updated. The reviewer's checks (test_combat, test_realtime_tester,
+  test_settings_page, test_overlay_pvp, test_overlay, test_dialog_notice,
+  test_frame_dialog, agent_frame_dialog, test_review_p2t5, test_update_question,
+  test_updater, test_build) all pass, and the whole suite — `run-suite-parallel.sh`,
+  106 files — ends `FAILURES none`. The lead's own tests/agent_lock.py and
+  packages/wxhud/tests/agent_dialog_notice.py pin what the checks leave out. No
+  window was shown (a dialog is built and read, never shown), the running app was
+  never stopped or restarted, and no network was touched.
+
 ## 2026-12-25, 18:15: review of `small-fixes`: findings 313 and 314
 
 Moved from `review-inbox.md` (gitignored) when taken. The reviewer's failing
