@@ -10,7 +10,7 @@ import ctypes
 from helpers.core.message_bus import MessageBus
 from helpers.overlay.canvas import GdipCanvas
 from helpers.overlay.overlay import Overlay
-from helpers.overlay.panel import HMAX, W
+from helpers.overlay.panel import BITMAP_H, W
 from helpers.overlay.place import Hold
 
 BIG, SMALL = (0, 0, 2560, 1440), (2560, 200, 1920, 1080)
@@ -64,7 +64,7 @@ class Window:
 
     refuses = False
 
-    def __init__(self, x=0, y=0, width=W, height=HMAX):
+    def __init__(self, x=0, y=0, width=W, height=BITMAP_H):
         self.x, self.y = x, y
         self.sizes, self.presented = [], []
         self._make(width, height)
@@ -143,10 +143,10 @@ def overlay(live=True, pilots=2, monitors=(BIG, SMALL), windows=1.0, at=(100, 10
     config, mouse = Config({key.replace("_", ".", 1): value for key, value in values.items()}), Mouse(monitors)
     made = Overlay(MessageBus(), config, inputs=mouse)
     made._dpi = made._scale = windows
-    made._window = Window(*at, round(W * windows), round(HMAX * windows))
+    made._window = Window(*at, round(W * windows), round(BITMAP_H * windows))
     made._hold = Hold(*at, "tl")
     made._window.on_mouse = made._on_mouse
-    made._canvas = GdipCanvas(W, HMAX, windows, buffer=made._window.bits, stride=made._window.stride)
+    made._canvas = GdipCanvas(W, BITMAP_H, windows, buffer=made._window.bits, stride=made._window.stride)
     made.set_participants([pilot(number) for number in range(pilots)])
     if live:
         made._on_frame(fresh())

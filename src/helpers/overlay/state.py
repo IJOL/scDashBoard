@@ -43,6 +43,8 @@ MODES = {
     "VEHICLE_MASTER_MODE_SCM": "SCM",
 }
 QT_TRAVELING = "QUANTUM_TRAVEL_STATE_TRAVELING"
+
+CHAT_LINES = 3  # the group's last messages that show, and so the ones to keep
 QT_ALIGNING = "QUANTUM_TRAVEL_STATE_ALIGNING"
 
 LOCO_ON_FOOT = "ACTOR_LOCOMOTION_STATE_ON_FOOT"
@@ -231,6 +233,7 @@ class Tracker:
         self._hit_at = -1e9
         self._events = deque()    # (kind, text, at), telemetry events
         self._external = []       # (kind, text, at), Game.log events
+        self._chat = deque(maxlen=CHAT_LINES)  # (at, handle, text, own, lost), the group's last messages
         self._mission_cache = MissionCache()
         self._participants = []
         self._session_state = None  # game state: shard cache scope
@@ -260,6 +263,11 @@ class Tracker:
         """Append a Game.log event at tracker time `t`; the panel shows it
         for as long as its age is under EVENT_MAX_AGE_S."""
         self._external.append((kind, text, t))
+
+    def add_chat(self, handle: str, text: str, t: float, own: bool = False, lost: bool = False):
+        """Append a message of the group at tracker time `t`. The panel decides how
+        long it shows, with the time it is drawn at."""
+        self._chat.append((t, handle, text, own, lost))
 
     # -- frame ---------------------------------------------------------------
 
@@ -445,6 +453,7 @@ class Tracker:
         )
         S.mission = self._mission_cache.update(frame)
         S.participants = self._participants
+        S.chat = tuple(self._chat)
         # A capture played in the app (helpers.services.capture). The overlay
         # sets the speed and the pause from the player's state on each tick.
         S.replay = bool(get(REPLAY_KEY))

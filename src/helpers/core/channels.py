@@ -13,6 +13,9 @@ STATUS_CHANNEL = "telemetry.status"
 PARTICIPANTS_CHANNEL = "realtime.participants"
 REALTIME_STATUS_CHANNEL = "realtime.status"
 
+# Group chat (helpers.realtime.chat): one message per pilot a second.
+CHAT_CHANNEL = "realtime.chat"
+
 # Game.log residual analyzer: events and the mission snapshot.
 GAMELOG_CHANNEL = "gamelog.event"
 GAMELOG_MISSION_CHANNEL = "gamelog.mission"

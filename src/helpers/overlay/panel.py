@@ -22,7 +22,7 @@ the overlay redraws at a fixed rate only when the drawn values changed.
 import math
 from typing import NamedTuple
 
-from .state import ANNUNCIATORS, FACE_NAMES, PHASE_GAME, PHASE_LOADING, PHASE_MENU, mode_tag, short_shard
+from .state import ANNUNCIATORS, CHAT_LINES, FACE_NAMES, PHASE_GAME, PHASE_LOADING, PHASE_MENU, mode_tag, short_shard
 
 # --- geometry ----------------------------------------------------------------
 
@@ -96,6 +96,19 @@ EVENT_STYLES = {
     "hangar_granted": ("", GREEN), "hangar_queue": ("", AMBER),
 }
 EVENT_LINE_MAX_AGE_S = 8.0
+
+# The group's chat, under the pilots (2026-12-25, user): the last messages, each for a
+# while, and the line being written. They go under what the overlay's corner holds, so
+# your own block does not move for them; the bitmap has room for them all.
+CHAT_SHOW_S = 15.0
+CHAT_FADE_S = 2.0
+CHAT_LINE_H = 19
+CHAT_GAP_H = 4
+BOX_H = 30
+CHAT_MAX_H = CHAT_GAP_H + CHAT_LINES * CHAT_LINE_H + BOX_H
+BITMAP_H = HMAX + CHAT_MAX_H
+CHAT_NAME = (25, 96)
+CHAT_TEXT_X = 126
 MISSION_EVENTS = ("contract_accepted", "objective_new", "objective_complete", "mission_complete", "payment")
 
 # The overlay's mode (`overlay.mode`): with the missions, or without them and with
@@ -175,6 +188,22 @@ def event_line(S):
     return None
 
 
+def chat_lines(S) -> list:
+    """The messages that show now, the oldest first: (at, handle, text, own, lost)."""
+    return [line for line in getattr(S, "chat", ()) if S.t - line[0] < CHAT_SHOW_S]
+
+
+def chat_height(S) -> int:
+    lines = len(chat_lines(S))
+    return CHAT_GAP_H + CHAT_LINE_H * lines if lines else 0
+
+
+def _chat_alpha(S, at) -> float:
+    """Whole until its last CHAT_FADE_S seconds; then it goes out in eight steps."""
+    left = min(1.0, (CHAT_SHOW_S - (S.t - at)) / CHAT_FADE_S)
+    return max(0.2, math.ceil(left * 8) / 8)
+
+
 def in_game(S) -> bool:
     """Whether the game is in play: not at the main menu, not loading."""
     return getattr(S, "phase", PHASE_GAME) == PHASE_GAME
@@ -216,14 +245,14 @@ def height(S, compact: bool = False):
     """Panel height in logical pixels for the current state."""
     return (
         own_block_height(S, compact) + LOCATION_H + _above_rows(S) + ROW_H * len(S.participants)
-        + (EVENT_H if event_line(S) else NO_EVENT_H)
+        + chat_height(S) + (EVENT_H if event_line(S) else NO_EVENT_H)
     )
 
 
 def settled_height(S, compact: bool = False) -> int:
     """The height that the overlay's corner holds: with the event's line, there or
-    not, so that an event moves nothing."""
-    return height(S, compact) + (0 if event_line(S) else EVENT_H - NO_EVENT_H)
+    not, and without the messages, so that neither moves anything."""
+    return height(S, compact) - chat_height(S) + (0 if event_line(S) else EVENT_H - NO_EVENT_H)
 
 
 ALERT_STATUSES = ("UNDER FIRE", "MISSILE")
@@ -477,6 +506,7 @@ class Changes:
             (event[0], round(min(1.0, event[2] / 0.25) * 4),
              round(max(0.0, event[2] - 7) * 4)) if event else None,
             *self._of_the_mode(S),
+            tuple((line, _chat_alpha(S, line[0])) for line in chat_lines(S)),
             S.location, S.shard, S.crime_stat, S.armistice, S.missile,
             S.replay, S.replay_speed, S.replay_paused,
             tuple(
@@ -916,7 +946,8 @@ def status_panel(c, status, width=W, grab=False, view=PVE):
 
 
 def _rows(c, S, y, width, compact):
-    """My mission and everybody's rows, or their PVP form. Returns the y under them."""
+    """My mission and everybody's rows, or their PVP form, and what the group said.
+    Returns the y under them."""
     if in_pvp(S):
         from . import pvp  # made of this module's pieces
         if S.participants:
@@ -927,7 +958,23 @@ def _rows(c, S, y, width, compact):
     for p in S.participants:
         draw(c, S, p, y)
         y += ROW_H
-    return y
+    return _chat(c, S, y, width)
+
+
+def _chat(c, S, y, width):
+    """What the group said last: who, in cyan, or in amber for me, and the words.
+    Returns the y under them."""
+    lines = chat_lines(S)
+    if not lines:
+        return y
+    c.line(10, y + 1, width - 10, y + 1, A(CYAN, 0.22), 1)
+    for number, (at, handle, text, own, lost) in enumerate(lines):
+        base, alpha = y + 16 + number * CHAT_LINE_H, _chat_alpha(S, at)
+        x, room = CHAT_NAME
+        c.text(x, base, fit(c, handle, 11.5, room, 700), 11.5, A(AMBER if own else CYAN, alpha), "l", 700)
+        words = f"not sent: {text}" if lost else text
+        c.text(CHAT_TEXT_X, base, fit(c, words, 12, width - CHAT_TEXT_X - 14, 600), 12, A(RED if lost else TEXT, alpha), "l", 600)
+    return y + chat_height(S)
 
 
 def compact_height(S):

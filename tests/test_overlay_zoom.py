@@ -54,7 +54,7 @@ from helpers.core.message_bus import MessageBus  # noqa: E402
 from helpers.overlay import layered_window as lw  # noqa: E402
 from helpers.overlay.canvas import GdipCanvas  # noqa: E402
 from helpers.overlay.overlay import Overlay  # noqa: E402
-from helpers.overlay.panel import CHMAX, CW, CYAN, HMAX, W, compact_height, height, status_height  # noqa: E402
+from helpers.overlay.panel import BITMAP_H, CHMAX, CW, CYAN, HMAX, W, compact_height, height, status_height  # noqa: E402
 
 try:
     from helpers.overlay.panel import mode_button_rect, view_button_rect, zoom_button_rects  # noqa: E402
@@ -185,7 +185,7 @@ def born():
             made._on_frame(fresh())
             made._on_tick()
             scale = made._dpi * fitting(zoom, (W * made._dpi, HMAX * made._dpi), BIG)
-            check(f"it starts at {zoom}\u00d7, with its bitmap made once", made._scale == scale and made._window.sizes == [(round(W * scale), round(HMAX * scale))]
+            check(f"it starts at {zoom}\u00d7, with its bitmap made once", made._scale == scale and made._window.sizes == [(round(W * scale), round(BITMAP_H * scale))]
                   and made._window.presented[-1][0] == round(W * scale), (made._dpi, made._scale, made._window.sizes, made._window.presented[-1:]))
             made.stop()
     finally:

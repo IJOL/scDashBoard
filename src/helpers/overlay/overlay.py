@@ -39,6 +39,8 @@ Threading and rates, after review items 10-12:
   by its corner nearest to one of the screen, and grows away from it. A button
   that was clicked stays under the mouse while Ctrl+Alt is down, so it can be
   clicked again; let go, the overlay is back at its corner.
+- 2026-12-25 (user): the group's chat: its last messages show under the pilots for
+  a while. Only when they do not fit on the screen does the window go up.
 - 2026-12-21 (user): the move arrows showed but the overlay did not move.
   While grabbed the poll runs every 15 ms and drives the drag itself (press,
   follow the cursor, release), so it no longer needs the window's mouse
@@ -77,6 +79,7 @@ from .canvas import GdipCanvas
 from .grab import Win32Input, drag_position, hit, is_drag, wants_grab
 from .layered_window import LayeredWindow
 from .panel import (
+    BITMAP_H,
     CHMAX,
     CW,
     HMAX,
@@ -195,10 +198,10 @@ class Overlay:
         self._scale = scale = self._dpi * self._zoom
         x, y = self._hold.x, self._hold.y  # until the first tick, which knows its size
         self._window = LayeredWindow(
-            x, y, int(round(W * scale)), int(round(HMAX * scale))
+            x, y, int(round(W * scale)), int(round(BITMAP_H * scale))
         )
         self._canvas = GdipCanvas(
-            W, HMAX, scale, buffer=self._window.bits, stride=self._window.stride
+            W, BITMAP_H, scale, buffer=self._window.bits, stride=self._window.stride
         )
         self._window.on_mouse = self._on_mouse
         self._timer = _Tick(self._on_tick)
@@ -218,6 +221,16 @@ class Overlay:
         """Append a Game.log event (helpers.gamelog) to the event line."""
         t = time.perf_counter() - self._started_at if self._started_at is not None else 0.0
         self._tracker.add_event(kind, text, t)
+
+    def add_chat(self, message: dict):
+        """A message of the group, or one of mine: {"handle", "text", "own", "lost"}.
+        One that comes before the game's first frame is as old then as it is."""
+        now = time.perf_counter()
+        if self._started_at is None:
+            self._started_at = now
+        for tracker in (self._tracker, self._replay_tracker):
+            if tracker is not None:
+                tracker.add_chat(message["handle"], message["text"], now - self._started_at, message["own"], message["lost"])
 
     def stop(self):
         if self._timer is not None:
@@ -351,7 +364,7 @@ class Overlay:
             return  # said already
         scale = self._dpi * zoom
         try:
-            self._window.resize(int(round(W * scale)), int(round(HMAX * scale)))
+            self._window.resize(int(round(W * scale)), int(round(BITMAP_H * scale)))
         except OSError as exc:
             self._refused = zoom
             log.warning("overlay: no zoom of %g: %s", zoom, exc)

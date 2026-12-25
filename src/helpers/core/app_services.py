@@ -17,7 +17,7 @@ import logging
 
 import wx
 
-from .channels import GAMELOG_CHANNEL, PARTICIPANTS_CHANNEL
+from .channels import CHAT_CHANNEL, GAMELOG_CHANNEL, PARTICIPANTS_CHANNEL
 
 log = logging.getLogger(__name__)
 
@@ -232,8 +232,8 @@ class AppServices:
     # -- the overlay's feeds ---------------------------------------------------------
 
     def _subscribe_overlay(self):
-        """While the overlay runs, the group rows and the Game.log events
-        reach it — with the group or Game.log switched off or not, the bus
+        """While the overlay runs, the group rows, its messages and the Game.log
+        events reach it — with the group or Game.log switched off or not, the bus
         feeds it whenever it publishes; every hop runs on the wx main
         thread."""
         overlay = self._overlay
@@ -245,7 +245,11 @@ class AppServices:
             content = message.content or {}
             wx.CallAfter(overlay.add_event, content.get("kind"), content.get("text"))
 
+        def on_chat(message):
+            wx.CallAfter(overlay.add_chat, message.content)
+
         self._overlay_subs = [
+            self._bus.subscribe(CHAT_CHANNEL, on_chat),
             self._bus.subscribe(PARTICIPANTS_CHANNEL, on_participants),
             self._bus.subscribe(GAMELOG_CHANNEL, on_gamelog_event),
         ]
