@@ -93,6 +93,7 @@ check("favourites keep the order they were marked in, without the ones the game 
       got == [EXIT, PING], got)
 check("a saved list that is not a list gives none", favourites(ALL, None) == [] and favourites(ALL, "pl_exit") == []
       and favourites(ALL, 5) == [] and favourites(ALL, {"pl_exit": 1}) == [])
+check("... nor does something odd inside it stop the others", favourites(ALL, [{"x": 1}, 5, None, "pl_exit"]) == [EXIT])
 
 # 5. Holding -------------------------------------------------------------------------------
 check("the lengths of a hold: 1 s to begin with, 10 s at most",

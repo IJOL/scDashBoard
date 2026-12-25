@@ -82,7 +82,7 @@ def favourites(actions, names) -> list:
     """The actions marked, in the order they were marked; those the game does not
     list now are left out."""
     known = {action.name: action for action in actions}
-    marked = names if isinstance(names, list) else []
+    marked = [name for name in names if isinstance(name, str)] if isinstance(names, list) else []
     return [known[name] for name in dict.fromkeys(marked) if name in known]
 
 
