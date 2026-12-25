@@ -27,3 +27,7 @@ _archive/
 # Reviewer inbox: new findings land here first; untracked by design so it
 # can never block a merge. Items move into the tracked revision.md.
 review-inbox.md
+
+# The relay's own tooling: wrangler and its local server state never commit.
+relay/node_modules/
+relay/.wrangler/
