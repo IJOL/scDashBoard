@@ -156,8 +156,8 @@ icon's menu shows the window, switches the overlay, records and quits; a
 click on the icon shows the window. Minimize works as usual, and the window
 remembers where it was. The SETTINGS › APPLICATION switch *Start with
 Windows* makes scDashBoard start with your Windows session and sit in the
-tray next to the clock; only the packaged exe can do this, and Windows' own
-Startup page shows the same switch.
+tray next to the clock; only the packaged exe can do this, and switching it
+off in Windows' own Startup page counts here too.
 
 ### Groups
 

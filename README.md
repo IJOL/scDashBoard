@@ -165,7 +165,7 @@ use. Do not share it, nor a `USER.cfg` that has it.
 | Switch full / compact | Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click the button over the flight mode |
 | Turn a part on or off | STATUS › POWER: telemetry, group, Game.log and overlay each have a switch |
 | Join or create a group | GROUPS: JOIN beside a group (with its password if it is private), or NEW GROUP › CREATE |
-| Start with Windows | SETTINGS › APPLICATION: the switch writes this copy's path to Windows' Run key; only the packaged exe can |
+| Start it with Windows | SETTINGS › APPLICATION › Start with Windows (the packaged exe only) |
 | Show the window | Click the tray icon |
 | Quit | Tray icon menu › Quit |
 
