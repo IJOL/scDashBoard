@@ -82,17 +82,17 @@ def signature(p, compact=False) -> tuple:
     if not fight:
         return seen
     if "mode" not in fight:  # a person's
-        return *seen, fight["eva"], fight["air"], fight["crew"], shows_lock(p)
+        return *seen, fight["eva"], fight["air"], fight["crew"]
     moving = () if compact else (fight["speed"], round(fight["boost"] * BOOST_W), fight["boost"] < LOW_BOOST)
     return *seen, fight["mode"], *moving, tuple(fight["cm"]), tuple(fight["alarms"][:ALARMS_MAX]), fight["hit"], shows_lock(p)
 
 
 def shows_lock(p) -> bool:
-    """Whether this row says LOCK where its status goes: the pilot has the ship
+    """Whether this row says LOCK where its status goes: somebody has the pilot
     targeted (combat's lock, True and only True) and the status says nothing
     worse — FLYING, LANDED or QUANTUM. Any other status says more than that and
-    stays. One rule for both layouts; the signature asks it too, so a lock a
-    status hides draws nothing again."""
+    stays. One rule for both layouts; the signature asks it too, so a lock that a
+    status hides does not draw the row again."""
     fight = p.get("combat") or {}
     return fight.get("lock") is True and p.get("status") in LOCK_STATUSES
 
