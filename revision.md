@@ -2,6 +2,40 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-25 — Review of the group's chat (301, 302): findings 303 to 306
+
+Moved from `review-inbox.md` (gitignored) when taken. The reviewer's failing
+checks are on `chat-parts-tests-2` (cut from `chat-parts`, brought in with
+`merge --ff-only`). Own worktree only, no merge into main, no push, nothing
+under `src/helpers/overlay/`. One commit for 303 to 305 and another for 306;
+they share no file, so two subagents run them at the same time.
+
+- [x] **303. (important)** One pilot that floods silences everybody, in `bridge.py`, `_receive_chat`: the common bucket is spent before the pilot's own is looked at, so a flooder's unshown messages use everybody's turn. Fix: the pilot's own bucket first, the common one only for what passed it. — fixed in "Harden the group's chat against floods, huge messages and dead connections".
+- [x] **304. (minor)** A message is cleaned whole before it is cut, in `chat.py`, `clean`: a quarter of a megabyte costs ~15 ms of the shared thread per message. Look only at the first `TEXT_MAX * 20` characters. — fixed in "Harden the group's chat against floods, huge messages and dead connections".
+- [x] **305. (important)** When the connection dies or the group is switched off, waiting/unreturned lines look sent until the next session connects. Tell them `lost` at once: at the end of `_session`'s `finally` and in `stop()`, before `_stop` is set; each once, on-the-way first then waiting; `_chat_echoes` goes under the lock too. What had come back is not told. — fixed in "Harden the group's chat against floods, huge messages and dead connections".
+- [x] **306. (important)** With real-length names the conversation cannot be read, in `chat_section.py` (see the drawing `chat-groups.png`): (a) hour 40 px, name 110 cut with `Painter.fit`, words after an 8 px gap at a constant x; (b) a lost message drawn once, `not sent: ` + text in red wrapped in the words' column; (c) another group a centred name with a thin dim line each side; (d) the field `flex = 1` with SEND at its right end, SEND a plain button; (e) `FIELD_MAX` is `helpers.realtime.chat.TEXT_MAX`, one number in one place. — fixed in "Make the GROUPS conversation readable with real-length names".
+  Fixed on the branch, not merged (the reviewer brings it in). The reviewer's failing
+  checks were brought in with `merge --ff-only chat-parts-tests-2`; two subagents ran
+  the findings at the same time on disjoint files, one commit each, named by title
+  above. 303-305 (bridge.py, chat.py): the pilot's own throttle bucket is consulted
+  first and the common one only for what passed it, so a flooding pilot no longer
+  silences the others; `clean` works on a prefix of at most `TEXT_MAX * 20`
+  characters, so a quarter-of-a-megabyte message costs a blink; and `_tell_lost_pending`
+  tells the on-the-way and waiting lines `lost` at once — at the end of `_session`'s
+  `finally` and in `stop()` before `_stop` is set, each once, on-the-way first — with
+  `_chat_echoes` under the lock, so nothing looks sent when the connection dies or the
+  group is switched off (what had come back is not told). 306 (chat_section.py): the
+  hour, the name (cut with an ellipsis) and the words sit in fixed columns that never
+  touch at any name length, a lost message is written once in red in the words'
+  column, another group is a centred name with a thin dim line each side, the field
+  takes the room with SEND a plain button at its right end, and the field's cap is
+  `helpers.realtime.chat.TEXT_MAX`, one number in one place. The reviewer's tests
+  test_chat.py, test_realtime.py, test_app_services.py, test_chat_section.py,
+  test_groups_page.py, test_main_window.py, test_wrap.py and test_textfield.py all
+  print FAILURES: none; every file in tests\ and packages\wxhud\tests\ ends with
+  FAILURES: none. Nothing under src/helpers/overlay/ was touched, no window was
+  shown and the real channel was never connected.
+
 ## 2026-12-25 — The group's chat: two tasks (items 301, 302)
 
 Moved from `review-inbox.md` (gitignored) when taken. NOT merged: the branch
