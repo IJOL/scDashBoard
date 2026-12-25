@@ -251,16 +251,20 @@ class Bar(_Themed):
 class Button(_Themed):
     """A click: normal (border and bold caption), primary (filled) or danger;
     `small` is the mockups' `.mini`: the 10 px bold caption with 6 px of
-    padding each side."""
+    padding each side. `deliberate` is for what must not happen by accident:
+    it takes neither the second half of a double click nor a click on it when
+    a layout or a scroll has just slid it under a resting pointer."""
 
     focusable = True
 
-    def __init__(self, text="", on_click=None, kind="normal", small=False):
+    def __init__(self, text="", on_click=None, kind="normal", small=False, deliberate=False):
         super().__init__()
         self.text = text
         self.on_click = on_click
         self.kind = kind
         self.small = small
+        self.deliberate = deliberate
+        self._stray = False  # the press under way was not meant for it
 
     def _bold_colour(self, theme):
         return theme.red if self.kind == "danger" else theme.cyan
@@ -287,7 +291,9 @@ class Button(_Themed):
             self.invalidate()
         elif event.kind == "move" and self.surface is not None and self.surface.captured is self:
             self.invalidate()
-        if event.kind == "click" and self.is_active() and self.on_click is not None:
+        if event.kind == "down":
+            self._stray = self.deliberate and (event.double or self.surface.slid_under is self)
+        if event.kind == "click" and self.is_active() and self.on_click is not None and not self._stray:
             self.on_click()
         return False
 

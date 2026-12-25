@@ -399,6 +399,12 @@ window = window_for(Board((double, 10, 10, 60, 22)))
 for kind in (wx.wxEVT_LEFT_DOWN, wx.wxEVT_LEFT_UP, wx.wxEVT_LEFT_DCLICK, wx.wxEVT_LEFT_UP):
     send_mouse(window, kind, 20, 20)
 check("a double click counts two clicks: EVT_LEFT_DCLICK is a press too (item 104)", twice == [1, 1], twice)
+halves = []
+window.surface.dispatch_mouse = lambda event: halves.append((event.kind, event.double))
+for kind in (wx.wxEVT_LEFT_DOWN, wx.wxEVT_LEFT_UP, wx.wxEVT_LEFT_DCLICK, wx.wxEVT_LEFT_UP):
+    send_mouse(window, kind, 20, 20)
+check("... and its second press says that it is one", halves == [("down", False), ("up", False), ("down", True), ("up", False)], halves)
+del window.surface.dispatch_mouse
 if window.HasCapture():
     window.ReleaseMouse()
 

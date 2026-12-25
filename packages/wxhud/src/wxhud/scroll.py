@@ -11,6 +11,7 @@ rects the layout already made by the delta. The thumb lives in viewport
 coordinates, so a press compares its own local y.
 """
 
+import contextlib
 import math
 
 from .painter import measuring_painter
@@ -92,7 +93,8 @@ class ScrollView(Widget):
             return
         delta = new - self.offset
         self.offset = new
-        self._shift(-delta)
+        with self.surface.rearranging() if self.surface is not None else contextlib.nullcontext():
+            self._shift(-delta)
         self.invalidate()
 
     def layout(self, x, y, w, h):

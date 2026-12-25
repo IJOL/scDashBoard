@@ -102,6 +102,14 @@ def click(surface, x, y):
     surface.dispatch_mouse(MouseEvent("up", float(x), float(y)))
 
 
+def double_click(surface, x, y):
+    """Two presses in a row on the same spot, the second said to be a double
+    click's, as Windows sends them."""
+    click(surface, x, y)
+    surface.dispatch_mouse(MouseEvent("down", float(x), float(y), double=True))
+    surface.dispatch_mouse(MouseEvent("up", float(x), float(y)))
+
+
 def drag(surface, start, end):
     """Press at `start`, move to `end`, release there."""
     move(surface, *start)

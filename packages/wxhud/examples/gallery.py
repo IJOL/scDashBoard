@@ -20,7 +20,7 @@ if str(_SRC) not in sys.path:
 import wx  # noqa: E402
 
 import wxhud  # noqa: E402
-from wxhud import (Bar, Button, HudFrame, Label, Note, PathField, Section,  # noqa: E402
+from wxhud import (Bar, Button, Group, HudFrame, Label, Note, PathField, Section,  # noqa: E402
                    Segmented, Slider, StatusDot, Table, TableColumn, Tabs, TextField,
                    Toggle)
 from wxhud.layout import Column, Row, Spacer  # noqa: E402
@@ -86,6 +86,7 @@ def _settings_page():
                 Label("Gain: 0.8"),
                 advanced=[Label("Calibration: pending"),
                           Label("Firmware: 2.1.0")]),
+        Group("Channels", Label("LIVE"), Label("PTU"), note="2"),
         padding=12,
         gap=6,
     )

@@ -226,7 +226,7 @@ class SurfaceWindow(wx.Window):
         if not self.HasCapture():
             self.CaptureMouse()
         x, y = self._logical(event)
-        self.surface.dispatch_mouse(MouseEvent("down", x, y, button=1))
+        self.surface.dispatch_mouse(MouseEvent("down", x, y, button=1, double=event.LeftDClick()))
 
     def _on_left_up(self, event):
         if self.HasCapture():

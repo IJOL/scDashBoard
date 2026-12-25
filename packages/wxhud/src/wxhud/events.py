@@ -23,6 +23,7 @@ class MouseEvent:
     button: int = 1
     wheel: int = 0
     mods: frozenset = frozenset()
+    double: bool = False  # a "down" only: the second press of a double click
 
 
 @dataclasses.dataclass(frozen=True)

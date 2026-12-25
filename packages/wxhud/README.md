@@ -53,7 +53,9 @@ packages/wxhud/
 - `StatusDot` — one dot: ok, warn, error, busy or off.
 - `Bar` — a small value bar, 0..1 (hull, health).
 - `Button` — normal, primary or danger; click, Space and Enter call back. `small=True` is the
-  mockups' `.mini`.
+  mockups' `.mini`. `deliberate=True` is for what must not happen by accident: it takes neither
+  the second half of a double click nor a click on it when a layout or a scroll has just slid it
+  under a resting pointer.
 - `IconButton` — a named icon glyph (icons.ICONS) as a click: plain, close or the `.mini` normal.
 - `Toggle` — a switch; click and Space flip it.
 - `Segmented` — a segmented choice; click and Left/Right select.

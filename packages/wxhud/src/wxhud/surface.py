@@ -6,11 +6,15 @@ through a Painter. The window adapter (task 6) feeds it wx events; the
 testing helpers feed it synthetic ones. No window is ever needed.
 """
 
+import contextlib
+import math
 import traceback
 
 from .events import MouseEvent
 from .theme import DEFAULT_THEME
 from .widget import intersects, is_ancestor, union
+
+STILL = 4.0  # px: a hand that shakes this little has not moved to another place
 
 
 class Surface:
@@ -27,6 +31,9 @@ class Surface:
         self._size = (0.0, 0.0)
         self._hovered = None
         self._captured = None
+        self._pointer = None    # where it was last
+        self.slid_under = None  # see rearranging()
+        self._slid_at = None    # where the pointer rested then
         self._focused = None
         # the widget whose on_focus(True) has not run yet, and the count of
         # _set_focused calls: a nested call during a blur decides whether
@@ -65,7 +72,25 @@ class Surface:
         self.invalidate()
 
     def relayout(self):
-        self.root.layout(0, 0, *self._size)
+        with self.rearranging():
+            self.root.layout(0, 0, *self._size)
+
+    @contextlib.contextmanager
+    def rearranging(self):
+        """Around whatever moves the widgets, a layout or a scroll. The widget
+        it brings under a pointer that rests stays in `slid_under` until the
+        pointer moves to another place or the wheel turns: the player aimed at
+        what was there before, and a deliberate Button takes no such click."""
+        before = self._under_pointer()
+        try:
+            yield
+        finally:
+            after = self._under_pointer()
+            if after is not before:
+                self.slid_under, self._slid_at = after, self._pointer
+
+    def _under_pointer(self):
+        return self.root.hit(*self._pointer) if self._pointer is not None else None
 
     # -- invalidation --------------------------------------------------------------
 
@@ -95,6 +120,9 @@ class Surface:
     # -- mouse ----------------------------------------------------------------------
 
     def dispatch_mouse(self, event):
+        self._pointer = (event.x, event.y)
+        if self.slid_under is not None and math.dist(self._pointer, self._slid_at) > STILL:
+            self.slid_under = None
         if self._captured is not None:
             self._dispatch_captured(event)
             return
@@ -103,6 +131,7 @@ class Surface:
             return
         if event.kind == "wheel":
             self._wheel(event)
+            self.slid_under = None  # the player turned it: what is there now is what they see
             return
         # Any other event: the hover follows the event's own position first
         # (the tree may have moved under a still pointer: a wheel scroll, a
