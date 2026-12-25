@@ -22,6 +22,7 @@ import math
 
 # Panel status vocabulary (helpers.overlay.panel STATUS_COLORS keys).
 STATUS_DOWN = "DOWN"
+STATUS_SEATED = "SEATED"
 STATUS_ON_FOOT = "ON FOOT"
 STATUS_DISABLED = "DISABLED"
 STATUS_MISSILE = "MISSILE"  # incoming missile warning (a missile is locked on)
@@ -84,6 +85,8 @@ def participant_status(S) -> str:
         return outside
     if S.dead:
         return STATUS_DOWN
+    if S.seated:
+        return STATUS_SEATED
     if not S.ship:
         return STATUS_ON_FOOT
     if S.disabled:
@@ -125,6 +128,7 @@ def player_state_payload(S, handle: str) -> dict:
         "crime_stat": S.crime_stat,
         "armistice": S.armistice,
         "game_mode": getattr(S, "game_mode", ""),
+        "combat": combat_payload(S),
     }
 
 
@@ -205,6 +209,118 @@ def _crime_stat(value) -> int:
         return 0
 
 
+# The combat part of the payload (the overlay's PVP mode, 2026-12-25): how a
+# ship and its pilot are holding up. Whatever a peer sends is checked here with
+# this module's own _text and _number, so it can neither raise nor draw outside
+# its column; cm and each alarm come back as tuples.
+SYSTEMS = ("pwr", "wpn", "thr", "shld", "cool", "qdrv", "radr")  # the seven alarm systems
+COMBAT_MODES = ("SCM", "NAV", "QT")
+LEVELS = ("minor", "major")
+SPEED_MAX = 9999    # a speed of at most four figures
+CM_MAX = 999        # countermeasures: decoys and noises
+CREW_TEXT_MAX = 40  # a crew role is one short line
+HIT_FACES = 4       # the sides a ship can be hit on
+
+
+def combat_payload(S):
+    """How this ship and pilot are holding up, for the group's PVP overlay.
+
+    None outside the game or dead. In a ship: the mode (QT in quantum travel),
+    the speed as an int, the boost to two decimals, the countermeasures, the
+    alarms of the seven systems (the red ones first, four at most) and the side
+    hit in the last second. On foot: the EVA, the air and the crew role. The
+    alarms come from panel.alarms, a local import: this module stays light.
+    """
+    if getattr(S, "phase", "") in ("menu", "loading") or S.dead:
+        return None
+    if S.ship:
+        from ..overlay.panel import alarms  # local import: keeps this module light
+        found = [(name, level) for name, level, _flash in alarms(S) if name in SYSTEMS]
+        found.sort(key=lambda alarm: 0 if alarm[1] == "major" else 1)
+        return {
+            "mode": "QT" if S.in_quantum else S.mode,
+            "speed": int(S.speed),
+            "boost": round(S.boost, 2),
+            "cm": [S.decoy, S.noise],
+            "alarms": [[name, level] for name, level in found[:4]],
+            "hit": S.hit_face if S.hit_age <= 1.0 else None,
+        }
+    return {"eva": S.loco == 2, "air": S.breathable, "crew": S.crew}
+
+
+def _mode(value):
+    return value if value in COMBAT_MODES else ""
+
+
+def _speed(value) -> int:
+    return int(_number(value, 0.0, SPEED_MAX))
+
+
+def _cm(value):
+    if not isinstance(value, (list, tuple)):
+        return (0, 0)
+    decoy = _number(value[0], 0.0, CM_MAX) if len(value) > 0 else 0.0
+    noise = _number(value[1], 0.0, CM_MAX) if len(value) > 1 else 0.0
+    return (int(decoy), int(noise))
+
+
+def _alarms(value):
+    """The known systems and levels, each once, the red ones first, four at
+    most; anything else a peer can send is dropped."""
+    if not isinstance(value, list):
+        return []
+    seen, out = set(), []
+    for entry in value:
+        if not isinstance(entry, (list, tuple)) or len(entry) < 2:
+            continue
+        name, level = entry[0], entry[1]
+        if name not in SYSTEMS or level not in LEVELS or name in seen:
+            continue
+        seen.add(name)
+        out.append((name, level))
+    out.sort(key=lambda alarm: 0 if alarm[1] == "major" else 1)
+    return out[:4]
+
+
+def _hit(value):
+    return (value if isinstance(value, int) and not isinstance(value, bool)
+            and 0 <= value < HIT_FACES else None)
+
+
+def _crew_text(value) -> str:
+    if not isinstance(value, str):
+        return ""
+    return " ".join(value.split())[:CREW_TEXT_MAX]
+
+
+def _ship_combat(value):
+    return {
+        "mode": _mode(value.get("mode")),
+        "speed": _speed(value.get("speed")),
+        "boost": _number(value.get("boost"), 0.0, 1.0),
+        "cm": _cm(value.get("cm")),
+        "alarms": _alarms(value.get("alarms")),
+        "hit": _hit(value.get("hit")),
+    }
+
+
+def _person_combat(value):
+    eva, air = value.get("eva"), value.get("air")
+    return {
+        "eva": eva if isinstance(eva, bool) else False,
+        "air": air if isinstance(air, bool) else True,  # unknown air is no alarm
+        "crew": _crew_text(value.get("crew")),
+    }
+
+
+def _combat(value, has_ship):
+    """A participant's combat part: the ship's or the person's keys, per the
+    row's own ship; None when it is missing or not a dict."""
+    if not isinstance(value, dict):
+        return None
+    return _ship_combat(value) if has_ship else _person_combat(value)
+
+
 def participant_from_envelope(handle: str, event_data: dict) -> dict:
     """Rebuild a panel participant row from a received player_state.
 
@@ -215,11 +331,12 @@ def participant_from_envelope(handle: str, event_data: dict) -> dict:
     """
     from ..overlay.state import MENU_SHARD, ship_name  # local import: keeps this module dependency-light
     shard = _text(event_data.get("shard"))
+    ship = ship_name(_text(event_data.get("cls")))
     return {
         "handle": peer_handle(handle),
         # a v0.1.2 peer at the menu still sends the menu's local_shard: nobody's shard
         "shard": "" if shard == MENU_SHARD else shard,
-        "ship": ship_name(_text(event_data.get("cls"))),
+        "ship": ship,
         "faces": _faces(event_data.get("faces")),
         "hull": _number(event_data.get("hull"), 0.0, 1.0),
         "health": _number(event_data.get("health"), 0.0, 100.0),
@@ -229,6 +346,7 @@ def participant_from_envelope(handle: str, event_data: dict) -> dict:
         "crime_stat": _crime_stat(event_data.get("crime_stat")),
         "armistice": event_data.get("armistice") is True,
         "game_mode": _text(event_data.get("game_mode")),
+        "combat": _combat(event_data.get("combat"), bool(ship)),
     }
 
 

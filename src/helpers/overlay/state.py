@@ -47,6 +47,15 @@ QT_ALIGNING = "QUANTUM_TRAVEL_STATE_ALIGNING"
 
 LOCO_ON_FOOT = "ACTOR_LOCOMOTION_STATE_ON_FOOT"
 LOCO_EVA = "ACTOR_LOCOMOTION_STATE_EVA"
+LOCO_SEATED = "ACTOR_LOCOMOTION_STATE_SEATED"
+
+# The crew role's word for the PVP overlay (ActorState.crew_role); a role this
+# version does not know says nothing.
+CREW_ROLES = {
+    "ACTOR_CREW_ROLE_GUNNER": "Gunner",
+    "ACTOR_CREW_ROLE_CREW": "Crew",
+    "ACTOR_CREW_ROLE_PILOT": "Pilot",
+}
 
 # Where the game is, from GameFrame.game.state (2026-12-21, user: the main menu
 # is a usual place, not a death). In the 5.0 capture the main menu (FRONT_END)
@@ -230,6 +239,8 @@ class Tracker:
         self._game_mode = ""        # the last game mode heard (proto3 omits an empty one)
         self._phase = PHASE_GAME    # menu, loading or game; the last one heard
         self._vitals = None         # (health, o2, hunger, thirst, locomotion) of the last actor seen
+        self._crew = ""             # the crew role's word, cached like the vitals
+        self._seated = False        # sitting without a vehicle of one's own, and alive
         self._breathable = True     # the air where the player stands; unknown: no alarm
         self._location = ""         # cached like the shard (actor-less frames)
         self._crime_stat = 0
@@ -279,6 +290,7 @@ class Tracker:
             self._shard = ""
             self._location, self._crime_stat, self._armistice = "", 0, False
             self._vitals = None  # a death never outlives the game state it happened in
+            self._crew, self._seated = "", False  # nor does a seat or a role
         if shard and shard != MENU_SHARD:
             self._shard = shard
         S.shard = self._shard
@@ -330,6 +342,16 @@ class Tracker:
 
         vehicle = (get("vehicle") or {}).get("state") or {}
         S.ship = bool(vehicle) and not S.dead
+        # Who sits and what they do there (the PVP mode, 2026-12-25): seated is
+        # the player sitting without a vehicle of their own and alive; crew is
+        # the crew role's word. Like the vitals, an actor-less frame in game
+        # keeps the last ones and a new game state forgets them.
+        if actor:
+            self._crew = CREW_ROLES.get(actor_state.get("crew_role"), "")
+            self._seated = (actor_state.get("locomotion") == LOCO_SEATED
+                            and not vehicle and not S.dead)
+        S.crew = self._crew
+        S.seated = self._seated
         class_name = vehicle.get("class_name") or ""
         S.cls = class_name
         # The official schema carries the localized display name (VehicleState.name);
@@ -494,4 +516,3 @@ class Tracker:
                 self._events.append((kind, EVENT_TEXT.get(kind, ""), t))
         while self._events and t - self._events[0][2] > EVENT_MAX_AGE_S:
             self._events.popleft()
-
