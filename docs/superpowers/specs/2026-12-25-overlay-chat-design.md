@@ -24,7 +24,12 @@ sooner:
 ![Writing in the compact layout](assets/2026-12-25-overlay-chat/chat-compact.png)
 
 The whole conversation of the session is in the window's GROUPS tab, with a line to
-write from there too. With messages the overlay grows 23 px for the first and 19 for
+write from there too; a message that never left says so (this drawing is newer than
+the approval):
+
+![The conversation in the GROUPS tab](assets/2026-12-25-overlay-chat/chat-groups.png)
+
+With messages the overlay grows 23 px for the first and 19 for
 each other; with the box, 30 more.
 
 ## The user's four decisions, all as proposed
