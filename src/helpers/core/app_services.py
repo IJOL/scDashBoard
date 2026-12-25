@@ -231,15 +231,16 @@ class AppServices:
 
     # -- the group's door ---------------------------------------------------------
 
-    def say(self, text) -> str:
+    def say(self, text, group=None) -> str:
         """One line of chat to the group (helpers.realtime.chat), for the
         window's SEND and the overlay's box: the bridge's answer — "" when
         it takes the message — or that the group is switched off. The
-        bridge itself answers when no session is connected."""
+        bridge itself answers when no session is connected, or when the one
+        there is is not in `group`, the id of the one that the words are for."""
         part = self._parts.get("realtime") if self._running["realtime"] else None
         if part is None:
             return "the group is switched off"
-        return part.say(text)
+        return part.say(text, group)
 
     # -- the overlay's feeds ---------------------------------------------------------
 

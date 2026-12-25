@@ -16,17 +16,25 @@ the group on, as PASTE CONNECTION does: a running group is stopped first so
 it restarts once, into the new channel. Leaving or deleting goes back to
 Everyone and restarts a running group. No password, owner token or key ever
 reaches a label or the log.
+
+The group may also go without this page: its creator deletes it, or it
+expires, and the app goes to Everyone. YOUR GROUP and the chat's field follow
+the group's state at once, not at the next list: what is written there goes to
+whom they name.
 """
 
 import logging
 import time
 from dataclasses import dataclass
 
+import wx
+
 from wxhud import Button, Label, Section, Segmented, TextField
 from wxhud.layout import Column, Row
 from wxhud.scroll import ScrollView
 from wxhud.theme import DEFAULT_THEME as T
 
+from ..core.channels import REALTIME_STATUS_CHANNEL
 from ..realtime.groups import (
     DEFAULT_GROUP_NAME,
     ERROR_TEXT,
@@ -152,11 +160,14 @@ class GroupsPage:
             Row(self.new_name, self.new_kind, self.new_password, self.create_button, gap=10, align="center"),
             self.create_error)
 
+        # before the chat's own: the words in its field go above the new group's line
+        self._subscription = bus.subscribe(REALTIME_STATUS_CHANNEL, self._on_group_state)
         # the conversation of the session, under YOUR GROUP (2026-12-25, user)
         self.chat = ChatSection(bus, services)
 
         self.widget = ScrollView(Column(self.notice, self.your_section, self.chat.widget,
                                         self.all_section, self.new_section, padding=12, gap=10))
+        self._show_current()  # the settings know it before the first list
 
     # -- reading the list -------------------------------------------------------------------
 
@@ -203,6 +214,8 @@ class GroupsPage:
             if error.code == "missing":
                 for part in (self.your_section, self.all_section, self.new_section):
                     part.set_visible(False)
+                self.chat.widget.set_visible(True)  # everybody is on the shared channel
+                self.chat.set_group(None, "your group")
                 self._say(str(error))
             else:
                 self._say(f"Could not refresh: {error}")  # the last rows stay
@@ -228,7 +241,20 @@ class GroupsPage:
             return mine.id
         return next((info.id for info in self._groups if info.permanent), None)
 
-    def _show_groups(self):
+    def _on_group_state(self, message):
+        wx.CallAfter(self._group_moved, message)  # the bus calls on its own thread
+
+    def _group_moved(self, message):
+        """The app has gone to another group, by itself or not."""
+        content = message.content if isinstance(message.content, dict) else {}
+        if self._closed or content.get("state") not in ("connected", "group_gone"):
+            return
+        if self.your_section.visible:
+            self._show_current()
+        self._last_list = None  # and the list, at the next tick that shows it
+
+    def _show_current(self):
+        """YOUR GROUP as the settings have it now, and whom the chat's field is for."""
         mine = current_group(self._config)
         current_id = self._current_id()
         info = next((g for g in self._groups if g.id == current_id), None)
@@ -244,7 +270,11 @@ class GroupsPage:
         _recolour(self.current_tag, colour)
         self.leave_button.set_visible(mine is not None)
         self.delete_button.set_visible(mine is not None and bool(owned_token(self._config, mine.id)))
+        self.chat.set_group(mine.id if mine is not None else "", self.current_name.text)
 
+    def _show_groups(self):
+        self._show_current()
+        current_id = self._current_id()
         others = [g for g in self._groups if g.id != current_id]
         wanted = [g.id for g in others]
         for group_id in list(self.rows):
@@ -346,6 +376,7 @@ class GroupsPage:
             # Everyone is the default: joining it stores no group (no LEAVE there)
             set_current_group(self._config, None if info.permanent
                               else CurrentGroup(info.id, info.name, info.private, password))
+            self._show_current()
             if row.password is not None:
                 row.password.set_text("")
             self._switch_on()
@@ -377,6 +408,7 @@ class GroupsPage:
             self._show_error(self.create_error, "")
             group_id, _channel, token = made
             set_current_group(self._config, CurrentGroup(group_id, name, private, password))
+            self._show_current()
             self._creates += 1
             remember_owned(self._config, group_id, token)  # kept apart: switching groups keeps it
             self.new_name.set_text("")
@@ -400,6 +432,7 @@ class GroupsPage:
                 return
             self._show_error(self.current_error, "")
             set_current_group(self._config, None)
+            self._show_current()
             self._restart_if_running()
             self._last_list = None
             self._refresh()
@@ -419,4 +452,5 @@ class GroupsPage:
         if self._closed:
             return
         self._closed = True
+        self._bus.unsubscribe(self._subscription)
         self.chat.close()

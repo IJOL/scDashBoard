@@ -95,7 +95,7 @@ class Services:
     def __init__(self):
         self.said, self.answer = [], ""
 
-    def say(self, text):
+    def say(self, text, group=None):
         self.said.append(text)
         return self.answer
 

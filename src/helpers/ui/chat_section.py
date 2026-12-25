@@ -17,11 +17,18 @@ what was captured before the structural changes decides where the scroll
 lands. Below, the field takes all the room there is with SEND at its right
 end, a plain button: CREATE is the page's only primary one.
 
+What is in the field is for one group, the one that the window names
+(set_group: the page says it, and the field's own hint does). A group may be
+deleted, or expire, and the app goes to Everyone by itself: what was being
+written shows then as not sent and the field is left empty, so that the next
+Enter does not say it to other people.
+
 The bus calls its listeners on its own thread: every message is routed through
 wx.CallAfter. The section never shows a window of its own — it lives in the
 GROUPS tab, and hides with it when there is no connection at all.
 """
 
+import math
 from datetime import datetime
 
 import wx
@@ -57,7 +64,7 @@ class _Message(Widget):
         self.text = text
         self.own = own
         self.lost = lost
-        self._wrapped = {}  # the lines per room width: measuring, laying out
+        self._wrapped = None, []  # (room, the lines in it): measuring, laying out
         # and painting the same line would wrap it three times, and a huge
         # message would pay for it three times over
 
@@ -67,11 +74,10 @@ class _Message(Widget):
         return f"not sent: {self.text}" if self.lost else self.text
 
     def _words(self, painter, width):
-        lines = self._wrapped.get(width)
-        if lines is None:
-            lines = self._wrapped[width] = painter.wrap(
+        if self._wrapped[0] != width:
+            self._wrapped = width, painter.wrap(
                 self._shown(), painter.theme.size_body, max(0.0, width - WORDS_X - BAR_W))
-        return lines
+        return self._wrapped[1]
 
     def measure(self, painter, width):
         rows = max(1, len(self._words(painter, width)))
@@ -133,7 +139,11 @@ class _Viewport(Widget):
         return (0.0, LIST_H)
 
     def layout(self, x, y, w, h):
+        """Laid out again, narrower for example, with other heights: a list that was
+        at its end stays at its end, where the next message comes."""
         self.rect = (float(x), float(y), float(w), float(h))
+        if self.offset >= int(self.max_offset()):
+            self._view.offset = math.inf  # the view takes it back to its new end
         self._view.layout(x, y, w, h)
 
     @property
@@ -150,7 +160,11 @@ class _Viewport(Widget):
 
 class _ChatField(TextField):
     """The write field: at most TEXT_MAX characters, typed and pasted alike.
-    The field's signature is pinned, so the cap lives in the insertion."""
+    The field's signature is pinned, so the cap lives in the insertion. It says for
+    whom it is until something is written, also with the caret in it: after each
+    message it is empty and one is still there."""
+
+    placeholder_stays = True
 
     def _insert_text(self, text):
         if not text:
@@ -164,6 +178,13 @@ class _ChatField(TextField):
             text = text[:room]
         super()._insert_text(text)
 
+    def take_focus(self):
+        """To go on writing: the caret at the end, and nothing selected that the next
+        letter would take away."""
+        if self.surface is not None:
+            self.surface.focus(self)
+        self._move_to(len(self.text), False)
+
 
 class ChatSection:
     """The conversation of the session: `bus` carries the group's messages and
@@ -174,7 +195,9 @@ class ChatSection:
         self._bus = bus
         self._services = services
         self._now = now
-        self._group = None
+        self._group = None       # the name of the one last connected to
+        self._written_for = None  # the id of the one that the window names, for the words in the field
+        self._me = ""            # my name in the group
         self._closed = False
         self._placeholder = Label("Nobody has said anything yet.", color=T.dim, size=T.size_small)
         self.list = _Viewport()
@@ -182,7 +205,7 @@ class ChatSection:
         self.field = _ChatField(placeholder="Write to your group", on_enter=self._answered)
         self.field.flex = 1  # the field takes all the room there is
         # SEND is plain: CREATE is the page's only primary one
-        self.send_button = Button("SEND", on_click=self._send)
+        self.send_button = Button("SEND", on_click=self._clicked)
         self.error = Label("", color=T.red, size=T.size_small)
         self.error.visible = False
         self.widget = Section("CHAT", self.list,
@@ -219,8 +242,9 @@ class ChatSection:
             return
         content = message.content if isinstance(message.content, dict) else {}
         group = content.get("group")
-        if group is None:
-            return  # a state without a group says nothing
+        if group is None or content.get("state") != "connected":
+            return  # the group that is gone has its name in its state too
+        self._me = content.get("handle") or self._me
         if self._group is None:
             self._group = group  # the first connection adds nothing
             return
@@ -233,6 +257,28 @@ class ChatSection:
             self.lines[-1].invalidate()
         else:
             self._insert(_Divider(group))
+
+    # -- the group that the words are for ----------------------------------------------------
+
+    def set_group(self, group_id, name):
+        """The group that the window says one is in ("": Everyone; None: it knows of
+        no groups). Another one leaves the field empty."""
+        if None not in (self._written_for, group_id) and group_id != self._written_for:
+            self._take_back()
+        self._written_for = group_id
+        hint = f"Write to {name}"
+        if self.field.placeholder != hint:
+            self.field.placeholder = hint
+            self.field.invalidate()
+
+    def _take_back(self):
+        """What was being written was for the group before: it shows as not sent, to be
+        read again, and is not in the field any more."""
+        text = self.field.text.strip()
+        self.field.set_text("")
+        self.error.set_visible(False)
+        if text:
+            self._insert(_Message(self._now().strftime("%H:%M"), self._me, text, own=True, lost=True))
 
     # -- the list --------------------------------------------------------------------------
 
@@ -280,11 +326,16 @@ class ChatSection:
         """Enter in the field: say what is written."""
         self._send()
 
+    def _clicked(self):
+        """SEND: the same, and one goes on writing."""
+        self._send()
+        self.field.take_focus()
+
     def _send(self):
         text = self.field.text
         if not text.strip():
             return  # nothing written, nothing said
-        reason = self._services.say(text)
+        reason = self._services.say(text, self._written_for)
         if reason:
             # refused: the words stay and it says why, until the next try
             self.error.set_text(f"Not sent: {reason}")

@@ -52,7 +52,7 @@ wx.Log.SetActiveTarget(wx.LogStderr())  # a wx log error never becomes a message
 
 from wxhud import Label, TextField  # noqa: E402
 from wxhud.surface import Surface  # noqa: E402
-from wxhud.testing import click, shortcut, type_text  # noqa: E402
+from wxhud.testing import click, press, shortcut, type_text  # noqa: E402
 
 from helpers.realtime.groups import ERROR_TEXT, GroupInfo, GroupsError  # noqa: E402
 
@@ -554,6 +554,70 @@ def chat_checks():
     check("closing the page stops listening", env.bus.listeners == [], env.bus.listeners)
 
 
+def moved_checks():
+    """The group is deleted, or expires, and the app goes to Everyone by itself: the page
+    said the old one for up to five seconds, and the words in the chat's field went to
+    everybody (2026-12-25, final review)."""
+    from helpers.core.channels import REALTIME_STATUS_CHANNEL
+    real, wx.CallAfter = wx.CallAfter, lambda call, *args: call(*args)
+    try:
+        night = {"id": "g3", "name": "Night Ops", "private": True, "password": PASSWORD}
+        env = Env(group=dict(night), running=("realtime",))
+        said = []
+        env.services.say = lambda text, group=None: said.append((text, group)) or ""
+        field = env.page.chat.field
+        check("before the first list it says already which group is yours, and the chat for whom it is",
+              (env.page.current_name.text, env.page.current_tag.text, field.placeholder) == ("Night Ops", "PRIVATE", "Write to Night Ops") and env.page.leave_button.visible,
+              (env.page.current_name.text, env.page.current_tag.text, field.placeholder))
+        env.page.show()
+        env.bus.publish(REALTIME_STATUS_CHANNEL, {"state": "connected", "group": "Night Ops", "handle": "Vexa", "channel": "grp-x"})
+        env.type_into(field, "the code is 4512")
+        env.config.values["realtime"]["group"] = None  # what the membership does
+        env.bus.publish(REALTIME_STATUS_CHANNEL, {"state": "group_gone", "group": "Night Ops"})
+        check("the group is gone: YOUR GROUP says Everyone at once", (env.page.current_name.text, env.page.current_tag.text) == ("Everyone", "DEFAULT")
+              and not env.page.leave_button.visible, (env.page.current_name.text, env.page.current_tag.text))
+        check("... and what was being written for it is not for Everyone", field.text == "" and field.placeholder == "Write to Everyone"
+              and [(line.text, line.lost) for line in env.page.chat.lines] == [("the code is 4512", True)], (field.text, field.placeholder, env.page.chat.lines))
+        before = env.lists()
+        env.page.tick(visible=True)
+        check("... and the list is read again at the next tick", env.lists() == before + 1, env.lists())
+        env.type_into(field, "hi all")
+        press(env.surface, "enter")
+        check("what is written then goes to Everyone", said == [("hi all", "")], said)
+
+        env = Env()
+        env.page.show()
+        env.services.say = lambda text, group=None: said.append((text, group)) or "not connected to the group"
+        field = env.page.chat.field
+        env.type_into(field, "hello everybody")
+        env.runner.hold = True
+        env.press(env.page.rows["g2"].join)
+        check("while JOIN is on its way one is still where one was", field.text == "hello everybody" and env.page.current_name.text == "Everyone")
+        env.runner.run_one(0)
+        check("joined: the page and the field are for the new group at once, before its list", (env.page.current_name.text, field.placeholder, field.text)
+              == ("Mining Pyro", "Write to Mining Pyro", ""), (env.page.current_name.text, field.placeholder, field.text))
+        env.type_into(field, "hi miners")
+        press(env.surface, "enter")
+        env.bus.publish(REALTIME_STATUS_CHANNEL, {"state": "connected", "group": "Mining Pyro", "handle": "Vexa", "channel": "grp-y"})
+        check("... and what is written while it connects waits there", said[-1] == ("hi miners", "g2") and field.text == "hi miners", (said[-1:], field.text))
+        env.runner.hold = False
+        env.runner.run()
+        env.press(env.page.leave_button)
+        check("LEAVE: back in Everyone, field and all", (env.page.current_name.text, field.placeholder, field.text) == ("Everyone", "Write to Everyone", ""),
+              (env.page.current_name.text, field.placeholder, field.text))
+    finally:
+        wx.CallAfter = real
+
+    # a connection pasted, after none, on a project without the groups functions
+    env = Env(no_api=True)
+    env.page.show()
+    check("without a connection there is nobody to talk to", not env.page.chat.widget.visible)
+    env.page._api_factory = lambda _config: FakeApi(lists=[GroupsError("missing")])
+    env.page.show()
+    check("on a project without groups there is the chat of the shared channel", env.page.chat.widget.visible and not env.page.your_section.visible
+          and env.page.chat.field.placeholder == "Write to your group", (env.page.chat.widget.visible, env.page.chat.field.placeholder))
+
+
 def walk(widget):
     yield widget
     for child in widget.children:
@@ -561,5 +625,6 @@ def walk(widget):
 
 
 section("the chat", chat_checks)
+section("the group moves", moved_checks)
 
 finish()

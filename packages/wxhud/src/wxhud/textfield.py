@@ -1,7 +1,8 @@
 """The text field: a single-line editable field with the mockup's `.field`
 look — CYAN at 5 % inside, a 1 px bottom border (CYAN at 45 %, full CYAN
 while focused), the text in the monospace face, a selection in CYAN at 30 %,
-a 1 px TEXT caret only while focused, and the placeholder in DIM, fitted to its room.
+a 1 px TEXT caret only while focused, and the placeholder in DIM, fitted to its room,
+while it is empty and not focused (or focused too, with `placeholder_stays`).
 
 The caret sits on a whole pixel column. The sideways scroll is state: it
 moves by the smallest amount that keeps the caret inside the text area and
@@ -153,6 +154,7 @@ class TextField(_Themed):
     so the tests' fakes are never the real one."""
 
     focusable = True
+    placeholder_stays = False  # True: it goes on saying what it is for while it is focused and empty
 
     _PAD = 2.0  # the text's inset inside the field
 
@@ -794,7 +796,7 @@ class TextField(_Themed):
                 painter.rect(text_left + widths[lo], y + 2, widths[hi] - widths[lo], h - 4,
                              fill=self._colour(_blend(theme.cyan, 0.30,
                                                       _blend(theme.cyan, 0.05, theme.background))))
-            if not self.text and not self.focused and self.placeholder:
+            if not self.text and self.placeholder and (self.placeholder_stays or not self.focused):
                 fitted = painter.fit(self.placeholder, size, max(0.0, self._text_right(theme) - text_left),
                                      400, theme.font_mono)
                 painter.text(text_left, baseline, fitted, size, self._colour(theme.dim),

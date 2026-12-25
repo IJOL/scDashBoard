@@ -92,9 +92,11 @@ class Bus:
 class Services:
     def __init__(self):
         self.said, self.answer = [], ""
+        self.groups = []  # for which one each was said
 
-    def say(self, text):
+    def say(self, text, group=None):
         self.said.append(text)
+        self.groups.append(group)
         return self.answer
 
 
@@ -268,6 +270,26 @@ def scrolling():
     env.hear("the last")
     check("back at the end it follows again", any(word[2] == "the last" for word in env.seen()), env.seen())
 
+    for before, after in ((1200, 640), (640, 1200), (790, 560)):
+        env = Env(width=before)
+        for number in range(40):
+            env.hear(f"{number}: {LONG}")
+        view = env.section.list
+        env.surface.resize(after, 420)
+        check(f"at the end, it stays there when the window changes its width ({before} to {after} px)", view.offset == int(view.max_offset()) > 0, (view.offset, view.max_offset()))
+        env.hear("the newest")
+        check("... and goes on following", any(word[2] == "the newest" for word in env.seen()), env.seen())
+        view.scroll_to(0)
+        env.surface.resize(before, 420)
+        check("... and from the top it goes nowhere", view.offset == 0, view.offset)
+
+    env = Env()
+    env.hear(LONG)
+    for width in range(540, 1200, 3):
+        env.surface.resize(width, 420)
+    held = len(repr(vars(env.section.lines[0])))
+    check("a message does not keep its lines for every width that the window has had", held < 10 * len(LONG), held)
+
     env = Env()
     for number in range(KEPT):
         env.hear(f"message {number}")
@@ -296,6 +318,50 @@ def groups():
     env.bus.publish(REALTIME_STATUS_CHANNEL, {"state": "error", "code": "X"})
     env.bus.publish(REALTIME_STATUS_CHANNEL, {"state": "connected"})
     check("a state without a group says nothing", len(env.section.lines) == 4, len(env.section.lines))
+    env = Env()
+    env.bus.publish(REALTIME_STATUS_CHANNEL, {"state": "group_gone", "group": "Night Ops"})
+    env.connect("Everyone")
+    check("the group had gone while the app was closed: no line before anybody speaks", env.section.lines == [], env.section.lines)
+
+
+def for_whom():
+    """The words in the field are for the group that the window names."""
+    env = Env()
+    env.section.set_group("g1", "Night Ops")
+    env.connect("Night Ops")
+    env.hear("hello team", who="Me", own=True)
+    check("the field says for whom it is", any(word[2] == "Write to Night Ops" for word in env.words()), [word[2] for word in env.words()])
+    env.write("the code is 4512")
+    env.services.answer = "not connected to the group"
+    press(env.surface, "enter")
+    check("what is said goes with its group", env.services.groups == ["g1"], env.services.groups)
+    env.services.answer = ""
+    env.section.set_group("", "Everyone")  # it was deleted
+    env.connect("Everyone")
+    drawn = env.words()
+    said = [word for word in env.seen() if word[2] in ("hello team", "not sent: the code is 4512", "Everyone")]
+    check("another group: what was being written shows as not sent, with the group it was for", [word[2] for word in said] == ["hello team", "not sent: the code is 4512", "Everyone"]
+          and said[1][3] == T.red[:3], said)
+    check("... the field is empty, and names the new one", env.section.field.text == "" and any(word[2] == "Write to Everyone" for word in drawn) and not env.section.error.visible,
+          (env.section.field.text, env.section.error.text))
+    for _ in range(3):
+        press(env.surface, "enter")
+    check("... so that an Enter in a hurry says nothing to anybody", env.services.said == ["the code is 4512"], env.services.said)
+    env.write("hi all")
+    env.section.set_group("", "Everyone")
+    env.connect("Everyone")
+    check("the same group again leaves the words where they are", env.section.field.text == "hi all" and len(env.section.lines) == 3, (env.section.field.text, env.section.lines))
+    press(env.surface, "enter")
+    check("... and they go to it", env.services.said[1:] == ["hi all"] and env.services.groups[1:] == [""], (env.services.said, env.services.groups))
+    env.write("   ")
+    env.section.set_group("g2", "Bounty")
+    check("blanks are not worth a line", env.section.field.text == "" and len(env.section.lines) == 3, (env.section.field.text, env.section.lines))
+    first = Env()
+    first.write("early")
+    first.section.set_group("", "Everyone")
+    check("the first group takes what was written before it", first.section.field.text == "early" and first.section.lines == [], (first.section.field.text, first.section.lines))
+    first.section.set_group(None, "your group")
+    check("... and so does a project where there are no groups", first.section.field.text == "early" and first.section.lines == [], (first.section.field.text, first.section.lines))
 
 
 # 2. answering ---------------------------------------------------------------------------------
@@ -326,6 +392,17 @@ def writing():
     check("the next one that leaves takes the reason away", not error.visible and env.section.field.text == "", error.text)
     click(env.surface, 2, 2)
     check("leaving the field says nothing", len(env.services.said) == 4, env.services.said)
+
+    env = Env()
+    button = env.section.send_button
+    env.write("one")
+    click(env.surface, button.rect[0] + 5, button.rect[1] + 5)
+    type_text(env.surface, "two")
+    check("after a click on SEND one goes on writing", env.section.field.text == "two", (env.section.field.text, env.services.said))
+    env.services.answer = "not connected to the group"
+    click(env.surface, button.rect[0] + 5, button.rect[1] + 5)
+    type_text(env.surface, " more")
+    check("... also after a refusal, without losing what was written", env.section.field.text == "two more", env.section.field.text)
 
     env = Env()
     env.write("x" * 230)
@@ -362,6 +439,7 @@ with contextlib.suppress(KeyboardInterrupt):
     section("looking", looking)
     section("scrolling", scrolling)
     section("groups", groups)
+    section("for whom", for_whom)
     section("writing", writing)
     section("leaving", leaving)
 wx.CallAfter = _real_call_after

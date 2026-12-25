@@ -33,8 +33,11 @@ _archive/research/sclog-code-map.md §3) in this project's style:
   from any thread: the player's own line is published at once, the worker
   sends it one a second at most, and the server's echo of it (broadcast:
   self) is the only proof that it left — without the echo in ECHO_WAIT_S
-  the line is published again, lost. A line whose channel is not the
-  bridge's any more is lost and never sent. The lines that had not come
+  the line is published again, lost, and once more as sent if the echo comes
+  after all. An echo is known by its id, not by the name: another app may
+  have the same one. A line whose channel is not the bridge's any
+  more is lost and never sent, and one written for another group than the
+  session's is not taken. The lines that had not come
   back when the session ends, or the group is switched off, are told lost
   at once (review 305), not when the next session happens to connect.
   Received lines are cleaned and throttled (helpers.realtime.chat). What
@@ -46,8 +49,8 @@ Configuration (src/config.json.template, section ``realtime``):
     supabase_key           anon key; the URL is derived from its JWT ref
     supabase_url           optional explicit URL override
     channel / event        channel and broadcast event names
-    username               presence-key fallback when telemetry has no
-                           player_name yet
+    username               presence-key fallback until the game says a
+                           player_name; then the session joins again with it
     broadcast_interval_s   own state broadcast rate (default 1.0)
     heartbeat_interval_s   presence track + ping rate (default 30)
     stale_after_s          peer silence before reconnecting (default 120)
@@ -59,7 +62,7 @@ import logging
 import threading
 import time
 import uuid
-from collections import deque
+from collections import OrderedDict, deque
 
 from ..core.channels import CHAT_CHANNEL, FRAME_CHANNEL, PARTICIPANTS_CHANNEL, REALTIME_STATUS_CHANNEL
 from ..core.config_utils import ConfigManager
@@ -87,10 +90,13 @@ PLAYER_STATE_TYPE = "player_state"
 # lines say() leaves it one at a time, CHAT_EVERY_S apart, and the
 # server's echo of a line (broadcast: self) is the only proof that it
 # left — the library swallows a send on a closed connection. Without the
-# echo in ECHO_WAIT_S the line is published again, lost. What is said
-# never goes to the log, dropped or failed as it is.
+# echo in ECHO_WAIT_S the line is published again, lost. After a stop of the
+# network the echo may come later than that: the ids of the last MINE_KEPT
+# lines are known, a minute of them. What is said never goes to the log,
+# dropped or failed as it is.
 CHAT_EVERY_S = 1.0
 ECHO_WAIT_S = 6.0
+MINE_KEPT = 64
 
 
 def _username_of(payload):
@@ -109,8 +115,11 @@ def broadcastable(frame) -> bool:
     return isinstance(frame, dict) and not frame.get(REPLAY_KEY)
 
 # How long the worker waits for the first telemetry frame before joining
-# with the configured fallback handle (the presence key must be stable).
-FIRST_FRAME_WAIT_S = 60.0
+# with the configured fallback handle: with the game open its frames are there
+# at once. With it closed the group and its chat work all the same, and the
+# session joins again when the game says another name (2026-12-25; it waited a
+# minute, and then kept the fallback for as long as it ran).
+FIRST_FRAME_WAIT_S = 3.0
 MAX_BACKOFF_S = 30.0
 # A broken or foreign client may send a malformed broadcast every second:
 # the drops are counted and logged at most this often, not one per message.
@@ -164,8 +173,10 @@ class RealtimeBridge:
         self._chat_lock = threading.Lock()
         self._chat_outbox = deque()
         self._chat_connected = False  # between the connected status and the end of the session
+        self._chat_group = ""         # the id of the group the session is in ("": Everyone)
         self._chat_last = 0.0         # worker: when the last chat line left
         self._chat_echoes = {}        # id -> (deadline, handle, text); under _chat_lock (review 305)
+        self._chat_mine = OrderedDict()  # id -> (handle, text) of the last lines sent, None once back; same lock
         self._chat_one = Throttle(1.0, 3)
         self._chat_crowd = Throttle(5.0, 10)
 
@@ -236,16 +247,21 @@ class RealtimeBridge:
 
     # -- the group's door ------------------------------------------------------
 
-    def say(self, text) -> str:
+    def say(self, text, group=None) -> str:
         """One line to the group, callable from any thread (the window's is
         the usual one): "" when the bridge takes the message — an empty one
         is taken and sends nothing — "not connected to the group" when no
-        session is connected right now. The own line is published at once;
-        the worker sends it, one a second at most. What is said never goes
-        to the log."""
+        session is connected right now. `group` is the id of the one that it
+        is written for ("": Everyone; None: whichever it is): the session may
+        have moved to another by itself, whose pilots must not read it. The
+        own line is published at once; the worker sends it, one a second at
+        most. What is said never goes to the log."""
         with self._chat_lock:
             if self._stop.is_set() or not self._chat_connected:
                 return "not connected to the group"
+            membership = self._membership  # none on a test channel, and off without the groups functions
+            if group is not None and membership is not None and not membership.off and group != self._chat_group:
+                return "the group has changed"
             line = clean(text)
             if not line:
                 return ""
@@ -330,7 +346,7 @@ class RealtimeBridge:
         # The group's channel, from the membership (it joined on its own
         # thread, already before any handle): wait until it has one.
         membership = self._membership
-        group_name = DEFAULT_GROUP_NAME
+        group_name, group_id = DEFAULT_GROUP_NAME, ""
         if membership is not None:
             while not membership.ready.is_set():
                 if self._stop.is_set():
@@ -339,7 +355,7 @@ class RealtimeBridge:
             membership.changed.clear()
             joined = membership.joined()
             if joined is not None:
-                group_name = joined.name
+                group_name, group_id = joined.name, joined.group_id or ""
                 if joined.channel:
                     self._channel_name = joined.channel
 
@@ -394,6 +410,7 @@ class RealtimeBridge:
             self._last_ping.clear()
             self._online.clear()
             with self._chat_lock:
+                self._chat_group = group_id
                 self._chat_connected = True  # from here on say() takes lines
             self._status("connected", channel=self._channel_name, handle=handle, group=group_name)
             log.info("realtime: connected to %s as %s", group_name, handle)
@@ -407,6 +424,13 @@ class RealtimeBridge:
                 if membership is not None and membership.changed.is_set():
                     # the group is gone: the membership joined Everyone
                     log.info("realtime: the group changed; moving channel")
+                    return True, True
+
+                name = self._handle_from_frame()
+                if name and name != self._handle:
+                    # joined before the game said who plays: the name is the key of
+                    # everything one sends, so it is a new session
+                    log.info("realtime: the game says the player's name; joining again with it")
                     return True, True
 
                 if now - last_broadcast >= self._broadcast_interval:
@@ -507,6 +531,9 @@ class RealtimeBridge:
                     # so a line is never untracked between the pop and the
                     # send, however stop() and the session's end interleave.
                     self._chat_echoes[msg_id] = (now + ECHO_WAIT_S, handle, text)
+                    self._chat_mine[msg_id] = (handle, text)
+                    if len(self._chat_mine) > MINE_KEPT:
+                        self._chat_mine.popitem(last=False)
             if item is not None:
                 try:
                     await channel.send_broadcast(self._event, {
@@ -589,7 +616,8 @@ class RealtimeBridge:
         return bool(peers) and now - max(peers) > self._stale_after
 
     async def _wait_for_handle(self):
-        """Stabilise the presence key: first telemetry handle, else fallback."""
+        """The presence key: the first telemetry handle, else the fallback, until the
+        game says another."""
         deadline = time.monotonic() + FIRST_FRAME_WAIT_S
         while time.monotonic() < deadline:
             if self._stop.is_set():
@@ -675,14 +703,10 @@ class RealtimeBridge:
         handle = username if isinstance(username, str) and username else "Unknown"
         event_data = data.get("event_data") or data
         kind = event_data.get("type") if isinstance(event_data, dict) else None
-        if handle == self._handle:
-            # Our own echo (broadcast self is on). A chat line coming back is
-            # the only proof that it left; it is never shown, late or not.
-            if kind == CHAT_TYPE:
-                msg_id = event_data.get("id")
-                if isinstance(msg_id, str):
-                    with self._chat_lock:  # shared with stop()'s tell (review 305)
-                        self._chat_echoes.pop(msg_id, None)
+        # Our own echoes (broadcast self is on): a chat line is known by its id, for
+        # two pilots that the game has not named yet are both Unknown, and there is
+        # the same player on two PCs; the rest goes by the name.
+        if self._came_back(event_data.get("id")) if kind == CHAT_TYPE else handle == self._handle:
             return
         now = time.monotonic()
         if kind == PING_TYPE:
@@ -694,23 +718,37 @@ class RealtimeBridge:
         elif kind == CHAT_TYPE:
             self._receive_chat(handle, event_data, now)
 
+    def _came_back(self, msg_id) -> bool:
+        """Whether a chat line is one of ours, back from the server: the only proof
+        that it left. One already told lost had left after all, and is said again."""
+        with self._chat_lock:  # shared with stop()'s tell (review 305)
+            if not isinstance(msg_id, str) or msg_id not in self._chat_mine:
+                return False
+            said, self._chat_mine[msg_id] = self._chat_mine[msg_id], None
+            if self._chat_echoes.pop(msg_id, None) is None and said is not None:
+                handle, text = said
+                self._publish(CHAT_CHANNEL, {"handle": handle, "text": text, "own": True, "lost": False})
+            return True
+
     def _receive_chat(self, handle, event_data, now):
         """One chat line from a peer (worker thread): its text and its name
         cleaned like every text of theirs, and heard only as the design
         allows — one a second from the same pilot (three at once, the
         network delivers in bunches) first, and the ten at once from anyone
         together only for what passed it (review 303): a pilot that floods
-        spends its own bucket, not everybody's turn. A line that says
-        nothing is dropped without a sound; what is said never goes to the
-        log."""
+        spends its own bucket, not everybody's turn. A pilot is the name that
+        shows: with letters that nobody sees after it, it is the same one. A
+        line that says nothing is dropped without a sound; what is said never
+        goes to the log."""
         text = clean(event_data.get("text"))
         if not text:
             return
-        if not self._chat_one.allows(handle, now):  # one bucket per pilot, first
+        name = peer_handle(clean(handle))
+        if not self._chat_one.allows(name, now):  # one bucket per pilot, first
             return
         if not self._chat_crowd.allows("", now):  # one bucket for everyone together
             return
-        self._publish(CHAT_CHANNEL, {"handle": peer_handle(clean(handle)), "text": text, "own": False, "lost": False})
+        self._publish(CHAT_CHANNEL, {"handle": name, "text": text, "own": False, "lost": False})
 
     def _on_presence(self):
         channel = self._channel

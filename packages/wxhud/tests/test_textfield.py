@@ -990,6 +990,21 @@ def look_placeholder():
 attempt("the placeholder", look_placeholder)
 
 
+def look_staying_placeholder():
+    """A field that is emptied while one writes in it, as a chat's, may go on saying what it is for."""
+    scene = Scene(placeholder="Write to Everyone", other=False)
+    scene.field.placeholder_stays = True
+    said = lambda: sum("Write to" in call["s"] for call in drawn(scene))  # noqa: E731
+    before = said()
+    scene.focus()
+    focused = said()
+    scene.field.set_text("x")
+    check("a placeholder that stays is there while focused too, until there is text", (before, focused, said()) == (1, 1, 0), (before, focused, said()))
+
+
+attempt("the placeholder that stays", look_staying_placeholder)
+
+
 def look_long():
     for text in ("W" * 80, "." * 60):
         scene = Scene(text, other=False)

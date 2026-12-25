@@ -60,6 +60,7 @@ from helpers.services.capture import REPLAY_KEY  # noqa: E402
 try:
     from helpers.core.channels import CHAT_CHANNEL  # noqa: E402
     from helpers.realtime.chat import CHAT_TYPE, TEXT_MAX, Throttle, clean  # noqa: E402
+    from helpers.realtime.groups import JoinedGroup  # noqa: E402
 except ImportError as exc:
     check("the chat's own module and channel are there", False, f"{type(exc).__name__}: {exc}")
     finish()
@@ -76,6 +77,9 @@ def words():
     check("accents and the Spanish letters stay", clean("\u00bfma\u00f1ana all\u00ed?") == "\u00bfma\u00f1ana all\u00ed?")
     check("what is not text is nothing", [clean(value) for value in (None, 5, ["x"], {"a": 1}, b"x", True)] == [""] * 6)
     check("a line of blanks is nothing", clean(" \n\t ") == "")
+    check("a pile of accents on one letter is two at most: more of them climb out of the line", clean("Z" + "\u0301" * 196 + "algo") == "Z\u0301\u0301algo"
+          and clean("a\u0301\u0301\u200b\u0301\u0301b") == "a\u0301\u0301b", ascii(clean("a\u0301\u0301\u200b\u0301\u0301b")))
+    check("... and an accent written apart from its letter stays", clean("man\u0303ana") == "man\u0303ana")
 
 
 def throttle():
@@ -174,6 +178,23 @@ def frame(handle, **extra):
             "actor": {"vitals": {"health": {"current": 100.0}}, "state": {"player_name": handle}}, **extra}
 
 
+class Member:
+    """A membership that is in that group already ("": Everyone)."""
+
+    off = False
+
+    def __init__(self, group_id, name, channel):
+        self.group = JoinedGroup(group_id or None, name, channel)
+        self.ready, self.changed = threading.Event(), threading.Event()
+        self.ready.set()
+
+    def joined(self):
+        return self.group
+
+    def stop(self, leave=False):
+        pass
+
+
 class Pilot:
     """One app's bridge on the made-up server, its session in a thread of its own."""
 
@@ -183,7 +204,7 @@ class Pilot:
             "realtime.supabase_key": "x", "realtime.supabase_url": "https://abc.supabase.co", "realtime.channel": channel,
             "realtime.broadcast_interval_s": 0.2}), channel_override=channel)
         self.bridge._frame = frame(handle, **extra)
-        self.thread = None
+        self.thread, self.ended = None, None  # `ended`: what the session answered
 
     def join(self):
         async def connect(_url, _key):
@@ -197,7 +218,7 @@ class Pilot:
 
         def session():
             with contextlib.suppress(ConnectionError):
-                asyncio.run(self.bridge._session(connect=connect))
+                self.ended = asyncio.run(self.bridge._session(connect=connect))
 
         self.thread = threading.Thread(target=session, daemon=True)
         self.thread.start()
@@ -239,6 +260,7 @@ def lines(pilot):
 bridge_module.refresh_shared = lambda _config: "defaults"  # no network
 EVERY, ECHO = bridge_module.CHAT_EVERY_S, bridge_module.ECHO_WAIT_S
 bridge_module.CHAT_EVERY_S, bridge_module.ECHO_WAIT_S = 0.3, 0.8
+FIRST, bridge_module.FIRST_FRAME_WAIT_S = bridge_module.FIRST_FRAME_WAIT_S, 0.3
 
 
 # 3. from one app to the others -----------------------------------------------------------
@@ -264,6 +286,69 @@ def talking():
               and len(ana.bus.said) == 3, server.chats())
 
 
+def one_name():
+    """Two friends that the game has not named yet are both Unknown; and there is the
+    same player on two PCs."""
+    with table("Unknown", "Unknown", "Vexa") as (server, one, other, third):
+        one.bridge.say("anybody up?")
+        other.bridge.say("I am")
+        check("two pilots with one name read each other", wait(lambda: ("Unknown", "I am", False, False) in lines(one) and ("Unknown", "anybody up?", False, False) in lines(other)),
+              (lines(one), lines(other)))
+        time.sleep(bridge_module.ECHO_WAIT_S + 0.3)
+        check("... each has its own once, and none is lost", sorted(lines(one)) == [("Unknown", "I am", False, False), ("Unknown", "anybody up?", True, False)]
+              and sorted(lines(other)) == [("Unknown", "I am", True, False), ("Unknown", "anybody up?", False, False)] and len(third.bus.said) == 2, (lines(one), lines(other)))
+
+
+def named_later():
+    """The app starts with Windows, and the game an hour later."""
+    check("it waits three seconds for the game to say a name, not a minute", FIRST == 3.0, FIRST)
+    server = Server()
+    ana = Pilot(server, "Ana")
+    ana.bridge._frame = None
+    names = lambda: [state["handle"] for state in ana.bus.states if state.get("state") == "connected"]  # noqa: E731
+    try:
+        ana.join()
+        check("with the game closed one is in the group all the same", names() == ["Unknown"] and ana.bridge.say("hello") == "", ana.bus.states)
+        for other in ({"game": {"state": "GAME_STATE_FRONT_END"}}, frame(""), frame("Somebody", **{REPLAY_KEY: True})):
+            ana.bridge._frame = other
+            time.sleep(0.25)
+        check("... at the main menu, and with a capture playing, too", ana.ended is None and names() == ["Unknown"], (ana.ended, names()))
+        ana.bridge._frame = frame("Ana")
+        check("when the game says the name one joins again, with it", wait(lambda: ana.ended == (True, True)), ana.ended)
+        last = server.chats()[0][2]
+        ana.bus.states.clear()
+        ana.ended = None
+        ana.join()
+        time.sleep(0.4)
+        check("... and stays", names() == ["Ana"] and ana.ended is None, (names(), ana.ended))
+        before = len(ana.bus.said)
+        server.deliver("scdashboard", "scdashboard-event", {"username": "Unknown", "event_data": last})
+        check("... and what one said under the other name is still one's own", len(ana.bus.said) == before, lines(ana)[before:])
+    finally:
+        ana.leave()
+
+
+def for_one_group():
+    """The window says for which group the words are: one is deleted, and the app goes
+    to Everyone by itself, between the words and the Enter."""
+    for mine, name, other in (("g1", "Night Ops", ""), ("", "Everyone", "g1")):
+        server = Server()
+        ana = Pilot(server, "Ana")
+        ana.bridge._membership = Member(mine, name, "grp-1" if mine else None)
+        ana.join()
+        try:
+            check(f"what is written for another group is not taken ({name})", ana.bridge.say("the code is 4512", other) == "the group has changed"
+                  and not wait(lambda: server.chats() != [], 0.4) and ana.bus.said == [], (server.chats(), ana.bus.said))
+            check(f"... and what is for this one is ({name})", ana.bridge.say("for us", mine) == "" and wait(lambda: [chat[0] for chat in server.chats()]
+                  == ["grp-1" if mine else "scdashboard"]), server.chats())
+            ana.bridge._membership.off = True
+            check(f"on a project without groups there is only one ({name})", ana.bridge.say("hi", other) == "")
+        finally:
+            ana.leave()
+    with table("Ana") as (server, ana):  # a test channel has no groups
+        check("nor on a test channel", ana.bridge.say("hi", "g1") == "" and ana.bridge.say("hi", "") == "")
+
+
 def offline():
     server = Server()
     ana = Pilot(server, "Ana")
@@ -282,7 +367,9 @@ def lost():
         late = server.chats()[0]
         server.deaf = False
         server.deliver("scdashboard", "scdashboard-event", {"username": "Ana", "event_data": late[2]})
-        check("an echo that comes too late shows nothing", not wait(lambda: len(ana.bus.said) > 2, 0.4), lines(ana))
+        check("an echo that comes late takes it back: it had left after all", wait(lambda: lines(ana)[2:] == [("Ana", "help", True, False)]), lines(ana))
+        server.deliver("scdashboard", "scdashboard-event", {"username": "Ana", "event_data": late[2]})
+        check("... once", not wait(lambda: len(ana.bus.said) > 3, 0.4), lines(ana))
 
 
 def another_group():
@@ -333,10 +420,13 @@ def flooded():
         says("Bea", "help")
         check("a pilot that floods is not heard, and does not silence the others", [line[:2] for line in lines(ana)]
               == [("Mallory", "spam 0"), ("Mallory", "spam 1"), ("Mallory", "spam 2"), ("Bea", "help")], lines(ana))
+        for number in range(12):
+            says("Mallory" + "\u200b" * (number + 1), f"hidden {number}")
+        check("... nor with letters that nobody sees after the name", not any("hidden" in line[1] for line in lines(ana)), lines(ana))
         began = time.perf_counter()
         for number in range(20):
-            says(f"Zoe_{number}", "w" * 250_000)
-        check("twenty messages of a quarter of a megabyte cost a blink", time.perf_counter() - began < 0.2, time.perf_counter() - began)
+            says(f"Zoe_{number}" + "z" * 250_000, "w" * 250_000)
+        check("twenty messages of a quarter of a megabyte, and names as long, cost a blink", time.perf_counter() - began < 0.2, time.perf_counter() - began)
 
 
 def cut_off():
@@ -383,11 +473,11 @@ def services():
     from helpers.core.app_services import AppServices
     said = []
     fake = types.SimpleNamespace(start=lambda: None, stop=lambda leave_group=False: None,
-                                 say=lambda text: said.append(text) or ("" if text == "hello" else OFFLINE))
+                                 say=lambda text, group: said.append((text, group)) or ("" if text == "hello" else OFFLINE))
     app = AppServices(Bus(), Config(), types.SimpleNamespace(is_running=False), None, factories={"realtime": lambda bus, config: fake})
     check("with the group switched off, the app says so and sends nothing", app.say("hello") == "the group is switched off" and said == [], (app.say("hello"), said))
     app.start("realtime")
-    check("with it on, the answer is the group's", (app.say("hello"), app.say("again")) == ("", OFFLINE) and said == ["hello", "again"], said)
+    check("with it on, the answer is the group's", (app.say("hello", "g1"), app.say("again")) == ("", OFFLINE) and said == [("hello", "g1"), ("again", None)], said)
     app.stop("realtime")
     check("and off again", app.say("hello") == "the group is switched off" and len(said) == 2, said)
 
@@ -395,6 +485,9 @@ def services():
 section("the words", words)
 section("the limit", throttle)
 section("talking", talking)
+section("one name", one_name)
+section("named later", named_later)
+section("for one group", for_one_group)
 section("offline", offline)
 section("lost", lost)
 section("another group", another_group)

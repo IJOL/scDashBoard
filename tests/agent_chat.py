@@ -478,24 +478,24 @@ def lost_edges():
         time.sleep(0.3)
         check("... and never again", len(ana.bus.said) == 2, ana.bus.said)
 
-        # an echo of ours that is not ours, or whose id is not even text: nothing, no raise
-        before = len(ana.bus.said)
-        for odd_id in ("deadbeef", ["x"], {"a": 1}, 7, None):
-            server.deliver("scdashboard", "scdashboard-event",
-                           {"username": "Ana", "event_data": {"type": CHAT_TYPE, "id": odd_id, "text": "stranger"}})
-        server.deliver("scdashboard", "scdashboard-event",
-                       {"username": "Ana", "event_data": {"type": CHAT_TYPE, "id": "aaaaaaaa", "text": "fake as me"}})
-        check("an echo of ours that is not ours shows nothing and raises nothing",
-              len(ana.bus.said) == before, ana.bus.said[before:])
+        # a line under our name with an id that is not ours, or that is not even text, is
+        # another app's whose player has the same name: heard as theirs, no raise
+        server.deaf = False
+        for odd_ids in (("deadbeef", ["x"], {"a": 1}), (7, None, "aaaaaaaa")):
+            ana.bus.said.clear()
+            for odd_id in odd_ids:
+                server.deliver("scdashboard", "scdashboard-event",
+                               {"username": "Ana", "event_data": {"type": CHAT_TYPE, "id": odd_id, "text": "stranger"}})
+            check(f"whatever the id, a line under our name that is not ours is theirs {odd_ids}",
+                  lines(ana) == [("Ana", "stranger", False, False)] * 3, lines(ana))
+            time.sleep(3.1)  # their three at once are back
 
         # a send that fails: the line is taken, and the echo that never comes tells it
-        server.deaf = False
         server.boom = True
         ana.bridge._frame = frame("Ana", **{REPLAY_KEY: True})  # no state to send while the send fails
         check("a line whose send fails is still taken", ana.bridge.say("broken send") == "")
         check("... and is told lost when the echo never comes",
-              wait(lambda: len(ana.bus.said) == 4 and ana.bus.said[-1]["text"] == "broken send"
-                   and ana.bus.said[-1]["lost"] is True, 2.0), ana.bus.said)
+              wait(lambda: lines(ana)[3:] == [("Ana", "broken send", True, False), ("Ana", "broken send", True, True)], 2.0), ana.bus.said)
         server.boom = False
 
 
@@ -619,7 +619,7 @@ def door():
 
     asked = []
     fake = types.SimpleNamespace(start=lambda: None, stop=lambda leave_group=False: None,
-                                 say=lambda text: asked.append(text) or "")
+                                 say=lambda text, group: asked.append(text) or "")
     app = AppServices(Bus(), Config({}), types.SimpleNamespace(is_running=False), None,
                       factories={"realtime": lambda bus, config: fake})
     check("with the group off the door says so and asks nothing",
