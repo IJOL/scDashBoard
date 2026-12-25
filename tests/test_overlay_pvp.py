@@ -340,12 +340,12 @@ section("who somebody has targeted", lock_checks)
 
 
 def own_light_checks():
-    def own(level, view, **others):
-        """The words and the filled chips of my own block, with the light at this level."""
+    def own(level, view, t=40.0, **others):
+        """What is drawn, and the filled chips of my own block, with the light at this level."""
         frame = copy.deepcopy(FRAME)
         frame["vehicle"]["state"]["annunciators"] = {"radr": level, **others}
-        drawn = Drawn(panel, state(view=view, frame=frame, t=40.0))
-        return drawn, [r for r in drawn.rects if r[3] == 13 and r[1] == 49]
+        drawn = Drawn(panel, state(view=view, frame=frame, t=t))
+        return drawn, [r for r in drawn.rects if r[3] == 13 and r[1] == 49 and r[4]]
 
     for view in (None, "pvp"):
         for level, color in (("ANNUNCIATOR_STATE_MAJOR_ON", RED), ("ANNUNCIATOR_STATE_MINOR_ON", AMBER)):
@@ -354,6 +354,11 @@ def own_light_checks():
             check(f"{view or 'pve'}: my own light says LOCK too, in its colour ({level[18:]})", word is not None and "RADR" not in drawn.words
                   and [tuple(r[4][:3]) for r in lights] == [color], (drawn.words, lights))
             check("... whole inside its chip", word is not None and lights and lights[0][0] <= word[0] and word[1] <= lights[0][0] + lights[0][2], (word, lights))
+        flashes = {}
+        for t in (40.0 + n / 20 for n in range(20)):
+            drawn, lights = own("ANNUNCIATOR_STATE_MAJOR_FLASHING", view, t)
+            flashes.setdefault(bool(lights), []).append("LOCK" in drawn.words and "RADR" not in drawn.words)
+        check(f"{view or 'pve'}: flashing, it says it in both halves of the flash", set(flashes) == {True, False} and all(map(all, flashes.values())), flashes)
         drawn, lights = own("ANNUNCIATOR_STATE_NOMINAL", view)
         check(f"{view or 'pve'}: nobody has me targeted: no light", "LOCK" not in drawn.words and lights == [], (drawn.words, lights))
         drawn, _lights = own("ANNUNCIATOR_STATE_MAJOR_ON", view, thr="ANNUNCIATOR_STATE_MAJOR_ON", misl="ANNUNCIATOR_STATE_MAJOR_ON")
