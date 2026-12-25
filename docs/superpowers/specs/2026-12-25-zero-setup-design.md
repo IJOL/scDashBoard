@@ -84,6 +84,13 @@ A switch in SETTINGS > TELEMETRY AND GAME.LOG, `Turn the game's telemetry on`
 (`telemetry.auto_enable`, on by default), stops all of this. Without it, a player
 who turns telemetry off in the game on purpose would find it on again.
 
+## 4. Game.log on from the first start
+
+The template's `gamelog.enabled` becomes `true` (user's choice, 2026-12-25): now
+that the app finds the install by itself, kills, lost ships, hangars and the
+mission's objectives show without switching anything on. A value already saved in
+config.json wins, and STATUS and SETTINGS still switch it off.
+
 ## Calls I made
 
 - The off switch in SETTINGS and its default.

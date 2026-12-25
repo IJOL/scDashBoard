@@ -41,8 +41,8 @@ the main window turns those notices into balloons.
 
 **Files:**
 - Create: `src/helpers/core/game_process.py`, `src/helpers/core/game_finder.py`
-- Modify: `src/config.json.template` (`game.installs.LIVE` and `.PTU` become `""`)
-- Test: create `tests/test_game_finder.py`; modify `tests/test_game_env.py`, `tests/test_settings_model.py` (all five template folders are empty; with them `GameEnvironment.installs()` is empty)
+- Modify: `src/config.json.template` (`game.installs.LIVE` and `.PTU` become `""`; `gamelog.enabled` becomes `true`)
+- Test: create `tests/test_game_finder.py`; modify `tests/test_game_env.py`, `tests/test_settings_model.py` (all five template folders are empty; with them `GameEnvironment.installs()` is empty; Game.log is on by default)
 
 **Interfaces — produces:**
 - `game_process.process_paths(name: str) -> list[Path | None]`: one entry per running process of that name (case ignored); `None` when Windows gives no path for it; `OSError` when the process list cannot be read.
@@ -57,7 +57,7 @@ the main window turns those notices into balloons.
   - running: `[<install>\Bin64\StarCitizen.exe, None]` gives that install; an exe outside a `Bin64` folder, or in an unknown channel folder, gives nothing.
   - remember: fills an empty and a missing entry; keeps a saved folder that holds the game; replaces a saved folder that holds only `Game.log`, one that is gone, and never touches channels not found; returns exactly the changed names; a second call returns `[]` and saves nothing.
   - process list: `process_paths(Path(sys._base_executable).name)` contains this process's own exe, in any letter case; an invented name gives `[]`.
-- [ ] **Step 2: run** `tests/test_game_finder.py`, `test_game_env.py`, `test_settings_model.py` — Expected: FAIL (no module `game_finder`; the template still has two folders).
+- [ ] **Step 2: run** `tests/test_game_finder.py`, `test_game_env.py`, `test_settings_model.py` — Expected: FAIL (no module `game_finder`; the template still has two folders and Game.log off).
 - [ ] **Step 3: implement.**
   - The process list: Toolhelp snapshot, then `QueryFullProcessImageNameW` with `PROCESS_QUERY_LIMITED_INFORMATION`, on a `ctypes.WinDLL` of its own (never the shared `ctypes.windll`); `INVALID_HANDLE_VALUE`, or a walk that ends with anything but `ERROR_NO_MORE_FILES`, raises `OSError`; every handle is closed.
 - [ ] **Step 4: run** the three files — Expected: `FAILURES: none`.
@@ -136,7 +136,7 @@ the main window turns those notices into balloons.
   - STATUS, Game.log on and no install: `Game not found yet: open it once, or set its folder (SETTINGS > GAME)`.
   - hints: UNAVAILABLE is `The game is not reachable: is it running and loaded? scDashBoard connects by itself once it is.` (the existing checks: one line in the full layout, two in the compact one); UNAUTHENTICATED is `The game refused the passphrase, or its telemetry is off. scDashBoard reads the passphrase by itself and turns telemetry on when the game closes.`; neither names a CVar.
 - [ ] **Step 2: run** the four files — Expected: FAIL on the new checks.
-- [ ] **Step 3: implement**, and the docs: README's Getting started drops "Switch telemetry on in the game" and says instead to put the exe in the game's LIVE folder (or anywhere: then it learns the folder the first time the game is open), that it turns telemetry on with the game closed (balloon, backup beside the profile, the switch in SETTINGS that stops it); GUIDE's "Run" and "Game installs" say where installs come from, what is written, when, and how to undo it, and no longer list this machine's folders; HANDOVER's line on `game.installs` says who fills it.
+- [ ] **Step 3: implement**, and the docs: README's Getting started drops "Switch telemetry on in the game" and says instead to put the exe in the game's LIVE folder (or anywhere: then it learns the folder the first time the game is open), that it turns telemetry on with the game closed (balloon, backup beside the profile, the switch in SETTINGS that stops it); GUIDE's "Run" and "Game installs" say where installs come from, what is written, when, and how to undo it, and no longer list this machine's folders, and its Game.log paragraph says on by default; HANDOVER's line on `game.installs` says who fills it.
 - [ ] **Step 4: run** the four files — Expected: `FAILURES: none`.
 - [ ] **Step 5: commit** "Tell the player when the app turns the game's telemetry on".
 
