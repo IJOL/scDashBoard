@@ -31,8 +31,8 @@ Threading and rates, after review items 10-12:
 - 2026-12-25 (user): a second mode, PVP, leaves the missions out and shows how
   the group's ships and people are holding up (helpers.overlay.pvp). Another
   button on the grabbed overlay changes it, and so does SETTINGS: both only save
-  it, and each tick reads it. One press does one thing, whether the poll or the
-  window's message sees it first.
+  it, and each tick reads it, as it does with the layout. One press does one thing,
+  whether the poll or the window's message sees it first.
 - 2026-12-25 (user): a zoom for the whole overlay, by steps (helpers.overlay.place).
   Each tick reads it too: it multiplies Windows' own scale as far as it fits the
   monitor, and the window changes its bitmap and nothing else. The overlay is held
@@ -74,7 +74,7 @@ from ..core.config_utils import ConfigManager
 from ..core.game_env import GameEnvironment
 from ..services.capture import REPLAY_KEY
 from .canvas import GdipCanvas
-from .grab import Win32Input, drag_position, hit, wants_grab
+from .grab import Win32Input, drag_position, hit, is_drag, wants_grab
 from .layered_window import LayeredWindow
 from .panel import (
     CHMAX,
@@ -98,7 +98,7 @@ from .panel import (
     zoom_button_rects,
 )
 from .place import STEPS, Hold, fitting, nearest, parse, step, top_left, zoom_of
-from .state import Tracker
+from .state import PanelState, Tracker
 
 log = logging.getLogger(__name__)
 
@@ -145,8 +145,10 @@ class Overlay:
         self._grabbing = False
         self._dragging = False
         self._drag_offset = (0, 0)    # cursor offset from the window's top-left at the click
-        self._drag_origin = None      # top-left at "down"; saved only if it changed
+        self._drag_from = (0, 0)      # where the mouse was pressed
+        self._moved = False           # it has gone further than in a click: only then the overlay moves
         self._hold = None             # the corner that stays, and where it is (helpers.overlay.place)
+        self._screen = None           # the monitor it was last shown on
         self._size = (W, HMAX)        # what the corner holds, in real pixels
         self._pressed = False         # the primary mouse button at the last poll
         self._used = False            # the press under way has clicked a button already
@@ -258,28 +260,40 @@ class Overlay:
             hold = Hold(client.GetRight() - DEFAULT_MARGIN_PX, client.GetBottom() - DEFAULT_MARGIN_PX, "br")
         return hold, scale
 
+    def _room(self):
+        """What the layout takes up at most, at 1x."""
+        width, rows = (CW, CHMAX) if self._compact else (W, HMAX)
+        return width * self._dpi, rows * self._dpi
+
     def _monitor(self):
         """The monitor where the overlay is held; the nearest one when that is gone."""
         if self._hold is None:  # placed by nobody: where its window is
             self._hold = Hold(*self._window.rect()[:2])
-        return self._input.monitor(self._hold.inside())
+        return self._input.monitor(self._hold.inside(self._room()))
 
     def _fitting(self, zoom) -> float:
         """The largest zoom up to that one with which the layout's tallest panel fits
         the monitor."""
-        width, rows = (CW, CHMAX) if self._compact else (W, HMAX)
-        return fitting(zoom, (width * self._dpi, rows * self._dpi), self._monitor())
-
-    def _held_rect(self):
-        """What the corner holds, where it is on the screen now."""
-        return (*self._window.rect()[:2], *self._size)
+        return fitting(zoom, self._room(), self._monitor())
 
     def _hold_corner(self):
-        """A place saved as `x,y` is held by its nearest corner from the first zoom or
-        change of layout, and saved so: it does not move now, and grows from there."""
-        if self._hold is not None and not self._hold.corner:
-            self._hold = nearest(self._held_rect(), self._monitor())
-            self._config.set("overlay.position", self._hold.text())
+        """A place saved as `x,y` is where an older version had the top left of its
+        panel. From the first zoom or change of layout the nearest corner of that panel
+        holds it, and is saved: in the game it does not move now, and grows from there.
+        The panel is the game's, with the pilots there are, also while what shows is the
+        telemetry's state or the main menu, which are lower. A place whose monitor is
+        away is left as it is, for when it is back."""
+        if self._hold is None or self._hold.corner:
+            return
+        monitor, room = self._monitor(), self._room()
+        if not hit(monitor, *self._hold.inside(room)):
+            return
+        game = PanelState()
+        game.view, game.participants, game.events = self._view(), self._participants, ()
+        tall = settled_height(game, self._compact) * self._dpi
+        self._hold = nearest((self._hold.x, self._hold.y, round(room[0]), round(tall)), monitor)
+        self._config.set("overlay.position", self._hold.text())
+        self._drawn = None
 
     def _present(self, rows, settled, width):
         """Show `rows` of the bitmap where the corner says. During a drag the cursor
@@ -294,6 +308,7 @@ class Overlay:
             at = self._under_the_mouse()
         else:
             at = top_left(self._hold, self._size, int(round(rows * scale)), monitor)
+        self._screen = monitor
         self._window.present(int(rows * scale) + 1, self._size[0], at=at)
 
     def _buttons(self) -> dict:
@@ -316,10 +331,19 @@ class Overlay:
         return Grab(self._zoom, self._fitting(STEPS[-1])) if self._grabbing else None
 
     def _refit(self):
-        """Take the zoom of the config, which SETTINGS and the overlay's buttons only
-        save. The window stays, with all that the overlay knows: only its bitmap
-        is another one. If Windows does not give it, the size does not change."""
-        zoom = self._fitting(zoom_of(self._config.get("overlay.zoom", 1)))
+        """Take the layout and the zoom of the config, where SETTINGS and the overlay's
+        buttons only save them, and look at the monitor again, which may have gone or
+        changed under a panel that is still. The window stays, with all that the
+        overlay knows: only its bitmap is another one. If Windows does not give it, the
+        size does not change."""
+        compact, asked = bool(self._config.get("overlay.compact", False)), zoom_of(self._config.get("overlay.zoom", 1))
+        if compact != self._compact:
+            self._change_layout(compact)
+        if asked != 1:
+            self._hold_corner()
+        if self._monitor() != self._screen:
+            self._drawn = None
+        zoom = self._fitting(asked)
         if zoom == self._zoom:
             self._refused = None
             return
@@ -332,7 +356,6 @@ class Overlay:
             self._refused = zoom
             log.warning("overlay: no zoom of %g: %s", zoom, exc)
             return
-        self._hold_corner()
         self._canvas.resize(scale, self._window.bits, self._window.stride)
         self._zoom, self._scale, self._refused = zoom, scale, None
         self._drawn = None  # the new bitmap is empty
@@ -514,10 +537,8 @@ class Overlay:
         offset = (cx - left, cy - top)
         if self._click_button(*offset):
             return
-        self._drag_offset = offset
-        self._pin = None
-        self._dragging = True
-        self._drag_origin = (left, top)
+        self._drag_offset, self._drag_from = offset, (cx, cy)
+        self._dragging, self._moved = True, False
 
     def _click_button(self, x, y) -> bool:
         """Do what the button under (x, y), in client pixels, says; False when
@@ -546,8 +567,15 @@ class Overlay:
         self._config.set("overlay.mode", PVE if self._view() == PVP else PVP)
 
     def _follow_cursor(self):
-        """Move the window under the cursor, keeping the grab offset, on screen."""
-        self._window.move(*drag_position(self._input.cursor(), self._drag_offset, self._size, self._input.bounds()))
+        """Move the window under the cursor, keeping the grab offset, on screen. While
+        the mouse is where it was pressed this is a click, which moves nothing: after a
+        click on `+` the overlay may be partly outside the screen."""
+        cursor = self._input.cursor()
+        if not self._moved:
+            if not is_drag(self._drag_from, cursor):
+                return
+            self._moved, self._pin = True, None
+        self._window.move(*drag_position(cursor, self._drag_offset, self._size, self._input.bounds()))
 
     def _on_mouse(self, kind: str, x: int, y: int):
         """Mouse on the grabbed window, in client pixels: a click on a button
@@ -568,11 +596,10 @@ class Overlay:
                 return
             if self._used or self._click_button(x, y):
                 return
-            self._drag_offset = (x, y)
-            self._pin = None
+            left, top = self._window.rect()[:2]
+            self._drag_offset, self._drag_from = (x, y), (left + x, top + y)
             self._window.capture(True)
-            self._dragging = True  # only once the window holds the mouse
-            self._drag_origin = self._window.rect()[:2]
+            self._dragging, self._moved = True, False  # only once the window holds the mouse
         elif kind == "move" and self._dragging:
             self._follow_cursor()
         elif kind in ("up", "lost") and self._dragging:
@@ -581,23 +608,24 @@ class Overlay:
     def _end_drag(self, release: bool):
         """Drop: stop dragging, free the mouse when asked, and hold the overlay by its
         nearest corner from there. Not dragging before releasing: ReleaseCapture
-        sends "lost" at once."""
+        sends "lost" at once. A click that moved nothing has no place to save (review
+        item 45)."""
         self._dragging = False
         if release:
             self._window.capture(False)
-        left, top, _w, _h = self._window.rect()
-        # A click without moving rewrites config.json for nothing (review
-        # item 45): save only when the drop actually moved the window.
-        if self._drag_origin is not None and (left, top) != self._drag_origin:
+        if self._moved:
+            left, top, _w, _h = self._window.rect()
             width, tall = self._size
-            self._hold = nearest(self._held_rect(), self._input.monitor((left + width // 2, top + tall // 2)))
+            self._hold = nearest((left, top, width, tall), self._input.monitor((left + width // 2, top + tall // 2)))
             self._config.set("overlay.position", self._hold.text())
-            self._drawn = None  # the next tick puts it on that monitor, whole
-        self._drag_origin = None
+        self._drawn = None  # the next tick puts it where it is held, whole
 
     def _toggle_compact(self):
-        """Switch the layout: another size, held by the same corner."""
-        self._hold_corner()
-        self._compact = not self._compact
+        self._change_layout(not self._compact)
         self._config.set("overlay.compact", self._compact)
+
+    def _change_layout(self, compact: bool):
+        """Another size, held by the same corner."""
+        self._hold_corner()
+        self._compact = compact
         self._drawn = None  # redraw now, in the other layout

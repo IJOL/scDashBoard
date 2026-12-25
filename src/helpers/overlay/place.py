@@ -43,8 +43,8 @@ def fitting(zoom, size, monitor) -> float:
 @dataclass(frozen=True)
 class Hold:
     """The corner of the overlay that stays, and where it is on the screen. "" is
-    the top left one as versions before the zoom saved it (`x,y`): it stays there
-    until the player drags, zooms or changes the layout."""
+    the top left one as versions before the zoom saved it (`x,y`), with the overlay
+    at 1x: it stays there until the player drags, zooms or changes the layout."""
 
     x: int
     y: int
@@ -61,9 +61,14 @@ class Hold:
     def bottom(self) -> bool:
         return self.corner.startswith("b")
 
-    def inside(self):
-        """A pixel of the overlay beside the corner: the corner itself, at the right
-        and at the bottom, is already the next pixel, which may be another screen's."""
+    def inside(self, room):
+        """A pixel that is on the overlay's own screen: the one beside the corner, for
+        the corner itself, at the right and at the bottom, is already the next one,
+        which may be another screen's. A place saved before the zoom may begin some
+        pixels before its screen does: its own is the one with the middle of `room`
+        (width, height), what the overlay takes up at most."""
+        if not self.corner:
+            return round(self.x + room[0] / 2), round(self.y + room[1] / 2)
         return self.x - self.right, self.y - self.bottom
 
 

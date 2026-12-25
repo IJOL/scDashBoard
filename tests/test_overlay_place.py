@@ -49,7 +49,7 @@ def section(name, body):
 import wx  # noqa: E402
 
 import helpers.overlay.overlay as module  # noqa: E402
-from overlay_fakes import BIG, SMALL, Config, Mouse, Window, fresh, overlay, pilot  # noqa: E402
+from overlay_fakes import BIG, FRAME, SMALL, Config, Mouse, Window, fresh, overlay, pilot  # noqa: E402
 
 from helpers.core.message_bus import MessageBus  # noqa: E402
 from helpers.overlay import layered_window as lw  # noqa: E402
@@ -100,6 +100,9 @@ def corners():
     outside = [top_left(hold, (400, 200), 200, BIG) for hold in (Hold(-50, -50, "tl"), Hold(9000, 9000, "br"), Hold(100, 1400, "tl"), Hold(300, 100, "tr"))]
     check("what would leave the screen is pushed in", outside == [(0, 0), (2160, 1240), (100, 1240), (0, 100)], outside)
     check("larger than the screen, its top left shows", top_left(Hold(2500, 1400, "br"), (3000, 1600), 1600, BIG) == (0, 0))
+    inside = [Hold(100, 60, corner).inside((840, 307)) for corner in ("tl", "tr", "bl", "br", "")]
+    check("its screen is the one that has the pixel beside its corner, or, for a place saved before, the middle of the room it took up",
+          inside == [(100, 60), (99, 60), (100, 59), (99, 59), (520, 214)], inside)
 
 
 def settled():
@@ -248,6 +251,108 @@ def saved_before():
     check("a position that says nothing is auto", edges(odd)[2:] == (2535, 1367), edges(odd))
 
 
+AT_MENU = {"header": {"sequence": "1"}, "game": {"state": "GAME_STATE_FRONT_END"}}
+MOMENTS = (("in the game", FRAME), ("at the main menu", AT_MENU), ("with the game closed", None))
+
+
+def placed(place, frame=FRAME, **how):
+    """An overlay at a saved place, at that moment of the game (None: it is closed)."""
+    made, config, mouse = overlay(live=frame is not None, overlay_position=place, **how)
+    made._hold, made._drawn = parse(place), None
+    if frame is not None:
+        made._on_frame(fresh(frame))
+    made._on_tick()
+    return made, config, mouse
+
+
+def whenever():
+    """What shows with the game closed, or at the main menu, is lower than the game's own
+    panel: taking its bottom for the corner, the overlay was then too high in the game."""
+    for compact, place in ((False, "2240,1081,br"), (True, "1820,1045,br")):
+        for when, frame in MOMENTS:
+            name = f"{'compact' if compact else 'full'}, {when}"
+            for zoom in (1.25, 3):
+                made, config, _mouse = placed("1400,900", frame, overlay_compact=compact)
+                config["overlay.zoom"] = zoom
+                made._on_tick()
+                check(f"the first zoom, to {zoom:g}\u00d7, holds an old place by the corner of the game's panel ({name})", config.saved == [("overlay.position", place)], config.saved)
+                config["overlay.zoom"] = 1
+                later(made, 2)
+                check("... so back at 1\u00d7, in the game, it is where the player had it", edges(made)[:2] == (1400, 900) and len(config.saved) == 1, (edges(made), config.saved))
+            for how in ("its button", "SETTINGS"):
+                made, config, _mouse = placed("1400,900", frame, overlay_compact=compact)
+                window = made._window
+                if how == "SETTINGS":  # it only saves it
+                    config["overlay.compact"] = not compact
+                else:
+                    made._toggle_compact()
+                made._on_tick()
+                check(f"... the first change of layout too, by {how}", config["overlay.position"] == place and made._compact is not compact and made._window is window
+                      and made._window.presented[-1][0] == (W if compact else CW), (config["overlay.position"], made._compact, made._window.presented[-1]))
+                config["overlay.compact"] = compact
+                later(made, 2)
+                check("... and back", edges(made)[:2] == (1400, 900), edges(made))
+
+
+def old_on_two_screens():
+    for place, there in (("2559,300", (2560, 300)), ("2300,300", (2560, 300)), ("2100,300", (1720, 300)), ("2560,150", (2560, 200))):
+        for zoom in (1, 2):
+            made, config = born(overlay_position=place, overlay_zoom=zoom)
+            check(f"an old place some pixels over the edge between two screens ({place}): on the one that has its middle, at {zoom}\u00d7",
+                  made._monitor() == (SMALL if there[0] == 2560 else BIG), made._monitor())
+            if zoom == 1:
+                later(made, 2)
+                check("... whole", edges(made)[:2] == there and config.saved == [], (edges(made), config.saved))
+    for when, frame in MOMENTS:
+        for how in ("its button", "SETTINGS"):
+            made, config, _mouse = placed("2140,600", frame, overlay_compact=True)
+            if how == "SETTINGS":
+                config["overlay.compact"] = False
+            else:
+                made._toggle_compact()
+            made._on_tick()
+            check(f"compact against the right edge of its screen, the full layout does not go to the next one ({how}, {when})",
+                  (made._window.x, made._window.y, made._window.size[0]) == (1720, 600, W), made._window.rect())
+
+
+def screens_change():
+    """The overlay looked for its screen only when it had something to draw: with the
+    game closed, or standing still, it stayed out of them all."""
+    for when, frame in MOMENTS:
+        for zoom in (1, 2):
+            made, config, mouse = placed("4400,1200,br", frame, overlay_zoom=zoom)
+            there, count = made._window.rect(), len(made._window.presented)
+            mouse.monitors = [BIG]
+            for _ in range(3):
+                made._on_tick()
+            x, y, width, tall = made._window.rect()
+            check(f"its screen is unplugged under a panel that is still: it goes to the one there is, once ({when}, {zoom}\u00d7)",
+                  0 <= x and x + width <= 2560 and 0 <= y and y + tall - 1 <= 1440 and len(made._window.presented) == count + 1, (made._window.rect(), len(made._window.presented) - count))
+            mouse.monitors = [BIG, SMALL]
+            made._on_tick()
+            check("... and comes back with it, with nothing saved", made._window.rect() == there and config.saved == [], (there, made._window.rect(), config.saved))
+        made, config, mouse = placed("2535,1367,br", frame, monitors=(BIG,))
+        mouse.monitors = [(0, 0, 1920, 1080)]
+        made._on_tick()
+        x, y, width, tall = made._window.rect()
+        check(f"a screen that gets smaller under it: whole on it ({when})", x + width <= 1920 and y + tall - 1 <= 1080, made._window.rect())
+    made, config, mouse = placed("1500,900", monitors=(BIG,), overlay_zoom=2)
+    awake, saved = made._window.rect(), list(config.saved)
+    mouse.monitors = [(0, 0, 1024, 768)]  # Windows leaves a small one while the screen sleeps
+    later(made)
+    small = made._scale
+    mouse.monitors = [BIG]
+    later(made)
+    check("a screen that sleeps for a moment changes no place: awake, it is where it was", small == 1 and made._window.rect() == awake and config.saved == saved,
+          (small, awake, made._window.rect(), config.saved))
+    away, config, mouse = placed("3000,700", monitors=(BIG,), overlay_zoom=2)
+    later(away)
+    check("an old place whose screen is away stays as it was saved", config.saved == [] and edges(away)[2] <= 2560, (config.saved, edges(away)))
+    mouse.monitors = [BIG, SMALL]
+    later(away)
+    check("... and takes its corner when the screen is back", config.saved == [("overlay.position", "3000,881,bl")] and edges(away)[0] == 2800, (config.saved, edges(away)))
+
+
 def grab(made, mouse, x, y):
     """Ctrl+Alt and the button down at (x, y) inside the window."""
     mouse.held, mouse.at = True, (made._window.x + x, made._window.y + y)
@@ -358,6 +463,9 @@ section("auto", auto)
 section("Windows' scale", windows_scale)
 section("there and back", there_and_back)
 section("saved before", saved_before)
+section("whenever", whenever)
+section("old, on two screens", old_on_two_screens)
+section("the screens change", screens_change)
 section("dragged", dragged)
 section("two screens", two_screens)
 section("in one go", in_one_go)

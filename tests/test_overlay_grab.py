@@ -13,7 +13,8 @@ failures = []
 
 
 def check(name, cond, detail=""):
-    print(("OK   " if cond else "FAIL ") + name + (f"  [{detail}]" if detail else ""))
+    line = ("OK   " if cond else "FAIL ") + name + (f"  [{detail}]" if detail else "")
+    print(line.encode("ascii", "backslashreplace").decode("ascii"))  # a plain console has no \u2212
     if not cond:
         failures.append(name)
 
@@ -21,7 +22,7 @@ def check(name, cond, detail=""):
 # 1. the pure grab decisions --------------------------------------------------------
 # 2026-12-19 (user): move the overlay with the mouse while a key combination
 # is held over it (Ctrl+Alt), and switch the compact layout from a button.
-from helpers.overlay.grab import clamp_position, drag_position, hit, wants_grab  # noqa: E402
+from helpers.overlay.grab import clamp_position, drag_position, hit, is_drag, wants_grab  # noqa: E402
 
 RECT = (1000, 600, 420, 200)  # the presented window: x, y, w, h
 check("Ctrl+Alt with the cursor over the overlay grabs it", wants_grab(True, True, (1100, 650), RECT, False))
@@ -31,6 +32,9 @@ check("Ctrl+Alt with the cursor elsewhere does not", not wants_grab(True, True, 
 check("the right and bottom edges are outside",
       not wants_grab(True, True, (1420, 650), RECT, False) and not wants_grab(True, True, (1100, 800), RECT, False))
 check("a drag keeps the grab, keys released and cursor outside", wants_grab(False, False, (50, 50), RECT, True))
+
+check("the hand moves up to three pixels in a click, whichever way", not any(is_drag((500, 500), at) for at in ((500, 500), (503, 497), (497, 503))))
+check("... and from four on it is a drag", all(is_drag((500, 500), at) for at in ((504, 500), (496, 500), (500, 504), (500, 496), (900, 100))))
 
 SCREEN = (0, 0, 2560, 1440)  # the virtual screen
 check("a drag keeps the grab offset", drag_position((1300, 700), (100, 40), (420, 200), SCREEN) == (1200, 660))

@@ -20,6 +20,9 @@ SM_CXVIRTUALSCREEN = 78
 SM_CYVIRTUALSCREEN = 79
 MONITOR_DEFAULTTONEAREST = 2
 
+# The hand moves a little in a click: from here on it is a drag, as Windows has it (SM_CXDRAG).
+DRAG_PX = 4
+
 
 class _MONITORINFO(ctypes.Structure):
     _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
@@ -37,6 +40,11 @@ def wants_grab(ctrl: bool, alt: bool, cursor, rect, dragging: bool) -> bool:
     if dragging:
         return True
     return bool(ctrl and alt) and hit(rect, *cursor)
+
+
+def is_drag(pressed_at, cursor) -> bool:
+    """Whether the mouse has gone from where it was pressed further than in a click."""
+    return max(abs(cursor[0] - pressed_at[0]), abs(cursor[1] - pressed_at[1])) >= DRAG_PX
 
 
 def clamp_position(x: int, y: int, size, bounds):

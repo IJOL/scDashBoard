@@ -48,7 +48,7 @@ def section(name, body):
         check(f"{name}: runs without an exception", False, f"{type(exc).__name__}: {exc}")
 
 
-from overlay_fakes import BIG, SMALL, Config, Mouse, Window, fresh, overlay  # noqa: E402
+from overlay_fakes import BIG, SMALL, Config, Mouse, Window, fresh, overlay, pilot  # noqa: E402
 
 from helpers.core.message_bus import MessageBus  # noqa: E402
 from helpers.overlay import layered_window as lw  # noqa: E402
@@ -429,6 +429,67 @@ def again():
             press(made, mouse, poll)
 
 
+def beside():
+    """A click beside the buttons is no drag, though the hand moves a little in it: after
+    `+` the overlay may be partly outside the screen, under the mouse, and a drag that the
+    player did not make took it inside and saved that for its place."""
+    for monitors, screens in (((BIG,), "one screen"), ((BIG, SMALL), "two screens")):
+        for how in ({}, {"overlay_compact": True}):
+            for poll in (False, True):
+                for hand in ((0, 0), (2, -3)):
+                    made, config, mouse = held(hold=Hold(2535, 1367, "br"), monitors=monitors, **how)
+                    mouse.at = on(made, "plus")
+                    for _ in range(4):
+                        press(made, mouse, poll)
+                    mouse.at = (mouse.at[0], mouse.at[1] + 60)  # still over the panel, under the buttons
+                    made._on_tick()
+                    before, count, pinned = made._window.rect(), len(config.saved), under(made, mouse)
+                    mouse.pressed = True
+                    if not poll:
+                        made._on_mouse("down", mouse.at[0] - before[0], mouse.at[1] - before[1])
+                    made._on_tick()
+                    mouse.at = (mouse.at[0] + hand[0], mouse.at[1] + hand[1])
+                    made._on_tick()
+                    if not poll:
+                        made._on_mouse("move", 0, 0)
+                    mouse.pressed = False
+                    if not poll:
+                        made._on_mouse("up", 0, 0)
+                    made._on_tick()
+                    name = f"{screens}, {'compact' if how else 'full'}, {'the poll alone' if poll else 'with the message'}, the hand moves {hand}"
+                    check(f"a click beside the buttons moves nothing and saves nothing ({name})", pinned is None and made._window.rect() == before
+                          and len(config.saved) == count and made._hold == Hold(2535, 1367, "br"), (pinned, before, made._window.rect(), config.saved[count:]))
+                    mouse.held = False
+                    made._on_tick()
+                    x, y, w, _h = made._window.rect()
+                    check("... and let go, it is at its corner", (x + w, y + made._size[1]) == (2535, 1367), (made._window.rect(), made._size))
+    made, config, mouse = held(hold=Hold(2500, 1440, "br"))
+    mouse.at = (made._window.x + 60, made._window.y + 60)
+    made._on_tick()
+    mouse.pressed = True
+    made._on_tick()
+    made.set_participants([pilot(number) for number in range(6)])
+    made._on_frame(fresh())
+    made._on_tick()
+    mouse.pressed = False
+    made._on_tick()
+    x, y, w, _h = made._window.rect()
+    check("the button held still while the group grows: nothing is saved, and it is at its corner", config.saved == [] and (x + w, y + made._size[1]) == (2500, 1440),
+          (config.saved, made._window.rect(), made._size))
+    made, config, mouse = held(hold=Hold(1000, 500, "tl"))
+    start = made._window.rect()[:2]
+    mouse.at = (start[0] + 60, start[1] + 60)
+    made._on_tick()
+    mouse.pressed = True
+    made._on_tick()
+    for far in (40, 2):
+        mouse.at = (start[0] + 60 + far, start[1] + 60)
+        made._on_tick()
+    mouse.pressed = False
+    made._on_tick()
+    check("a drag can still leave it two pixels away", made._window.rect()[:2] == (1002, 500) and config.saved == [("overlay.position", "1842,500,tr")], (made._window.rect(), config.saved))
+
+
 def ends():
     for button, zoom, how in (("minus", 1, {}), ("plus", 3, {}), ("plus", 4, {"overlay_compact": True})):
         made, config, mouse = held(overlay_zoom=zoom, **how)
@@ -456,5 +517,6 @@ section("real window", real_window)
 section("shown", shown)
 section("clicks", clicks)
 section("again", again)
+section("beside", beside)
 section("ends", ends)
 finish()
