@@ -79,7 +79,7 @@ SHORT_SHIPS = {"AVENGER TITAN": "TITAN", "CONSTELLATION TAURUS": "TAURUS"}
 STATUS_COLORS = {
     "UNDER FIRE": RED, "MISSILE": RED, "DISABLED": RED, "DOWN": RED,
     "QUANTUM": CYAN, "FLYING": CYAN, "LANDED": GREEN, "ON FOOT": DIM,
-    "MENU": DIM, "LOADING": DIM,
+    "SEATED": DIM, "MENU": DIM, "LOADING": DIM,
 }
 # A peer outside the game (main menu, loading screen): no bars, no mode tag.
 PHASE_STATUSES = ("MENU", "LOADING")
@@ -94,6 +94,11 @@ EVENT_STYLES = {
     "hangar_granted": ("", GREEN), "hangar_queue": ("", AMBER),
 }
 EVENT_LINE_MAX_AGE_S = 8.0
+MISSION_EVENTS = ("contract_accepted", "objective_new", "objective_complete", "mission_complete", "payment")
+
+# The overlay's mode (`overlay.mode`): with the missions, or without them and with
+# how the group is holding up (pvp.py). The overlay puts it on the state it draws.
+PVE, PVP = "pve", "pvp"
 
 
 def A(color, alpha=1.0):
@@ -149,9 +154,15 @@ def alarms(S):
     return out
 
 
+def in_pvp(S) -> bool:
+    return getattr(S, "view", PVE) == PVP
+
+
 def event_line(S):
-    """The newest event still worth showing, or None."""
+    """The newest event still worth showing, or None; in PVP no mission's."""
     for age, kind, text in S.events:
+        if in_pvp(S) and kind in MISSION_EVENTS:
+            continue
         if kind in EVENT_STYLES and age < EVENT_LINE_MAX_AGE_S:
             word, color = EVENT_STYLES[kind]
             return f"{word} {text}".strip(), color, age
@@ -186,10 +197,19 @@ def phase_tag(S) -> str:
     return f"{install} \u00b7 {word}" if install else word
 
 
-def height(S):
+def _above_rows(S) -> int:
+    """What goes between my location and the pilots: my mission, or in PVP the
+    names of the columns, when there is a pilot to read under them."""
+    if not in_pvp(S):
+        return MISSION_H
+    from .pvp import HEAD_H  # pvp.py is made of this module's pieces
+    return HEAD_H if S.participants else 0
+
+
+def height(S, compact: bool = False):
     """Panel height in logical pixels for the current state."""
     return (
-        own_block_height(S) + LOCATION_H + MISSION_H + ROW_H * len(S.participants)
+        own_block_height(S, compact) + LOCATION_H + _above_rows(S) + ROW_H * len(S.participants)
         + (EVENT_H if event_line(S) else 3)
     )
 
@@ -442,14 +462,14 @@ class Changes:
             round(pulse(t, 2) * 4) if S.under_fire and any(v <= 0.01 for v in S.faces) else 0,
             (event[0], round(min(1.0, event[2] / 0.25) * 4),
              round(max(0.0, event[2] - 7) * 4)) if event else None,
-            str(S.mission),
+            *self._of_the_mode(S),
             S.location, S.shard, S.crime_stat, S.armistice, S.missile,
             S.replay, S.replay_speed, S.replay_paused,
             tuple(
                 (p["handle"], p["ship"],
                  tuple(round(v * 20) for v in p["faces"]),
                  round(p["hull"] * 42), round(p["health"]),
-                 p["status"], p["mission"],
+                 p["status"],
                  p["location"], p["shard"], p["crime_stat"], p["armistice"])
                 for p in S.participants
             ),
@@ -458,6 +478,14 @@ class Changes:
             return False
         self.last = signature
         return True
+
+    @staticmethod
+    def _of_the_mode(S):
+        """What only one of the two modes shows."""
+        if in_pvp(S):
+            from .pvp import signature
+            return PVP, tuple(signature(p) for p in S.participants)
+        return PVE, str(S.mission), tuple(p["mission"] for p in S.participants)
 
 
 # --- drawing --------------------------------------------------------------------
@@ -843,12 +871,24 @@ def status_panel(c, status, width=W, grab=False):
         _grab_marks(c, panel_height, width, compact=width < W, cut=cut)
 
 
+def _rows(c, S, y, width, compact):
+    """My mission and everybody's rows, or their PVP form. Returns the y under them."""
+    if in_pvp(S):
+        from . import pvp  # made of this module's pieces
+        if S.participants:
+            pvp.head(c, y, width)
+        y, draw = y + _above_rows(S), pvp.compact_row if compact else pvp.row
+    else:
+        y, draw = _mission_line(c, S, y, width), _compact_row if compact else _participant_row
+    for p in S.participants:
+        draw(c, S, p, y)
+        y += ROW_H
+    return y
+
+
 def compact_height(S):
     """Height of the compact layout for the current state."""
-    return (
-        own_block_height(S, compact=True) + LOCATION_H + MISSION_H + ROW_H * len(S.participants)
-        + (EVENT_H if event_line(S) else 3)
-    )
+    return height(S, compact=True)
 
 
 def compact_panel(c, S, grab=False):
@@ -860,10 +900,7 @@ def compact_panel(c, S, grab=False):
     if own:
         _compact_own(c, S)
     _location_line(c, S, own, CW)
-    y = _mission_line(c, S, own + LOCATION_H, CW)
-    for p in S.participants:
-        _compact_row(c, S, p, y)
-        y += ROW_H
+    y = _rows(c, S, own + LOCATION_H, CW, compact=True)
     _event_line(c, S, y, CW)
     if grab:
         _grab_marks(c, panel_height, CW, compact=True)
@@ -879,10 +916,7 @@ def panel(c, S, region=None, grab=False):
     if own:
         _own(c, S)
     _location_line(c, S, own, W)
-    y = _mission_line(c, S, own + LOCATION_H, W)
-    for p in S.participants:
-        _participant_row(c, S, p, y)
-        y += ROW_H
+    y = _rows(c, S, own + LOCATION_H, W, compact=False)
     _event_line(c, S, y, W)
     if grab:
         _grab_marks(c, panel_height, W, compact=False)
