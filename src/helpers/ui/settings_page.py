@@ -5,6 +5,10 @@ its template group, the rare ones under ADVANCED (settings_model and
 settings_schema decide all of that). The user never edits config.json by
 hand.
 
+The Start with Windows switch is the one row that is no key of the config:
+it lives in Windows' Run key through helpers.core.autostart, never in
+config.json, and from source it is disabled and says why.
+
 A change is saved at once through the config and applied live. A switch
 goes through AppServices.set_enabled, which saves it and starts or stops the
 part. Any other key restarts the part that reads it when that part runs:
@@ -34,6 +38,7 @@ from wxhud.scroll import ScrollView
 from wxhud.theme import DEFAULT_THEME as T
 
 from ..core.app_services import SWITCH_KEYS
+from ..core.autostart import this_app
 from ..core.config_utils import TEMPLATE_PATH
 from ..realtime.connection import ConnectionTextError, parse_connection
 from ..realtime.payload import resolve_supabase_url
@@ -51,6 +56,10 @@ COPIED = "\u2713 copied"
 READS = "Reads the game's telemetry on this PC and its Game.log."
 SENDS = ("Sends to the group your ship, status, hull, mission, location, shard and tags, "
          "only while the group switch is on.")
+AUTOSTART_LABEL = "Start with Windows"
+AUTOSTART_HELP = "With your Windows session, in the tray next to the clock."
+AUTOSTART_SOURCE_HELP = "Only the packaged exe can start with Windows."
+AUTOSTART_REFUSED = "Windows did not allow it."
 PASTE_LABEL = "PASTE CONNECTION"
 COPY_LABEL = "COPY CONNECTION"
 PASTE_HELP = ("PASTE CONNECTION reads the two lines the group posts (URL, then key); "
@@ -146,15 +155,18 @@ class SettingsPage:
     calls refresh() when the tab is shown or the group's settings arrive, and
     close() when the app quits. `choose_folder(current) -> str | None` picks
     an install folder (None: the PathField's own folder dialog). `clipboard`
-    is anything with get_text() (default: the system clipboard)."""
+    is anything with get_text() (default: the system clipboard). `autostart`
+    is the Start with Windows switch (default: this app's own)."""
 
-    def __init__(self, config, services, version: str, choose_folder=None, template=None, clipboard=None):
+    def __init__(self, config, services, version: str, choose_folder=None, template=None, clipboard=None,
+                 autostart=None):
         self._config = config
         self._services = services
         self._version = version
         self._choose = choose_folder
         self._clipboard = clipboard if clipboard is not None else SystemClipboard()
         self._template = template if template is not None else _load_template()
+        self._autostart = autostart if autostart is not None else this_app()
         self._closed = False
         self._last_note = None
         self._settings = {}            # key -> the Setting shown
@@ -187,7 +199,27 @@ class SettingsPage:
 
     def _application_rows(self):
         return [Label(f"scDashBoard {version_label(self._version)}", weight=700),
-                Label(READS, color=T.dim), Label(SENDS, color=T.dim)]
+                Label(READS, color=T.dim), Label(SENDS, color=T.dim),
+                self._autostart_row()]
+
+    def _autostart_row(self):
+        """The Start with Windows switch, after the two lines that say what
+        the app reads and sends. It is no key of the config — it lives in
+        Windows' Run key through helpers.core.autostart — so it is no row of
+        self.rows either; from source the switch is disabled and says why."""
+        available = self._autostart.available
+        control = Toggle(self._autostart.on(), on_change=self._autostart_chosen)
+        if not available:
+            control.enabled = False  # from source there is no exe to start
+        error = Label("", color=T.red, size=T.size_small)
+        error.visible = False
+        note = Note("")
+        widget = Column(Row(FixedLabel(AUTOSTART_LABEL, LABEL_W), control, note, gap=10, align="center"),
+                        Label(AUTOSTART_HELP if available else AUTOSTART_SOURCE_HELP,
+                              color=T.dim, size=T.size_small),
+                        error, gap=2)
+        self.autostart_row = SettingRow("autostart", control, error, note, widget)
+        return widget
 
     def _paste_row(self):
         """PASTE CONNECTION and COPY CONNECTION, their shared note, help line
@@ -380,6 +412,32 @@ class SettingsPage:
             error.set_text("")
             error.set_visible(False)
 
+    # -- the Start with Windows switch -------------------------------------------------------
+
+    def _autostart_chosen(self, on):
+        """The switch flipped: Windows decides what starts with it, and
+        nothing of this goes to config.json."""
+        try:
+            self._autostart.set(on)
+        except OSError:
+            row = self.autostart_row
+            row.control.set_value(not on)  # back to the state Windows kept
+            error = row.error
+            error.set_text(f"Not saved: {AUTOSTART_REFUSED}")
+            error.set_visible(True)
+            row.note.hide()  # no earlier note beside the refusal to contradict it
+            if self._last_note is row.note:
+                self._last_note = None
+        else:
+            self._hide_autostart_error()
+            self._show_note(self.autostart_row.note)
+
+    def _hide_autostart_error(self):
+        error = self.autostart_row.error
+        if error.visible or error.text:
+            error.set_text("")
+            error.set_visible(False)
+
     # -- the environment choices ---------------------------------------------------------------
 
     def _installs(self):
@@ -430,6 +488,12 @@ class SettingsPage:
                     continue
                 self._settings[setting.key] = setting
                 self._show_value(row, setting)
+        # The Start with Windows switch lives in Windows' Run key, not in the
+        # config, so the loop above never reaches it: read Windows again, so a
+        # change made outside the app (Windows' own Startup page) shows when
+        # SETTINGS is shown. set_value never fires on_change, so nothing is
+        # written back to Windows.
+        self.autostart_row.control.set_value(self._autostart.on())
 
     def _show_value(self, row, setting):
         control = row.control
