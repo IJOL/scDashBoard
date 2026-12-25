@@ -2,6 +2,20 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-25 — Two tasks: start with Windows (293) and the config renewal (294)
+
+Moved from `review-inbox.md` (gitignored) when taken. Two features of the
+design approved on 2026-12-19 that were never built. NOT merged: the branch
+`startup` stays where it is (no merge into main, no push) — the user has not
+seen these pieces yet. Work from `startup-tests` (the reviewer's failing
+checks `tests/test_autostart.py` and `tests/test_config_renewal.py`, never
+edited; they are the floor — own checks in `tests/agent_startup.py`). Only
+`review-inbox.md` is touched in the main checkout; `revision.md` is edited
+here. One commit per item.
+
+- [ ] **293. (task)** A switch in SETTINGS > APPLICATION that starts scDashBoard with Windows. New `src/helpers/core/autostart.py`: `Autostart(exe, registry=winreg)` with `available`, `on() -> bool` (never raises), `set(on)` (raises OSError when Windows refuses); `this_app() -> Autostart`. The value `scDashBoard` under `HKCU\...\Run`, the exe path in double quotes. `SettingsPage(..., autostart=None)` (default `this_app()`), `page.autostart_row` (a SettingRow not in `page.rows`), after the two lines that say what the app reads and sends; label `Start with Windows`, help `With your Windows session, in the tray next to the clock.` (or, from source with the switch disabled, `Only the packaged exe can start with Windows.`); a refusal puts the switch back and shows `Not saved: Windows did not allow it.`; `refresh()` reads Windows again. README: a Controls row. GUIDE: a sentence where it speaks of the tray. No test may open the real registry.
+- [ ] **294. (task)** Bring `config.json` up to date when the version changes. `ConfigManager.renew(version) -> list[str]` in `src/helpers/core/config_utils.py`: when `config_version` is another one or missing, drop what the template no longer has, keep every other value, stamp the version, save once, return the dropped keys (dotted); log each by name with `log.info`, never its value. Same version: do nothing, write nothing. Kept whole: `shared_cache`, lists, anything whose template value is `null`. Also dropped: a value where the template has a group, and a group where it has a value (not null). A config.json that exists but cannot be read is never written. Everything under the manager's lock, and the running values follow at once. `src/gui.py` calls `config.renew(VERSION)` right after `ConfigManager.get_instance()`. GUIDE: a sentence where it speaks of `config.json`.
+
 ## 2026-12-20 — Plan 4, the scDashBoard main window: Task 1 (item 291)
 
 Moved from `review-inbox.md` (gitignored) when taken. A new plan starts: the
