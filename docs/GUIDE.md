@@ -213,32 +213,30 @@ the new UI later.
 
 ### Actions
 
-The ACTIONS tab shows the actions the game itself offers. The list comes
-from the game's own action API (`ListTriggerableActions`), asked when
-telemetry connects and on REFRESH, never from anything the app keeps: the
-actions show as words (`v_toggle_landing_system` → `Toggle landing system`)
-in the game's categories, which open and close, with a search that finds
-the game's own name too, and the favourites the player marks pinned on
-top.
+The ACTIONS tab shows the actions the game itself offers. The app keeps no
+list of its own: it asks the game (`ListTriggerableActions`) when telemetry
+connects and on REFRESH. The actions show as words
+(`v_toggle_landing_system` → `Toggle landing system`) in the game's
+categories, which open and close. The search finds the game's own name too,
+and the star of an action pins it on top, in FAVOURITES.
 
-**PRESS** sends the action once. **HOLD**, for the actions the game lets a
-client hold, holds it for the length chosen beside it (0.5, 1, 2, 5 or
-10 s, 1 s to begin with, remembered per action). The game's answer to the
-action shows beside it for a moment and in LAST SENT, the last four: sent,
-blocked by the game, too soon, not available now, not allowed, cannot be
-held or failed. When there are no actions the tab says what is missing:
-telemetry not connected, a capture playing, or the game giving none (the
-app switches them on in `USER.cfg`, and they work from the next game
+**PRESS** sends the action once. **HOLD**, on the actions the game says can
+be held, holds it for the length chosen beside it (0.5, 1, 2, 5 or 10 s;
+1 s to begin with, remembered for each action). The game's answer shows
+beside the action for a few seconds, and the last four stay in LAST SENT:
+sent, blocked by the game, too soon, not available now, not allowed, cannot
+be held or failed. With no actions to show, the tab says what is missing:
+telemetry is not connected, a capture is playing, or the game gave none
+(the app switches them on in `USER.cfg`, and they work from the next game
 start).
 
-The SDK's Developer Terms, §4: "The player controls each action… Send only
-documented commands that the player deliberately initiates", and no
-automation nor macros. So only a click on PRESS or HOLD sends anything,
-once, and nothing repeats it: telemetry, a refresh, the group or a timer
-never do. Those two buttons take the mouse only, no keyboard, and the
-keyboard belongs to the game: a key held down repeats, and Enter on a
-focused button would send the action again and again. An action is one
-click each, never a key held by the app.
+The SDK's Developer Terms (§4) say: "The player controls each action", "Send
+only documented commands that the player deliberately initiates", and no
+automation or macros. So an action goes out only when the player clicks
+PRESS or HOLD, once for each click: telemetry, a refresh, the group and the
+app's timers never send one, and a call that fails is not sent again. Those
+two buttons answer to the mouse only: a held Enter repeats itself, and on a
+focused button it would send the action again and again.
 
 ## Developing without the game
 

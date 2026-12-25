@@ -68,12 +68,14 @@ The tracked contract with every objective and its done mark, plus kills,
 lost ships, hangar requests and contract notices read from `Game.log`.
 
 </td>
+</tr>
+<tr>
 <td valign="top">
 
 **The game's own actions**<br>
-The actions the game itself offers, grouped by category, with a search and
-favourites on top. PRESS sends one, HOLD holds the ones that can be held:
-one click sends one action, nothing fires by itself.
+Every action the game offers, by category, with a search and your
+favourites on top. PRESS sends one and HOLD holds it, and the game's answer
+shows beside it. One click, one action: nothing fires by itself.
 
 </td>
 <td valign="top">
@@ -124,6 +126,16 @@ the overlay and the window show it, marked `REPLAY`.
 <td width="50%" align="center" valign="top">
 <img src="docs/images/window-status.png" alt="The STATUS tab: power switches, the tracked mission with its objectives, the latest events and the group table"><br>
 <sub><b>STATUS</b>: every part's live state, the mission, the events and the group.</sub>
+</td>
+<td width="50%" align="center" valign="top">
+<img src="docs/images/window-groups.png" alt="The GROUPS tab: the group you are in, every other group with its pilots, and a new one"><br>
+<sub><b>GROUPS</b>: yours, everybody else's and a new one, public or private.</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" align="center" valign="top">
+<img src="docs/images/window-actions.png" alt="The ACTIONS tab: favourites, the game's actions by category with PRESS and HOLD, and the last ones sent"><br>
+<sub><b>ACTIONS</b>: what the game lets you do, and what it answered.</sub>
 </td>
 <td width="50%" align="center" valign="top">
 <img src="docs/images/window-settings.png" alt="The SETTINGS tab: the game installs per channel and the overlay options"><br>
