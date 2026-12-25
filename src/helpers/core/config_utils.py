@@ -4,8 +4,8 @@ src/config.json holds local values and is gitignored; anything missing from
 it falls back to src/config.json.template, so new settings need no migration.
 Keys are dotted paths: ``config.get("telemetry.target")``. config.json only
 ever holds the local overrides (never the template's values, which would
-freeze the defaults) and is written by :meth:`ConfigManager.set` and by
-:meth:`ConfigManager.apply_shared`.
+freeze the defaults) and is written by :meth:`ConfigManager.set`, by
+:meth:`ConfigManager.renew` and by :meth:`ConfigManager.apply_shared`.
 
 On top of both sits the shared (group) layer from Supabase
 (helpers.core.shared_config): for SHARED_KEYS it wins over local values.
@@ -24,6 +24,7 @@ from .shared_config import SHARED_KEYS, shared_defaults, validate_shared
 log = logging.getLogger(__name__)
 
 SHARED_CACHE_KEY = "shared_cache"
+CONFIG_VERSION_KEY = "config_version"
 
 # From source both live in src/; in the exe the template comes from the
 # bundle and config.json sits next to the exe (helpers.core.paths).
@@ -39,6 +40,53 @@ def _deep_merge(base: dict, override: dict) -> dict:
         else:
             out[key] = value
     return out
+
+
+# The keys config.json holds that the template never lists: the version
+# stamp renewal writes and the shared (group) cache. Renewal keeps them.
+_RENEW_KEEP = (CONFIG_VERSION_KEY, SHARED_CACHE_KEY)
+
+
+def _renew_prune(node: dict, template, prefix: str) -> tuple[dict, list[str]]:
+    """Prune one level of the local values against the template.
+
+    Returns what stays (a new dict) and the dropped dotted keys. A key the
+    template no longer has goes — with every leaf below it, since nothing
+    reads those keys — and a value where the template has a group, or a
+    group where it has a value (not None), goes too: nothing could read
+    them. What stays: the keys in ``_RENEW_KEEP``, the local value of a
+    template key whose value is None (the group, its owner tokens, the
+    window, the hold lengths), and every other value.
+    """
+    kept: dict = {}
+    dropped: list[str] = []
+    for key, value in node.items():
+        path = f"{prefix}.{key}" if prefix else key
+        if key in _RENEW_KEEP:
+            kept[key] = value
+            continue
+        if not isinstance(template, dict) or key not in template:
+            if isinstance(value, dict) and value:
+                sub, sub_dropped = _renew_prune(value, {}, path)
+                if sub:
+                    kept[key] = sub
+                dropped.extend(sub_dropped)
+            else:
+                dropped.append(path)
+            continue
+        expected = template[key]
+        if expected is None:
+            kept[key] = value
+        elif isinstance(expected, dict) != isinstance(value, dict):
+            dropped.append(path)
+        elif isinstance(value, dict):
+            sub, sub_dropped = _renew_prune(value, expected, path)
+            if sub:
+                kept[key] = sub
+            dropped.extend(sub_dropped)
+        else:
+            kept[key] = value
+    return kept, dropped
 
 
 class ConfigManager:
@@ -107,6 +155,36 @@ class ConfigManager:
     def save(self):
         with self._lock:
             self._write_locked()
+
+    def renew(self, version: str) -> list[str]:
+        """Bring config.json up to date with `version` (the 2026-12-19 design).
+
+        When the stamped version is another one or missing: drop the keys the
+        template no longer has, keep every other value, stamp the version and
+        save once. The dropped dotted keys come back, each logged by name —
+        never its value, some keys hold secrets. The same version changes
+        nothing and writes nothing. A config.json that exists but cannot be
+        read is never written: somebody may still save it. Everything runs
+        under the manager's lock, and the running values follow at once.
+        """
+        with self._lock:
+            try:
+                if CONFIG_PATH.exists():
+                    on_disk = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+                    if not isinstance(on_disk, dict):
+                        return []
+            except (OSError, ValueError):
+                return []
+            if self._local.get(CONFIG_VERSION_KEY) == version:
+                return []
+            kept, dropped = _renew_prune(self._local, self._template, "")
+            self._local = kept
+            self._local[CONFIG_VERSION_KEY] = version
+            self._config = _deep_merge(self._template, self._local)
+            self._write_locked()
+            for key in dropped:
+                log.info("config renewal dropped obsolete key %s", key)
+            return dropped
 
     def apply_shared(self, values: dict, cache: bool = True):
         """Replace the shared (group) layer; optionally cache it in config.json."""

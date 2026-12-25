@@ -276,6 +276,10 @@ def main():
     bus = MessageBus()
     bus.start()
     config = ConfigManager.get_instance()
+    # Config renewal (2026-12-19 design): bring config.json up to date with
+    # this version — the keys the template no longer has are dropped, logged
+    # by name — before any part uses the config.
+    config.renew(VERSION)
 
     service = TelemetryService(bus, config)
     # Recording and playing captures in the app (2026-12-19, user).

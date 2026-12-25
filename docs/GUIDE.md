@@ -142,7 +142,10 @@ with wxhud, with four tabs:
   choices, install folders, the Supabase key (masked) and numbers, the rare
   ones under ADVANCED, the group's shared values shown locked. A change is
   saved at once and applied live, and a value that cannot be used is refused
-  with the reason: config.json is never edited by hand.
+  with the reason: config.json is never edited by hand. When the version
+  changes, the app renews config.json at the start: the keys the template no
+  longer has are dropped — each logged by name, never with its value — and
+  every other one is kept.
 - **CAPTURES** — record, the captures folder (play, rename, delete) and the
   player bar; see "Recording and playing in the app".
 
