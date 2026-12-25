@@ -61,16 +61,15 @@ alarms.
 **Your group, in real time**<br>
 Create groups at will, public or private with a password, and switch
 between them; no account, no login, just the two lines the group's owner
-posts on Discord. And talk: the last messages show on the overlay, under the
-pilots, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Home</kbd> opens a line there to
-answer without leaving the game, and the whole conversation is in the window.
+posts on Discord.
 
 </td>
 <td valign="top">
 
-**Missions and events**<br>
-The tracked contract with every objective and its done mark, plus kills,
-lost ships, hangar requests and contract notices read from `Game.log`.
+**Talk without leaving the game**<br>
+The last messages show on the overlay, under the pilots,
+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Home</kbd> opens a line there to answer,
+and the whole conversation is in the window.
 
 </td>
 </tr>
@@ -80,8 +79,24 @@ lost ships, hangar requests and contract notices read from `Game.log`.
 **The game's own actions**<br>
 Every action the game offers, by category, with a search and your
 favourites on top. PRESS sends one and HOLD holds it, and the game's answer
-shows beside it. One click, one action: nothing fires by itself, and self
-destruct or eject ask first.
+shows beside it. One click, one action, and self destruct or eject ask first.
+
+</td>
+<td valign="top">
+
+**One press, everybody's game**<br>
+In a group made for orders, whoever created it presses once and the game of
+everybody who follows does it at the same moment, or one after another:
+salutes in time, and lights that blink or run along a formation.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**Missions and events**<br>
+The tracked contract with every objective and its done mark, plus kills,
+lost ships, hangar requests and contract notices read from `Game.log`.
 
 </td>
 <td valign="top">
@@ -211,6 +226,8 @@ use. Do not share it, nor a `USER.cfg` that has it.
 | Write to your group from the game | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Home</kbd>, or `CHAT` on the overlay held with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>: write, Enter sends, Esc closes. SETTINGS › OVERLAY › Chat key changes the key |
 | Write to your group from the window | GROUPS › CHAT: write and press Enter |
 | Send a game action | ACTIONS: PRESS sends it once; HOLD holds the ones that can be held |
+| Direct your group | Create it with the ORDERS switch on (GROUPS › NEW GROUP); then ACTIONS has EVERYBODY, ONE BY ONE and the rhythms of the lights |
+| Stop or follow the orders of your group | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>End</kbd>, or the button in GROUPS › YOUR GROUP. SETTINGS › OVERLAY › Orders key changes the key |
 | Start it with Windows | SETTINGS › APPLICATION › Start with Windows (the packaged exe only) |
 | Show the window | Click the tray icon |
 | Quit | Tray icon menu › Quit |
@@ -231,16 +248,19 @@ flowchart LR
   schemas of the Star Citizen SDK (`proto/`).
 - **`Game.log`** adds what telemetry does not cover: kills, lost ships,
   hangar requests and the mission's objective list.
-- **Each group** rides on its own Supabase Realtime channel: about once a
-  second each pilot broadcasts handle, ship, shields, hull, health, status,
+- **Each group** rides on its own Supabase Realtime channel: when something
+  changes, once a second at most, each pilot broadcasts handle, ship, shields, hull, health, status,
   mission, location, shard and tags, and what the PVP mode shows of them:
   flight mode, speed, boost, countermeasures and alarms, or without a ship of
   their own the air, EVA and seat. What you write in the chat goes the same way
   and is stored nowhere. Nothing a peer sends is trusted: texts are cut to one
   line, numbers clamped, malformed messages dropped. The groups themselves live
-  in the project's database behind six functions; a private group's password is
+  in the project's database behind eight functions; a private group's password is
   kept only as a bcrypt hash, and its channel is handed out only after the right
   password.
+- **The orders** of whoever directs a group are signed with a key that never
+  leaves their PC, and say a moment by the server's clock, so that every game
+  does it at once.
 - **The overlay** draws with GDI+ straight into a per-pixel-alpha window and
   redraws only when something it shows has changed. It was the cheapest of
   ten setups measured: about 3 % of one CPU core in combat and no GPU of its
@@ -249,10 +269,10 @@ flowchart LR
 ### Fair play
 
 scDashBoard reads the telemetry the game offers and the log the game writes;
-all it changes there are the lines above, which switch that telemetry on. It
-never automates gameplay: on the ACTIONS tab nothing is sent to the game
-without a click. Your state goes to your group only while the group switch
-is on.
+all it changes there are the lines above, which switch that telemetry on.
+Nothing is sent to the game without a click: yours on the ACTIONS tab or, only
+while you choose to follow them, one of whoever directs your group. Your state
+goes to your group only while the group switch is on.
 
 ## Run from source
 
@@ -311,6 +331,7 @@ GDI+ through `ctypes` ·
 - [x] Group chat: on the overlay, and whole in the window
 - [x] Answer in the chat from the game, with a key
 - [x] ACTIONS tab: game actions you trigger yourself, one deliberate press each
+- [x] Groups for orders: one press, done in everybody's game at the same moment
 - [ ] Voice commands
 - [ ] The rest of SCLogAnalyzer's tools
 

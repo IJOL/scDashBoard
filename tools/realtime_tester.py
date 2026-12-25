@@ -18,6 +18,7 @@ usage:
     python tools\realtime_tester.py --pilots 5 --shards different
     python tools\realtime_tester.py --malformed             also send broken broadcasts
     python tools\realtime_tester.py --talk                  the pilots also talk in the chat
+    python tools\realtime_tester.py --group "Night Ops"     the pilots join your group, and follow its orders
 
 With --pilots 5 the five profiles each show one case the overlay's PVP mode
 draws: a ship under fire, a ship in NAV on the move, somebody on foot without
@@ -27,19 +28,30 @@ mode that says nothing of combat.
 With --talk each pilot says something every 30 seconds. What the app's player
 says is always printed, whole.
 
+With --group the pilots join a private group made for orders, with its password
+(--password, or it is asked for), and follow whoever directs it, each with the
+app's own desk of the orders and a made-up game: for each order they say what they
+pressed and how far from its moment. Any other group is refused, Everyone too.
+Create it in the app's GROUPS with the ORDERS switch on, and give the orders from
+ACTIONS; the app must not be on a test channel.
+
 URL, key, event and rates come from the app's own configuration and the
-group's shared settings, so the pilots talk exactly like the app; the
-tester never writes the configuration. The group's channel is refused:
-nobody else must see test pilots. Ctrl+C stops it with a summary.
+group's shared settings, so the pilots talk exactly like the app, no more often
+than it (helpers.realtime.pace); the tester never writes the configuration. The
+shared channel is refused: nobody else must see test pilots. Ctrl+C stops it with
+a summary.
 """
 
 import argparse
 import asyncio
 import datetime
+import getpass
 import json
 import math
 import sys
 import time
+import types
+import uuid
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1] / "src"
@@ -54,6 +66,8 @@ STEP_S = 6.0                             # a pilot changes status every few seco
 PHASE_S = 7.0                            # pilots are out of step with each other
 PILOT_PREFIX = "TestPilot_"
 TALK_EVERY_S = 30                        # more than MAX_PILOTS: each has a second of its own
+BEAT_S = 10.0                            # in a group each pilot says that it is still there
+LOOK_S = 0.1                             # how often the tester looks at what there is to send
 
 
 # --- what the pilots send -------------------------------------------------------
@@ -238,6 +252,163 @@ def envelope(handle: str, event_data: dict) -> dict:
     return {"username": handle, "timestamp": datetime.datetime.now().isoformat(), "event_data": event_data}
 
 
+# --- following the orders of a group ---------------------------------------------
+
+def find_group(groups, name: str):
+    """The group of that name, whatever the letter case, or None."""
+    wanted = (name or "").strip().casefold()
+    return next((group for group in groups if group.name.casefold() == wanted), None)
+
+
+def refuse_group(group, name: str) -> str:
+    """Why the pilots must not join it, or "" when it is a private one made for orders."""
+    if group is None:
+        return f"there is no group called {name!r}"
+    if group.permanent:
+        return "Everyone is for everybody: the test pilots would show up for all of them"
+    if not group.private:
+        return f"{group.name!r} is a public group: the test pilots would show up for whoever joins it"
+    if not group.orders:
+        return f"{group.name!r} takes no orders: create one in GROUPS with the ORDERS switch on"
+    return ""
+
+
+class _Bus:
+    """The app's bus, as far as the desk of the orders needs it: whoever listens is told at once."""
+
+    def __init__(self):
+        self._listeners = {}
+
+    def subscribe(self, channel, callback):
+        subscription = object()
+        self._listeners[subscription] = (channel, callback)
+        return subscription
+
+    def unsubscribe(self, subscription):
+        self._listeners.pop(subscription, None)
+
+    def publish(self, channel, content):
+        for wanted, callback in list(self._listeners.values()):
+            if wanted == channel:
+                callback(types.SimpleNamespace(content=content))
+
+
+class _NoKeys:
+    """The player's own keys stop nobody here."""
+
+    def keys(self):
+        return False, False
+
+    def key(self, _vk):
+        return False
+
+
+class Follower:
+    """One pilot that follows the orders of a group: the app's own desk (helpers.services.
+    orders_desk), with a made-up game that writes down when it was asked for each thing."""
+
+    captures = types.SimpleNamespace(playing=False)  # what the desk asks of the app's services
+
+    def __init__(self, handle, member, group, orders_key, api, in_ship=True, clock=None, threads=True):
+        from helpers.core.channels import FRAME_CHANNEL
+        from helpers.realtime.clock import ServerClock
+        from helpers.services.orders_desk import OrdersDesk
+
+        self.handle, self._in_ship = handle, in_ship
+        self._orders = {}  # order id -> [title, number, its moments, how far from them each press was, when it is over]
+        bus = _Bus()
+        self.desk = OrdersDesk(bus, {"realtime.member_id": member, "overlay.orders_key": "off"}, self, api_factory=lambda _config: api,
+                               keys=_NoKeys(), clock=clock or ServerClock, threads=threads)
+        self.desk.accept(group.id)
+        self.desk.entered(group.id, group.name, orders_key)
+        bus.publish(FRAME_CHANNEL, {"game": {"state": "GAME_STATE_IN_GAME"}, "actor": {"state": {"player_name": handle}},
+                                    **({"vehicle": {"state": {"class_name": "AEGS_Gladius"}}} if in_ship else {})})
+
+    def hear(self, event_data):
+        """A broadcast of kind `order`: the desk says whether it is good, and this keeps its moments."""
+        from helpers.realtime.orders import Order, moments
+        from helpers.services.orders_desk import title
+
+        before = self.desk.state.order_id
+        self.desk.hear(event_data)
+        state = self.desk.state
+        if state.order_id == before:
+            return
+        order = Order(**{**json.loads(event_data["body"]), "line": tuple(json.loads(event_data["body"])["line"])})
+        self._orders[order.id] = [title(order), state.place, moments(order, state.place, self._in_ship), [], state.ends_ms]
+
+    def trigger_action(self, name, hold_ms=None):
+        """The made-up game, asked by the desk's thread."""
+        now = self.desk.state.now()
+        away = [(abs(now - at), now - at, late) for _title, _number, plan, late, _ends in self._orders.values()
+                for at, action, _hold in plan if action == name]
+        if away:
+            _distance, difference, late = min(away, key=lambda one: one[0])
+            late.append(difference)
+        return "OK", ""
+
+    def report(self) -> list:
+        """A line for each order that is over since the last time."""
+        lines = []
+        for order_id, (what, number, _plan, late, ends) in list(self._orders.items()):
+            if self.desk.state.now() < ends + 300:
+                continue
+            del self._orders[order_id]
+            who = f"{self.handle} (number {number + 1}): {what}"
+            if not late:
+                lines.append(f"{who}, nothing to press")
+            elif len(late) == 1:
+                lines.append(f"{who}, {late[0]:.0f} ms from its moment")
+            else:
+                lines.append(f"{who}, {len(late)} presses, {max(late, key=abs):.0f} ms from their moment at most")
+        return lines
+
+    def told(self) -> dict:
+        return self.desk.told()
+
+    def close(self):
+        self.desk.close()
+
+
+class Joined:
+    """The pilots in a group of the app's: each joins it with the password, says that it is
+    still there every BEAT_S, follows its orders, and leaves it at the end. `new_api()` is a
+    client of the groups' server: each pilot asks for its time on its own."""
+
+    def __init__(self, new_api, group, password, handles, in_ship):
+        self._api = api = new_api()
+        self.group = group
+        self.members = {handle: uuid.uuid4().hex for handle in handles}
+        self.followers, self._beat = {}, time.monotonic()
+        try:
+            for handle, member in self.members.items():
+                self.channel = api.join(group.id, password, member, handle)
+            key = api.orders_key(group.id)
+            for handle, member in self.members.items():
+                self.followers[handle] = Follower(handle, member, group, key, new_api(), in_ship[handle])
+        except BaseException:
+            self.leave()
+            raise
+
+    def beat(self) -> bool:
+        """Still there; False when the group is gone."""
+        if time.monotonic() - self._beat < BEAT_S:
+            return True
+        self._beat = time.monotonic()
+        return all([self._api.heartbeat(self.group.id, member, handle) is not False for handle, member in self.members.items()])
+
+    def leave(self):
+        from helpers.realtime.groups import GroupsError
+
+        for follower in self.followers.values():
+            follower.close()
+        for member in self.members.values():
+            try:
+                self._api.leave(self.group.id, member)
+            except GroupsError as exc:
+                print(f"warning: could not leave the group: {exc}", flush=True)
+
+
 # --- what the tester reads -------------------------------------------------------
 
 def refuse_channel(channel: str, group_channel: str) -> str:
@@ -263,6 +434,13 @@ def parse_broadcast(payload):
     return {"sender": sender, "type": event_data.get("type"), "status": event_data.get("status"),
             "location": event_data.get("location"), "shard": event_data.get("shard"),
             "hull": event_data.get("hull"), "combat": event_data.get("combat"), "text": event_data.get("text")}
+
+
+def order_in(payload):
+    """The order that a broadcast brings, as the desk hears it, or None."""
+    data = payload.get("payload") or payload if isinstance(payload, dict) else None
+    event_data = data.get("event_data") if isinstance(data, dict) else None
+    return event_data if isinstance(event_data, dict) and event_data.get("type") == "order" else None
 
 
 def printed(heard: dict) -> str:
@@ -324,13 +502,28 @@ async def _subscribe(channel, timeout: float = 15.0):
 async def run(args, settings, stats):
     from supabase import AsyncClientOptions, create_async_client
 
-    handles = [handle for handle, _ in pilot_states(args.pilots, 0.0)]
+    from helpers.realtime.pace import Pace
+
+    first = pilot_states(args.pilots, 0.0)
+    handles = [handle for handle, _ in first]
+    joined, channel_name, shown_as = None, args.channel, repr(args.channel)
+    if args.group:
+        joined = await asyncio.to_thread(Joined, settings["new_api"], settings["group"], settings["password"], handles,
+                                         {handle: bool(state["cls"]) for handle, state in first})
+        channel_name, shown_as = joined.channel, repr(settings["group"].name)  # the channel is as secret as the password
+    paces = {handle: Pace(settings["interval"]) for handle in handles}
     app_shard = {"value": ""}
     last_printed = {}
 
     def on_broadcast(payload):
         # Never let a message end the tester's own receive loop.
         try:
+            order = order_in(payload)
+            if order is not None:
+                stats["orders"] += 1
+                for follower in joined.followers.values() if joined is not None else ():
+                    follower.hear(order)
+                return
             heard = parse_broadcast(payload)
             if heard is None:
                 stats["odd"] += 1
@@ -360,6 +553,8 @@ async def run(args, settings, stats):
             stats["online"] = online
             others = sorted(key for key in online if not key.startswith(PILOT_PREFIX))
             print(f"presence: {len(online)} online; besides the pilots: {others or 'nobody yet'}", flush=True)
+            for pace in paces.values():
+                pace.hurry(time.monotonic())
 
     clients = []
     try:
@@ -368,14 +563,14 @@ async def run(args, settings, stats):
                                                options=AsyncClientOptions(schema="public"))
             await client.realtime.connect()
             channel = client.realtime.channel(
-                args.channel, {"config": {"presence": {"key": handle}, "broadcast": {"self": False}}})
+                channel_name, {"config": {"presence": {"key": handle}, "broadcast": {"self": False}}})
             clients.append((handle, client, channel))
             if index == 0:
                 channel.on_broadcast(event=settings["event"], callback=on_broadcast)
                 channel.on_presence_sync(lambda channel=channel: on_presence(channel))
             await _subscribe(channel)
             await channel.track({"handle": handle, "status": "online"})
-            print(f"joined {args.channel!r} as {handle}", flush=True)
+            print(f"joined {shown_as} as {handle}", flush=True)
 
         start = time.monotonic()
         last_ping = last_malformed = -1e9
@@ -384,8 +579,18 @@ async def run(args, settings, stats):
             t = time.monotonic() - start
             states = dict(pilot_states(args.pilots, t, args.shards, app_shard["value"]))
             for handle, _client, channel in clients:
-                await channel.send_broadcast(settings["event"], envelope(handle, states[handle]))
-                stats["sent"] += 1
+                state = {**states[handle], **(joined.followers[handle].told() if joined is not None else {})}
+                if paces[handle].due(state, max(args.pilots, len(stats["online"])), time.monotonic()):
+                    paces[handle].sent(state, time.monotonic())
+                    await channel.send_broadcast(settings["event"], envelope(handle, state))
+                    stats["sent"] += 1
+            if joined is not None:
+                for follower in joined.followers.values():
+                    for line in follower.report():
+                        print(line, flush=True)
+                if not await asyncio.to_thread(joined.beat):
+                    print("the group is gone", flush=True)
+                    break
             if t - last_ping >= settings["heartbeat"]:
                 last_ping = t
                 for handle, _client, channel in clients:
@@ -405,8 +610,10 @@ async def run(args, settings, stats):
                     await clients[0][2].send_broadcast(settings["event"], bad)
                 stats["malformed"] += 3
                 print("-> sent 3 malformed broadcasts; the app must drop them and keep receiving", flush=True)
-            await asyncio.sleep(settings["interval"])
+            await asyncio.sleep(LOOK_S)
     finally:
+        if joined is not None:
+            await asyncio.to_thread(joined.leave)
         for _handle, client, channel in clients:
             try:
                 await channel.unsubscribe()
@@ -428,6 +635,8 @@ def main():
     parser.add_argument("--seconds", type=float, default=0.0, help="stop after N seconds (default: Ctrl+C)")
     parser.add_argument("--malformed", action="store_true", help="every 10 s also send 3 broken broadcasts")
     parser.add_argument("--talk", action="store_true", help="the pilots also talk in the group's chat, each every 30 s")
+    parser.add_argument("--group", help="join this private group made for orders, and follow who directs it")
+    parser.add_argument("--password", help="of that group; without it, it is asked for")
     parser.add_argument("--print-every", type=float, default=5.0,
                         help="print what each other client sends at most every N seconds (default 5)")
     args = parser.parse_args()
@@ -439,21 +648,44 @@ def main():
         print("error: realtime is not configured: set realtime.supabase_url and realtime.supabase_key "
               "(tools/supabase_setup.py prints them)", file=sys.stderr)
         sys.exit(1)
-    reason = refuse_channel(args.channel, settings["group_channel"])
-    if reason:
-        print(f"error: {reason}; pick another --channel", file=sys.stderr)
-        sys.exit(1)
-    print(f"{args.pilots} pilot(s) on {args.channel!r}, shards {args.shards}. Start the app with:\n"
-          f"    .venv\\Scripts\\python.exe src\\gui.py --realtime-channel {args.channel}", flush=True)
+    if args.group:
+        from helpers.realtime.groups import GroupsApi, GroupsError
 
-    stats = {"sent": 0, "received": 0, "odd": 0, "malformed": 0, "senders": {}, "online": set()}
+        settings["new_api"] = lambda: GroupsApi(settings["url"], settings["key"])
+        try:
+            settings["group"] = find_group(settings["new_api"]().list(), args.group)
+        except GroupsError as exc:
+            print(f"error: the groups could not be read: {exc}", file=sys.stderr)
+            sys.exit(1)
+        reason = refuse_group(settings["group"], args.group)
+        if reason:
+            print(f"error: {reason}", file=sys.stderr)
+            sys.exit(1)
+        settings["password"] = args.password or getpass.getpass("password of the group: ")
+        print(f"{args.pilots} pilot(s) in {settings['group'].name!r}, that follow its orders. Give them from the app's ACTIONS.", flush=True)
+    else:
+        reason = refuse_channel(args.channel, settings["group_channel"])
+        if reason:
+            print(f"error: {reason}; pick another --channel", file=sys.stderr)
+            sys.exit(1)
+        print(f"{args.pilots} pilot(s) on {args.channel!r}, shards {args.shards}. Start the app with:\n"
+              f"    .venv\\Scripts\\python.exe src\\gui.py --realtime-channel {args.channel}", flush=True)
+
+    stats = {"sent": 0, "received": 0, "odd": 0, "malformed": 0, "orders": 0, "senders": {}, "online": set()}
     try:
         asyncio.run(run(args, settings, stats))
     except KeyboardInterrupt:
         pass
+    except Exception as exc:
+        from helpers.realtime.groups import GroupsError
+
+        if not isinstance(exc, GroupsError):
+            raise
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(1)
     print(f"\nsent {stats['sent']} player states and {stats['malformed']} malformed broadcasts; "
           f"received {stats['received']} broadcasts from {dict(stats['senders']) or 'nobody'}; "
-          f"{stats['odd']} unreadable", flush=True)
+          f"{stats['odd']} unreadable" + (f"; {stats['orders']} orders and numbers" if args.group else ""), flush=True)
 
 
 if __name__ == "__main__":

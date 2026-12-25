@@ -20,7 +20,8 @@ see "The main window" below.
 
 The Supabase realtime layer is built (December 2026), ported from
 SCLogAnalyzer's bridge design in this project's style: one channel with
-broadcast + presence, own player state broadcast at ~1 Hz (handle, shard, ship
+broadcast + presence, own player state broadcast when it changes, once a second at
+most and slower with more pilots (handle, shard, ship
 class, shield faces, hull, health, status, current mission, location, CrimeStat,
 armistice, game mode and what the PVP mode shows, see "PVE and PVP" below),
 heartbeat and peer-silence reconnect, all network work on its own thread so the
@@ -84,6 +85,9 @@ values change). Top to bottom:
   `LOADING` in grey, without bars, for one at the main menu or loading), mission,
   location, `ARM` and `CS n` tags, and shard, in amber when it differs from the
   player's own (compared only in game);
+- in a group made for orders, one line about them: whose you follow and which
+  number you have, the one that is coming, and the keys that stop them (see
+  "Orders" below);
 - the group's last three messages, each for 15 s: who, in cyan, or in amber for
   yours, and the words, cut at the end of the line (see "Chat" below);
 - the latest Game.log event.
@@ -100,7 +104,8 @@ older version still sends it. Nothing turns red or blinks there;
 
 At 1×, with Windows at 100 %, the panel is 840 px wide and up to 307 px tall
 (eight participants, the first ones of a larger group, and an event line), up to
-61 px more while messages show and 30 more while you write. Own data comes from telemetry,
+61 px more while messages show, 30 more while you write and 21 in a group made
+for orders. Own data comes from telemetry,
 participants from the realtime layer, events from the Game.log analyzer. The
 overlay ran against the live game on 2026-12-19; the location, shard and combat
 tags are checked against the PTU capture so far.
@@ -260,8 +265,8 @@ with a password, and everyone sees every group. The GROUPS tab shows:
 - **ALL GROUPS** — every other group with JOIN, and a password field beside
   a private one;
 - **NEW GROUP** — a name (1 to 32 characters, unique whatever the case),
-  PUBLIC or PRIVATE, a password for a private one (at least 6 characters),
-  CREATE.
+  PUBLIC or PRIVATE, a password for a private one (at least 6 characters), a
+  switch that makes it a group for orders (see "Orders" below), CREATE.
 
 You are in one group at a time and switch freely: JOIN and CREATE switch the
 group on (a running group restarts once, into the new channel). The overlay and
@@ -271,19 +276,17 @@ meeting everyone who stays there. The app joins with the game closed too, under
 the *Name in the group* of SETTINGS, or as `Unknown` without one; when the game
 says your name, it joins again with it.
 
-What each app sends of itself is its own state — handle, shard, ship, shield
-faces, hull, health, status, mission, location, CrimeStat, armistice, game mode
-and the combat part — and it goes out only when others would see something new
-in it: never quicker than the *Broadcast interval (s)* of SETTINGS, and the
-more pilots there are the slower (about a second up to five, some four with
-ten); the status and a lock go at once, one state still goes every ten seconds
-when nothing has changed, and none goes while the game is closed. When
-somebody joins, every pilot sends one more within three seconds — at a random
-time, so they are seen without speaking all at once. The reason is the bill:
-Supabase counts one message for every state that leaves and one more for every
-app that gets it, so ten pilots at one state a second would be 110 messages a
-second — over the free plan's 100, and its two million a month would last 18
-hours of play with five.
+What your app sends of you is your own state: handle, shard, ship, shield faces,
+hull, health, status, mission, location, CrimeStat, armistice, game mode and what
+the PVP mode shows. It goes out when others would see something new in it, once a
+second at most (*Broadcast interval (s)* in SETTINGS), and slower the more pilots
+there are: every four seconds, more or less, with ten. What cannot wait goes at
+once: the status (under fire, a missile, down) and `LOCK`. With nothing new it
+still goes every ten seconds, and with the game closed it does not go at all. Who
+joins sees everybody within three seconds. The reason is how Supabase counts: one
+message for each state that leaves, and one more for each app that gets it. Ten
+pilots once a second would be 110 messages a second; the free plan has 100, and 2
+million a month, which five pilots would use up in 18 hours of play.
 
 A group lives while somebody is in it: the last one out deletes it at once.
 Quitting the app leaves your group, so the last one to quit deletes it.
@@ -301,16 +304,17 @@ thread. DELETE stays on a group you created even after you switch away from
 it, and a private group's channel is masked as `grp-<private>` in the log.
 
 The groups live in the project's database (`public.groups` and
-`public.group_members`), out of the clients' reach: the app only calls six
+`public.group_members`), out of the clients' reach: the app only calls eight
 functions (`groups_list`, `groups_create`, `groups_join`,
-`groups_heartbeat`, `groups_leave`, `groups_delete`) with the publishable
-key. A private group's password is kept only as a bcrypt hash, and its
+`groups_heartbeat`, `groups_leave`, `groups_delete` and, for the orders,
+`groups_orders_key` and `groups_clock`) with the publishable key. A private group's password is kept only as a bcrypt hash, and its
 realtime channel is a digest of the group's id and its password, which the
 server hands out only after the right password. The project's owner
 installs them once by running `tools\supabase_setup.py` again (it applies
-`supabase/migrations/20261222000000_groups.sql` and
-`20261222100000_groups_join_prunes.sql`); until then the app stays
-on the shared channel and GROUPS says groups are not installed yet.
+what is new in `supabase/migrations`); until then the app stays
+on the shared channel and GROUPS says groups are not installed yet. With a
+project that has the groups and not yet the orders, NEW GROUP has no switch for
+them. Older versions of the app work with the new functions too.
 
 ### Chat
 
@@ -385,16 +389,70 @@ red button and ask first ("Send it to the game? It cannot be undone."). The game
 actions have no way back: the app knows them by name (`NO_WAY_BACK` in
 `src/helpers/core/actions.py`).
 
-The SDK's Developer Terms (§4) say: "The player controls each action", "Send
-only documented commands that the player deliberately initiates", and no
-automation or macros. So an action goes out only when the player clicks
-PRESS or HOLD, once for each click: telemetry, a refresh, the group and the
-app's timers never send one, and a call that fails is not sent again. A
+An action goes out for a click on PRESS or HOLD, once for each click, or for an
+order of whoever directs your group while you follow them (see "Orders" below),
+and for nothing else: telemetry, a refresh and the app's timers never send one,
+and a call that fails is not sent again. A
 double click counts as one, and a button that the list brings under a resting
 pointer, because a group was closed for example, takes no click until the
 pointer moves. Those two buttons answer to the mouse only: a held Enter
 repeats itself, and on a focused button it would send the action again and
 again.
+
+### Orders
+
+A group can be made for orders: what its creator presses in ACTIONS is done, at the
+same moment, in the game of everybody who follows them. It is for formations, and
+for films with your friends: salutes in time, and lights that go along a line of
+ships.
+
+**Making one.** GROUPS › NEW GROUP has a switch for it. It is chosen when the group
+is created and cannot be changed later, and the list marks those groups `ORDERS`.
+Everyone never takes them.
+
+**Following.** JOIN asks first in one of those groups. ACCEPT AND JOIN follows from
+then on, and you press nothing more. Ctrl+Alt+End stops at any moment, from the game
+and with the overlay off too, and follows again; so does the button in GROUPS › YOUR
+GROUP. SETTINGS › OVERLAY › Orders key (`overlay.orders_key`) changes the key. Each
+time the app starts it does not follow until you say so again. A line on the overlay
+says whose orders you follow, your number, the one that is coming and what your game
+answered.
+
+**Directing.** In a group for orders that you created, ACTIONS has one section more:
+
+![ACTIONS for whoever directs a group](images/window-orders.png)
+
+- PRESS and HOLD are for EVERYBODY or for ONLY ME; ALL AT ONCE, or ONE BY ONE, 0.2,
+  0.5 or 1 s apart.
+- **Lights**: BLINK (all on, all off), ODD / EVEN (in turns) and RUN (one light that
+  goes along the line), with a beat of 0.25, 0.5 or 1 s, for 5, 10 or 30 s. They are
+  the lights of the ship, which need its pilot, or on foot the flashlight, which the
+  game can only switch: everybody starts with it off. At the end the ships' lights
+  are on and the flashlights off. STOP, or your Ctrl+Alt+End, ends them for everybody.
+- Each one has a number, in the order in which they began to follow; yours is 1.
+  Whoever stops or leaves keeps theirs, and their place is a silent beat until they
+  are back. RENUMBER closes the gaps.
+- LAST SENT says how many did it, as the answers come with everybody's state, and
+  whose game could not, and why.
+
+Self destruct, eject, emergency exit and jettisoning the volatile cargo are never
+done by order, whatever comes: your PRESS on them is for your ship alone, and asks
+first. Nor is anything done at the main menu, while loading or while a capture
+plays. Four orders in two seconds are the most.
+
+**How it works.** An order goes on the group's realtime channel, as one more kind of
+event (`{"type": "order", "body": …, "sig": …}`), signed (Ed25519) with a key that
+never leaves the PC that created the group: it can be directed only from there. The
+server keeps the other half, which checks it. One with a wrong signature, for
+another group, late or already seen is ignored. It says a moment, a second and a
+half after the click, by the server's clock, for which each app asks a few times,
+keeping the quickest answer. The creator's own game does it when the order comes
+back from the server, which is the proof that it left.
+
+Nine invented pilots on the real server, all on one PC, did each order within 6 ms
+of its moment (2026-12-25). What each one sees of the others is up to the game: its
+servers show it with a delay of their own, so the best place for the camera is a
+player who is not in the scene.
 
 ## Developing without the game
 
@@ -466,6 +524,13 @@ tester prints what the app broadcasts, so both directions are proven.
 
 The tester refuses the group's channel and never writes the configuration;
 realtime must be configured (project URL and publishable key) as usual.
+
+To have somebody to direct, create a private group for orders in the app, started as
+usual and not on the test channel, and give its name to the tester, which asks for
+the password:
+`.venv\Scripts\python.exe tools\realtime_tester.py --pilots 5 --group "Night Ops"`.
+The pilots join it, follow you, and say for each order what they pressed and how far
+from its moment. Any other group is refused.
 
 ## Layout
 

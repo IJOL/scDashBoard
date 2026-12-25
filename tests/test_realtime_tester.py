@@ -240,6 +240,78 @@ except Exception as exc:  # reported, never a traceback
     check("the broken broadcasts bring a broken fight too, in a ship, and the app cleans it", False,
           f"{type(exc).__name__}: {exc}")
 
+# 7. pilots that follow the orders of a group ------------------------------------------------------
+# 2026-12-25: whoever directs a group needs somebody to direct. They join a private group for orders
+# with its password, and say how far from its moment they did each one.
+from helpers.realtime.groups import GroupInfo  # noqa: E402
+from helpers.realtime.orders import Order, follower_id, new_keys, signed  # noqa: E402
+
+groups = {name: GroupInfo(name[:2], name, private, permanent, 3, orders) for name, private, permanent, orders in (
+    ("Everyone", False, True, False), ("Night Ops", True, False, True), ("Parade", False, False, True), ("Convoy", True, False, False), ("Old", True, False, None))}
+got = {name: realtime_tester.refuse_group(groups.get(name), name) for name in (*groups, "Nobody's")}
+check("only a private group made for orders takes invented pilots", got["Night Ops"] == "" and all(got[name] for name in got if name != "Night Ops"), got)
+check("... and each refusal says why", "Everyone" in got["Everyone"] and "public" in got["Parade"] and "orders" in got["Convoy"] and "orders" in got["Old"] and "no group" in got["Nobody's"], got)
+check("a group is found by its name, whatever the letter case", realtime_tester.find_group(list(groups.values()), " night OPS ") is groups["Night Ops"] and realtime_tester.find_group(list(groups.values()), "night") is None)
+
+
+class Clock:
+    """The server's time, that moves when the check says."""
+
+    def __init__(self):
+        self.ms, self.error_ms = 1_798_000_000_000.0, 12.0
+
+    def now_ms(self):
+        return self.ms
+
+    def measure(self, _ask, tries=8):
+        return True
+
+
+private, public = new_keys()
+clock = Clock()
+followers = [realtime_tester.Follower(f"TestPilot_{n}", f"{n:032x}", groups["Night Ops"], public, None, in_ship=n != 2, clock=lambda: clock, threads=False) for n in (1, 2, 3)]
+line = ("c" * 8, *(follower_id(f"{n:032x}", groups["Night Ops"].id) for n in (1, 2, 3)))
+
+
+def give(number, kind="press", action="emote_salute", **more):
+    event = signed(Order(f"{number:08x}", groups["Night Ops"].id, "Ana", int(clock.ms) + 1500, kind, line, action if kind == "press" else "", **more), private)
+    for follower in followers:
+        follower.hear(event)
+
+
+def run(ms, late=0):
+    """The time goes by; each look is `late` ms after what it should."""
+    said = []
+    for _ in range(ms // 100):
+        clock.ms += 100
+        for follower in followers:
+            clock.ms += late
+            follower.desk.step()
+            clock.ms -= late
+            said += follower.report()
+    return said
+
+
+check("they follow from the start, and say so with their state", [follower.told().get("follow") for follower in followers] == list(line[1:]), [follower.told() for follower in followers])
+give(1, step_ms=500)
+said = run(4000, late=7)
+check("an order: each says what it pressed, with its number, and how far from its moment", sorted(said) == [f"TestPilot_{n} (number {n + 1}): Emote salute, 7 ms from its moment" for n in (1, 2, 3)], said)
+check("... and tells it to who gave it", [follower.told()["did"] for follower in followers] == [[["00000001", "OK"]]] * 3, [follower.told() for follower in followers])
+give(2, "blink", step_ms=500, seconds=5)
+said = run(8000)
+check("a rhythm: how many times, and the worst of them", sorted(said) == ["TestPilot_1 (number 2): Lights: blink, 11 presses, 0 ms from their moment at most", "TestPilot_2 (number 3): Lights: blink, 10 presses, 0 ms from their moment at most",
+                                                                           "TestPilot_3 (number 4): Lights: blink, 11 presses, 0 ms from their moment at most"], said)
+give(3, "run", step_ms=1000, seconds=1)
+said = run(4000)
+check("one with no part in it says so", "TestPilot_2 (number 3): Lights: run, nothing to press" in said, said)
+forged = signed(Order("0000000f", groups["Night Ops"].id, "Mallory", int(clock.ms) + 1500, "press", line, "emote_salute"), new_keys()[0])
+for follower in followers:
+    follower.hear(forged)
+check("an order that is not the creator's says nothing", run(3000) == [])
+for follower in followers:
+    follower.close()
+check("they leave nothing behind", all(follower.told() == {} for follower in followers))
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))
