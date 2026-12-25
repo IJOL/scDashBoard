@@ -40,8 +40,10 @@ _archive/research/sclog-code-map.md §3) in this project's style:
   session's is not taken. The lines that had not come
   back when the session ends, or the group is switched off, are told lost
   at once (review 305), not when the next session happens to connect.
-  Received lines are cleaned and throttled (helpers.realtime.chat). What
-  is said never goes to the log.
+  When the app quits instead (leave_group) with the session still
+  connected, the lines that wait go first, at once — three at most, and
+  stop() waits a second for them (review 310). Received lines are cleaned
+  and throttled (helpers.realtime.chat). What is said never goes to the log.
 
 Configuration (src/config.json.template, section ``realtime``):
 
@@ -97,6 +99,14 @@ PLAYER_STATE_TYPE = "player_state"
 CHAT_EVERY_S = 1.0
 ECHO_WAIT_S = 6.0
 MINE_KEPT = 64
+# Review 310: the app quits with lines waiting for their turn at the
+# worker's pace (one a second each): they go at once instead, three at
+# most — the others listen to three at once from one pilot — and
+# stop(leave_group=True) waits for them to go, a second at most.
+# Switching the group off does not: its lines keep the tell-lost at once
+# of review 305.
+CHAT_QUIT_BURST = 3
+QUIT_CHAT_WAIT_S = 1.0
 
 
 def _username_of(payload):
@@ -177,6 +187,8 @@ class RealtimeBridge:
         self._chat_last = 0.0         # worker: when the last chat line left
         self._chat_echoes = {}        # id -> (deadline, handle, text); under _chat_lock (review 305)
         self._chat_mine = OrderedDict()  # id -> (handle, text) of the last lines sent, None once back; same lock
+        self._chat_quit = threading.Event()     # the app quits: what waits in the outbox goes at once (review 310)
+        self._chat_flushed = threading.Event()  # the at-once lines have gone: stop() waits on this, not on the lock
         self._chat_one = Throttle(1.0, 3)
         self._chat_crowd = Throttle(5.0, 10)
 
@@ -232,7 +244,11 @@ class RealtimeBridge:
         session slow to close ends on its own without telling anybody more:
         the next bridge may be running already. The lines that had not come
         back are told lost here, at once, before _stop is set: a stopped
-        session publishes nothing (review 305)."""
+        session publishes nothing (review 305). Quitting with the session
+        connected first lets the lines that wait go at once (review 310):
+        _flush_chat_on_quit waits for them, a second at most."""
+        if leave_group:
+            self._flush_chat_on_quit()
         if self._membership is not None:
             self._membership.stop(leave=leave_group)  # a call still out is let finish unused
         self._tell_lost_pending()
@@ -508,7 +524,9 @@ class RealtimeBridge:
         apart. The group may have moved between the click and the send: a
         line for one channel never reaches another, and it is told lost at
         once rather than after a send pace that will never come. What is
-        said never goes to the log."""
+        said never goes to the log. When the app quits (review 310) what
+        waits goes at once instead, three lines at most, and the worker
+        says so (_chat_flushed) for stop() to wait on."""
         while True:  # lines for a channel that is gone are lost at once
             with self._chat_lock:
                 item = (self._chat_outbox.popleft()
@@ -518,7 +536,17 @@ class RealtimeBridge:
                     self._publish(CHAT_CHANNEL, {"handle": handle, "text": text, "own": True, "lost": True})
             if item is None:
                 break
-        if self._chat_outbox and now - self._chat_last >= CHAT_EVERY_S:
+        # How many lines this pump sends: one at the pace, or — the app quits,
+        # review 310 — what waits at once, three at most, because the others
+        # listen to three at once from one pilot. The ones beyond that keep
+        # the tell-lost of the session's end, as before.
+        if self._chat_quit.is_set():
+            budget = CHAT_QUIT_BURST
+        elif self._chat_outbox and now - self._chat_last >= CHAT_EVERY_S:
+            budget = 1
+        else:
+            budget = 0
+        while budget > 0 and self._chat_outbox:
             with self._chat_lock:
                 item = self._chat_outbox.popleft() if self._chat_outbox else None
                 if item is not None:
@@ -534,15 +562,19 @@ class RealtimeBridge:
                     self._chat_mine[msg_id] = (handle, text)
                     if len(self._chat_mine) > MINE_KEPT:
                         self._chat_mine.popitem(last=False)
-            if item is not None:
-                try:
-                    await channel.send_broadcast(self._event, {
-                        "username": self._handle,
-                        "timestamp": datetime.datetime.now().isoformat(),
-                        "event_data": {"type": CHAT_TYPE, "id": msg_id, "text": text},
-                    })
-                except Exception:
-                    pass  # the echo will not come, and the line is told lost
+            if item is None:
+                break
+            budget -= 1
+            try:
+                await channel.send_broadcast(self._event, {
+                    "username": self._handle,
+                    "timestamp": datetime.datetime.now().isoformat(),
+                    "event_data": {"type": CHAT_TYPE, "id": msg_id, "text": text},
+                })
+            except Exception:
+                pass  # the echo will not come, and the line is told lost
+        if self._chat_quit.is_set():
+            self._chat_flushed.set()  # what could go at once has gone: stop() waits on this
         with self._chat_lock:  # _chat_echoes is shared with stop()'s tell (review 305)
             expired = [(msg_id, self._chat_echoes.pop(msg_id))
                        for msg_id, (deadline, _h, _t) in list(self._chat_echoes.items())
@@ -569,6 +601,30 @@ class RealtimeBridge:
                 self._publish(CHAT_CHANNEL, {"handle": handle, "text": text, "own": True, "lost": True})
             for text, _channel, _msg_id, handle in waiting:
                 self._publish(CHAT_CHANNEL, {"handle": handle, "text": text, "own": True, "lost": True})
+
+    def _flush_chat_on_quit(self):
+        """Review 310: the app quits (leave_group) with lines waiting for
+        their second in line at the worker's pace. Instead of their turn —
+        and instead of the tell-lost that follows a session ending at once —
+        the worker sends what waits at once, three lines at most (the others
+        listen to three at once from one pilot), and this waits for them to
+        go, a second at most; the ones beyond that keep the tell-lost as
+        now. The wait never holds _chat_lock — the worker needs it to send —
+        and ends early when the session ends meanwhile: its end tells them
+        lost, as review 305. With no session connected there is nothing to
+        wait for: no wait, as with a dead connection."""
+        with self._chat_lock:
+            if not self._chat_connected or not self._chat_outbox:
+                return
+            self._chat_quit.set()
+        deadline = time.monotonic() + QUIT_CHAT_WAIT_S
+        while time.monotonic() < deadline:
+            if self._chat_flushed.is_set():
+                return
+            with self._chat_lock:
+                if not self._chat_connected:
+                    return  # the session ended meanwhile: its end tells them lost
+            time.sleep(0.02)
 
     def _wire_channel(self, channel):
         """Register this bridge's presence and broadcast callbacks on `channel`
