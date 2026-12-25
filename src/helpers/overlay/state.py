@@ -78,6 +78,11 @@ GAME_PHASES = {
 
 FACE_NAMES = ["FRONT", "REAR", "LEFT", "RIGHT"]  # official face order
 
+# The tunnel of a jump gate, which the game does not name (a recording of 2026-12-25): NAV,
+# 0 m/s, the drive idle and the place of the first gate. But the quantum fuel goes down all
+# the time, and with the drive idle it does nowhere else: this many times in this long.
+TUNNEL_DROPS, TUNNEL_WINDOW_S = 3, 2.0
+
 SHIP_NAMES = {
     "AEGS_Avenger_Titan": "AVENGER TITAN",
     "RSI_Constellation_Taurus_GS": "CONSTELLATION TAURUS",
@@ -250,6 +255,8 @@ class Tracker:
         self._armistice = False
         self._last_t = None
         self._last_faces = None
+        self._fuel = None, False    # (quantum fuel, the drive was travelling) of the last frame
+        self._burns = deque()       # when it went down with the drive idle
 
     # -- participants (realtime layer later) ---------------------------------
 
@@ -441,6 +448,8 @@ class Tracker:
                 S.mode == "NAV" and S.ann["thr"][0] == "major"
                 and S.speed < 1 and S.power["plant"]
             )
+        S.in_tunnel = self._track_tunnel(S, real(instruments.get("quantum_fuel")), t)
+        S.in_quantum = S.in_quantum or S.in_tunnel  # the drive works, and the game reads 0 m/s
         S.disabled = S.ship and not S.power["plant"] and S.hull < 0.999
         S.nav_shields_off = (
             S.ship and S.mode == "NAV" and not S.power["shgen"] and not S.disabled
@@ -523,6 +532,16 @@ class Tracker:
             if zeroed and S.mode == "SCM":
                 self._hit_face, self._hit_at = zeroed[0], t
         S.hit_face = self._hit_face if S.under_fire and t - self._hit_at < 3.0 else None
+
+    def _track_tunnel(self, S, fuel, t) -> bool:
+        """Whether the ship is in the tunnel of a jump gate."""
+        travels = S.qt is not None and S.qt["state"] == QT_TRAVELING
+        (before, travelled), self._fuel = self._fuel, (fuel, travels)
+        if fuel is not None and before is not None and fuel < before and not (travels or travelled):
+            self._burns.append(t)
+        while self._burns and not 0 <= t - self._burns[0] <= TUNNEL_WINDOW_S:
+            self._burns.popleft()
+        return S.ship and S.mode == "NAV" and S.speed < 1 and len(self._burns) >= TUNNEL_DROPS
 
     def _track_events(self, frame, t):
         for event in (frame.get("events") or {}).get("events") or []:

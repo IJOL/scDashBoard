@@ -29,6 +29,7 @@ STATUS_DISABLED = "DISABLED"
 STATUS_MISSILE = "MISSILE"  # incoming missile warning (a missile is locked on)
 STATUS_UNDER_FIRE = "UNDER FIRE"
 STATUS_QUANTUM = "QUANTUM"
+STATUS_TUNNEL = "TUNNEL"  # of a jump gate
 STATUS_LANDED = "LANDED"
 STATUS_FLYING = "FLYING"
 # Outside the game (2026-12-21): the main menu and the loading screen send no
@@ -97,7 +98,7 @@ def participant_status(S) -> str:
     if S.under_fire:
         return STATUS_UNDER_FIRE
     if S.in_quantum:
-        return STATUS_QUANTUM
+        return STATUS_TUNNEL if S.in_tunnel else STATUS_QUANTUM
     if S.landed:
         return STATUS_LANDED
     return STATUS_FLYING

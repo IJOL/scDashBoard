@@ -920,6 +920,22 @@ else:
     check("nothing heard yet: breathable (no false alarm)", Tracker().update(frame(), 1.0).breathable is True)
     seated = Tracker().update(frame(actor=dict(frame()["actor"], environment={})), 1.0)
     check("in a ship no NO AIR chip (the ship's alarms speak there)", own_chips(seated) == [], own_chips(seated))
+    # Sitting without a ship of one's own (a recording of 2026-12-25): sitting down and
+    # standing up take 8 s, and in somebody else's ship it is all the time. One's own
+    # block said ON FOOT, and the row that the group sees, SEATED.
+    def sitting(health=90.0, **more):
+        built = on_foot()
+        built["actor"]["state"].update(locomotion="ACTOR_LOCOMOTION_STATE_SEATED", **more)
+        built["actor"]["vitals"]["health"] = {"current": health}
+        return built
+
+    floating = on_foot()
+    floating["actor"]["state"]["locomotion"] = "ACTOR_LOCOMOTION_STATE_EVA"
+    said = {name: status_line(Tracker().update(built, 1.0))[0] for name, built in {
+        "floating": floating, "sitting": sitting(), "a gunner": sitting(crew_role="ACTOR_CREW_ROLE_GUNNER"), "dead in the seat": sitting(health=0.0), "standing": on_foot(),
+        "in my ship": frame()}.items()}
+    check("who sits without a ship of their own is SEATED in their own block too", said == {
+        "floating": "EVA", "sitting": "SEATED", "a gunner": "SEATED", "dead in the seat": "PILOT DOWN", "standing": "ON FOOT", "in my ship": "NOMINAL"}, said)
     watch = Changes()
     watch.visible(walker.update(on_foot(thirst=30.0, environment={"breathable_atmosphere": True}), 2.0))
     check("a new DRINK level redraws",

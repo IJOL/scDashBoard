@@ -47,7 +47,7 @@ drink, and a `NO AIR` chip where the helmet is needed.
 
 **Your crew, one line each**<br>
 Every pilot of yours shows ship, shields and hull, status
-(`UNDER FIRE`, `QUANTUM`, `LANDED`, `MENU`…), mission, location, CrimeStat
+(`UNDER FIRE`, `QUANTUM`, `TUNNEL`, `LANDED`, `MENU`…), mission, location, CrimeStat
 and armistice tags, and their shard, in amber when it is not yours. In
 **PVP** mode the missions make room for how each one is holding up: every
 side of the shield, SCM or NAV, speed, boost, countermeasures and the ship's

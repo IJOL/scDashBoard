@@ -66,20 +66,24 @@ values change). Top to bottom:
 
 - the own block: shield compass, hull, mode, speed, bars, alarms and one
   status line, where `MISSILE LOCK` blinks red while the missile warning
-  is on (only pilot down and ship disabled rank above it). On foot the bars
-  are health, food and drink, and a `NO AIR` chip shows where the air cannot
-  be breathed (the helmet is needed there; the API does not say whether it
-  is on);
+  is on (only pilot down and ship disabled rank above it). In the tunnel of a
+  jump gate it says `JUMP TUNNEL`, and neither the speed nor the G show: the game
+  reads 0 m/s there and up to 200 G. It does not name the tunnel either; the app
+  knows it by the quantum fuel, which goes down with the drive idle. Sitting
+  without a ship of your own (in somebody else's, or while you take the seat) it
+  says `SEATED`. On foot the bars are health, food and drink, and a `NO AIR` chip
+  shows where the air cannot be breathed (the helmet is needed there; the API
+  does not say whether it is on);
 - a location line: the player's position as its two innermost levels
   (`Nyx › People's Service Station Alpha`), an `ARMISTICE` tag in green,
   a `CS n` CrimeStat tag (amber for 1-2, red for 3 or more), and the shard
   on the right, shortened from `pub_euw1b_13459838_230` to `euw1b-230`;
 - the player's tracked mission;
 - one line per participant: handle, ship, shield and hull bars, status
-  (`MISSILE` blinks like `UNDER FIRE`; `MENU` or `LOADING` in grey, without
-  bars, for one at the main menu or loading), mission, location, `ARM` and
-  `CS n` tags, and shard, in amber when it differs from the player's own
-  (compared only in game);
+  (`MISSILE` blinks like `UNDER FIRE`; `TUNNEL` is a jump gate's; `MENU` or
+  `LOADING` in grey, without bars, for one at the main menu or loading), mission,
+  location, `ARM` and `CS n` tags, and shard, in amber when it differs from the
+  player's own (compared only in game);
 - the group's last three messages, each for 15 s: who, in cyan, or in amber for
   yours, and the words, cut at the end of the line (see "Chat" below);
 - the latest Game.log event.
@@ -171,7 +175,8 @@ for each pilot, under a line with the names of the columns.
   red on the side that is being hit, and red and in pieces, as on your own
   compass, on a side that is gone while they are under fire; the hull; the
   status; `SCM`, `NAV` in amber, for its shields are down, or `QT`; the speed
-  (`--` in quantum travel, where the game reads 0); the boost, amber under
+  (`--` in quantum travel and in the tunnel of a jump gate, where the game reads
+  0 and the mode here is `QT`); the boost, amber under
   35 %; decoys and noises, amber at 8 decoys or fewer; and up to two of the
   ship's warning lights, the red ones first (`PWR`, `WPN`, `THR`, `SHLD`,
   `COOL`, `QDRV`). `RADR` and `PROX` are left out: they light up on ships that

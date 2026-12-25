@@ -80,7 +80,7 @@ SHORT_SHIPS = {"AVENGER TITAN": "TITAN", "CONSTELLATION TAURUS": "TAURUS"}
 
 STATUS_COLORS = {
     "UNDER FIRE": RED, "MISSILE": RED, "DISABLED": RED, "DOWN": RED,
-    "QUANTUM": CYAN, "FLYING": CYAN, "LANDED": GREEN, "ON FOOT": DIM,
+    "QUANTUM": CYAN, "TUNNEL": CYAN, "FLYING": CYAN, "LANDED": GREEN, "ON FOOT": DIM,
     "SEATED": DIM, "MENU": DIM, "LOADING": DIM,
 }
 # A peer outside the game (main menu, loading screen): no bars, no mode tag.
@@ -374,7 +374,7 @@ def status_line(S):
     if S.dead:
         return "PILOT DOWN", RED
     if not S.ship:
-        return {1: "ON FOOT", 2: "EVA"}.get(S.loco, "ON FOOT"), DIM
+        return "SEATED" if S.seated else "EVA" if S.loco == 2 else "ON FOOT", DIM
     if S.disabled:
         return "SHIP DISABLED - POWER PLANT OFFLINE", RED
     if S.missile:
@@ -394,6 +394,8 @@ def status_line(S):
         if not parts:
             parts = [f"UNDER FIRE - SHIELD {S.shield * 100:.0f}"]
         return " - ".join(parts[:2]), RED
+    if S.in_tunnel:
+        return "JUMP TUNNEL", CYAN
     if S.in_quantum:
         qt = S.qt or {}
         parts = ["QT"] + ([qt["dest"]] if qt.get("dest") else [])
@@ -417,6 +419,11 @@ def status_line(S):
     if S.hull < 0.6:
         return f"HULL DAMAGED {S.hull * 100:.0f}", AMBER
     return ("LANDED", GREEN) if S.landed else ("NOMINAL", DIM)
+
+
+def g_text(S) -> str:
+    """The G meter; not in the tunnel of a jump gate, where it says up to 200."""
+    return "G --" if S.in_tunnel else f"G {S.g:.1f}"
 
 
 # --- telemetry status, drawn while there is no live data ------------------------
@@ -515,7 +522,7 @@ class Changes:
         t = S.t
         if t - self.held_at >= 0.2 or t < self.held_at:
             self.held = (
-                round(S.speed), round(S.g, 1),
+                round(S.speed), g_text(S),
                 round(S.boost * 100), round(S.h2 * 100),
             )
             self.held_at = t
@@ -662,7 +669,7 @@ def _own(c, S):
                 c.text(x + width / 2, 59, name.upper(), 10, A(color, 0.7), "c", 700)
             x += width + 3
         c.text(
-            x_right, 59, f"G {S.g:.1f}   CM {S.decoy}/{S.noise}", 11,
+            x_right, 59, f"{g_text(S)}   CM {S.decoy}/{S.noise}", 11,
             A(DIM if S.decoy > 8 else AMBER), "r", 600,
         )
     else:
