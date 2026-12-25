@@ -249,13 +249,7 @@ class Overlay:
         if display is None:
             display = wx.Display(0)
         client = display.GetClientArea()
-        scale = 1.0
-        try:
-            factor = display.GetContentScaleFactor()
-            if factor:
-                scale = float(factor)
-        except Exception:
-            pass
+        scale = float(display.GetScaleFactor() or 1)
         position = str(self._config.get("overlay.position", "auto")).strip()
         hold = parse(position)
         if hold is None:

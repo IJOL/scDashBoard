@@ -128,7 +128,10 @@ def later(made, pilots=None):
 
 
 class Screen:
-    """The primary display as wx tells it: 2560 x 1440 with a taskbar."""
+    """The primary display as wx tells it: 2560 x 1440 with a taskbar. Only with names
+    that wx has: one that it did not have hid that Windows' scale was never read."""
+
+    scale = 1.0
 
     def __init__(self, _index=0):
         pass
@@ -141,8 +144,8 @@ class Screen:
     def GetClientArea(self):  # noqa: N802
         return wx.Rect(0, 0, 2560, 1392)
 
-    def GetContentScaleFactor(self):  # noqa: N802
-        return 1.0
+    def GetScaleFactor(self):  # noqa: N802
+        return self.scale
 
 
 class NoTimer:
@@ -161,10 +164,10 @@ class Memory(Window):
         pass
 
 
-def born(monitors=(BIG, SMALL), **values):
-    """An overlay that show() has placed."""
+def born(monitors=(BIG, SMALL), windows=1.0, **values):
+    """An overlay that show() has placed; `windows` is Windows' own scale."""
     real = module.LayeredWindow, module._Tick, wx.Display
-    module.LayeredWindow, module._Tick, wx.Display = Memory, NoTimer, Screen
+    module.LayeredWindow, module._Tick, wx.Display = Memory, NoTimer, type("Display", (Screen,), {"scale": windows})
     try:
         config = Config({key.replace("_", ".", 1): value for key, value in values.items()})
         made = module.Overlay(MessageBus(), config, inputs=Mouse(monitors))
@@ -184,6 +187,17 @@ def auto():
         check(f"auto: 24 px from the bottom right of the work area, with nobody, two and eight pilots ({zoom}\u00d7{', compact' if compact else ''})",
               seen == [(2535, 1367)] * 3, seen)
         check("... and nothing is saved", config.saved == [], config.saved)
+
+
+def windows_scale():
+    names = [name for name in vars(Screen) if name[0].isupper()]
+    check("the made-up display has no name that wx lacks", len(names) == 4 and all(hasattr(wx.Display, name) for name in names), names)
+    for windows, zoom, scale in ((1.5, 1, 1.5), (1.25, 2, 2.5), (1.5, 4, 3)):
+        made, config = born(windows=windows, overlay_zoom=zoom)
+        later(made, 2)
+        left, _top, right, bottom = edges(made)
+        check(f"Windows at {windows:.0%} and {zoom}\u00d7: both count, as far as they fit, from the same corner",
+              (made._scale, right - left, right, bottom) == (scale, W * scale, 2535, 1367) and config.saved == [], (made._scale, edges(made), config.saved))
 
 
 def there_and_back():
@@ -341,6 +355,7 @@ section("words", words)
 section("corners", corners)
 section("settled", settled)
 section("auto", auto)
+section("Windows' scale", windows_scale)
 section("there and back", there_and_back)
 section("saved before", saved_before)
 section("dragged", dragged)
