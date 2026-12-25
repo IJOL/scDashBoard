@@ -19,11 +19,9 @@ reaches a label or the log.
 """
 
 import logging
-import threading
 import time
 from dataclasses import dataclass
 
-import wx
 from wxhud import Button, Label, Section, Segmented, TextField
 from wxhud.layout import Column, Row
 from wxhud.scroll import ScrollView
@@ -43,6 +41,7 @@ from ..realtime.groups import (
     remember_owned,
     set_current_group,
 )
+from .hud_parts import run_in_thread
 
 log = logging.getLogger(__name__)
 
@@ -80,14 +79,6 @@ def _recolour(label, colour):
         label.invalidate()
 
 
-def _thread_runner(work, done):
-    """Run `work` in a daemon thread; `done(value)` back on the wx thread."""
-    def run():
-        value = work()
-        wx.CallAfter(done, value)
-    threading.Thread(target=run, name="groups-call", daemon=True).start()
-
-
 def _guarded(call):
     """`call` as a work that never raises: (result, None) or (None, GroupsError)."""
     def work():
@@ -112,7 +103,7 @@ class GroupsPage:
         self._config = config
         self._services = services
         self._api_factory = api_factory
-        self._runner = runner or _thread_runner
+        self._runner = runner or run_in_thread
         self._clock = clock
         self._handle = handle
         self._closed = False

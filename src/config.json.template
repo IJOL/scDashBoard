@@ -40,6 +40,10 @@
     "member_id": "",
     "owned": null
   },
+  "actions": {
+    "favourites": [],
+    "hold_ms": null
+  },
   "ui": {
     "window": null
   }

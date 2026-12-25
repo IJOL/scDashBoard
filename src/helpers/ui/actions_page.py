@@ -1,0 +1,358 @@
+"""The ACTIONS tab: the actions the game lets a client trigger, one click for each.
+
+The list comes from the game when telemetry connects and on REFRESH, in groups that
+open and close, with a search and the player's favourites on top. PRESS sends an
+action once; HOLD, for the ones that can be held, with the length chosen beside it.
+The game's answer shows beside the action for a moment and in LAST SENT.
+
+The SDK's Developer Terms, §4: "The player controls each action… Send only documented
+commands that the player deliberately initiates". So `_send` is the only way to the
+game, only a click on PRESS or HOLD calls it, and nothing repeats it. Those two
+buttons take no focus: a key held down on them would send the action again and again.
+
+Both calls wait for the game, so they run off the wx thread through `runner(work,
+done)`, as in the GROUPS tab. The list is built whole and put in place at once, and
+only when it really changed: rows that moved under the pointer would make the player
+press another action.
+"""
+
+import datetime
+import logging
+import time
+from dataclasses import dataclass
+
+import wx
+from wxhud import Button, Group, IconButton, Label, Section, Segmented, TextField
+from wxhud.layout import Column, Row
+from wxhud.scroll import ScrollView
+from wxhud.theme import DEFAULT_THEME as T
+
+from ..core.actions import (
+    BAD, DEFAULT_HOLD_MS, GOOD, HOLD_CHOICES_MS, WAIT, Action, actions_from, answer, favourites, grouped, hold_text,
+    one_line,
+)
+from ..core.channels import STATUS_CHANNEL
+from ..core.telemetry_client import ActionCallError
+from .hud_parts import FixedLabel, run_in_thread
+
+log = logging.getLogger(__name__)
+
+FAVOURITES_KEY = "actions.favourites"  # the game's names, in the order they were marked
+HOLD_KEY = "actions.hold_ms"           # {the game's name: ms}
+
+ANSWER_S = 2.5   # how long an answer stays beside its action
+ANSWER_W = 118   # every row keeps this room for it, so nothing moves when it comes
+LOG_LINES = 4
+IN_GROUP, IN_SECTION = (0, 10, 0, 12), (0, 0, 0, 2)  # a Section brings 10 px of its own: both end up in line
+ON_ITS_WAY = "\u2026"
+COLOURS = {GOOD: T.green, WAIT: T.amber, BAD: T.red}
+
+# Where things stand; PRESS and HOLD work in READY, and in FAILED with the list from before.
+PLAYING, AWAY, READING, NONE, FAILED, READY = "playing", "away", "reading", "none", "failed", "ready"
+REFUSALS = ("PERMISSION_DENIED", "FAILED_PRECONDITION", "UNIMPLEMENTED")  # as good as an empty list
+BY_ITSELF = "scDashBoard switches them on in its USER.cfg: start the game again once."
+BY_HAND = "Switch them on in the game: Options > Comms, FOIP, VR & Head Tracking > Game Telemetry Actions."
+EXPLAINS = "One click sends one action to the game; nothing here fires by itself."
+
+
+@dataclass
+class ActionRow:
+    """One action where it shows: in FAVOURITES or in its group."""
+    action: Action
+    widget: Row
+    star: IconButton
+    label: Label
+    answer: FixedLabel
+    length: Segmented | None
+    hold: Button | None
+    press: Button
+
+
+def _say(label, text, colour):
+    label.set_text(text)
+    if label.color != colour:
+        label.color = colour
+        label.invalidate()
+
+
+class ActionsPage:
+    """The ACTIONS tab. `widget` is its wxhud root; the window calls tick() on
+    its 250 ms tick and close() at quit. `services` is AppServices."""
+
+    def __init__(self, bus, config, services, captures, runner=None, clock=time.monotonic,
+                 now=datetime.datetime.now):
+        self._bus = bus
+        self._config = config
+        self._services = services
+        self._captures = captures
+        self._runner = runner or run_in_thread
+        self._clock = clock
+        self._now = now
+        self._closed = False
+        self._connected = False
+        self._asking = False    # a list call is out
+        self._ask_again = False  # the game came back while it was
+        self._actions = None    # the last list, None before the first
+        self._error = None      # why the last list call failed
+        self._open = set()      # the groups the player opened
+        self._sending = set()   # the actions on their way
+        self._answers = {}      # action name -> (text, colour, when it goes)
+        self._log = []          # the lines of LAST SENT, newest first
+        self.groups = {}        # group title -> its Group on the page
+        self._unmade = {}       # group title -> its actions, while it has never been open
+        self.rows = {}          # action name -> its ActionRows on the page, FAVOURITES first
+
+        self.search = TextField("", placeholder="Search", on_change=lambda _text: self._show_list())
+        self.search.flex = 1
+        self.refresh_button = Button("REFRESH", on_click=self._refresh)
+        # Always both there: the list must not move when what they say changes.
+        self.state_line = Label("", weight=700)
+        self.hint_line = Label("", color=T.dim, size=T.size_small)
+        self.favourites_section = Section("FAVOURITES")
+        self.nothing = Label("No action matches", color=T.dim)
+        self._content = Column()
+        self._holder = Column(self._content)
+        self.list = ScrollView(self._holder)
+        self.list.flex = 1
+        self._log_labels = [Label("", size=T.size_small) for _ in range(LOG_LINES)]
+        for label in self._log_labels:
+            label.visible = False
+        self.log_section = Section("LAST SENT", *self._log_labels)
+        self.log_section.visible = False
+        self.widget = Column(Row(self.search, self.refresh_button, gap=10), self.state_line, self.hint_line,
+                             self.list, self.log_section, padding=12, gap=6)
+
+        self._show_list()
+        self._subscription = bus.subscribe(
+            STATUS_CHANNEL, lambda message: wx.CallAfter(self._on_status, message.content))
+
+    # -- where things stand ----------------------------------------------------------------
+
+    def _on_status(self, status):
+        if self._closed:
+            return
+        before, self._connected = self._connected, status.get("state") == "connected"
+        if self._connected and not before:
+            self._ask()
+        self._show_state()
+
+    def _situation(self):
+        if self._captures.playing:
+            return PLAYING
+        if not self._connected:
+            return AWAY
+        if self._actions is None and self._asking:
+            return READING
+        if self._error in REFUSALS or (self._error is None and not self._actions):
+            return NONE
+        return FAILED if self._error else READY
+
+    def _usable(self):
+        situation = self._situation()
+        return situation == READY or (situation == FAILED and bool(self._actions))
+
+    def _show_state(self):
+        """The two lines on top, and whether PRESS and HOLD can be used."""
+        situation = self._situation()
+        count = len(self._actions or ())
+        text, hint = {
+            PLAYING: ("A capture is playing", "Actions wait until it stops."),
+            AWAY: ("Not connected to the game", "Its actions show here when telemetry connects."),
+            READING: ("Reading the game's actions", ""),
+            NONE: ("The game gives no actions",
+                   BY_ITSELF if self._config.get("telemetry.auto_enable", True) else BY_HAND),
+            FAILED: (f"Could not read the actions: {answer(self._error)[0]}", "REFRESH asks again."),
+            READY: (f"{count} action" if count == 1 else f"{count} actions", EXPLAINS),
+        }[situation]
+        _say(self.state_line, text, T.text if situation in (READY, READING) else T.amber)
+        self.hint_line.set_text(hint)
+        for name in self.rows:
+            self._show_buttons(name)
+
+    def tick(self):
+        """The window's tick: answers go when their time is up, and a capture
+        may have started or stopped."""
+        if self._closed:
+            return
+        for name in [name for name, (_text, _colour, until) in self._answers.items() if self._clock() >= until]:
+            del self._answers[name]
+            self._show_answer(name)
+        self._show_state()  # repaints only what changed
+
+    # -- the game's list -------------------------------------------------------------------
+
+    def _refresh(self):
+        if self._connected and not self._asking:
+            self._ask()
+            self._show_state()
+
+    def _ask(self):
+        """Ask the game for its list; one call at a time."""
+        if self._asking:
+            self._ask_again = True
+            return
+        self._asking = True
+        self._runner(self._guarded(self._services.list_actions), self._listed)
+
+    @staticmethod
+    def _guarded(call, *args):
+        """`call` as a work that never raises: (result, None) or (None, code)."""
+        def work():
+            try:
+                return call(*args), None
+            except ActionCallError as exc:
+                return None, exc.code
+            except Exception:  # a bug of ours must not kill the worker silently
+                log.exception("actions: a call failed unexpectedly")
+                return None, "FAILED"
+        return work
+
+    def _listed(self, value):
+        self._asking = False
+        if self._closed:
+            return
+        items, self._error = value
+        if self._error is None:
+            actions = actions_from(items)
+            if actions != self._actions:
+                self._actions = actions
+                self._show_list()
+        again, self._ask_again = self._ask_again, False
+        if again and self._connected:
+            self._ask()
+        self._show_state()
+
+    # -- showing it --------------------------------------------------------------------------
+
+    def _show_list(self):
+        """Build the list for what is known, marked and searched, and put it in
+        place at once: a widget taken out alone lays the whole tree out."""
+        query = self.search.text.strip()
+        actions = self._actions or []
+        self.rows, self.groups, self._unmade = {}, {}, {}
+        marked = [] if query else favourites(actions, self._marked())
+        self.favourites_section = Section("FAVOURITES", *(self._row(action, IN_SECTION) for action in marked))
+        self.favourites_section.visible = bool(marked)
+        for title, members in grouped(actions, query):
+            is_open = bool(query) or title in self._open
+            if not is_open:
+                self._unmade[title] = members
+            self.groups[title] = Group(title, *(self._row(action) for action in members if is_open),
+                                       note=str(len(members)), expanded=is_open,
+                                       on_toggle=lambda on, title=title: self._toggled(title, on))
+        self.nothing.visible = bool(query and actions and not self.groups)
+        self._holder.remove(self._content)
+        self._content = Column(self.favourites_section, *self.groups.values(), self.nothing, gap=4)
+        self._holder.add(self._content)
+        if self.widget.surface is not None:
+            self.widget.surface.relayout()
+            self.widget.surface.invalidate()
+        self._show_state()
+
+    def _toggled(self, title, on):
+        """The player opened or closed a group; its rows are made the first time."""
+        self.groups[title].add(*(self._row(action) for action in self._unmade.pop(title, ())))
+        self._show_state()
+        if not self.search.text.strip():  # a search opens them all: that says nothing of the player's
+            (self._open.add if on else self._open.discard)(title)
+
+    def _row(self, action, padding=IN_GROUP):
+        """A row for the action, as it stands now; returns its widget."""
+        star = IconButton("star-filled" if action.name in self._marked() else "star",
+                          on_click=lambda: self._mark(action.name))
+        label = Label(action.label)
+        label.flex = 1
+        shown = FixedLabel("", ANSWER_W, size=T.size_small, align="r")
+        press = Button("PRESS", small=True, on_click=lambda: self._send(action))
+        parts, length, hold = [star, label, shown], None, None
+        if action.holdable:
+            length = Segmented([hold_text(ms) for ms in HOLD_CHOICES_MS], HOLD_CHOICES_MS.index(self._hold_ms(action.name)),
+                               on_change=lambda index: self._choose_length(action.name, HOLD_CHOICES_MS[index]))
+            hold = Button("HOLD", small=True, on_click=lambda: self._send(action, self._hold_ms(action.name)))
+            hold.focusable = False
+            parts += [length, Label("s", color=T.dim, size=T.size_small), hold]
+        press.focusable = False
+        widget = Row(*parts, press, gap=8, padding=padding)
+        self.rows.setdefault(action.name, []).append(ActionRow(action, widget, star, label, shown, length, hold, press))
+        self._show_answer(action.name)
+        return widget
+
+    def _show_answer(self, name):
+        """What the action's rows say: on its way, the game's answer, or nothing."""
+        text, colour, _until = self._answers.get(name, ("", T.dim, 0))
+        if name in self._sending:
+            text, colour = ON_ITS_WAY, T.dim
+        for row in self.rows.get(name, ()):
+            _say(row.answer, text, colour)
+
+    def _show_buttons(self, name):
+        usable = self._usable() and name not in self._sending
+        for row in self.rows.get(name, ()):
+            for button in (row.press, row.hold):
+                if button is not None:
+                    button.set_enabled(usable)
+
+    # -- the player's choices ------------------------------------------------------------------
+
+    def _marked(self):
+        marked = self._config.get(FAVOURITES_KEY)
+        return marked if isinstance(marked, list) else []
+
+    def _mark(self, name):
+        """The star: into the favourites, or out. A name the game does not list
+        now stays saved: another version of the game may bring it back."""
+        marked = self._marked()
+        self._config.set(FAVOURITES_KEY, [other for other in marked if other != name] if name in marked else [*marked, name])
+        self._show_list()
+
+    def _lengths(self):
+        lengths = self._config.get(HOLD_KEY)
+        return lengths if isinstance(lengths, dict) else {}
+
+    def _hold_ms(self, name):
+        chosen = self._lengths().get(name)
+        return chosen if chosen in HOLD_CHOICES_MS else DEFAULT_HOLD_MS
+
+    def _choose_length(self, name, hold_ms):
+        self._config.set(HOLD_KEY, {**self._lengths(), name: hold_ms})
+        for row in self.rows.get(name, ()):
+            row.length.set_index(HOLD_CHOICES_MS.index(hold_ms))
+
+    # -- sending ---------------------------------------------------------------------------------
+
+    def _send(self, action, hold_ms=None):
+        """One press for one click of PRESS or HOLD; nothing else comes here."""
+        if self._closed or not self._usable():  # a capture may have started since the last tick
+            return
+        self._sending.add(action.name)
+        self._show_answer(action.name)
+        self._show_buttons(action.name)
+        self._runner(self._guarded(self._services.trigger_action, action.name, hold_ms),
+                     lambda value: self._answered(action, hold_ms, *value))
+
+    def _answered(self, action, hold_ms, result, code):
+        if self._closed:
+            return
+        self._sending.discard(action.name)
+        status, message = result if code is None else (code, "")
+        text, tone = answer(status)
+        self._answers[action.name] = (text, COLOURS[tone], self._clock() + ANSWER_S)
+        self._show_answer(action.name)
+        self._show_buttons(action.name)
+        what = action.label + (f", held {hold_text(hold_ms)} s" if hold_ms else "")
+        reason = one_line(message) if status != "OK" else ""
+        self._log = [f"{self._now():%H:%M:%S}  {what}  {text}" + (f": {reason}" if reason else ""), *self._log][:LOG_LINES]
+        for label, line in zip(self._log_labels, self._log):
+            label.set_text(line)
+            label.set_visible(True)
+        self.log_section.set_visible(True)
+
+    def log_texts(self):
+        """LAST SENT, newest first."""
+        return [label.text for label in self._log_labels]
+
+    def close(self):
+        """Nothing lands after this; a second close() does nothing."""
+        if not self._closed:
+            self._closed = True
+            self._bus.unsubscribe(self._subscription)

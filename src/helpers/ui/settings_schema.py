@@ -130,6 +130,10 @@ SCHEMA = {
     "realtime.member_id": Field("Member id", "This install's id for the group counts.", hidden=True),
     "realtime.owned": Field("Owned groups", "The owner tokens of the groups this PC created.", hidden=True),
 
+    # The ACTIONS tab's own choices, kept there and never shown here.
+    "actions.favourites": Field("Favourite actions", "The game's names of the actions marked.", hidden=True),
+    "actions.hold_ms": Field("Hold lengths", "How long HOLD holds each action.", hidden=True),
+
     # APPLICATION (the app's own state, never shown)
     "ui.window": Field("Window", "The window's place and size, as the app last left it.", hidden=True),
 }

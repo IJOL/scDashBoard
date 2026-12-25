@@ -2,9 +2,13 @@
 
 FixedLabel lines a column of names up (a Label measured at a fixed width);
 LockGlyph is the lock icon a setting the group decides is shown with;
-set_caption changes a Button's caption.
+set_caption changes a Button's caption. run_in_thread is how a page makes a
+call that waits (the network, the game) without stopping the window.
 """
 
+import threading
+
+import wx
 from wxhud import Label
 from wxhud.widget import Widget
 
@@ -40,3 +44,11 @@ def set_caption(button, text):
     only when the caption's natural size changes."""
     if button.text != text:
         button._replace_text(text)
+
+
+def run_in_thread(work, done):
+    """Run `work` in a daemon thread; `done(value)` back on the wx thread."""
+    def run():
+        value = work()
+        wx.CallAfter(done, value)
+    threading.Thread(target=run, name="page-call", daemon=True).start()
