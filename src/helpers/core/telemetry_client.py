@@ -42,7 +42,9 @@ DEFAULT_TARGET = "127.0.0.1:2942"
 FIRST_RETRY_S = 1.0
 MAX_BACKOFF_S = 5.0
 CHANNEL_OPTIONS = [("grpc.enable_retries", 0)]  # an action must never be sent again behind the player's back
-CALL_TIMEOUT_S = 3.0   # an action call: the game answers from its main thread, which loading keeps busy
+# An action call: the game answers from its main thread, which loading keeps busy. A hold gets no more
+# ("press now and release after", says the protocol): an old click must not start one later.
+CALL_TIMEOUT_S = 3.0
 MAX_HOLD_MS = 10000    # the game's own limit
 NOT_CONNECTED = "NOT_CONNECTED"
 STATUS_PREFIX = "TRIGGER_GAME_ACTION_STATUS_"
@@ -140,19 +142,18 @@ class TelemetryClient:
         request = api_pb2.TriggerGameActionRequest(action_name=name)
         if hold_ms and hold_ms > 0:
             request.hold_ms = min(int(hold_ms), MAX_HOLD_MS)
-        # nobody knows yet whether the game answers a hold when it starts or when it ends
-        answer = self._ask("TriggerGameAction", request, extra_s=request.hold_ms / 1000)
+        answer = self._ask("TriggerGameAction", request)
         known = api_pb2.TriggerGameActionStatus.DESCRIPTOR.values_by_number.get(answer.status)
         return (known.name.removeprefix(STATUS_PREFIX) if known else str(answer.status)), answer.message
 
-    def _ask(self, call, request, extra_s=0.0):
+    def _ask(self, call, request):
         with self._lock:
             channel = self._channel
         if channel is None:
             raise ActionCallError(NOT_CONNECTED)
         try:
             stub = api_pb2_grpc.GameTelemetryServiceStub(channel)
-            return getattr(stub, call)(request, metadata=self.metadata, timeout=CALL_TIMEOUT_S + extra_s)
+            return getattr(stub, call)(request, metadata=self.metadata, timeout=CALL_TIMEOUT_S)
         except grpc.RpcError as exc:
             code = exc.code().name if exc.code() is not None else "UNKNOWN"
             if code == "CANCELLED":  # our own stream closed the channel under the call

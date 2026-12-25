@@ -90,7 +90,6 @@ class Game(api_pb2_grpc.GameTelemetryServiceServicer):
         self.answer = (Status.TRIGGER_GAME_ACTION_STATUS_OK, "")
         self.refuses = None  # the gRPC status of every action call
         self.silent = False  # an action call gets no answer for a while
-        self.answers_after_hold = False
         self.closing = threading.Event()
         self.server = grpc.server(futures.ThreadPoolExecutor(max_workers=16))
         api_pb2_grpc.add_GameTelemetryServiceServicer_to_server(self, self.server)
@@ -117,8 +116,6 @@ class Game(api_pb2_grpc.GameTelemetryServiceServicer):
 
     def TriggerGameAction(self, request, context):
         self._got(context, "trigger", request.action_name, request.hold_ms if request.HasField("hold_ms") else None)
-        if self.answers_after_hold:
-            time.sleep(request.hold_ms / 1000)
         status, message = self.answer
         return api_pb2.TriggerGameActionResponse(status=status, message=message or request.action_name)
 
@@ -238,17 +235,16 @@ def failure_checks():
         check("a game that does not answer is given up on, and not asked again",
               code == "DEADLINE_EXCEEDED" and took < 0.9 and len(game.triggers) == 1, (code, round(took, 2), game.triggers))
         check("the real wait is 3 s", real == 3.0, real)
-        game.silent = False
-        game.answers_after_hold = True
         telemetry_client.CALL_TIMEOUT_S = 0.2
         try:
-            answer = client.trigger_action("v_a", 500)
-        except ActionCallError as exc:
-            answer = exc.code
+            started = time.monotonic()
+            code = refused(client.trigger_action, "v_a", 10000)
+            took = time.monotonic() - started
         finally:
             telemetry_client.CALL_TIMEOUT_S = real
-        game.answers_after_hold = False
-        check("... and as much more as a hold lasts, in case the game answers when it ends", answer == ("OK", "v_a"), answer)
+        time.sleep(0.3)
+        check("a hold waits no longer: an old click must not start one later", code == "DEADLINE_EXCEEDED" and took < 0.9,
+              (code, round(took, 2)))
 
         codes = []
         game.silent = True
@@ -327,9 +323,9 @@ section("the way through the app", way_checks)
 def replay_checks():
     example = ROOT / "tools" / "actions-example.json"
     actions = replay_server.load_actions(example)
-    check("the example file has several categories, and actions that can be held",
-          len({entry["category"] for entry in actions}) >= 3 and any(entry["holdable"] for entry in actions)
-          and not all(entry["holdable"] for entry in actions), len(actions))
+    check("the example file is a list the game gave: 112 actions in 11 categories, one that can be held",
+          (len({entry["action_name"] for entry in actions}), len({entry["category"] for entry in actions}),
+           [entry["action_name"] for entry in actions if entry["holdable"]]) == (112, 11, ["v_invoke_ping"]), len(actions))
     served = replay_server.ReplayServicer([], actions=actions).ListTriggerableActions(None, None).actions
     check("the replay tool serves it", [(a.action_name, a.category, a.holdable) for a in served]
           == [(e["action_name"], e["category"], e["holdable"]) for e in json.loads(example.read_text(encoding="utf-8"))])
