@@ -131,6 +131,12 @@ def keeping_checks():
         dropped = files.config.renew(VERSION)
         check("what the app keeps for itself stays whole: the group's cache, its group and tokens, the window, the lists",
               dropped == [] and files.saved == {**whole, "config_version": VERSION}, (dropped, files.saved))
+    inside = {"config_version": OLDER, "overlay": {"position": "1,2", "config_version": "x", "shared_cache": {"y": 1}}}
+    with Files(inside) as files:
+        dropped = files.config.renew(VERSION)
+        check("those names are the app's at the top only: inside a group they are keys like the others",
+              sorted(dropped) == ["overlay.config_version", "overlay.shared_cache.y"]
+              and files.saved == {"config_version": VERSION, "overlay": {"position": "1,2"}}, (dropped, files.saved))
     odd = {"config_version": OLDER, "overlay": 5, "game": {"environment": {"x": 1}, "installs": ["C:/x"]},
            "realtime": {"channel": "mine"}}
     with Files(odd) as files:

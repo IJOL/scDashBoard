@@ -42,7 +42,7 @@ def _deep_merge(base: dict, override: dict) -> dict:
     return out
 
 
-# The keys config.json holds that the template never lists: the version
+# The keys config.json holds at its top that the template never lists: the version
 # stamp renewal writes and the shared (group) cache. Renewal keeps them.
 _RENEW_KEEP = (CONFIG_VERSION_KEY, SHARED_CACHE_KEY)
 
@@ -62,7 +62,7 @@ def _renew_prune(node: dict, template, prefix: str) -> tuple[dict, list[str]]:
     dropped: list[str] = []
     for key, value in node.items():
         path = f"{prefix}.{key}" if prefix else key
-        if key in _RENEW_KEEP:
+        if not prefix and key in _RENEW_KEEP:
             kept[key] = value
             continue
         if not isinstance(template, dict) or key not in template:
