@@ -14,6 +14,7 @@ its template group (GROUP_SECTIONS). Set it only to move a key elsewhere.
 from dataclasses import dataclass
 
 from ..core.game_cfg import usable_passphrase
+from ..overlay.place import STEPS
 
 KINDS = ("bool", "choice", "path", "secret", "text", "int", "float")
 
@@ -44,7 +45,7 @@ class Field:
     """One setting's human side. An empty `kind` is inferred from the
     template value; `minimum` and `maximum` bound an int or a float; `accepts`
     says whether a typed text will do (an empty one always does), and `refusal`
-    is the message when it does not."""
+    is the message when it does not; `unit` is written after each choice."""
 
     label: str
     help: str = ""
@@ -57,6 +58,7 @@ class Field:
     hidden: bool = False
     accepts: object = None
     refusal: str = ""
+    unit: str = ""
 
 
 def _install(channel):
@@ -82,6 +84,9 @@ SCHEMA = {
     "overlay.mode": Field(
         "Mode", "PVE shows everybody's missions; PVP how their ships and people are holding up. "
                 "Ctrl+Alt over the overlay shows a button for it.", kind="choice", choices=("pve", "pvp")),
+    "overlay.zoom": Field(
+        "Zoom", "How large the overlay is drawn. Ctrl+Alt over it shows \u2212 and + for it; what does not fit the "
+                "screen is drawn as large as it does.", kind="choice", choices=STEPS, unit="\u00d7"),
     "overlay.refresh_hz": Field(
         "Refresh rate (Hz)", "How many times a second the overlay redraws at most.", kind="int",
         minimum=1, maximum=30, advanced=True),

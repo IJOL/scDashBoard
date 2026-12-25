@@ -20,6 +20,7 @@
     "enabled": true,
     "position": "auto",
     "mode": "pve",
+    "zoom": 1,
     "compact": false,
     "refresh_hz": 10
   },

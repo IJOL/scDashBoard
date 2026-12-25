@@ -190,8 +190,6 @@ class LayeredWindow:
             LayeredWindow._registered = True
 
         self.x, self.y = x, y
-        self.width, self.height = width, height
-        self.stride = width * 4
 
         ex_style = (
             WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE
@@ -206,23 +204,10 @@ class LayeredWindow:
 
         self._screen_dc = user32.GetDC(None)
         self._dc = gdi32.CreateCompatibleDC(self._screen_dc)
-        bmi = _BITMAPINFOHEADER(
-            biSize=ctypes.sizeof(_BITMAPINFOHEADER),
-            biWidth=width, biHeight=-height,  # negative: top-down
-            biPlanes=1, biBitCount=32,
-        )
-        ptr = ctypes.c_void_p()
-        self._bmp = gdi32.CreateDIBSection(self._dc, ctypes.byref(bmi), 0, ctypes.byref(ptr), None, 0)
-        if not self._bmp or not ptr.value:
-            raise OSError("could not create the overlay DIB section")
         # Keep the original bitmap so destroy() can deselect it before
         # deleting ours (DeleteObject fails while the bitmap is selected).
-        self._orig_bmp = gdi32.SelectObject(self._dc, self._bmp)
-
-        # Flat view of the DIB memory; CreateDIBSection zeroes it for us,
-        # but be explicit: the canvas clears every frame anyway.
-        self.bits = (ctypes.c_ubyte * (width * height * 4)).from_address(ptr.value)
-        self.data = ctypes.cast(self.bits, ctypes.c_void_p)
+        self._bmp = self._orig_bmp = None
+        self.resize(width, height)
 
         self._screen_point = wintypes.POINT(x, y)
         self._size = wintypes.SIZE(width, height)
@@ -232,6 +217,31 @@ class LayeredWindow:
         self.on_mouse = None      # callable(kind, x, y): "down", "move", "up", "lost"
         self.grab_cursor = False  # show the move arrows over the window
         LayeredWindow._windows[self.hwnd] = self
+
+    def resize(self, width: int, height: int):
+        """Another bitmap for the same window, empty: `bits` and `stride` are new,
+        and whoever draws in them must take them again. When Windows refuses it
+        raises OSError and the old one stays."""
+        bmi = _BITMAPINFOHEADER(
+            biSize=ctypes.sizeof(_BITMAPINFOHEADER),
+            biWidth=width, biHeight=-height,  # negative: top-down
+            biPlanes=1, biBitCount=32,
+        )
+        ptr = ctypes.c_void_p()
+        made = gdi32.CreateDIBSection(self._dc, ctypes.byref(bmi), 0, ctypes.byref(ptr), None, 0)
+        if not made or not ptr.value:
+            raise OSError(f"could not create the overlay's bitmap of {width} x {height}")
+        before = gdi32.SelectObject(self._dc, made)
+        if self._bmp is None:
+            self._orig_bmp = before
+        else:
+            gdi32.DeleteObject(self._bmp)
+        self._bmp = made
+        self.width, self.height, self.stride = width, height, width * 4
+        # Flat view of the DIB memory; CreateDIBSection zeroes it for us,
+        # but be explicit: the canvas clears every frame anyway.
+        self.bits = (ctypes.c_ubyte * (width * height * 4)).from_address(ptr.value)
+        self.data = ctypes.cast(self.bits, ctypes.c_void_p)
 
     def show(self):
         self.present()

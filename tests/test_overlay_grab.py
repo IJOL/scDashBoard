@@ -139,6 +139,9 @@ class FakeInput:
     def bounds(self):
         return self.screen
 
+    def monitor(self, _point):
+        return self.screen
+
 
 class FakeWindow:
     """Records what the overlay does to its window; no Win32 window is created."""

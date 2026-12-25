@@ -561,6 +561,9 @@ class NoKeys:
     def bounds(self):
         return 0, 0, 2560, 1440
 
+    def monitor(self, _point):
+        return self.bounds()
+
 
 def check_shown(name, cond, detail):
     """check() that prints what was presented only when it fails."""

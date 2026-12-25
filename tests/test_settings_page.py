@@ -517,6 +517,24 @@ def mode_checks():
           env.config.sets == [("overlay.mode", "pvp")] and env.services.calls == [], (env.config.sets, env.services.calls))
 
 
+def zoom_checks():
+    """How large the overlay is drawn (2026-12-25, user)."""
+    env = Env(running=("telemetry", "overlay"))
+    shown, row = texts(env.page.sections["OVERLAY"]), env.row("overlay.zoom")
+    sizes = ["1\u00d7", "1.25\u00d7", "1.5\u00d7", "1.75\u00d7", "2\u00d7", "2.5\u00d7", "3\u00d7", "4\u00d7"]
+    check("SETTINGS > OVERLAY has the zoom, by steps", "Zoom" in shown and row.control.options == sizes and row.control.index == 0
+          and "How large the overlay is drawn. Ctrl+Alt over it shows \u2212 and + for it; what does not fit the screen is drawn as large as it does." in shown,
+          (row.control.options, shown))
+    click_option(env.surface, row.control, "2.5\u00d7")
+    check("choosing one saves the number and restarts nothing", env.config.sets == [("overlay.zoom", 2.5)] and env.services.calls == [],
+          (env.config.sets, env.services.calls))
+    env.surface.resize(558, 3200)
+    check("the eight fit in the smallest window", row.control.rect[0] + row.control.rect[2] <= 558, row.control.rect)
+    env.config.values["overlay"]["zoom"] = 3.0
+    env.page.refresh()
+    check("a 3 written 3.0 is the same", env.row("overlay.zoom").control.index == 6, env.row("overlay.zoom").control.index)
+
+
 def chooser_checks():
     env = Env()
     env.answer[0] = None
@@ -786,6 +804,7 @@ section("refused values", refused_checks)
 section("text", text_checks)
 section("environment", environment_checks)
 section("the overlay's mode", mode_checks)
+section("the overlay's zoom", zoom_checks)
 section("chooser", chooser_checks)
 section("locked", locked_checks)
 section("refresh", refresh_checks)

@@ -390,6 +390,12 @@ def structure_checks():
     check("overlay.mode is a choice of PVE and PVP, after the position, and PVE to begin with",
           mode is not None and (mode.field.kind, tuple(mode.field.choices), mode.value) == ("choice", ("pve", "pvp"), "pve")
           and order.index("overlay.mode") == order.index("overlay.position") + 1, (mode, order))
+    zoom = shown.get("overlay.zoom")
+    check("overlay.zoom is a choice of numbers, after the mode, written with their sign, and 1 to begin with",
+          zoom is not None and (zoom.field.kind, tuple(zoom.field.choices), zoom.field.unit, zoom.value)
+          == ("choice", (1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4), "\u00d7", 1) and order.index("overlay.zoom") == order.index("overlay.mode") + 1, (zoom, order))
+    check("what is chosen is a number, also when it comes as a text", [model.parse_value(zoom, value)[:2] for value in (1.5, "2", 3)]
+          == [(True, 1.5), (True, 2), (True, 3)] and not isinstance(model.parse_value(zoom, "2")[1], str))
     switches = {key: kind(key) for key in SWITCH_KEYS}
     check("the four switch keys are bool", all(k == "bool" for k in switches.values()), switches)
     check("realtime.broadcast_interval_s is a float field", kind("realtime.broadcast_interval_s") == "float",

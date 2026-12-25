@@ -79,7 +79,8 @@ SWITCH_PARTS = {key: part for part, key in SWITCH_KEYS.items()}
 RESTARTS = {
     "telemetry.auto_enable": (),  # the next lookup of the game setup reads these two; the stream goes on
     "telemetry.passphrase": (),
-    "overlay.mode": (),  # the overlay reads it as it draws; a restart would lose its mission
+    "overlay.mode": (),  # the overlay reads these two as it draws; a restart would lose its mission
+    "overlay.zoom": (),
     "overlay": ("overlay",),
     "realtime": ("realtime",),
     "gamelog": ("gamelog",),
@@ -150,7 +151,7 @@ def _index(choices, value):
     """The choice that matches the value (any case), or 0 (AUTO)."""
     wanted = str(value or "").lower()
     for i, choice in enumerate(choices):
-        if str(choice).lower() == wanted:
+        if str(choice).lower() == wanted or choice == value:  # 3.0 is the same as 3
             return i
     return 0
 
@@ -283,7 +284,7 @@ class SettingsPage:
 
     def _segmented(self, setting):
         choices = list(setting.field.choices)
-        return Segmented([str(choice).upper() for choice in choices], _index(choices, setting.value),
+        return Segmented([f"{choice}{setting.field.unit}".upper() for choice in choices], _index(choices, setting.value),
                          on_change=lambda index, key=setting.key: self._picked(key, index))
 
     # -- changes -----------------------------------------------------------------------------

@@ -18,6 +18,11 @@ SM_XVIRTUALSCREEN = 76
 SM_YVIRTUALSCREEN = 77
 SM_CXVIRTUALSCREEN = 78
 SM_CYVIRTUALSCREEN = 79
+MONITOR_DEFAULTTONEAREST = 2
+
+
+class _MONITORINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
 
 
 def hit(rect, x, y) -> bool:
@@ -50,7 +55,7 @@ def drag_position(cursor, offset, size, bounds):
 
 
 class Win32Input:
-    """The live reads: the modifier keys, the cursor and the virtual screen."""
+    """The live reads: the modifier keys, the cursor, the monitors and the virtual screen."""
 
     def __init__(self):
         user32 = ctypes.windll.user32
@@ -60,6 +65,10 @@ class Win32Input:
         user32.GetCursorPos.restype = wintypes.BOOL
         user32.GetSystemMetrics.argtypes = [ctypes.c_int]
         user32.GetSystemMetrics.restype = ctypes.c_int
+        user32.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
+        user32.MonitorFromPoint.restype = wintypes.HANDLE
+        user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_MONITORINFO)]
+        user32.GetMonitorInfoW.restype = wintypes.BOOL
         self._user32 = user32
 
     def keys(self):
@@ -78,6 +87,15 @@ class Win32Input:
         point = wintypes.POINT()
         self._user32.GetCursorPos(ctypes.byref(point))
         return point.x, point.y
+
+    def monitor(self, point):
+        """(x, y, w, h) of the monitor that has `point`, or of the nearest one."""
+        found = self._user32.MonitorFromPoint(wintypes.POINT(*map(int, point)), MONITOR_DEFAULTTONEAREST)
+        info = _MONITORINFO(cbSize=ctypes.sizeof(_MONITORINFO))
+        if not self._user32.GetMonitorInfoW(found, ctypes.byref(info)):
+            return self.bounds()
+        area = info.rcMonitor
+        return area.left, area.top, area.right - area.left, area.bottom - area.top
 
     def bounds(self):
         metric = self._user32.GetSystemMetrics

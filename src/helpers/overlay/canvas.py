@@ -44,6 +44,8 @@ _F = c_float
 _API = {
     "GdipCreateBitmapFromScan0": [c_int, c_int, c_int, c_int, c_void_p, POINTER(c_void_p)],
     "GdipGetImageGraphicsContext": [c_void_p, POINTER(c_void_p)],
+    "GdipDeleteGraphics": [c_void_p],
+    "GdipDisposeImage": [c_void_p],
     "GdipSetSmoothingMode": [c_void_p, c_int],
     "GdipSetTextRenderingHint": [c_void_p, c_int],
     "GdipSetPixelOffsetMode": [c_void_p, c_int],
@@ -102,26 +104,11 @@ class GdipCanvas:
     name = "gdip"
 
     def __init__(self, width: int, height: int, scale: float = 1.0, buffer=None, stride: int | None = None):
-        self.scale = scale
         self.width, self.height = width, height
-        self.stride = stride if stride is not None else width * 4
+        stride = stride if stride is not None else width * 4
         if buffer is None:
-            buffer = (ctypes.c_ubyte * (self.stride * height))()
-        self.buffer = buffer
-        self._data = ctypes.cast(buffer, c_void_p)
-
-        self.bitmap = c_void_p()
-        self.graphics = c_void_p()
-        gp.GdipCreateBitmapFromScan0(
-            int(round(width * scale)), int(round(height * scale)),
-            self.stride, PARGB, self._data, byref(self.bitmap),
-        )
-        gp.GdipGetImageGraphicsContext(self.bitmap, byref(self.graphics))
-        gp.GdipSetSmoothingMode(self.graphics, SMOOTHING_ANTIALIAS)
-        gp.GdipSetPixelOffsetMode(self.graphics, 4)  # half-pixel offset, as in the spike
-        gp.GdipSetTextRenderingHint(self.graphics, TEXT_HINT_ANTIALIAS)
-        if abs(scale - 1.0) > 1e-6:
-            gp.GdipScaleWorldTransform(self.graphics, scale, scale, 0)
+            buffer = (ctypes.c_ubyte * (stride * height))()
+        self._open(scale, buffer, stride)
 
         base = c_void_p()
         gp.GdipStringFormatGetGenericTypographic(byref(base))
@@ -137,6 +124,32 @@ class GdipCanvas:
         self._fonts: dict = {}
         self._widths: dict = {}
         self._round_paths: dict = {}
+
+    def _open(self, scale, buffer, stride):
+        """The GDI+ surface over `buffer`, with logical pixels `scale` times larger."""
+        self.scale, self.buffer, self.stride = scale, buffer, stride
+        self._data = ctypes.cast(buffer, c_void_p)
+        self.bitmap = c_void_p()
+        self.graphics = c_void_p()
+        gp.GdipCreateBitmapFromScan0(
+            int(round(self.width * scale)), int(round(self.height * scale)),
+            stride, PARGB, self._data, byref(self.bitmap),
+        )
+        gp.GdipGetImageGraphicsContext(self.bitmap, byref(self.graphics))
+        gp.GdipSetSmoothingMode(self.graphics, SMOOTHING_ANTIALIAS)
+        gp.GdipSetPixelOffsetMode(self.graphics, 4)  # half-pixel offset, as in the spike
+        gp.GdipSetTextRenderingHint(self.graphics, TEXT_HINT_ANTIALIAS)
+        if abs(scale - 1.0) > 1e-6:
+            gp.GdipScaleWorldTransform(self.graphics, scale, scale, 0)
+
+    def resize(self, scale, buffer, stride):
+        """Draw from now on at another scale and into another buffer. The brushes,
+        pens, fonts and paths are in logical pixels: they stay, and changing the
+        zoom leaves nothing behind."""
+        gp.GdipDeleteGraphics(self.graphics)
+        gp.GdipDisposeImage(self.bitmap)
+        self._open(scale, buffer, stride)
+        self._widths.clear()  # measured with the surface that is gone
 
     # -- frame -----------------------------------------------------------
 

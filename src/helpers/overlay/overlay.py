@@ -33,6 +33,9 @@ Threading and rates, after review items 10-12:
   button on the grabbed overlay changes it, and so does SETTINGS: both only save
   it, and each tick reads it. One press does one thing, whether the poll or the
   window's message sees it first.
+- 2026-12-25 (user): a zoom for the whole overlay, by steps (helpers.overlay.place).
+  Each tick reads it too: it multiplies Windows' own scale as far as it fits the
+  monitor, and the window changes its bitmap and nothing else.
 - 2026-12-21 (user): the move arrows showed but the overlay did not move.
   While grabbed the poll runs every 15 ms and drives the drag itself (press,
   follow the cursor, release), so it no longer needs the window's mouse
@@ -52,6 +55,7 @@ Configuration (src/config.json.template):
                         "x,y" in physical pixels; a drag writes it
     overlay.compact     the compact layout (default false); the button writes it
     overlay.mode        "pve" (default) or "pvp"; the button writes it
+    overlay.zoom        1 (default) to 4, by the steps of helpers.overlay.place
     overlay.refresh_hz  redraw rate cap, 1..30 (default 10)
 """
 
@@ -85,6 +89,7 @@ from .panel import (
     telemetry_status_lines,
     view_button_rect,
 )
+from .place import fitting, zoom_of
 from .state import Tracker
 
 log = logging.getLogger(__name__)
@@ -149,7 +154,9 @@ class Overlay:
         self._last_frame_at = None    # perf_counter of the last frame
         self._window = None
         self._canvas = None
-        self._scale = 1.0
+        self._dpi = 1.0               # Windows' own scale
+        self._scale = 1.0             # that one times the zoom: real pixels for each logical one
+        self._refused = None          # a scale whose bitmap Windows did not give
         self._timer = None
         self._window_shown = False
         self._status = None           # latest telemetry status (a retry keeps the last error)
@@ -169,8 +176,8 @@ class Overlay:
         """Create and show the window. Safe to call once per instance."""
         if self._window is not None:
             return
-        x, y, scale = self._placement()
-        self._scale = scale
+        x, y, self._dpi = self._placement()
+        self._scale = scale = self._dpi * self._zoom_at((x, y))
         self._window = LayeredWindow(
             x, y, int(round(W * scale)), int(round(HMAX * scale))
         )
@@ -238,7 +245,8 @@ class Overlay:
         # The auto corner hugs the work area with the layout's own size: the
         # compact panel sits at the right edge with the compact width, not
         # the full one (review item 43).
-        width, window_height = self._max_size(scale)
+        largest = scale * self._zoom_at((client.GetLeft(), client.GetTop()), scale)
+        width, window_height = self._max_size(largest)
         auto_x = client.GetRight() - width - DEFAULT_MARGIN_PX
         auto_y = client.GetBottom() - window_height - DEFAULT_MARGIN_PX
         if position == "auto" or not position:
@@ -252,8 +260,36 @@ class Overlay:
         # A saved top-left (a drag wrote it) may come from another monitor
         # layout: keep the layout's tallest panel on the virtual screen.
         # Monitors left of or above the primary one have negative coordinates.
-        x, y = clamp_position(x, y, self._max_size(scale), self._input.bounds())
+        largest = scale * self._zoom_at((x, y), scale)
+        x, y = clamp_position(x, y, self._max_size(largest), self._input.bounds())
         return x, y, scale
+
+    def _zoom_at(self, point, dpi=None) -> float:
+        """The zoom that the config says, as far as the layout's tallest panel fits
+        the monitor of `point`."""
+        width, rows = (CW, CHMAX) if self._compact else (W, HMAX)
+        dpi = dpi or self._dpi
+        return fitting(zoom_of(self._config.get("overlay.zoom", 1)), (width * dpi, rows * dpi), self._input.monitor(point))
+
+    def _refit(self):
+        """Take the zoom of the config, which SETTINGS and the overlay's buttons only
+        save. The window stays, with all that the overlay knows: only its bitmap
+        is another one. If Windows does not give it, the size does not change."""
+        scale = self._dpi * self._zoom_at(self._window.rect()[:2])
+        if scale == self._scale:
+            self._refused = None
+            return
+        if scale == self._refused:
+            return  # said already
+        try:
+            self._window.resize(int(round(W * scale)), int(round(HMAX * scale)))
+        except OSError as exc:
+            self._refused = scale
+            log.warning("overlay: no zoom of %g: %s", scale / self._dpi, exc)
+            return
+        self._canvas.resize(scale, self._window.bits, self._window.stride)
+        self._scale, self._refused = scale, None
+        self._drawn = None  # the new bitmap is empty
 
     def _max_size(self, scale: float):
         """The largest window the current layout presents, in physical pixels.
@@ -324,6 +360,8 @@ class Overlay:
         if self._window is None:
             return
         self._poll_grab()
+        if not self._dragging:
+            self._refit()
         now = time.perf_counter()
         # A replay is held while its capture plays or is paused: a pause, or a
         # gap in the capture, is not the game going quiet.
