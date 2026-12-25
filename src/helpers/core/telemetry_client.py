@@ -140,18 +140,19 @@ class TelemetryClient:
         request = api_pb2.TriggerGameActionRequest(action_name=name)
         if hold_ms and hold_ms > 0:
             request.hold_ms = min(int(hold_ms), MAX_HOLD_MS)
-        answer = self._ask("TriggerGameAction", request)
+        # nobody knows yet whether the game answers a hold when it starts or when it ends
+        answer = self._ask("TriggerGameAction", request, extra_s=request.hold_ms / 1000)
         known = api_pb2.TriggerGameActionStatus.DESCRIPTOR.values_by_number.get(answer.status)
         return (known.name.removeprefix(STATUS_PREFIX) if known else str(answer.status)), answer.message
 
-    def _ask(self, call, request):
+    def _ask(self, call, request, extra_s=0.0):
         with self._lock:
             channel = self._channel
         if channel is None:
             raise ActionCallError(NOT_CONNECTED)
         try:
             stub = api_pb2_grpc.GameTelemetryServiceStub(channel)
-            return getattr(stub, call)(request, metadata=self.metadata, timeout=CALL_TIMEOUT_S)
+            return getattr(stub, call)(request, metadata=self.metadata, timeout=CALL_TIMEOUT_S + extra_s)
         except grpc.RpcError as exc:
             code = exc.code().name if exc.code() is not None else "UNKNOWN"
             if code == "CANCELLED":  # our own stream closed the channel under the call
