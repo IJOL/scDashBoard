@@ -120,6 +120,66 @@ class Painter:
                 high = mid
         return s[:low].rstrip() + ellipsis if low else ""
 
+    def wrap(self, text, size, width, weight=400):
+        """`text` cut in as many lines as it needs: greedy at the words — a
+        line takes every word it can hold, measured whole — and a word wider
+        than the room is cut inside it, chunk by chunk; the words after a cut
+        word go on in its last line. A room narrower than a letter ends too,
+        one letter a line. "" is one empty line; the lines joined with a
+        space are the text (a cut word's pieces join without one)."""
+        words = text.split()
+        if not words:
+            return [""]
+        lines, current = [], ""
+        for word in words:
+            if current:
+                candidate = current + " " + word
+                if self.text_width(candidate, size, weight) <= width:
+                    current = candidate
+                    continue
+                lines.append(current)
+                current = ""
+            # an empty line now: the word whole, or cut inside it
+            if self.text_width(word, size, weight) <= width:
+                current = word
+                continue
+            if self.text_width(word[:1], size, weight) > width:
+                lines.extend(word)  # not even a letter fits: one letter a line
+                continue
+            # cut chunk by chunk, each the longest prefix that fits. The word
+            # can be huge, so the bracket is found by doubling (geometric, so
+            # the measurements stay small) and only then bisected inside it —
+            # never over the whole word, and never re-measuring the rest.
+            while True:
+                if self.text_width(word[:1], size, weight) > width:
+                    lines.append(word[0])  # not even a letter of what is left
+                    word = word[1:]
+                    continue
+                k = 1
+                while k < len(word) and self.text_width(word[:k], size, weight) <= width:
+                    k *= 2
+                if k >= len(word):
+                    # the doubling ran past the word: every prefix below it
+                    # fits — the word itself decides, once, in one measure
+                    if self.text_width(word, size, weight) <= width:
+                        break  # what is left fits: it goes on in this line
+                    high = len(word)
+                else:
+                    high = k  # word[:k] was measured too wide
+                low = k // 2
+                while high - low > 1:
+                    mid = (low + high) // 2
+                    if self.text_width(word[:mid], size, weight) <= width:
+                        low = mid
+                    else:
+                        high = mid
+                lines.append(word[:low])
+                word = word[low:]
+            current = word
+        if current:
+            lines.append(current)
+        return lines
+
     # -- shapes -------------------------------------------------------------------
 
     def _brush(self, colour):

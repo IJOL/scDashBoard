@@ -1,0 +1,277 @@
+"""The CHAT section of the GROUPS tab: the conversation of the session, and a
+line to answer from the window.
+
+One widget per line. A message draws its hour (DIM, small) and its name (bold,
+CYAN — AMBER when it is the player's own, and "not sent: ..." in RED when it
+never left) on row 0, and its words — wrapped with Painter.wrap — in their own
+column on 18 px rows. A group change is one 18 px line with the group's name
+centred, replaced in place when two changes happen with nobody speaking. The
+list is a ScrollView pinned to LIST_H (its natural height is zero, the
+viewport decides it): at its end a new message scrolls to it, further up
+nothing under the player's eyes moves, and past KEPT messages the first goes
+and the view stays put — what was captured before the structural changes
+decides where the scroll lands.
+
+The bus calls its listeners on its own thread: every message is routed through
+wx.CallAfter. The section never shows a window of its own — it lives in the
+GROUPS tab, and hides with it when there is no connection at all.
+"""
+
+from datetime import datetime
+
+import wx
+
+from wxhud import Button, Label, Section, TextField
+from wxhud.layout import Column, Row
+from wxhud.scroll import ScrollView
+from wxhud.theme import DEFAULT_THEME as T
+from wxhud.widget import Widget
+
+from ..core.channels import CHAT_CHANNEL, REALTIME_STATUS_CHANNEL
+
+KEPT = 200       # messages the list keeps: the 201st evicts the first
+LIST_H = 132.0   # the list's own height, whatever its content
+ROW_H = 18.0     # a message's rows: the hour and the name on row 0
+FIELD_MAX = 200  # characters a message takes at most, typed or pasted
+TEXT_X = 72.0    # the words' column, right of the hour and the name
+NAME_GAP = 6.0   # between the hour and the name, and the name and the mark
+BASELINE = 13.0  # the baseline inside an 18 px row
+
+
+class _Message(Widget):
+    """One message: hour and name on row 0, the words in their column."""
+
+    def __init__(self, hour, name, text, own=False, lost=False):
+        super().__init__()
+        self.hour = hour
+        self.name = name
+        self.text = text
+        self.own = own
+        self.lost = lost
+        self._wrapped = {}  # the lines per room width: measuring, laying out
+        # and painting the same line would wrap it three times, and a huge
+        # message would pay for it three times over
+
+    def _words(self, painter, width):
+        lines = self._wrapped.get(width)
+        if lines is None:
+            lines = self._wrapped[width] = painter.wrap(
+                self.text, painter.theme.size_body, max(0.0, width - TEXT_X))
+        return lines
+
+    def measure(self, painter, width):
+        rows = max(1, len(self._words(painter, width)))
+        return (float(width), ROW_H * rows)
+
+    def paint(self, painter):
+        theme = painter.theme
+        x, y, w, _h = self.rect
+        size = theme.size_small
+        painter.text(x, y + BASELINE, self.hour, size, theme.dim, 400)
+        name_x = x + painter.text_width(self.hour, size, 400) + NAME_GAP
+        painter.text(name_x, y + BASELINE, self.name, size,
+                     theme.amber if self.own else theme.cyan, 700)
+        if self.lost:
+            mark_x = name_x + painter.text_width(self.name, size, 700) + NAME_GAP
+            painter.text(mark_x, y + BASELINE, "not sent: " + self.text, size, theme.red, 400)
+        for index, line in enumerate(self._words(painter, w)):
+            painter.text(x + TEXT_X, y + ROW_H * index + BASELINE, line,
+                         theme.size_body, theme.text, 400)
+
+
+class _Divider(Widget):
+    """A group change between the messages: the group's name, centred."""
+
+    def __init__(self, group):
+        super().__init__()
+        self.group = group
+
+    def measure(self, painter, width):
+        return (float(width), ROW_H)
+
+    def paint(self, painter):
+        x, y, w, _h = self.rect
+        theme = painter.theme
+        painter.text(x + w / 2, y + BASELINE, self.group, theme.size_small, theme.dim, 700, "c")
+
+
+class _Viewport(Widget):
+    """The list's room: a ScrollView pinned to LIST_H — a ScrollView's natural
+    height is zero, the viewport decides the height, never the content."""
+
+    def __init__(self):
+        super().__init__()
+        self._stack = Column()
+        self._view = ScrollView(self._stack)
+        self.add(self._view)
+
+    def measure(self, painter, width):
+        return (0.0, LIST_H)
+
+    def layout(self, x, y, w, h):
+        self.rect = (float(x), float(y), float(w), float(h))
+        self._view.layout(x, y, w, h)
+
+    @property
+    def offset(self):
+        """The whole-pixel scroll offset of the inner view."""
+        return self._view.offset
+
+    def max_offset(self):
+        return self._view.max_offset()
+
+    def scroll_to(self, y):
+        self._view.scroll_to(y)
+
+
+class _ChatField(TextField):
+    """The write field: at most FIELD_MAX characters, typed and pasted alike.
+    The field's signature is pinned, so the cap lives in the insertion."""
+
+    def _insert_text(self, text):
+        if not text:
+            return
+        rng = self._sel_range()
+        base = len(self.text) - (rng[1] - rng[0]) if rng else len(self.text)
+        room = FIELD_MAX - base
+        if room <= 0:
+            return  # full: nothing more gets in, whatever comes
+        if len(text) > room:
+            text = text[:room]
+        super()._insert_text(text)
+
+
+class ChatSection:
+    """The conversation of the session: `bus` carries the group's messages and
+    its connection state, `services` says the answer line, `now()` names the
+    hour. `widget` is the section for a page to hold; nothing else is shown."""
+
+    def __init__(self, bus, services, now=datetime.now):
+        self._bus = bus
+        self._services = services
+        self._now = now
+        self._group = None
+        self._closed = False
+        self._placeholder = Label("Nobody has said anything yet.", color=T.dim, size=T.size_small)
+        self.list = _Viewport()
+        self.list._stack.add(self._placeholder)
+        self.field = _ChatField(placeholder="Write to your group", on_enter=self._answered)
+        self.send_button = Button("SEND", on_click=self._send, kind="primary")
+        self.error = Label("", color=T.red, size=T.size_small)
+        self.error.visible = False
+        self.widget = Section("CHAT", self.list,
+                              Row(self.field, self.send_button, gap=8, align="center"),
+                              self.error)
+        self.lines = []  # the messages and the dividers, oldest first
+        self._subscriptions = [
+            bus.subscribe(CHAT_CHANNEL, self._on_chat),
+            bus.subscribe(REALTIME_STATUS_CHANNEL, self._on_status),
+        ]
+
+    # -- the bus -------------------------------------------------------------------------
+
+    def _on_chat(self, message):
+        # the bus calls its listeners on its own thread: the tree is wx's
+        wx.CallAfter(self._handle_chat, message)
+
+    def _on_status(self, message):
+        wx.CallAfter(self._handle_status, message)
+
+    def _handle_chat(self, message):
+        if self._closed:
+            return
+        content = message.content if isinstance(message.content, dict) else {}
+        widget = _Message(self._now().strftime("%H:%M"),
+                          content.get("handle") or "",
+                          content.get("text") or "",
+                          own=bool(content.get("own", False)),
+                          lost=bool(content.get("lost", False)))
+        self._insert(widget)
+
+    def _handle_status(self, message):
+        if self._closed:
+            return
+        content = message.content if isinstance(message.content, dict) else {}
+        group = content.get("group")
+        if group is None:
+            return  # a state without a group says nothing
+        if self._group is None:
+            self._group = group  # the first connection adds nothing
+            return
+        if group == self._group:
+            return  # nor does a reconnection to the same group
+        self._group = group
+        if self.lines and isinstance(self.lines[-1], _Divider):
+            # two changes with nobody speaking leave one line, the last
+            self.lines[-1].group = group
+            self.lines[-1].invalidate()
+        else:
+            self._insert(_Divider(group))
+
+    # -- the list --------------------------------------------------------------------------
+
+    def _at_end(self):
+        return self.list.offset >= int(self.list.max_offset())
+
+    def _relayout(self):
+        surface = self.list.surface
+        if surface is not None:
+            surface.relayout()
+            surface.invalidate()
+
+    def _insert(self, widget):
+        """One line into the list, keeping the scroll where the player left
+        it: at_end, the offset and the height to be removed are captured
+        BEFORE the structural changes, the widget is added, the tree is laid
+        out once, and only then does the scroll move."""
+        at_end = self._at_end()
+        offset_before = self.list.offset
+        evicted = self.lines[0] if len(self.lines) >= KEPT else None
+        removed_h = evicted.rect[3] if evicted is not None else 0.0
+        self.lines.append(widget)
+        self.list._stack.add(widget)
+        if evicted is not None:
+            # the 201st: the first goes, and its removal relayouts the tree
+            # once, with the new line already in it
+            self.lines.remove(evicted)
+            self.list._stack.remove(evicted)
+        elif isinstance(widget, _Message) and self._placeholder.parent is not None:
+            # the session's first message: the placeholder gives its place.
+            # A divider is not a message: the placeholder stays until one comes
+            self.list._stack.remove(self._placeholder)
+        else:
+            self._relayout()
+        if at_end:
+            self.list.scroll_to(self.list.max_offset())
+        elif removed_h:
+            # the evicted line's height left the content: the offset goes down
+            # by it and the view stays where it was
+            self.list.scroll_to(offset_before - removed_h)
+
+    # -- answering --------------------------------------------------------------------------
+
+    def _answered(self, _text):
+        """Enter in the field: say what is written."""
+        self._send()
+
+    def _send(self):
+        text = self.field.text
+        if not text.strip():
+            return  # nothing written, nothing said
+        reason = self._services.say(text)
+        if reason:
+            # refused: the words stay and it says why, until the next try
+            self.error.set_text(f"Not sent: {reason}")
+            self.error.set_visible(True)
+        else:
+            self.field.set_text("")
+            self.error.set_visible(False)
+
+    def close(self):
+        """Stop listening; a second close() does nothing."""
+        if self._closed:
+            return
+        self._closed = True
+        for subscription in self._subscriptions:
+            self._bus.unsubscribe(subscription)
+        self._subscriptions = []

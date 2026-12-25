@@ -41,6 +41,7 @@ from ..realtime.groups import (
     remember_owned,
     set_current_group,
 )
+from .chat_section import ChatSection
 from .hud_parts import run_in_thread
 
 log = logging.getLogger(__name__)
@@ -98,10 +99,11 @@ class GroupsPage:
     `handle()` names this pilot in the server's member row until the
     bridge's heartbeat renews it with the telemetry handle."""
 
-    def __init__(self, config, services, api_factory=api_from_config, runner=None, clock=time.monotonic,
+    def __init__(self, bus, config, services, api_factory=api_from_config, runner=None, clock=time.monotonic,
                  handle=lambda: ""):
         self._config = config
         self._services = services
+        self._bus = bus
         self._api_factory = api_factory
         self._runner = runner or run_in_thread
         self._clock = clock
@@ -150,8 +152,11 @@ class GroupsPage:
             Row(self.new_name, self.new_kind, self.new_password, self.create_button, gap=10, align="center"),
             self.create_error)
 
-        self.widget = ScrollView(Column(self.notice, self.your_section, self.all_section, self.new_section,
-                                        padding=12, gap=10))
+        # the conversation of the session, under YOUR GROUP (2026-12-25, user)
+        self.chat = ChatSection(bus, services)
+
+        self.widget = ScrollView(Column(self.notice, self.your_section, self.chat.widget,
+                                        self.all_section, self.new_section, padding=12, gap=10))
 
     # -- reading the list -------------------------------------------------------------------
 
@@ -172,7 +177,8 @@ class GroupsPage:
         refresh on a project without the functions must not flicker them."""
         api = self._api_factory(self._config)
         if api is None:
-            for part in (self.your_section, self.all_section, self.new_section):
+            # the chat hides too: there is nobody to talk to
+            for part in (self.your_section, self.all_section, self.new_section, self.chat.widget):
                 part.set_visible(False)
             self._say(ERROR_TEXT["no_connection"])
         return api
@@ -201,7 +207,7 @@ class GroupsPage:
             else:
                 self._say(f"Could not refresh: {error}")  # the last rows stay
             return
-        for part in (self.your_section, self.all_section, self.new_section):
+        for part in (self.your_section, self.all_section, self.new_section, self.chat.widget):
             part.set_visible(True)
         self._say("")
         self._groups = groups
@@ -410,4 +416,7 @@ class GroupsPage:
 
     def close(self):
         """Nothing lands after this; a second close() does nothing."""
+        if self._closed:
+            return
         self._closed = True
+        self.chat.close()

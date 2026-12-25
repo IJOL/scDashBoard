@@ -157,7 +157,7 @@ class TextField(_Themed):
     _PAD = 2.0  # the text's inset inside the field
 
     def __init__(self, text="", on_commit=None, on_change=None, masked=False,
-                 placeholder="", clipboard=None):
+                 placeholder="", clipboard=None, on_enter=None, on_escape=None):
         super().__init__()
         self.text = text
         self.on_commit = on_commit
@@ -165,6 +165,8 @@ class TextField(_Themed):
         self.masked = masked
         self.placeholder = placeholder
         self._clipboard = clipboard
+        self.on_enter = on_enter    # after the commit: a field that acts on Enter
+        self.on_escape = on_escape  # after the restore: never on focus loss
         self.revealed = False
         self._caret = len(text)
         self._anchor = None  # the fixed end of a selection; None: no selection
@@ -429,9 +431,13 @@ class TextField(_Themed):
             return True
         if key == "enter":
             self._commit()
+            if self.on_enter is not None:
+                self.on_enter(self.text)
             return True
         if key == "escape":
             self._restore()
+            if self.on_escape is not None:
+                self.on_escape(self.text)
             return True
         return False  # Tab, Up, Down and the rest reach the surface and the parents
 
