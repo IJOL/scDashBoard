@@ -568,6 +568,19 @@ else:
         check(f"... also over the telemetry's state, with no live data ({view})",
               other in said(lambda c: status_panel(c, UNREACHABLE, grab=True, view=view)))
 
+    def top_right(draw, width, speed):
+        """The pixels of the panel's top right corner, where the mode and the speed are."""
+        frame = dict(IN_GAME, vehicle={"state": {"class_name": "A_B", "name": "B", "master_mode": {"mode": "VEHICLE_MASTER_MODE_SCM"},
+                                                 "flight": {"instruments": {"speed": speed}}}})
+        canvas = GdipCanvas(W, HMAX)
+        canvas.begin()
+        draw(canvas, Tracker().update(frame, 1.0), grab=True)
+        canvas.end()
+        data = bytes(canvas.buffer)
+        return b"".join(data[(y * W + width - 140) * 4:(y * W + width - 4) * 4] for y in range(4, 28))
+
+    for name, draw, width in (("full", panel, W), ("compact", compact_panel, CW)):
+        check(f"nothing of the speed is seen around the {name} layout's buttons", top_right(draw, width, 212.0) == top_right(draw, width, 8888.0))
     for view, other in (("pve", "PVP"), ("pvp", "PVE")):
         waiting, _cfg, _keys = grabbed({"overlay.mode": view})
         waiting._canvas, waiting._drawn = Words(), None

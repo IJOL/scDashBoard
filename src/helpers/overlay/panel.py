@@ -862,6 +862,7 @@ def _grab_marks(c, panel_height, width, compact, view, cut=9):
     each with what it changes to: the other mode, and the other layout (½ the
     compact one, 1× the full one)."""
     c.poly(_outline(panel_height, width, cut), None, A(CYAN, 1.0), 2, True)
+    c.rect(width - 116, 4, 108, 24, A(DARK))  # the speed is longer than the buttons
     for (x, y, w, h), text in ((view_button_rect(width), PVE.upper() if view == PVP else PVP.upper()),
                                (mode_button_rect(width), "1×" if compact else "½")):
         c.rect(x, y, w, h, A(DARK, 0.92), A(CYAN, 1.0), 1, 3)
