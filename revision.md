@@ -2,6 +2,45 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-25, evening: five small things of the chat and the zoom (307 to 312)
+
+Moved from `review-inbox.md` (gitignored) when taken. The chat is in main
+(ff10ef0). Work in `small-fixes` (cut from `small-fixes-tests`, the reviewer's
+failing checks — never edit them; own edge cases in `tests/agent_small_fixes.py`).
+One commit per task with its title, no item numbers. NOT merged into main (the
+reviewer reviews first). Never stop or restart the running app (the user's),
+show no window. 308, 310 and the overlay's three (309, 311, 312) touch
+different files: three subagents at once, the overlay's one after the other.
+
+- [x] **307. (task/chore)** Remove the worktree and branch `chat-parts` (everything in it is in main under other ids): `git worktree remove .../chat-parts`, then `git branch -D chat-parts`. Nothing else deleted.
+- [x] **308. (task)** The wheel over a list never moves the page, in `packages/wxhud/src/wxhud/scroll.py`, `ScrollView.on_mouse`: a notch that moves nothing goes on to the parent; one that moves the list, even partly, is the list's alone. Say it in the module docstring and wxhud's README (ScrollView). Checks: `packages/wxhud/tests/test_layout_scroll.py` section 5. Commit: "Let the wheel go on to the page when a list is at its end".
+- [x] **309. (task)** The group's messages and a capture, in `src/helpers/overlay/overlay.py` and `state.py`: give the messages to the new Tracker a capture makes, and put them on the state at each tick (as `_on_tick` does with time/speed/pause). Each message shows once after Stop and goes after its fifteen seconds also in a pause. Checks: `tests/test_overlay_chat.py` "with a capture". Commit: "Keep the group's messages through a capture".
+- [x] **310. (task)** Quitting drops the lines that wait for their turn, in `src/helpers/realtime/bridge.py`, `stop(leave_group=True)`: when the app quits (only then) and the session is connected, the worker sends at once what waits, three lines at most, and `stop` waits for them to go and come back, one second at most; after that everything goes on as now. Group off, JOIN and LEAVE stay as they are (lost at once). With the connection dead, no wait. What `say` and the worker share is under `_chat_lock`; never wait while holding it. Checks: `tests/test_chat.py` "quitting"; `cut_off` and `tests/test_realtime.py` (stop_checks) stay green. Commit: "Send what is waiting before the app quits".
+- [x] **311. (task)** The overlay's buttons move away before the first click, in `src/helpers/overlay/overlay.py`, `_present`: from the moment Ctrl+Alt grabs it until it lets go, the window stays where it is, whatever its panel; letting go, it goes to its corner. After a click on a button the pin rules; a drop puts it in its place at once, also with Ctrl+Alt still down. Checks: `tests/test_overlay_zoom.py` "before the click"; the other overlay files stay green. Commit: "Keep the overlay's buttons under the mouse from the grab on".
+- [x] **312. (task)** After a click on the edge of a button the mouse may be one pixel outside it, in `src/helpers/overlay/overlay.py`, `_under_the_mouse`: keep the point inside the pixels `hit` counts as the button's, from `ceil(start * scale)` to `ceil((start + size) * scale) - 1`. Checks: `tests/test_overlay_zoom.py` "to the last pixel". Commit: "Keep the mouse on the button after a click on its edge".
+  Done on the branch, NOT merged into main (the reviewer reviews first). 307: the
+  `chat-parts` worktree and branch are removed (everything in them is in main under
+  other ids), nothing else touched. The five fixes, one commit each, named by title:
+  308 "Let the wheel go on to the page when a list is at its end" — `ScrollView.on_mouse`
+  returns whether the notch moved the content, so a spent list lets the wheel bubble to
+  the page (and the module docstring and wxhud's README say it). 309 "Keep the group's
+  messages through a capture" — a capture's new Tracker is seeded with the messages there
+  are and they are put on the state at each tick, so a message said while paused shows and
+  each shows once after Stop. 310 "Send what is waiting before the app quits" — on
+  `stop(leave_group=True)` with a connected session the worker sends what waits at once
+  (three at most) and `stop` waits one second at most for them, never holding `_chat_lock`;
+  group off, JOIN and LEAVE are told lost at once as before. 311 "Keep the overlay's
+  buttons under the mouse from the grab on" — from the Ctrl+Alt grab until it lets go the
+  window stays put whatever its panel, and a drop puts it in its place at once. 312 "Keep
+  the mouse on the button after a click on its edge" — `_under_the_mouse` keeps the point
+  inside the pixels `hit` counts as the button's. The reviewer's checks (test_layout_scroll
+  section 5, test_overlay_chat "with a capture", test_chat "quitting" and "cut off",
+  test_realtime stop_checks, test_overlay_zoom "before the click" and "to the last pixel")
+  all pass; the whole suite — `run-suite-parallel.sh`, 100 files — ends `FAILURES none`.
+  The lead's own tests/agent_small_fixes.py pins wheel edge cases the arbiter leaves out (a
+  list whose content fits never takes the wheel; the wheel beside the list moves the page).
+  The running app was never stopped or restarted and no window was shown.
+
 ## 2026-12-25 — Review of the group's chat (301, 302): findings 303 to 306
 
 Moved from `review-inbox.md` (gitignored) when taken. The reviewer's failing
