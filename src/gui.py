@@ -152,9 +152,10 @@ def self_test(out_path) -> int:
 def start_updater(frozen, version, app, frame, finder=find_update, spawn=None) -> bool:
     """Check for a newer release in the background; only the frozen exe does.
 
-    Returns whether anything was started. When a newer release exists, a
-    native Yes/No dialog asks (piece 2 restyles it); Yes downloads it,
-    stages the updater copy and quits so the copy can swap the exe.
+    Returns whether anything was started. When a newer release exists, the
+    app asks in its own look — wxhud's confirm, Update or Later — where
+    the window is or would be; Update downloads it, stages the updater
+    copy and quits so the copy can swap the exe.
     """
     if not frozen:
         return False
@@ -174,9 +175,15 @@ def start_updater(frozen, version, app, frame, finder=find_update, spawn=None) -
 
 def _offer_update(update, app, frame):
     import wx
-    answer = wx.MessageBox(f"scDashBoard {update['tag']} is available. Update now?",
-                           "Update available", wx.YES_NO | wx.ICON_QUESTION)
-    if answer != wx.YES:
+    import wxhud
+
+    # the question goes where the app's window is — on the screen or in
+    # the tray — and works without one: None when there is no window
+    parent = frame.frame if frame is not None else None
+    answer = wxhud.confirm(parent, "Update available",
+                           f"scDashBoard {update['tag']} is available. Update now?",
+                           ok="Update", cancel="Later")
+    if answer is not True:
         return
 
     def fetch():
@@ -184,8 +191,9 @@ def _offer_update(update, app, frame):
             fetch_and_stage(update, app_dir())  # removes its ~90 MB download folder either way
         except Exception as exc:
             log.exception("update download failed")
-            wx.CallAfter(wx.MessageBox, f"The update could not be downloaded: {exc}",
-                         "Update failed", wx.OK | wx.ICON_ERROR)
+            # the same notice, where the window is; the app goes on
+            wx.CallAfter(wxhud.confirm, parent, "Update failed",
+                         f"The update could not be downloaded: {exc}", cancel=None)
             return
         wx.CallAfter(_quit_for_update, app, frame)
 
@@ -301,8 +309,9 @@ def main():
     setup.start()
     services.start_configured()
     # Only the overlay at start (2026-12-22, user): the window waits in the
-    # tray, and its icon or menu shows it. The updater's question is a
-    # parentless message box, so it needs no shown window.
+    # tray, and its icon or menu shows it. The updater's question is the
+    # app's own dialog, which goes where the window would be — on the
+    # screen or in the tray — so it needs no shown window either.
     start_updater(is_frozen(), VERSION, app, window)
 
     app.MainLoop()
