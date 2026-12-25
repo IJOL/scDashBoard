@@ -48,7 +48,10 @@ drink, and a `NO AIR` chip where the helmet is needed.
 **Your crew, one line each**<br>
 Every pilot of yours shows ship, shields and hull, status
 (`UNDER FIRE`, `QUANTUM`, `LANDED`, `MENU`…), mission, location, CrimeStat
-and armistice tags, and their shard, in amber when it is not yours.
+and armistice tags, and their shard, in amber when it is not yours. In
+**PVP** mode the missions make room for how each one is holding up: every
+side of the shield, SCM or NAV, speed, boost, countermeasures and damaged
+systems.
 
 </td>
 </tr>
@@ -83,8 +86,8 @@ destruct or eject ask first.
 
 **Out of your way**<br>
 A native layered window: per-pixel alpha, click-through, never steals focus.
-Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> over it to drag it or to switch to the
-compact layout.
+Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> over it to drag it, to switch to the
+compact layout, or to go from PVE to PVP and back.
 
 </td>
 </tr>
@@ -118,6 +121,12 @@ the overlay and the window show it, marked `REPLAY`.
 <td align="center" valign="top">
 <img src="docs/images/overlay-on-foot.png" width="560" alt="The overlay on foot: health, food and drink bars, a NO AIR chip and a CrimeStat tag"><br>
 <sub><b>On foot</b>: health, food and drink, <code>NO AIR</code> and your CrimeStat.</sub>
+</td>
+</tr>
+<tr>
+<td colspan="2" align="center" valign="top">
+<img src="docs/images/overlay-pvp.png" width="880" alt="The overlay in PVP mode: for each pilot the four sides of the shield, the hull, SCM or NAV, speed, boost, countermeasures and damaged systems; somebody floating in space without air, and a gunner in another pilot's ship"><br>
+<sub><b>PVP mode</b>: no missions, but how every ship and every pilot of the group is holding up.</sub>
 </td>
 </tr>
 </table>
@@ -192,6 +201,7 @@ use. Do not share it, nor a `USER.cfg` that has it.
 | --- | --- |
 | Move the overlay | Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> with the cursor over it and drag; where you drop it is kept |
 | Switch full / compact | Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click the button over the flight mode |
+| Switch PVE / PVP | Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click the button beside that one, or SETTINGS › OVERLAY › Mode |
 | Turn a part on or off | STATUS › POWER: telemetry, group, Game.log and overlay each have a switch |
 | Join or create a group | GROUPS: JOIN beside a group (with its password if it is private), or NEW GROUP › CREATE |
 | Send a game action | ACTIONS: PRESS sends it once; HOLD holds the ones that can be held |
@@ -217,8 +227,10 @@ flowchart LR
   hangar requests and the mission's objective list.
 - **Each group** rides on its own Supabase Realtime channel: about once a
   second each pilot broadcasts handle, ship, shields, hull, status, mission,
-  location, shard and tags. Nothing a peer sends is trusted: texts are cut to
-  one line, numbers clamped, malformed messages dropped. The groups
+  location, shard and tags, and what the PVP mode shows of them: flight mode,
+  speed, boost, countermeasures and damage, or on foot health, air, EVA and
+  seat. Nothing a peer sends is trusted: texts are cut to one line, numbers
+  clamped, malformed messages dropped. The groups
   themselves live in the project's database behind six functions; a private
   group's password is kept only as a bcrypt hash, and its channel is handed
   out only after the right password.
@@ -288,6 +300,7 @@ GDI+ through `ctypes` ·
 - [x] Main window drawn with wxhud, tray, self-update
 - [x] Record and replay inside the app
 - [x] Groups: public or private with a password, created by anyone
+- [x] PVE and PVP modes on the overlay
 - [ ] Group chat on the overlay
 - [x] ACTIONS tab: game actions you trigger yourself, one deliberate press each
 - [ ] Voice commands

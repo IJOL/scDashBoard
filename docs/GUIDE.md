@@ -20,21 +20,20 @@ see "The main window" below.
 
 The Supabase realtime layer is built (December 2026), ported from
 SCLogAnalyzer's bridge design in this project's style: one channel with
-broadcast + presence, own player state broadcast at ~1 Hz (handle, shard,
-ship class, shield faces, hull, health, status, current mission, location,
-CrimeStat, armistice and game mode),
-heartbeat and peer-silence reconnect, all network work on its own thread
-so the message bus is never stalled. The shard rides on GameDebugInfo, so
-it only arrives with the game's "Game Telemetry Debug Info" option on.
-Participant rows in the panel come from it. Nothing another client sends
-is trusted: texts become one line of at most 120 characters, numbers are
-clamped to the range their bar draws, and a malformed broadcast or presence
-message is dropped (and logged at most once a minute) instead of stopping
-reception. It is
+broadcast + presence, own player state broadcast at ~1 Hz (handle, shard, ship
+class, shield faces, hull, health, status, current mission, location,
+CrimeStat, armistice, game mode and what the PVP mode shows, see "PVE and PVP"
+below), heartbeat and peer-silence reconnect, all network work on its own
+thread so the message bus is never stalled. The shard rides on GameDebugInfo,
+so it only arrives with the game's "Game Telemetry Debug Info" option on.
+Participant rows in the panel come from it. Nothing another client sends is
+trusted: texts become one line of at most 120 characters, numbers are clamped
+to the range their bar draws, and a malformed broadcast or presence message is
+dropped (and logged at most once a minute) instead of stopping reception. It is
 off by default and needs the project URL and publishable key printed by
-`tools/supabase_setup.py`; channel, event and rates come from the
-project's shared settings (see "Group settings (Supabase)"), with
-`scdashboard` / `scdashboard-event` as defaults.
+`tools/supabase_setup.py`; channel, event and rates come from the project's
+shared settings (see "Group settings (Supabase)"), with `scdashboard` /
+`scdashboard-event` as defaults.
 
 The Game.log analyzer is built (December 2026), reduced by user decision
 to what the telemetry API does not cover: vehicle kills (victim class and
@@ -107,19 +106,51 @@ the client's hint, e.g. `GAME NOT REACHABLE (UNAVAILABLE)` or
 screen; the first frame brings the live panel back.
 
 Hold Ctrl+Alt with the cursor over the overlay to grab it: it takes the
-mouse (it still never takes focus from the game), shows a bright edge and a
-button over the flight mode, and lets clicks through again when you let go.
+mouse (it still never takes focus from the game), shows a bright edge and two
+buttons over the speed and the flight mode, and lets clicks through again when
+you let go.
 On keyboards where AltGr counts as Ctrl+Alt (the Spanish one among them),
 typing `@` or `#` with the cursor over the overlay grabs it for an instant;
 nothing moves without a click.
 Drag it to move it; where you drop it is saved (`overlay.position`). While
 it is grabbed the overlay reads the mouse button and the cursor itself every
 15 ms, so the drag does not depend on the window receiving the mouse
-messages (the game in front may keep them). The
-button switches between the full panel and a compact one, 420 px wide with
-the same font sizes (`overlay.compact`): the own line and status, location,
-mission, one short line per participant (handle, status, location, tags,
-shard) and the event line.
+messages (the game in front may keep them); the same goes for a click on the
+buttons. Each one shows what it changes to. `½` or `1×` switches between the
+full panel and a compact one, 420 px wide with the same font sizes
+(`overlay.compact`): the own line and status, location, mission, one short line
+per participant (handle, status, location, tags, shard) and the event line.
+`PVP` or `PVE` changes the mode.
+
+### PVE and PVP
+
+The overlay has two modes (`overlay.mode`). PVE, the one described above, shows
+everybody's missions. PVP takes them out, yours and their events included, and
+says how the group's ships and people are holding up instead: still one line
+for each pilot, under a line with the names of the columns.
+
+- **In a ship**: the four sides of the shield around a small compass, front up
+  (one ring for a ship with a single shield, a dim one for a ship with none),
+  red on the side that is being hit; the hull; the status; `SCM`, `NAV` in
+  amber or `QT`; the speed (`--` in quantum travel, where the game reads 0);
+  the boost, amber under 35 %; decoys and noises, amber at 8 decoys or fewer;
+  and up to two damaged systems, the red ones first (`PWR`, `WPN`, `THR`,
+  `SHLD`, `COOL`, `QDRV`, `RADR`).
+- **On foot or in somebody else's ship**: the health, `NO AIR` where the air
+  cannot be breathed, `EVA`, and what they do in the seat they have taken
+  (`Gunner`, `Crew` or `Pilot`), with the status `SEATED`.
+- **With an app older than this mode**: shields, hull and status, which every
+  version sends.
+
+The compact layout has no room for the ship, the speed, the boost nor where
+they are. Change the mode with the overlay's button or in SETTINGS › OVERLAY ›
+Mode; nothing restarts.
+
+Each app sends this in the `combat` part of its `player_state`, whichever mode
+its own overlay is in: `mode`, `speed`, `boost`, `cm`, `alarms` and `hit` in a
+ship; `eva`, `air` and `crew` without one; nothing at the main menu, while
+loading or when down. What arrives is checked like the rest: the seven systems
+by name, four alarms at most, every number in the range its column draws.
 
 ### The main window
 
@@ -304,8 +335,10 @@ on a private channel, so the participants view can be checked without
 involving anyone. Any number of pilots (`--pilots N`, default 2) sit on the
 app's shard, on others, or both (`--shards same|different|mixed`), and
 their status, shields, hull, mission, location, CrimeStat and armistice
-keep changing; `--malformed` also sends broken broadcasts. The tester
-prints what the app broadcasts, so both directions are proven.
+keep changing; `--malformed` also sends broken broadcasts. With `--pilots 5`
+there is one of each case of the overlay's PVP mode: a ship under fire, one in
+NAV, somebody on foot who runs out of air, a gunner, and an app older than the
+mode. The tester prints what the app broadcasts, so both directions are proven.
 
 1. With the game closed, give the app frames to broadcast:
    `.venv\Scripts\python.exe tools\replay_server.py --capture captures\session-02.jsonl`
