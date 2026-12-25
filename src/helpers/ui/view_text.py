@@ -1,6 +1,6 @@
 """The main window's pure view helpers: the mission box lines, the clock,
-the playback line, the time-bar maths, the version label and the balloons of
-the game setup.
+the playback line, the time-bar maths, the version label, the balloons of
+the game setup and what GROUPS says of a group made for orders.
 
 Moved out of main_frame.py unchanged in behaviour (plan 4, Task 1): every
 helper here is a plain function over dicts and numbers — no wx, no bus, no
@@ -36,6 +36,28 @@ def setup_balloon(notice: dict):
     if kind == "failed":
         return "Game telemetry could not be switched on", f"{notice['name']}: {notice['reason']}. {BY_HAND}"
     return None
+
+
+def join_question(name: str, keys: str) -> tuple:
+    """(title, text) of what is asked before joining a group for orders; `keys` is what
+    stops them, "" when no key does."""
+    return (f"Join {name}?",
+            "This group takes orders: while you follow it, what its creator presses in ACTIONS is done in your game by "
+            "itself. Emotes, lights, landing gear and all the rest, but never self destruct, eject, the emergency exit or "
+            f"dropping your cargo.\n\n{keys or 'The button in GROUPS'} stops it, and follows again.")
+
+
+def orders_text(state) -> str:
+    """What YOUR GROUP says of its orders, from the desk's state (helpers.services.orders_desk);
+    "" for a group that takes none."""
+    if state.role == "creator":
+        return "Your ACTIONS are done in everybody's game."
+    if state.role != "member":
+        return ""
+    if not state.following:
+        return "You do not follow its orders now."
+    number = "" if state.place is None else f" You are {state.place + 1} of {state.count}."
+    return f"Its creator's orders are done in your game by themselves.{number}"
 
 
 def mission_lines(mission, detailed=False):

@@ -53,6 +53,7 @@ wx.Log.SetActiveTarget(wx.LogStderr())  # a wx log error never becomes a message
 from wxhud import Label, TextField  # noqa: E402
 from wxhud.surface import Surface  # noqa: E402
 from wxhud.testing import click, press, shortcut, type_text  # noqa: E402
+from wxhud.theme import DEFAULT_THEME as T  # noqa: E402
 
 from helpers.realtime.groups import ERROR_TEXT, GroupInfo, GroupsError  # noqa: E402
 
@@ -99,10 +100,25 @@ class FakeConfig:
         node[last] = copy.deepcopy(value)
 
 
+class FakeDesk:
+    """The desk of the orders, as the page calls it; in the same list as the services' calls."""
+
+    def __init__(self, calls):
+        self.calls = calls
+
+    def accept(self, group_id):
+        self.calls.append(("accept", group_id))
+
+    def follow(self, on):
+        self.calls.append(("follow", on))
+
+
 class FakeServices:
-    def __init__(self, running=()):
+    def __init__(self, running=(), config=None):
         self.on = set(running)
         self.calls = []
+        self.orders = FakeDesk(self.calls)
+        self.config, self.known = config, None  # what was kept of the orders when the group went on
 
     def running(self, part):
         return part in self.on
@@ -117,6 +133,7 @@ class FakeServices:
 
     def set_enabled(self, part, on):
         self.calls.append(("set_enabled", part, bool(on)))
+        self.known = self.config.get("realtime.orders") if self.config is not None else None
         (self.on.add if on else self.on.discard)(part)
 
 
@@ -166,8 +183,8 @@ class FakeApi:
         self.calls.append(("join", group_id, password, member, handle))
         return self._answer("join", "grp-x")
 
-    def create(self, name, private, password, member, handle):
-        self.calls.append(("create", name, private, password, member, handle))
+    def create(self, name, private, password, member, handle, *orders_key):
+        self.calls.append(("create", name, private, password, member, handle, *orders_key))
         return self._answer("create", ("g9", "grp-9", TOKEN))
 
     def leave(self, group_id, member):
@@ -206,10 +223,12 @@ class Runner:
 
 
 class Env:
-    def __init__(self, api=None, group=None, running=(), no_api=False, owned=None):
+    def __init__(self, api=None, group=None, running=(), no_api=False, owned=None, orders=None, says=False, size=(900, 1600)):
         self.config = FakeConfig(group)
         self.config.values["realtime"]["owned"] = owned
-        self.services = FakeServices(running)
+        self.config.values["realtime"]["orders"] = orders
+        self.services = FakeServices(running, self.config)
+        self.asked, self.says = [], says  # the questions, and what is answered to them
         self.api = api if api is not None else FakeApi()
         self.runner = Runner()
         self.bus = FakeBus()
@@ -220,10 +239,14 @@ class Env:
             self.factory_calls += 1
             return None if no_api else self.api
 
+        def confirm(title, message):
+            self.asked.append((title, message))
+            return self.says
+
         self.page = GroupsPage(self.bus, self.config, self.services, api_factory=factory, runner=self.runner,
-                               clock=lambda: self.now[0], handle=lambda: "Vexa")
+                               clock=lambda: self.now[0], handle=lambda: "Vexa", confirm=confirm)
         self.surface = Surface(self.page.widget)
-        self.surface.resize(900, 1600)
+        self.surface.resize(*size)
 
     def press(self, button):
         x, y, w, h = button.rect
@@ -626,5 +649,191 @@ def walk(widget):
 
 section("the chat", chat_checks)
 section("the group moves", moved_checks)
+
+
+# The groups made for orders (2026-12-25, user) ------------------------------------------------------------------
+
+PLAIN = GroupInfo("g2", "Mining Pyro", False, False, 3, False)
+PARADE = GroupInfo("g4", "Parade Unit", False, False, 2, True)
+OPS = GroupInfo("g5", "Night Ops", True, False, 6, True)
+ALL = GroupInfo("e", "Everyone", False, True, 7, False)
+WITH_ORDERS = [ALL, PLAIN, PARADE, OPS]
+QUESTION = ("This group takes orders: while you follow it, what its creator presses in ACTIONS is done in your game by itself. "
+            "Emotes, lights, landing gear and all the rest, but never self destruct, eject, the emergency exit or dropping your cargo.")
+
+
+def texts(widget):
+    """What a row says, from left to right, with nothing of what is hidden in it."""
+    if not widget.visible:
+        return []
+    own = [widget.text] if isinstance(getattr(widget, "text", None), str) and widget.text else []
+    return own + [text for child in widget.children for text in texts(child)]
+
+
+def orders_env(**how):
+    lists = [list(WITH_ORDERS), *([WITH_ORDERS + [how.pop("made")]] if "made" in how else [])]
+    env = Env(api=FakeApi(lists=lists, **how.pop("answers", {})), **how)
+    env.page.show()
+    return env
+
+
+def tag_checks():
+    env = orders_env()
+    rows = {group_id: texts(row.widget) for group_id, row in env.page.rows.items()}
+    check("the list says which groups take orders, before PUBLIC or PRIVATE",
+          rows["g4"][:4] == ["Parade Unit", "ORDERS", "PUBLIC", "2 pilots"] and rows["g5"][:4] == ["Night Ops", "ORDERS", "PRIVATE", "6 pilots"]
+          and "ORDERS" not in rows["g2"], rows)
+    check("... in the colour of the app", next(node for node in walk(env.page.rows["g4"].widget) if getattr(node, "text", "") == "ORDERS").color == T.cyan)
+    check("Everyone takes none", "ORDERS" not in texts(env.page.your_section), texts(env.page.your_section))
+    mine = {"id": "g5", "name": "Night Ops", "private": True, "password": PASSWORD}
+    env = orders_env(group=mine)
+    check("nor does it hide on one's own", texts(env.page.your_section) == ["Night Ops", "ORDERS", "PRIVATE", "6 pilots", "LEAVE"], texts(env.page.your_section))
+    env.page._groups = []
+    env.config.values["realtime"]["group"] = None
+    env.page._show_current()
+    check("... and it goes with it", "ORDERS" not in texts(env.page.your_section), texts(env.page.your_section))
+
+
+def new_checks():
+    env = orders_env()
+    page = env.page
+    check("NEW GROUP has a switch, off, that says what it does", page.new_orders.value is False and page.new_orders_row.visible
+          and page.new_orders_text.text == "ORDERS: whoever joins has to accept, and then your ACTIONS are done in their game too. It cannot be changed later.", page.new_orders_text.text)
+    env.type_into(page.new_name, "Parade Two")
+    env.press(page.create_button)
+    created = [call for call in env.api.calls if call[0] == "create"]
+    check("off, a group is made as always", created == [("create", "Parade Two", False, "", MEMBER, "Vexa")] and not env.config.get("realtime.orders"), (created, env.config.get("realtime.orders")))
+
+    env = orders_env(made=GroupInfo("g9", "Parade Two", False, False, 1, True))
+    page = env.page
+    env.type_into(page.new_name, "Parade Two")
+    env.press(page.new_orders)
+    check("a click switches it on", page.new_orders.value is True)
+    env.press(page.create_button)
+    created = [call for call in env.api.calls if call[0] == "create"][0]
+    kept = (env.config.get("realtime.orders") or {}).get("g9", {})
+    check("on, the server gets a key, and this PC keeps the other half", created[:6] == ("create", "Parade Two", False, "", MEMBER, "Vexa")
+          and len(created) == 7 and set(kept) == {"key"} and kept["key"] != created[6], (len(created), set(kept)))
+    from helpers.realtime.orders import Order, Reader, signed
+    trial = signed(Order("a", "g9", "Vexa", 5, "line", ()), kept["key"])
+    check("... with which its orders are signed", Reader("g9", created[6]).read(trial, None) is not None)
+    check("... kept before the group goes on, for the bridge has to find it", env.services.known == {"g9": kept} and env.services.calls == [("set_enabled", "realtime", True)], (env.services.known is not None, env.services.calls))
+    check("nobody asks the creator, and the switch is off again", env.asked == [] and page.new_orders.value is False)
+
+    env = orders_env(answers={"create": [GroupsError("name_taken")]})
+    env.type_into(env.page.new_name, "Parade Two")
+    env.press(env.page.new_orders)
+    env.press(env.page.create_button)
+    check("not created: no key is kept, and the switch stays as it was", not env.config.get("realtime.orders") and env.page.new_orders.value is True, env.config.get("realtime.orders"))
+    env = Env()  # its list says nothing of orders: a server of before
+    env.page.show()
+    check("with a server that knows nothing of them there is no switch", not env.page.new_orders_row.visible)
+    env.page._groups = []
+    env.page._listed(([ALL], None), env.page._creates)
+    check("... and there is with one that does, though no group takes any", env.page.new_orders_row.visible)
+    env.page.new_orders.set_value(True)
+    env.page._listed(([EVERYONE], None), env.page._creates)
+    env.type_into(env.page.new_name, "Bounty")
+    env.press(env.page.create_button)
+    check("what is not on screen does not count", [call for call in env.api.calls if call[0] == "create"][0] == ("create", "Bounty", False, "", MEMBER, "Vexa"), env.api.calls[-2:])
+
+
+def question_checks():
+    env = orders_env()
+    env.press(env.page.rows["g4"].join)
+    check("JOIN asks first, in a group for orders", env.asked == [("Join Parade Unit?", QUESTION + "\n\nCtrl+Alt+End stops it, and follows again.")], env.asked)
+    check("CANCEL: nothing is joined, called nor stored", [call for call in env.api.calls if call[0] != "list"] == [] and env.services.calls == [] and env.config.get("realtime.group") is None
+          and shown(env.page.join_error) == "" and env.page.rows["g4"].join.enabled, (env.api.calls, env.services.calls))
+    env = orders_env(says=True, running=("realtime",))
+    env.press(env.page.rows["g4"].join)
+    check("ACCEPT AND JOIN: it follows from the start, told before the group goes on", env.services.calls == [("accept", "g4"), ("stop", "realtime"), ("set_enabled", "realtime", True)]
+          and env.config.get("realtime.group")["id"] == "g4", (env.services.calls, env.config.get("realtime.group")))
+    env = orders_env(says=True, answers={"join": [GroupsError("wrong_password")]})
+    env.press(env.page.rows["g5"].join)
+    check("a password is asked for before the question", env.asked == [] and shown(env.page.join_error).startswith("Not joined:"), (env.asked, shown(env.page.join_error)))
+    env.type_into(env.page.rows["g5"].password, "nope123")
+    env.press(env.page.rows["g5"].join)
+    check("... and who does not get in follows nobody", len(env.asked) == 1 and env.services.calls == [], (env.asked, env.services.calls))
+    env = orders_env()
+    for group_id in ("g2",):
+        env.press(env.page.rows[group_id].join)
+    env.press(env.page.rows["e"].join)
+    check("no question for a plain group, nor for Everyone", env.asked == [] and [call[1] for call in env.api.calls if call[0] == "join"] == ["g2", "e"], (env.asked, env.api.calls))
+    env = orders_env(orders={"g4": {"key": "x"}})
+    env.press(env.page.rows["g4"].join)
+    check("nor for one's own", env.asked == [] and env.config.get("realtime.group")["id"] == "g4" and ("accept", "g4") not in env.services.calls, (env.asked, env.services.calls))
+    for key, words in (("pageup", "Ctrl+Alt+Page Up stops it, and follows again."), ("off", "The button in GROUPS stops it, and follows again."), (None, "The button in GROUPS stops it, and follows again.")):
+        env = orders_env()
+        env.config.values["overlay"]["orders_key"] = key
+        env.press(env.page.rows["g4"].join)
+        check(f"it says the key that there is ({key})", env.asked[0][1] == f"{QUESTION}\n\n{words}", env.asked)
+
+
+def follow_checks():
+    from helpers.core.channels import ORDERS_CHANNEL
+    from helpers.services.orders_desk import DeskState
+    real, wx.CallAfter = wx.CallAfter, lambda call, *args: call(*args)
+    try:
+        mine = {"id": "g5", "name": "Night Ops", "private": True, "password": PASSWORD}
+        env = orders_env(group=mine, running=("realtime",))
+        page = env.page
+        says = lambda: (page.orders_line.text, page.follow_button.text if page.follow_button.visible else "") if page.orders_row.visible else None  # noqa: E731
+        tell = lambda **what: env.bus.publish(ORDERS_CHANNEL, DeskState(**what))  # noqa: E731
+        check("until the group says it, there is no line", says() is None, says())
+        tell(role="member", group="Night Ops", following=True, place=2, count=6)
+        check("a member that follows, with their number", says() == ("Its creator's orders are done in your game by themselves. You are 3 of 6.", "STOP FOLLOWING"), says())
+        env.press(page.follow_button)
+        check("... and the button stops", env.services.calls == [("follow", False)], env.services.calls)
+        tell(role="member", group="Night Ops", following=True, place=None, count=0)
+        check("... with no number yet", says() == ("Its creator's orders are done in your game by themselves.", "STOP FOLLOWING"), says())
+        tell(role="member", group="Night Ops", following=False, place=2, count=6)
+        check("one that does not", says() == ("You do not follow its orders now.", "FOLLOW"), says())
+        env.services.calls.clear()
+        env.press(page.follow_button)
+        check("... and the button follows", env.services.calls == [("follow", True)], env.services.calls)
+        tell(role="creator", group="Night Ops", following=True, place=0, count=6)
+        check("its creator has no button", says() == ("Your ACTIONS are done in everybody's game.", ""), says())
+        tell()
+        check("out of it there is no line", says() is None, says())
+        page.close()
+        tell(role="creator", group="Night Ops")
+        check("closed, nothing lands", says() is None and env.bus.listeners == [], (says(), env.bus.listeners))
+    finally:
+        wx.CallAfter = real
+
+
+def widths_checks():
+    """Nothing is cut, in the window as it opens and in the smallest."""
+    from helpers.core.channels import ORDERS_CHANNEL
+    from helpers.services.orders_desk import DeskState
+    from wxhud.painter import measuring_painter
+    real, wx.CallAfter = wx.CallAfter, lambda call, *args: call(*args)
+    painter = measuring_painter(T)
+    try:
+        for width in (818, 558):
+            env = orders_env(group={"id": "g5", "name": "Night Ops", "private": True, "password": PASSWORD}, owned={"g5": TOKEN}, size=(width, 1600))
+            env.bus.publish(ORDERS_CHANNEL, DeskState(role="member", group="Night Ops", following=True, place=62, count=64))
+            env.surface.relayout()
+            page = env.page
+            cut = [node.text for node in walk(page.widget) if isinstance(node, Label) and node.visible and node.text and node.rect[2] > 0 and type(node) is Label
+                   and painter.fit(node.text, node.size or T.size_body, node.rect[2], node.weight) != node.text]
+            check(f"at {width} px every text is whole", cut == [], cut)
+            x, y, w, h = page.new_orders_text.rect
+            lines = page.new_orders_text.lines(painter, w)
+            check(f"... and the long one takes the lines that it needs ({len(lines)})", " ".join(lines) == page.new_orders_text.text and len(lines) == (1 if width > 800 else 2)
+                  and all(painter.text_width(line, page.new_orders_text.size, 400) <= w for line in lines) and h >= 14 * len(lines), (lines, page.new_orders_text.rect))
+            sx, _sy, sw, _sh = page.new_section.rect
+            check("... inside the page", x + w <= sx + sw and page.follow_button.rect[0] + page.follow_button.rect[2] <= sx + sw, (page.new_orders_text.rect, page.follow_button.rect, page.new_section.rect))
+            from wxhud.testing import paint
+            paint(env.surface)
+    finally:
+        wx.CallAfter = real
+
+
+section("orders: which groups", tag_checks)
+section("orders: a new one", new_checks)
+section("orders: the question", question_checks)
+section("orders: following", follow_checks)
+section("orders: the widths", widths_checks)
 
 finish()

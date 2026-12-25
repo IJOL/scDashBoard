@@ -17,6 +17,14 @@ it restarts once, into the new channel. Leaving or deleting goes back to
 Everyone and restarts a running group. No password, owner token or key ever
 reaches a label or the log.
 
+A group can be made for orders (2026-12-25, user): its creator's ACTIONS are
+done in everybody's game. The key that signs them is made here and kept with
+the group (keep_orders), before the bridge finds the group. JOIN asks first in
+one of those, and who accepts follows from the start; YOUR GROUP says how it is
+now, as the desk of the orders tells (ORDERS_CHANNEL), with a button to stop.
+A server that knows nothing of orders says so by its list, and the switch of
+NEW GROUP is not there.
+
 The group may also go without this page: its creator deletes it, or it
 expires, and the app goes to Everyone. YOUR GROUP and the chat's field follow
 the group's state at once, not at the next list: what is written there goes to
@@ -29,12 +37,13 @@ from dataclasses import dataclass
 
 import wx
 
-from wxhud import Button, Label, Section, Segmented, TextField
+from wxhud import Button, Label, Section, Segmented, TextField, Toggle
 from wxhud.layout import Column, Row
 from wxhud.scroll import ScrollView
 from wxhud.theme import DEFAULT_THEME as T
 
-from ..core.channels import REALTIME_STATUS_CHANNEL
+from ..core.channels import ORDERS_CHANNEL, REALTIME_STATUS_CHANNEL
+from ..overlay.grab import combination
 from ..realtime.groups import (
     DEFAULT_GROUP_NAME,
     ERROR_TEXT,
@@ -44,13 +53,18 @@ from ..realtime.groups import (
     check_new_group,
     current_group,
     forget_owned,
+    keep_orders,
     member_id,
+    orders_kept,
     owned_token,
     remember_owned,
     set_current_group,
 )
+from ..realtime.orders import new_keys
+from ..services.orders_desk import DeskState
 from .chat_section import ChatSection
-from .hud_parts import run_in_thread
+from .hud_parts import WrappedLabel, run_in_thread, set_caption
+from .view_text import join_question, orders_text
 
 log = logging.getLogger(__name__)
 
@@ -75,6 +89,10 @@ def _tag(info):
     if info.permanent:
         return "DEFAULT", T.cyan
     return ("PRIVATE", T.amber) if info.private else ("PUBLIC", T.green)
+
+
+def _orders_tag():
+    return Label("ORDERS", color=T.cyan, size=T.size_small, weight=700)
 
 
 def _pilots(count):
@@ -105,10 +123,11 @@ class GroupsPage:
     """The GROUPS tab. `widget` is its wxhud root; the window calls show() when
     the tab is shown, tick(visible) on its 250 ms tick and close() at quit.
     `handle()` names this pilot in the server's member row until the
-    bridge's heartbeat renews it with the telemetry handle."""
+    bridge's heartbeat renews it with the telemetry handle; `confirm(title,
+    text)` asks before joining a group for orders."""
 
     def __init__(self, bus, config, services, api_factory=api_from_config, runner=None, clock=time.monotonic,
-                 handle=lambda: ""):
+                 handle=lambda: "", confirm=lambda title, text: False):
         self._config = config
         self._services = services
         self._bus = bus
@@ -116,6 +135,7 @@ class GroupsPage:
         self._runner = runner or run_in_thread
         self._clock = clock
         self._handle = handle
+        self._confirm = confirm
         self._closed = False
         self._busy = False          # an action (join, create, leave, delete) is out
         self._listing = False       # a list call is out
@@ -128,6 +148,8 @@ class GroupsPage:
         self.notice.visible = False
 
         self.current_name = Label(DEFAULT_GROUP_NAME, weight=700)
+        self.current_orders = _orders_tag()
+        self.current_orders.visible = False
         self.current_tag = Label("DEFAULT", color=T.cyan, size=T.size_small, weight=700)
         self.current_pilots = Label("", color=T.dim)
         self.current_pilots.flex = 1
@@ -136,10 +158,17 @@ class GroupsPage:
         self.leave_button.visible = self.delete_button.visible = False
         self.current_error = Label("", color=T.red, size=T.size_small)
         self.current_error.visible = False
+        self.orders_line = Label("", color=T.dim, size=T.size_small)
+        self.orders_line.flex = 1
+        self.follow_button = Button("FOLLOW", on_click=self._follow, small=True)
+        self.orders_row = Row(self.orders_line, self.follow_button, gap=10, align="center")
+        self.orders_row.visible = False
+        self._orders = DeskState()
         self.your_section = Section(
             "YOUR GROUP",
-            Row(self.current_name, self.current_tag, self.current_pilots, self.leave_button, self.delete_button,
-                gap=10, align="center"),
+            Row(self.current_name, self.current_orders, self.current_tag, self.current_pilots, self.leave_button,
+                self.delete_button, gap=10, align="center"),
+            self.orders_row,
             self.current_error)
 
         self.list_column = Column(gap=4)
@@ -153,15 +182,24 @@ class GroupsPage:
         self.new_password = TextField("", masked=True, placeholder="password (private only)")
         self.new_password.flex = 1
         self.create_button = Button("CREATE", on_click=self._create, kind="primary")
+        self.new_orders = Toggle(False)
+        self.new_orders_text = WrappedLabel(
+            "ORDERS: whoever joins has to accept, and then your ACTIONS are done in their game too. "
+            "It cannot be changed later.", beside=40, color=T.dim, size=T.size_small)
+        self.new_orders_text.flex = 1
+        self.new_orders_row = Row(self.new_orders, self.new_orders_text, gap=10, align="center")
+        self.new_orders_row.visible = False  # until a list says that the server knows of them
         self.create_error = Label("", color=T.red, size=T.size_small)
         self.create_error.visible = False
         self.new_section = Section(
             "NEW GROUP",
             Row(self.new_name, self.new_kind, self.new_password, self.create_button, gap=10, align="center"),
+            self.new_orders_row,
             self.create_error)
 
         # before the chat's own: the words in its field go above the new group's line
-        self._subscription = bus.subscribe(REALTIME_STATUS_CHANNEL, self._on_group_state)
+        self._subscriptions = [bus.subscribe(REALTIME_STATUS_CHANNEL, self._on_group_state),
+                               bus.subscribe(ORDERS_CHANNEL, self._on_orders)]
         # the conversation of the session, under YOUR GROUP (2026-12-25, user)
         self.chat = ChatSection(bus, services)
 
@@ -224,6 +262,7 @@ class GroupsPage:
             part.set_visible(True)
         self._say("")
         self._groups = groups
+        self.new_orders_row.set_visible(any(g.orders is not None for g in groups))
         if creates == self._creates:  # sent after the last CREATE: it knows every group made here
             forget_owned(self._config, keep={g.id for g in groups})  # tokens of groups that are gone
         self._show_groups()
@@ -253,6 +292,23 @@ class GroupsPage:
             self._show_current()
         self._last_list = None  # and the list, at the next tick that shows it
 
+    def _on_orders(self, message):
+        wx.CallAfter(self._show_orders, message.content)
+
+    def _show_orders(self, state):
+        """Whether one follows the orders of the group, or gives them."""
+        if self._closed:
+            return
+        self._orders = state
+        text = orders_text(state)
+        self.orders_line.set_text(text)
+        set_caption(self.follow_button, "STOP FOLLOWING" if state.following else "FOLLOW")
+        self.follow_button.set_visible(state.role == "member")
+        self.orders_row.set_visible(bool(text))
+
+    def _follow(self):
+        self._services.orders.follow(not self._orders.following)
+
     def _show_current(self):
         """YOUR GROUP as the settings have it now, and whom the chat's field is for."""
         mine = current_group(self._config)
@@ -268,6 +324,7 @@ class GroupsPage:
             self.current_pilots.set_text("")
         self.current_tag.set_text(tag)
         _recolour(self.current_tag, colour)
+        self.current_orders.set_visible(info is not None and bool(info.orders))
         self.leave_button.set_visible(mine is not None)
         self.delete_button.set_visible(mine is not None and bool(owned_token(self._config, mine.id)))
         self.chat.set_group(mine.id if mine is not None else "", self.current_name.text)
@@ -309,7 +366,7 @@ class GroupsPage:
         pilots = Label("", color=T.dim)
         password = TextField("", masked=True, placeholder="password") if info.private else None
         join = Button("JOIN", on_click=lambda group_id=info.id: self._join(group_id))
-        parts = [name, tag, pilots] + ([password] if password is not None else []) + [join]
+        parts = [name] + ([_orders_tag()] if info.orders else []) + [tag, pilots] + ([password] if password is not None else []) + [join]
         return GroupRow(info.id, name, tag, pilots, password, join, Row(*parts, gap=10, align="center"))
 
     def _set_buttons(self):
@@ -366,6 +423,10 @@ class GroupsPage:
         if info.private and not password:
             self._show_error(self.join_error, f"Not joined: {NO_PASSWORD}")
             return
+        # its creator is not asked, and does not have to accept: they give the orders
+        asks = bool(info.orders) and not orders_kept(self._config, info.id).get("key")
+        if asks and not self._confirm(*join_question(info.name, combination(self._config.get("overlay.orders_key", "end")))):
+            return
         member, handle = member_id(self._config), self._handle() or ""
 
         def done(_channel, error):
@@ -379,6 +440,8 @@ class GroupsPage:
             self._show_current()
             if row.password is not None:
                 row.password.set_text("")
+            if asks:
+                self._services.orders.accept(info.id)  # before the bridge finds the group
             self._switch_on()
             self._last_list = None
             self._refresh()
@@ -400,6 +463,8 @@ class GroupsPage:
         if api is None:
             return
         member, handle = member_id(self._config), self._handle() or ""
+        # the key that signs its orders stays in this PC; the server gets the one that checks them
+        signs, checks = new_keys() if self.new_orders.value and self.new_orders_row.visible else ("", "")
 
         def done(made, error):
             if error is not None:
@@ -411,6 +476,9 @@ class GroupsPage:
             self._show_current()
             self._creates += 1
             remember_owned(self._config, group_id, token)  # kept apart: switching groups keeps it
+            if signs:
+                keep_orders(self._config, group_id, key=signs)
+            self.new_orders.set_value(False)
             self.new_name.set_text("")
             self.new_password.set_text("")
             self.new_kind.set_index(0)
@@ -418,7 +486,7 @@ class GroupsPage:
             self._last_list = None
             self._refresh()
 
-        self._start(lambda: api.create(name, private, password, member, handle), done)
+        self._start(lambda: api.create(name, private, password, member, handle, *([checks] if checks else [])), done)
 
     def _back_to_everyone(self, verb, call):
         mine = current_group(self._config)
@@ -452,5 +520,6 @@ class GroupsPage:
         if self._closed:
             return
         self._closed = True
-        self._bus.unsubscribe(self._subscription)
+        for subscription in self._subscriptions:
+            self._bus.unsubscribe(subscription)
         self.chat.close()

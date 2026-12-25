@@ -24,12 +24,20 @@ MONITOR_DEFAULTTONEAREST = 2
 DRAG_PX = 4
 
 # With Ctrl+Alt, what opens the line to write to the group (`overlay.chat_key`; anything else
-# is off). The game does nothing with any of them (tried with it open, 2026-12-25).
+# is off), and what stops the orders of a group (`overlay.orders_key`). The game does nothing
+# with any of them (tried with it open, 2026-12-25).
 CHAT_KEYS = {"home": 0x24, "end": 0x23, "insert": 0x2D, "pageup": 0x21, "pagedown": 0x22}
+KEY_WORDS = {"home": "Home", "end": "End", "insert": "Insert", "pageup": "Page Up", "pagedown": "Page Down"}
 
 
 class _MONITORINFO(ctypes.Structure):
     _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+
+
+def combination(key) -> str:
+    """One of CHAT_KEYS in words, with what goes with it: "Ctrl+Alt+End"; "" when it is off."""
+    word = KEY_WORDS.get(str(key).lower())
+    return f"Ctrl+Alt+{word}" if word else ""
 
 
 def hit(rect, x, y) -> bool:

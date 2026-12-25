@@ -856,6 +856,20 @@ def action_question_checks():
 
 
 section("the question of ACTIONS", action_question_checks)
+
+
+def join_question_checks():
+    """GROUPS asks before a group whose creator will press in one's game."""
+    env = make()
+    say = env.window.groups._confirm("Join Parade Unit?", "This group takes orders")
+    asked = CONFIRMS.pop() if CONFIRMS else None
+    check("the question is the window's own dialog, with ACCEPT AND JOIN and CANCEL", say is False and asked is not None
+          and asked[0][0] is env.window.frame and asked[0][1:] == ("Join Parade Unit?", "This group takes orders")
+          and asked[1] == {"ok": "ACCEPT AND JOIN", "cancel": "CANCEL"}, asked)
+    env.window.quit()
+
+
+section("the question of GROUPS", join_question_checks)
 section("nothing shown", nothing_shown_checks)
 check("every tray icon built here is destroyed", all(id(window.tray) in DESTROYED for window in WINDOWS))
 for _bus in BUSES:
