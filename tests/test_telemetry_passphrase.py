@@ -252,6 +252,35 @@ def accepted_checks():
 section("the one accepted last", accepted_checks)
 
 
+def last_resort_checks():
+    with World(file="from-file") as world:
+        world.write(world.live, file="new-one")  # typed in SETTINGS with the game open, and then the app starts again
+        world.service.stop()
+        world.config.values[SETTING] = "new-one"
+        service = telemetry_service.TelemetryService(world.bus, world.config)
+        service.start()
+        client = service._client
+        client.refuses()
+        check("the app started again in the same game: the one it replaced in USER.cfg is tried", client.passphrase == "from-file")
+    with World(profile="from-profile", setting="from-setting") as world:  # the lines taken out, the game not restarted
+        check("with the app's lines taken out, the one in SETTINGS is tried after the profile's",
+              (world.tried, *world.refusals(2)) == ("from-profile", "from-setting", "from-profile"))
+
+
+section("the last resorts", last_resort_checks)
+
+
+def unsendable_checks():
+    odd = "contrase\u00f1a"
+    with World(file="from-file", profile=odd, setting=odd, env=odd) as world:
+        check("one that no call could carry is never tried, wherever it is", (world.tried, *world.refusals(2)) == ("from-file",) * 3)
+    with World(file="from-file", setting=5) as world:
+        check("nor something in SETTINGS that is not a text", (world.tried, *world.refusals(1)) == ("from-file",) * 2)
+
+
+section("what cannot be sent", unsendable_checks)
+
+
 # 4. Regenerate in the game's Options --------------------------------------------------------------------
 
 def regenerate_checks():

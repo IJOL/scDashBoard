@@ -315,25 +315,27 @@ data, the shard, the actions and the passphrase. The game reads the file when
 it starts, so they work from its next start, and a tray balloon says so. Every
 known install that holds the game gets them, once per run, and again when the
 switch or the passphrase changes in SETTINGS. The rest of the file stays byte
-for byte, the file from before is kept as `USER.cfg.scdashboard-bak`, and one
-that is read-only or not plain text is left alone, with a balloon that says how
-to do it by hand. SETTINGS > TELEMETRY AND GAME.LOG > Turn the game's telemetry
+for byte, and the file from before is kept as `USER.cfg.scdashboard-bak`. One
+that cannot be written is tried again at every lookup, in case it was only in
+use; when the second try fails too, a balloon says why and how to do it by hand. SETTINGS > TELEMETRY AND GAME.LOG > Turn the game's telemetry
 on, switched off, takes the lines out.
 
 The passphrase is in that same section (`telemetry.passphrase`, hidden until
-SHOW). At each start the app takes the one in the `USER.cfg` of the game in use;
-without one there, the one in SETTINGS; the first time, the one the game had
+SHOW). The first time a run sees an install the app takes the one in its
+`USER.cfg`; without one there, the one in SETTINGS; the first time, the one the game had
 made for itself; and if there is none, a new random one. One typed in SETTINGS
 goes to `USER.cfg` within seconds and works from the next game start.
 
 Every call to the game carries one: `SCDASH_PASSPHRASE` (or the variable named
 in `telemetry.passphrase_env`) when it is set, then the one in `USER.cfg`; after
-a refusal, the last one the game accepted and the one in its profile (the
-`GameTelemetryPassphrase` attribute), in turns. The profile counts for a game
+a refusal, the last one the game accepted, the one in its profile (the
+`GameTelemetryPassphrase` attribute), the one in SETTINGS and the one the app last
+replaced, in turns. The profile counts for a game
 that was open before the lines were there: the game does not copy the passphrase
 of `USER.cfg` to it. Regenerate in the game's Options ends the running stream;
 once the game accepts the new one, the app puts it in SETTINGS and `USER.cfg`,
-or the old one would be back at the next start. The value is a secret: it is
+or the old one would be back at the next start. With the app closed nobody
+tells it, and the old one does come back: change it in SETTINGS instead. The value is a secret: it is
 never logged and never broadcast. The client tries again every 5 s at most, and
 without any passphrase it reports `UNAUTHENTICATED` with a hint.
 

@@ -39,6 +39,7 @@ COMMENT = ("; scDashBoard put these lines here for its overlay; its SETTINGS tak
 
 BACKUP_SUFFIX = ".scdashboard-bak"  # the file before the last write; only one is kept
 NEW_SUFFIX = ".scdashboard-new"     # the new file until it takes the old one's place
+REPLACED = USER_CFG + BACKUP_SUFFIX
 
 # Why a file was left alone; the balloon shows it after the install's name.
 UNREADABLE = "its USER.cfg could not be read"
@@ -64,15 +65,31 @@ def new_passphrase() -> str:
     return f"scdash-{secrets.token_hex(16)}"
 
 
-def cfg_passphrase(install):
+def sendable(passphrase) -> bool:
+    """Whether a call to the game could carry it: printable ASCII, as the SDK says."""
+    return isinstance(passphrase, str) and passphrase != "" and passphrase.isascii() and passphrase.isprintable()
+
+
+def cfg_passphrase(install, file=USER_CFG):
     """The passphrase the game takes from the install's USER.cfg when it starts,
-    or None when the file has none (printable ASCII, by the SDK) or cannot be read."""
+    or None when the file has none or cannot be read. With REPLACED, the one
+    the file had before the app's last change."""
+    found = _saved(install, file).get(PASSPHRASE)
+    return found if sendable(found) else None
+
+
+def telemetry_on(install) -> bool:
+    """Whether the install's USER.cfg switches the data on as it is; the other
+    two switches only add to it."""
+    return _saved(install, USER_CFG).get(SWITCHES[0]) == ON
+
+
+def _saved(install, file) -> dict:
     try:
-        data = _read(Path(install) / USER_CFG)
+        data = _read(Path(install) / file)
     except CfgError:
-        return None
-    found = _values((data or b"").splitlines(keepends=True)).get(PASSPHRASE)
-    return found if found and found.isascii() and found.isprintable() else None
+        return {}
+    return _values((data or b"").splitlines(keepends=True))
 
 
 def turn_on_telemetry(install, passphrase: str) -> bool:

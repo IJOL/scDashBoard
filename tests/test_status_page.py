@@ -654,6 +654,17 @@ def review_checks():
           (none.dot("gamelog"), none.line("gamelog")) == (
               "warn", "Game not found yet: open it once, or set its folder (SETTINGS > GAME)"),
           (none.line("gamelog"), none.dot("gamelog")))
+    from helpers.core.telemetry_client import STATUS_HINTS
+    from wxhud.painter import measuring_painter
+    from wxhud.theme import DEFAULT_THEME
+    for code in ("UNAVAILABLE", "UNAUTHENTICATED"):
+        env = Env(running={"telemetry": True})
+        env.page._on_status({"state": "error", "code": code, "hint": STATUS_HINTS[code]})
+        env.page.refresh()
+        label = env.page.power["telemetry"].line
+        room = measuring_painter().text_width(label.text, label.size or DEFAULT_THEME.size_body, label.weight)
+        check(f"what to do about {code} is read whole at the window's own size", label.text.endswith("restart the game.")
+              and room <= label.rect[2], (round(room), label.rect[2]))
     folder = Path(tempfile.mkdtemp(prefix="scdash-nolog-"))
     empty = Env(values={"gamelog.enabled": True, "game.installs": {"LIVE": str(folder)}},
                 running={"telemetry": True, "gamelog": True})

@@ -40,16 +40,16 @@ STATUS_HINTS = {
     # counts from the game's next start (helpers.services.game_setup), and knows the
     # passphrase (helpers.services.telemetry_service).
     "UNAUTHENTICATED": (
-        "The game refused the passphrase. scDashBoard tries the others it knows; "
-        "if this stays, restart the game."
+        "The game refused the passphrase. Trying the others known; if this stays, "
+        "restart the game."
     ),
     "RESOURCE_EXHAUSTED": (
         "The game is rate-limiting after a burst of wrong passphrases: every "
         "call fails for up to one second, even the right one."
     ),
     "UNAVAILABLE": (
-        "scDashBoard connects by itself once the game is loaded. If telemetry was "
-        "just switched on, restart the game."
+        "Connects by itself once the game is loaded. If telemetry was just switched "
+        "on, restart the game."
     ),
 }
 

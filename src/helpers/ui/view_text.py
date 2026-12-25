@@ -21,7 +21,8 @@ def version_label(version: str) -> str:
 
 
 # Where the player finds the switch when the app could not turn it on.
-BY_HAND = "Switch it on in the game: Options > Comms, FOIP, VR & Head Tracking > Game Telemetry."
+BY_HAND = ("If the overlay gets no data, switch it on in the game: "
+           "Options > Comms, FOIP, VR & Head Tracking > Game Telemetry.")
 
 
 def setup_balloon(notice: dict):

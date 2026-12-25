@@ -24,7 +24,7 @@ import os
 
 from ..core.channels import FRAME_CHANNEL, STATUS_CHANNEL
 from ..core.config_utils import ConfigManager
-from ..core.game_cfg import cfg_passphrase, usable_passphrase
+from ..core.game_cfg import REPLACED, cfg_passphrase, sendable, usable_passphrase
 from ..core.game_env import PROFILE, GameEnvironment
 from ..core.game_profile import read_passphrase
 from ..core.telemetry_client import TelemetryClient
@@ -46,14 +46,18 @@ class TelemetryService:
     def _passphrases(self) -> list:
         """The ones worth trying, best first and each once: the environment
         variable, the USER.cfg of the install in use, the last one accepted
-        (a game open since before a change still has it) and its profile."""
+        and its profile. Then, for a game open since before a change and an app
+        started again after it: SETTINGS' and the one the app replaced."""
         env_name = self._config.get("telemetry.passphrase_env", "SCDASH_PASSPHRASE")
         active = self._env.active()
-        in_file, in_profile = None, None
+        in_file = in_profile = replaced = None
         if active:
-            in_file, in_profile = cfg_passphrase(active[1]), read_passphrase(active[1] / PROFILE)
-        known = (os.environ.get(env_name) if env_name else None, in_file, self._accepted, in_profile)
-        return list(dict.fromkeys(filter(None, known)))
+            folder = active[1]
+            in_file, replaced = cfg_passphrase(folder), cfg_passphrase(folder, REPLACED)
+            in_profile = read_passphrase(folder / PROFILE)
+        known = (os.environ.get(env_name) if env_name else None, in_file, self._accepted, in_profile,
+                 self._config.get(PASSPHRASE_KEY), replaced)
+        return list(dict.fromkeys(filter(sendable, known)))
 
     def _next_passphrase(self, refused=None):
         """The best one, or the one after a refused one; None when none is known."""

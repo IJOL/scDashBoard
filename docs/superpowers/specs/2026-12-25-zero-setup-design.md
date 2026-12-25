@@ -74,7 +74,8 @@ server.game.telemetry.passphrase = scdash-0123456789abcdef0123456789abcdef
 - **Once per install and run**, and again when the switch or the passphrase
   changes in SETTINGS. A `USER.cfg` that already says the same, in any order and
   whoever wrote it, is left as it is. A later line that says otherwise moves ours
-  to the end.
+  to the end. A file that cannot be written just now (an antivirus, an editor) is
+  tried again at every lookup.
 - **Safety:** every other byte stays (a missing newline at the end is added);
   the new file takes the old one's place in one step, and one backup stays
   beside it (`USER.cfg.scdashboard-bak`, the latest only). A read-only file, or
@@ -89,9 +90,9 @@ nobody waits for the game to make one and for the app to find out.
 
 - **Where:** SETTINGS > TELEMETRY AND GAME.LOG, `Telemetry passphrase`
   (`telemetry.passphrase`), hidden like the Supabase key, with the same SHOW.
-- **Which one:** at each start, the one in the game's `USER.cfg` if there is one,
-  so a change made there by hand, or by another copy of the app, is respected; if
-  not, the one in SETTINGS. The first time, the one in the game's profile, so the
+- **Which one:** the first time a run sees an install, the one in its `USER.cfg` if
+  there is one, so a change made there by hand, or by another copy of the app, is
+  respected; if not, the one in SETTINGS. The first time, the one in the game's profile, so the
   player's other telemetry programs go on working; and if the game has none, a new
   random one (`scdash-` and 32 hex digits). The template ships it empty: the repo
   is public, and a fixed one would be everybody's.
@@ -101,10 +102,12 @@ nobody waits for the game to make one and for the app to find out.
 - **Regenerate in the game's Options is respected.** As the SDK documents it, the
   game ends the running stream and puts the new one in its profile; once the game
   accepts that one, the app puts it in SETTINGS and in `USER.cfg`. Without this,
-  `USER.cfg` would bring the old one back at the next start.
+  `USER.cfg` would bring the old one back at the next start. It does if Regenerate
+  is clicked with the app closed, which nobody tells it: SETTINGS is then the place.
 - **Calling the game:** first the one in `USER.cfg`, which is the one the game
-  reads; after a refusal, the last one the game accepted and the one in its
-  profile, in turns. The environment variable (advanced) still goes before them.
+  reads; after a refusal, the last one the game accepted, the one in its profile,
+  SETTINGS' and the one the app last replaced, in turns. The environment variable
+  (advanced) still goes before them.
 - One passphrase for every channel. It never reaches a log, a balloon, the group,
   a capture or COPY CONNECTION.
 
@@ -121,8 +124,9 @@ The user chose "sola, avisando": it happens alone, with a tray balloon.
 - Switched on: **Game telemetry is on** — `LIVE: it works from your next game
   start (lines added to USER.cfg).` One balloon for all the installs written; a
   change of passphrase alone shows none.
-- Not written, once per run: **Game telemetry could not be switched on** — with
-  the reason, and where to switch it on by hand in the game.
+- Not written, once per run, when the second lookup fails too: **Game telemetry
+  could not be switched on** — with the reason, and where to switch it on in the
+  game if the overlay gets no data.
 
 The switch is in SETTINGS > TELEMETRY AND GAME.LOG: `Turn the game's telemetry on`
 (`telemetry.auto_enable`, on by default).

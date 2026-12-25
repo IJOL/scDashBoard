@@ -10,14 +10,16 @@ few seconds:
   telemetry on in its USER.cfg (helpers.core.game_cfg), with the game open or
   closed: they work from its next start.
 
-An install is seen to once per run, whether it was written or refused, and again
-when the switch or the passphrase changes in SETTINGS. With telemetry.auto_enable
-off the app's lines are taken out instead, and folders are still learned.
+An install is seen to once per run, and again when the switch or the passphrase
+changes in SETTINGS. A USER.cfg that cannot be written may only be in use: every
+lookup tries again, and the player hears of it when the second one fails too. With
+telemetry.auto_enable off the app's lines are taken out instead, and folders are
+still learned.
 
 The passphrase of those lines is the one SETTINGS shows (telemetry.passphrase).
-At the first look of a run the one already in the game's USER.cfg comes first:
-another copy of the app, or the player, may have put it there, and the running
-game knows no other.
+The first time a run sees an install, the one already in its USER.cfg comes first:
+another copy of the app, or the player, may have put it there, and its running game
+knows no other.
 
 What happened goes out on GAME_SETUP_CHANNEL, for the window to tell the player:
 
@@ -35,7 +37,7 @@ import threading
 
 from ..core.channels import GAME_SETUP_CHANNEL
 from ..core.game_cfg import (
-    CfgError, cfg_passphrase, new_passphrase, take_out, turn_on_telemetry, usable_passphrase,
+    CfgError, cfg_passphrase, new_passphrase, take_out, telemetry_on, turn_on_telemetry, usable_passphrase,
 )
 from ..core.game_env import PROFILE, GameEnvironment
 from ..core.game_finder import (
@@ -64,6 +66,7 @@ class GameSetup:
         self._every = every
         self._environment = GameEnvironment(config)
         self._seen_to = {}       # folder: the switch and the passphrase it was last seen to with
+        self._refusals = {}      # folder: the lookups in a row that could not write its file
         self._passphrase = None  # the one of this run, once an install has been seen to
         self._told = set()       # the notices that come once per run
         self._logged = set()     # the unexpected errors already logged
@@ -141,23 +144,29 @@ class GameSetup:
         passphrase = self._choose_passphrase(due.values()) if on else None
         written, refused = [], None
         for name, folder in due.items():
-            self._seen_to[folder] = (on, passphrase)
             try:
                 if not on:
                     take_out(folder)
                 elif turn_on_telemetry(folder, passphrase):
                     written.append(name)
             except CfgError as exc:
-                log.warning("the telemetry lines of %s were left as they are: %s", name, exc)
-                refused = refused or {"name": name, "reason": str(exc)}
+                tries = self._refusals[folder] = self._refusals.get(folder, 0) + 1
+                if tries == 1:
+                    log.warning("the telemetry lines of %s were left as they are: %s", name, exc)
+                elif on and not telemetry_on(folder):
+                    refused = refused or {"name": name, "reason": str(exc)}
+                continue
+            self._refusals.pop(folder, None)
+            self._seen_to[folder] = (on, passphrase)
         if written:
             log.info("game telemetry switched on in %s", ", ".join(written))
             self._publish(kind="on", names=written)
-        if refused and on:
+        if refused:
             self._publish_once(kind="failed", **refused)
 
     def _choose_passphrase(self, folders) -> str:
-        """The one in SETTINGS. At the first look of a run, and when that one is
+        """The one in SETTINGS, unless an install seen now for the first time has
+        one in its USER.cfg. At the first look of a run, and when SETTINGS' is
         empty, the best there is: the USER.cfg of the game in use, SETTINGS, that
         game's profile, the other installs' files and profiles, a new one."""
         shown = self._config.get(PASSPHRASE_KEY) or ""
@@ -168,6 +177,9 @@ class GameSetup:
                      for passphrase in (cfg_passphrase(folder), _profile_passphrase(folder))]
             known.insert(1, shown)
             chosen = next(filter(None, known), None) or new_passphrase()
+        else:
+            new_here = (cfg_passphrase(folder) for folder in folders if folder not in self._seen_to)
+            chosen = next(filter(None, new_here), shown)
         if chosen != shown:
             self._config.set(PASSPHRASE_KEY, chosen)  # before any file: the app may end in between
         if chosen != shown or self._passphrase not in (None, chosen):

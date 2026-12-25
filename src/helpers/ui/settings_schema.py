@@ -60,8 +60,8 @@ class Field:
 
 
 def _install(channel):
-    return Field(f"{channel} folder", "Where this channel is installed, the folder that holds its Game.log; "
-                                      "empty means not installed.", kind="path")
+    return Field(f"{channel} folder", "The folder that holds this channel's Game.log. scDashBoard fills it when it "
+                                      "finds the game; empty means not found.", kind="path")
 
 
 SCHEMA = {

@@ -177,8 +177,8 @@ else:
     got = setup_balloon({"kind": "failed", "name": "LIVE", "reason": UNWRITABLE})
     check("balloon: left as it was, why, and how to do it by hand", got == (
         "Game telemetry could not be switched on",
-        "LIVE: its USER.cfg could not be written: read-only, or in use. Switch it on in the game: "
-        "Options > Comms, FOIP, VR & Head Tracking > Game Telemetry."), got)
+        "LIVE: its USER.cfg could not be written: read-only, or in use. If the overlay gets no data, switch it on "
+        "in the game: Options > Comms, FOIP, VR & Head Tracking > Game Telemetry."), got)
     got = [setup_balloon(notice) for notice in ({"kind": "installs", "names": ["LIVE"]}, {"kind": "passphrase"},
                                                 {"kind": "new"}, {})]
     check("no balloon for a folder learned, another passphrase or a notice it does not know", got == [None] * 4, got)

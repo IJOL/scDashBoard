@@ -358,6 +358,35 @@ def passphrase_checks():
 section("which passphrase", passphrase_checks)
 
 
+def learned_later_checks():
+    # PTU is found while its game runs: that game has read the passphrase its file already had.
+    for label, prepare in (
+        ("another copy of the app", lambda folder: turn_on_telemetry(folder, "from-the-other-copy")),
+        ("the player, for another program",
+         lambda folder: (folder / "USER.cfg").write_bytes(b"server.game.telemetry.passphrase = from-the-other-copy\r\n")),
+    ):
+        with World("LIVE", "PTU", known=("LIVE",)) as world:
+            world.steps()
+            first = world.passphrase
+            prepare(world.base / "PTU")
+            world.running = [world.exe("PTU")]
+            world.steps()
+            check(f"a channel found later keeps the passphrase {label} gave it",
+                  cfg_passphrase(world.base / "PTU") == "from-the-other-copy" == world.passphrase != first and world.on("PTU"),
+                  world.kinds)
+            world.steps()
+            check("... and the others follow: there is one for all", world.on("LIVE") and world.on("PTU"), world.kinds)
+    with World("LIVE", "PTU", known=("LIVE",)) as world:
+        world.steps()
+        first = world.passphrase
+        world.running = [world.exe("PTU")]
+        world.steps()
+        check("a channel found later without one gets the one in use", world.on("PTU") and world.passphrase == first)
+
+
+section("a channel found later", learned_later_checks)
+
+
 def changed_checks():
     with World("LIVE", "PTU") as world:
         world.steps()
@@ -419,26 +448,64 @@ section("the switch", switch_checks)
 
 # 6. A USER.cfg that cannot be written ------------------------------------------------------------------------
 
+def warnings_since(count):
+    return [record for record in LOGGED.records[count:] if record.levelno == logging.WARNING]
+
+
 def refused_checks():
+    logged = len(LOGGED.records)
     with World("LIVE", "PTU") as world:
         os.chmod(world.cfg("LIVE"), stat.S_IREAD)
         world.steps()
-        check("a read-only USER.cfg is said, with its install and the reason; the other install is done",
-              world.on("PTU") and world.notices == [PASSPHRASE_SET, {"kind": "on", "names": ["PTU"]},
-                                                    {"kind": "failed", "name": "LIVE", "reason": UNWRITABLE}], world.notices)
+        check("a USER.cfg that cannot be written may only be in use: nothing is said yet, and the other install is done",
+              world.on("PTU") and world.notices == [PASSPHRASE_SET, {"kind": "on", "names": ["PTU"]}], world.notices)
+        world.steps()
+        check("still so at the next lookup: it is said, with its install and the reason",
+              world.notices[2:] == [{"kind": "failed", "name": "LIVE", "reason": UNWRITABLE}], world.notices)
         after = world.files()
         world.steps(20)
-        check("twenty more lookups leave it alone and say nothing", world.files() == after and len(world.notices) == 3,
-              world.notices)
-        world.type_passphrase("typed-by-hand")
-        world.steps()
-        check("refused again after a change in SETTINGS, it is not said twice",
-              world.on("PTU") and not world.on("LIVE") and world.kinds.count("failed") == 1, world.notices)
+        check("twenty more lookups leave it alone, say nothing and fill no log",
+              world.files() == after and len(world.notices) == 3 and len(warnings_since(logged)) == 1,
+              (world.notices, len(warnings_since(logged))))
         os.chmod(world.cfg("LIVE"), stat.S_IWRITE | stat.S_IREAD)
-        world.restart()
         world.steps()
-        check("writable at the next run, it is written", world.on("LIVE") and world.kinds == ["on"],
+        check("... and once it can be written, it is, in the same run", world.on("LIVE")
+              and world.notices[-1] == {"kind": "on", "names": ["LIVE"]}, world.notices)
+    with World("LIVE") as world:
+        with open(world.cfg("LIVE"), "rb"):  # an antivirus, a backup: Windows does not let it be replaced
+            world.steps()
+        world.steps()
+        check("a file in use for a moment is written at the next lookup, without a false alarm",
+              world.on("LIVE") and world.kinds == ["passphrase", "on"], world.notices)
+        os.chmod(world.cfg("LIVE"), stat.S_IREAD)
+        world.type_passphrase("typed-by-hand")
+        world.steps(5)
+        check("when only the passphrase could not be written, nobody is told that telemetry is off: it is on",
+              "failed" not in world.kinds and not world.on("LIVE"), world.notices)
+        os.chmod(world.cfg("LIVE"), stat.S_IWRITE | stat.S_IREAD)
+        world.steps()
+        check("... and it gets there later", world.on("LIVE") and world.passphrase == "typed-by-hand")
+        os.chmod(world.cfg("LIVE"), stat.S_IREAD)
+        world.config.set("telemetry.auto_enable", False)
+        world.steps(3)
+        os.chmod(world.cfg("LIVE"), stat.S_IWRITE | stat.S_IREAD)
+        world.steps()
+        check("lines that could not be taken out are taken out later",
+              world.cfg("LIVE").read_bytes() == PLAYERS and "failed" not in world.kinds, world.notices)
+        world.config.set("telemetry.auto_enable", True)
+        with open(world.cfg("LIVE"), "rb"):
+            world.steps()
+        world.steps()
+        check("in use for a moment again, much later: no false alarm either", world.on("LIVE") and "failed" not in world.kinds,
               world.notices)
+    with World("LIVE", cfg=PLAYERS + SWITCHES[0]) as world:
+        os.chmod(world.cfg("LIVE"), stat.S_IREAD)
+        world.steps(3)
+        check("a read-only file of the player's that already gives the data: nobody is told that telemetry is off",
+              world.kinds == ["passphrase"], world.notices)
+    with World("LIVE", cfg="g_language = english\r\n".encode("utf-16")) as world:
+        world.steps(3)
+        check("a file that is not plain text is said too", world.kinds == ["passphrase", "failed"], world.notices)
 
 
 section("a USER.cfg that cannot be written", refused_checks)
