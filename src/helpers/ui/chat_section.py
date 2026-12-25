@@ -1,16 +1,21 @@
 """The CHAT section of the GROUPS tab: the conversation of the session, and a
 line to answer from the window.
 
-One widget per line. A message draws its hour (DIM, small) and its name (bold,
-CYAN — AMBER when it is the player's own, and "not sent: ..." in RED when it
-never left) on row 0, and its words — wrapped with Painter.wrap — in their own
-column on 18 px rows. A group change is one 18 px line with the group's name
-centred, replaced in place when two changes happen with nobody speaking. The
-list is a ScrollView pinned to LIST_H (its natural height is zero, the
-viewport decides it): at its end a new message scrolls to it, further up
-nothing under the player's eyes moves, and past KEPT messages the first goes
-and the view stays put — what was captured before the structural changes
-decides where the scroll lands.
+One widget per line. A message draws three columns that never touch: the hour
+(DIM, small) in 40 px, the name (bold, CYAN — AMBER when it is the player's
+own) in 110 px cut with an ellipsis, and — after an 8 px gap — its words in
+the room that is left, always at the same x, a column of their own however
+long the name is, wrapped with Painter.wrap on 18 px rows. A message that
+never left says its words once, in RED, in that column: "not sent: " and the
+text, wrapped like any other. A group change is one 18 px line with the
+group's name centred and a thin DIM line at each side of it, replaced in
+place when two changes happen with nobody speaking. The list is a ScrollView
+pinned to LIST_H (its natural height is zero, the viewport decides it): at
+its end a new message scrolls to it, further up nothing under the player's
+eyes moves, and past KEPT messages the first goes and the view stays put —
+what was captured before the structural changes decides where the scroll
+lands. Below, the field takes all the room there is with SEND at its right
+end, a plain button: CREATE is the page's only primary one.
 
 The bus calls its listeners on its own thread: every message is routed through
 wx.CallAfter. The section never shows a window of its own — it lives in the
@@ -28,14 +33,17 @@ from wxhud.theme import DEFAULT_THEME as T
 from wxhud.widget import Widget
 
 from ..core.channels import CHAT_CHANNEL, REALTIME_STATUS_CHANNEL
+from ..realtime.chat import TEXT_MAX
 
-KEPT = 200       # messages the list keeps: the 201st evicts the first
-LIST_H = 132.0   # the list's own height, whatever its content
-ROW_H = 18.0     # a message's rows: the hour and the name on row 0
-FIELD_MAX = 200  # characters a message takes at most, typed or pasted
-TEXT_X = 72.0    # the words' column, right of the hour and the name
-NAME_GAP = 6.0   # between the hour and the name, and the name and the mark
-BASELINE = 13.0  # the baseline inside an 18 px row
+KEPT = 200        # messages the list keeps: the 201st evicts the first
+LIST_H = 132.0     # the list's own height, whatever its content
+ROW_H = 18.0       # a message's rows: the hour and the name on row 0
+HOUR_W = 40.0      # the hour's column
+NAME_W = 110.0     # the name's column, cut with an ellipsis when longer
+WORDS_GAP = 8.0    # between the name's column and the words'
+WORDS_X = HOUR_W + NAME_W + WORDS_GAP  # the words' column, its own
+DIVIDER_GAP = 10.0  # between a divider's name and its lines
+BASELINE = 13.0    # the baseline inside an 18 px row
 
 
 class _Message(Widget):
@@ -52,11 +60,16 @@ class _Message(Widget):
         # and painting the same line would wrap it three times, and a huge
         # message would pay for it three times over
 
+    def _shown(self):
+        """What the words' column carries: a lost message says it never left,
+        once, in the column like any other."""
+        return f"not sent: {self.text}" if self.lost else self.text
+
     def _words(self, painter, width):
         lines = self._wrapped.get(width)
         if lines is None:
             lines = self._wrapped[width] = painter.wrap(
-                self.text, painter.theme.size_body, max(0.0, width - TEXT_X))
+                self._shown(), painter.theme.size_body, max(0.0, width - WORDS_X))
         return lines
 
     def measure(self, painter, width):
@@ -68,19 +81,19 @@ class _Message(Widget):
         x, y, w, _h = self.rect
         size = theme.size_small
         painter.text(x, y + BASELINE, self.hour, size, theme.dim, 400)
-        name_x = x + painter.text_width(self.hour, size, 400) + NAME_GAP
-        painter.text(name_x, y + BASELINE, self.name, size,
-                     theme.amber if self.own else theme.cyan, 700)
-        if self.lost:
-            mark_x = name_x + painter.text_width(self.name, size, 700) + NAME_GAP
-            painter.text(mark_x, y + BASELINE, "not sent: " + self.text, size, theme.red, 400)
+        name = painter.fit(self.name, size, NAME_W, 700)
+        if name:
+            painter.text(x + HOUR_W, y + BASELINE, name, size,
+                         theme.amber if self.own else theme.cyan, 700)
+        colour = theme.red if self.lost else theme.text
         for index, line in enumerate(self._words(painter, w)):
-            painter.text(x + TEXT_X, y + ROW_H * index + BASELINE, line,
-                         theme.size_body, theme.text, 400)
+            painter.text(x + WORDS_X, y + ROW_H * index + BASELINE, line,
+                         theme.size_body, colour, 400)
 
 
 class _Divider(Widget):
-    """A group change between the messages: the group's name, centred."""
+    """A group change between the messages: the group's name, centred, with a
+    thin DIM line at each side of it."""
 
     def __init__(self, group):
         super().__init__()
@@ -92,7 +105,17 @@ class _Divider(Widget):
     def paint(self, painter):
         x, y, w, _h = self.rect
         theme = painter.theme
-        painter.text(x + w / 2, y + BASELINE, self.group, theme.size_small, theme.dim, 700, "c")
+        size = theme.size_small
+        name_w = painter.text_width(self.group, size, 700)
+        mid = x + w / 2
+        painter.text(mid, y + BASELINE, self.group, size, theme.dim, 700, "c")
+        line_y = y + BASELINE - 4.0  # the row's middle, not the baseline
+        left_end = mid - name_w / 2 - DIVIDER_GAP
+        right_start = mid + name_w / 2 + DIVIDER_GAP
+        if left_end > x:
+            painter.line(x, line_y, left_end, line_y, theme.dim)
+        if right_start < x + w:
+            painter.line(right_start, line_y, x + w, line_y, theme.dim)
 
 
 class _Viewport(Widget):
@@ -125,7 +148,7 @@ class _Viewport(Widget):
 
 
 class _ChatField(TextField):
-    """The write field: at most FIELD_MAX characters, typed and pasted alike.
+    """The write field: at most TEXT_MAX characters, typed and pasted alike.
     The field's signature is pinned, so the cap lives in the insertion."""
 
     def _insert_text(self, text):
@@ -133,7 +156,7 @@ class _ChatField(TextField):
             return
         rng = self._sel_range()
         base = len(self.text) - (rng[1] - rng[0]) if rng else len(self.text)
-        room = FIELD_MAX - base
+        room = TEXT_MAX - base
         if room <= 0:
             return  # full: nothing more gets in, whatever comes
         if len(text) > room:
@@ -156,7 +179,9 @@ class ChatSection:
         self.list = _Viewport()
         self.list._stack.add(self._placeholder)
         self.field = _ChatField(placeholder="Write to your group", on_enter=self._answered)
-        self.send_button = Button("SEND", on_click=self._send, kind="primary")
+        self.field.flex = 1  # the field takes all the room there is
+        # SEND is plain: CREATE is the page's only primary one
+        self.send_button = Button("SEND", on_click=self._send)
         self.error = Label("", color=T.red, size=T.size_small)
         self.error.visible = False
         self.widget = Section("CHAT", self.list,
