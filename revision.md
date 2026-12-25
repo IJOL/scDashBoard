@@ -2,6 +2,52 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-25, night: orders groups, two parts at once (321, 322)
+
+Moved from `review-inbox.md` (gitignored) when taken (320, the chore of removing
+`lock-and-update`, is done and left out of this file as the earlier chores were).
+Design `docs/superpowers/specs/2026-12-25-orders-group-design.md`, plan
+`docs/superpowers/plans/2026-12-25-orders-group.md` Tasks 1 and 3 — the plan's
+Interfaces are the contract (names, argument order, defaults). The reviewer's
+failing checks are on `orders-parts-tests`. Own worktree only, one commit per task
+with its title, no item numbers. NOT merged into main (the reviewer reviews first).
+Never stop or restart the running app (the user's); show no window; touch no
+network. 321 and 322 touch different files (only gui.py's `self_test` list is
+shared): two subagents at once. Own edge cases in `tests/agent_pace.py` and
+`tests/agent_orders.py`.
+
+- [x] **321. (task)** Send a state when it has changed, and slower with more pilots (plan Task 1), in a new `src/helpers/realtime/pace.py`, and in `src/helpers/realtime/bridge.py`. `pace.py` is plain: `gap`, `differs`, `urgent` and the class `Pace`; no thread, no bus, no clock of its own (time comes as `now`). In the bridge, `_session` makes a new `Pace(self._broadcast_interval)` in `self._pace` when it connects; each pass of its loop, after `_look`, builds the own envelope and sends it only when the pace says it is due, for as many pilots as there are in `_online` (one at least), and tells the pace. Nothing goes out when `_look` has seen no new frame for `GAME_QUIET_S`. `_on_presence` hurries the pace when somebody new is there (not for oneself, nor when somebody leaves). Everything else of the loop stays: pings, chat, checks. The GUIDE's Groups section says today that a state goes out each second: say what it does now, in a few lines, and why (Supabase counts one message for each that gets it). The help of `realtime.broadcast_interval_s` in `src/helpers/ui/settings_schema.py`: `The least time between two states of yours; with more pilots it grows.` Checks: `tests/test_pace.py`; `tests/test_chat.py`, `test_realtime.py`, `test_tunnel.py`, `test_groups.py`, `agent_chat.py`, `test_settings_model.py` and `test_settings_page.py` stay green. Commit: "Send a state when it has changed, and slower with more pilots".
+- [x] **322. (task)** Sign an order, check it, and work out what each one does (plan Task 3), in new `src/helpers/realtime/orders.py` and `src/helpers/realtime/clock.py`, and in `src/helpers/core/actions.py` (`NO_WAY_BACK` gains `jettison`). Plain functions and two small classes. The signature is Ed25519 of `cryptography`. The body of an order is JSON with the names of the fields of `Order`; what is signed is the text as it travels. `Reader` looks at the sizes first, then at the signature, and only then opens the body; whatever comes, also well signed by a creator whose app has gone mad, it neither raises nor takes more than a blink. The creator's name goes through `payload.peer_handle`. Which actions never go: `actions.Action(name, "", False).no_way_back`, and nothing else decides it. `moments` is where the three rhythms are: read the plan's lines on it and the checks beat by beat. `ServerClock` never looks at the PC's clock: `timer` is all it has. Checks: `tests/test_orders.py`, `tests/test_actions.py`; `tests/test_actions_page.py`, `test_action_calls.py` and `test_build.py` stay green (the last asks for the new modules in gui.py's `self_test`). Commit: "Sign an order, check it, and work out what each one does".
+  Done on the branch, NOT merged into main (the reviewer reviews first). Two subagents
+  ran them at the same time on disjoint files (only gui.py's `self_test` list is shared;
+  the orders agent owns it, adding orders, clock and pace), one commit for each, named
+  by its title in the item above. 321 "Send a state when it has changed, and slower
+  with more pilots" (pace.py, bridge.py, settings_schema.py, GUIDE.md): pace.py is
+  plain (`gap` one a second up to five pilots and growing after, `differs` with its
+  tolerances, `urgent` for a status or lock change, and `Pace` with `due`/`sent`/
+  `hurry`, the time coming as `now`); the bridge makes a `Pace(self._broadcast_interval)`
+  per session and sends the own envelope only when the pace says it is due (for as many
+  pilots as `_online`, one at least), nothing while `_look` has seen no new frame for
+  `GAME_QUIET_S`, and `_on_presence` hurries it for a handle that is new and not
+  one's own; pings, chat and checks stay. The GUIDE's Groups section says what goes
+  out now and why (Supabase counts one message per sender and per receiver), and
+  `realtime.broadcast_interval_s`'s help is the new line. (The intro's "~1 Hz" is the
+  base cadence, left as the task scoped the GUIDE edit to the Groups section.) 322
+  "Sign an order, check it, and work out what each one does" (orders.py, clock.py,
+  actions.py, gui.py): orders.py — the frozen `Order`, `signed` (Ed25519 over the body
+  text as sent), `forbidden` delegating to `actions.Action.no_way_back`, `moments`
+  (the three rhythms), and `Reader` that checks sizes first, then the signature, then
+  opens the body, never raising and bounded in memory, the creator's name through
+  `payload.peer_handle`; clock.py — `ServerClock` whose only time is `timer` (it never
+  looks at the PC's clock); actions.py — `NO_WAY_BACK` gains `jettison`; gui.py's
+  `self_test` carries the new modules. The reviewer's checks (test_pace, test_chat,
+  test_realtime, test_tunnel, test_groups, agent_chat, test_settings_model,
+  test_settings_page, test_orders, test_actions, test_actions_page, test_action_calls,
+  test_build) all pass, and the whole suite — `run-suite-parallel.sh`, 110 files — ends
+  `FAILURES none`. The lead's own tests/agent_pace.py and tests/agent_orders.py pin
+  what the checks leave out. No window was shown, no network touched and the running
+  app was never stopped or restarted.
+
 ## 2026-12-25, night: `LOCK`, and the question about a new version (316 to 319)
 
 Moved from `review-inbox.md` (gitignored) when taken. The reviewer's failing
