@@ -120,17 +120,18 @@ window receiving the mouse messages (the game in front may keep them).
 - **Drag it** to move it.
 - **`−` and `+`**, with the zoom between them, make it smaller or larger.
 - **`PVP`** or **`PVE`** changes the mode, see below.
+- **`CHAT`** opens a line to write to your group, see "Chat" below.
 - **`COMPACT`** or **`FULL`** switches between the full panel and a compact one,
   half as wide with the same font sizes (`overlay.compact`): the own line and
   status, location, mission, one short line per participant (handle, status,
   location, tags, shard) and the event line.
 
-While you hold it the overlay does not move by itself, though pilots come and go,
-and the button you click stays under the mouse whatever size the overlay takes,
-so it can be clicked again without aiming. Let go, and the overlay goes to its
-place. SETTINGS › OVERLAY has the same three, and follows the
-buttons while it is on the screen. None of them restarts the overlay: the mission,
-the pilots and the events stay.
+While you hold it the overlay does not move by itself, though pilots come and
+go, and the button you click stays under the mouse whatever size the overlay
+takes, so it can be clicked again without aiming. Let go, and the overlay goes
+to its place. SETTINGS › OVERLAY has the zoom, the mode and the layout too, and
+follows the buttons while it is on the screen. None of them restarts the
+overlay: the mission, the pilots and the events stay.
 
 ### Size and place
 
@@ -281,6 +282,18 @@ installs them once by running `tools\supabase_setup.py` again (it applies
 on the shared channel and GROUPS says groups are not installed yet.
 
 ### Chat
+
+**From the game**, Ctrl+Alt+Home opens a line on the overlay, under the
+messages; so does `CHAT` among the buttons of the overlay held with Ctrl+Alt.
+**While it is open the game does not get your keys**: your ship goes on as it
+was. Enter sends it and gives the keyboard back to the game, Esc forgets it and
+does the same. If something else takes the keyboard (Alt+Tab, a click on the
+game) the line closes, and keeps what you wrote for the next time in the same
+group. When the group does not take it, the line stays and says why. SETTINGS ›
+OVERLAY › Chat key (`overlay.chat_key`) has HOME, END, INSERT, PAGEUP, PAGEDOWN
+and OFF: the game does nothing with any of them with Ctrl+Alt. It works where
+the overlay does, with the game in borderless or windowed mode, and only while
+the game's telemetry comes in.
 
 Whoever is in a group can write to it, in Everyone too. GROUPS › CHAT has the
 conversation since the app started, up to the last 200 messages, each with its
@@ -522,8 +535,8 @@ The overlay shows by default, bottom-right of the primary display.
 SETTINGS > OVERLAY switches it, picks the compact layout and sets its
 position (`auto`, or `x,y` in physical pixels; dropping it after a Ctrl+Alt
 drag saves it too), and ADVANCED holds its redraw cap (default 10 Hz). The
-overlay is click-through and never takes focus; it does not appear in the
-taskbar.
+overlay is click-through and never takes focus, but for the line to write to your
+group; it does not appear in the taskbar.
 
 The realtime layer is off by default. To turn it on, copy the two lines the
 group's owner posts on Discord (the project URL, then the publishable key)

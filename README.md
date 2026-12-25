@@ -28,7 +28,7 @@
 scDashBoard reads the game's **official local telemetry** (about 20 frames a
 second) and its `Game.log`, shares a slim summary of your state with your
 group in **real time**, and draws it all in a click-through overlay that
-never takes focus from the game. It is the successor of
+leaves the game its focus. It is the successor of
 [SCLogAnalyzer](https://github.com/IJOL/SCLogAnalyzer).
 
 ## Highlights
@@ -62,7 +62,8 @@ alarms.
 Create groups at will, public or private with a password, and switch
 between them; no account, no login, just the two lines the group's owner
 posts on Discord. And talk: the last messages show on the overlay, under the
-pilots, and the whole conversation is in the window.
+pilots, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Home</kbd> opens a line there to
+answer without leaving the game, and the whole conversation is in the window.
 
 </td>
 <td valign="top">
@@ -86,7 +87,8 @@ destruct or eject ask first.
 <td valign="top">
 
 **Out of your way**<br>
-A native layered window: per-pixel alpha, click-through, never steals focus.
+A native layered window: per-pixel alpha, click-through, and it takes the
+keyboard only while you write to your group.
 Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> over it to drag it, to draw it up to four
 times larger, to switch to the compact layout, or to go from PVE to PVP.
 
@@ -206,7 +208,8 @@ use. Do not share it, nor a `USER.cfg` that has it.
 | Switch PVE / PVP | Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click `PVP` or `PVE`, or SETTINGS › OVERLAY › Mode |
 | Turn a part on or off | STATUS › POWER: telemetry, group, Game.log and overlay each have a switch |
 | Join or create a group | GROUPS: JOIN beside a group (with its password if it is private), or NEW GROUP › CREATE |
-| Write to your group | GROUPS › CHAT: write and press Enter |
+| Write to your group from the game | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Home</kbd>, or `CHAT` on the overlay held with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>: write, Enter sends, Esc closes. SETTINGS › OVERLAY › Chat key changes the key |
+| Write to your group from the window | GROUPS › CHAT: write and press Enter |
 | Send a game action | ACTIONS: PRESS sends it once; HOLD holds the ones that can be held |
 | Start it with Windows | SETTINGS › APPLICATION › Start with Windows (the packaged exe only) |
 | Show the window | Click the tray icon |
@@ -306,7 +309,7 @@ GDI+ through `ctypes` ·
 - [x] Groups: public or private with a password, created by anyone
 - [x] PVE and PVP modes on the overlay
 - [x] Group chat: on the overlay, and whole in the window
-- [ ] Answer in the chat from the game, with a key
+- [x] Answer in the chat from the game, with a key
 - [x] ACTIONS tab: game actions you trigger yourself, one deliberate press each
 - [ ] Voice commands
 - [ ] The rest of SCLogAnalyzer's tools

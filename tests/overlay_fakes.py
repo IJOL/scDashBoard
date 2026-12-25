@@ -37,6 +37,7 @@ class Mouse:
 
     def __init__(self, monitors=(BIG, SMALL)):
         self.held, self.pressed, self.at = False, False, (-9999, -9999)
+        self.down = set()  # the other keys that are down
         self.monitors = list(monitors)
 
     def keys(self):
@@ -44,6 +45,9 @@ class Mouse:
 
     def button(self):
         return self.pressed
+
+    def key(self, vk):
+        return vk in self.down
 
     def cursor(self):
         return self.at
@@ -101,6 +105,9 @@ class Window:
 
     def capture(self, _on):
         pass
+
+    def destroy(self):
+        self.shown = False
 
     def drawn(self):
         """(width, height) of what is not empty in its memory."""

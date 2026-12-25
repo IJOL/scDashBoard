@@ -544,6 +544,20 @@ def zoom_checks():
     check("a 3 written 3.0 is the same", dict(selectors(env)["OVERLAY"]).get(tuple(sizes)) == 6, selectors(env)["OVERLAY"])
 
 
+def chat_key_checks():
+    """What opens the line to write to the group from the game (2026-12-25, user: Ctrl+Alt+Home)."""
+    env = Env(running=("telemetry", "overlay"))
+    shown, row = texts(env.page.sections["OVERLAY"]), env.row("overlay.chat_key")
+    check("SETTINGS > OVERLAY has the chat's key", "Chat key" in shown and row.control.options == ["HOME", "END", "INSERT", "PAGEUP", "PAGEDOWN", "OFF"] and row.control.index == 0
+          and "With Ctrl+Alt it opens a line to write to your group. The game does not get your keys until Enter or Esc." in shown, (row.control.options, shown))
+    click_option(env.surface, row.control, "PAGEDOWN")
+    check("another one is saved and restarts nothing", env.config.sets == [("overlay.chat_key", "pagedown")] and env.services.calls == [], (env.config.sets, env.services.calls))
+    env.surface.resize(558, 3200)
+    check("the six fit in the smallest window", row.control.rect[0] + row.control.rect[2] <= 558, row.control.rect)
+    from helpers.overlay.grab import CHAT_KEYS
+    check("... and are the ones that the overlay knows", list(CHAT_KEYS) + ["off"] == list(SCHEMA["overlay.chat_key"].choices), CHAT_KEYS)
+
+
 def following_checks():
     """SETTINGS on the screen while the overlay's own buttons are clicked."""
     env = Env(running=("telemetry", "overlay"))
@@ -555,7 +569,7 @@ def following_checks():
     check("in the tray, or on another tab, it reads nothing", env.row("overlay.zoom").control.index == 0)
     env.page.tick(visible=True)
     shown = [index for _options, index in selectors(env)["OVERLAY"]], env.row("overlay.compact").control.value
-    check("on the screen, the mode, the zoom and the layout follow the overlay", shown == ([1, 4], True), shown)
+    check("on the screen, the mode, the zoom and the layout follow the overlay", shown == ([1, 4, 0], True), shown)  # and the chat's key stays
     check("... saving and restarting nothing, and the field being edited is left alone", env.config.sets == [] and env.services.calls == []
           and field_of(env.row("realtime.supabase_url")).text.endswith("https://half"), (env.config.sets, field_of(env.row("realtime.supabase_url")).text))
     click_option(env.surface, env.row("overlay.mode").control, "PVE")
@@ -836,6 +850,7 @@ section("text", text_checks)
 section("environment", environment_checks)
 section("the overlay's mode", mode_checks)
 section("the overlay's zoom", zoom_checks)
+section("the chat's key", chat_key_checks)
 section("following the overlay's buttons", following_checks)
 section("chooser", chooser_checks)
 section("locked", locked_checks)

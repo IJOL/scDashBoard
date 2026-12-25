@@ -21,6 +21,7 @@
     "position": "auto",
     "mode": "pve",
     "zoom": 1,
+    "chat_key": "home",
     "compact": false,
     "refresh_hz": 10
   },

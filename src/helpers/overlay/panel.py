@@ -109,6 +109,11 @@ CHAT_MAX_H = CHAT_GAP_H + CHAT_LINES * CHAT_LINE_H + BOX_H
 BITMAP_H = HMAX + CHAT_MAX_H
 CHAT_NAME = (25, 96)
 CHAT_TEXT_X = 126
+# The line being written: its frame and what its keys do are drawn here, and the words go in
+# a window of their own over box_rect (chat_box.py), for it has the keyboard.
+BOX_WORDS = (31, 18)        # x, height
+BOX_HINT = "ENTER sends \u00b7 ESC closes"
+BOX_WORDS_MIN = 130         # what a long reason leaves them
 MISSION_EVENTS = ("contract_accepted", "objective_new", "objective_complete", "mission_complete", "payment")
 
 # The overlay's mode (`overlay.mode`): with the missions, or without them and with
@@ -193,9 +198,19 @@ def chat_lines(S) -> list:
     return [line for line in getattr(S, "chat", ()) if S.t - line[0] < CHAT_SHOW_S]
 
 
-def chat_height(S) -> int:
+def writing(S) -> bool:
+    """Whether the player is writing to the group."""
+    return bool(getattr(S, "writing", False))
+
+
+def _said_height(S) -> int:
     lines = len(chat_lines(S))
     return CHAT_GAP_H + CHAT_LINE_H * lines if lines else 0
+
+
+def chat_height(S) -> int:
+    """What the group said, and the line being written."""
+    return _said_height(S) + (BOX_H if writing(S) else 0)
 
 
 def _chat_alpha(S, at) -> float:
@@ -245,6 +260,24 @@ def shown_pilots(S) -> list:
     """The pilots with a row: Everyone has no limit of them, and the bitmap has room
     for MAX_PARTICIPANTS, with the group's messages under them."""
     return S.participants[:MAX_PARTICIPANTS]
+
+
+def _box_says(S, width):
+    """(what the box says at its right, its colour, its width): what the keys do, or
+    why the last line was not taken."""
+    note = getattr(S, "chat_note", "")
+    text, colour = (note, AMBER) if note else (BOX_HINT, DIM)
+    canvas = _measure()
+    text = fit(canvas, text, 10, width - 28 - BOX_WORDS[0] - BOX_WORDS_MIN, 600)
+    return text, colour, canvas.text_width(text, 10, 600)
+
+
+def box_rect(S, compact: bool = False):
+    """(x, y, w, h) of the words being written, in logical pixels: what the box's own
+    window covers."""
+    width, (x, tall) = CW if compact else W, BOX_WORDS
+    top = own_block_height(S, compact) + LOCATION_H + _above_rows(S) + ROW_H * len(shown_pilots(S)) + _said_height(S)
+    return x, top + 5, width - 28 - math.ceil(_box_says(S, width)[2]) - x, tall
 
 
 def height(S, compact: bool = False):
@@ -512,7 +545,7 @@ class Changes:
             (event[0], round(min(1.0, event[2] / 0.25) * 4),
              round(max(0.0, event[2] - 7) * 4)) if event else None,
             *self._of_the_mode(S),
-            tuple((line, _chat_alpha(S, line[0])) for line in chat_lines(S)),
+            tuple((line, _chat_alpha(S, line[0])) for line in chat_lines(S)), writing(S), getattr(S, "chat_note", ""),
             S.location, S.shard, S.crime_stat, S.armistice, S.missile,
             S.replay, S.replay_speed, S.replay_paused,
             tuple(
@@ -896,6 +929,7 @@ class Grab(NamedTuple):
 
     zoom: float = 1
     largest: float = 4
+    chat: bool = False  # whether one can write to the group from here
 
 
 def mode_button_rect(width, height=HMAX):
@@ -918,18 +952,28 @@ def zoom_button_rects(width, height=HMAX):
     return (x - 96, y, 22, h), (x - 74, y, 44, h), (x - 30, y, 22, h)
 
 
+def chat_button_rect(width, height=HMAX):
+    """(x, y, w, h) of CHAT, at the left of the zoom's."""
+    x, y, _w, h = zoom_button_rects(width, height)[0]
+    return x - 50, y, 44, h
+
+
 def _grab_marks(c, panel_height, width, view, grab, cut=9):
     """While Ctrl+Alt grabs the overlay: a bright edge and its buttons. The zoom's
-    two are at the sides of the one there is, dim when there is no further; the
-    others say what they change to: the other mode, and the other layout."""
+    two are at the sides of the one there is, dim when there is no further; CHAT opens
+    the line to write in; the others say what they change to: the other mode, and the
+    other layout."""
     grab = grab if isinstance(grab, Grab) else Grab()
     minus, number, plus = zoom_button_rects(width, panel_height)
-    c.rect(minus[0] - 6, 4, width - 8 - minus[0] + 6, 24, A(DARK))  # what is under them does not show around
+    chat = chat_button_rect(width, panel_height)
+    left = (chat if grab.chat else minus)[0] - 6
+    c.rect(left, 4, width - 8 - left, 24, A(DARK))  # what is under them does not show around
     c.poly(_outline(panel_height, width, cut), None, A(CYAN, 1.0), 2, True)
     x, y, w, h = number
     c.rect(x, y, w, h, None, A(CYAN, 0.35), 1)
     c.text(x + w / 2, y + h - 5, f"{grab.zoom:g}×", 12, A(TEXT), "c", 700)
-    for (x, y, w, h), text, size, works in ((minus, "−", 15, grab.zoom > 1), (plus, "+", 15, grab.zoom < grab.largest),
+    for (x, y, w, h), text, size, works in (*([(chat, "CHAT", 12, True)] if grab.chat else []),
+                                            (minus, "−", 15, grab.zoom > 1), (plus, "+", 15, grab.zoom < grab.largest),
                                             (view_button_rect(width, panel_height), PVE.upper() if view == PVP else PVP.upper(), 12, True),
                                             (mode_button_rect(width, panel_height), "FULL" if width < W else "COMPACT", 12, True)):
         c.rect(x, y, w, h, A(DARK, 0.92), A(CYAN, 1.0 if works else 0.3), 1, 3)
@@ -971,16 +1015,26 @@ def _chat(c, S, y, width):
     """What the group said last: who, in cyan, or in amber for me, and the words.
     Returns the y under them."""
     lines = chat_lines(S)
-    if not lines:
-        return y
-    c.line(10, y + 1, width - 10, y + 1, A(CYAN, 0.22), 1)
+    if lines:
+        c.line(10, y + 1, width - 10, y + 1, A(CYAN, 0.22), 1)
     for number, (at, handle, text, own, lost) in enumerate(lines):
         base, alpha = y + 16 + number * CHAT_LINE_H, _chat_alpha(S, at)
         x, room = CHAT_NAME
         c.text(x, base, fit(c, handle, 11.5, room, 700), 11.5, A(AMBER if own else CYAN, alpha), "l", 700)
         words = f"not sent: {text}" if lost else text
         c.text(CHAT_TEXT_X, base, fit(c, words, 12, width - CHAT_TEXT_X - 14, 600), 12, A(RED if lost else TEXT, alpha), "l", 600)
+    if writing(S):
+        _box(c, S, y + _said_height(S), width)
     return y + chat_height(S)
+
+
+def _box(c, S, y, width):
+    """The line being written, but for its words: the frame, the prompt, and what the
+    keys do or why the last one was not taken."""
+    c.rect(10, y + 3, width - 20, BOX_H - 8, A(DARK), A(CYAN, 0.9), 1, 3)
+    c.text(19, y + 18.5, ">", 12.5, A(CYAN), "l", 700)
+    text, colour, _w = _box_says(S, width)
+    c.text(width - 18, y + 18, text, 10, A(colour), "r", 600)
 
 
 def compact_height(S):

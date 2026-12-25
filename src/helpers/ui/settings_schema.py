@@ -87,6 +87,9 @@ SCHEMA = {
     "overlay.zoom": Field(
         "Zoom", "How large the overlay is drawn. Ctrl+Alt over it shows \u2212 and + for it; what does not fit the "
                 "screen is drawn as large as it does.", kind="choice", choices=STEPS, unit="\u00d7"),
+    "overlay.chat_key": Field(
+        "Chat key", "With Ctrl+Alt it opens a line to write to your group. The game does not get your keys until Enter or Esc.",
+        kind="choice", choices=("home", "end", "insert", "pageup", "pagedown", "off")),
     "overlay.refresh_hz": Field(
         "Refresh rate (Hz)", "How many times a second the overlay redraws at most.", kind="int",
         minimum=1, maximum=30, advanced=True),

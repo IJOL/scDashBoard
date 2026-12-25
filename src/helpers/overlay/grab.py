@@ -23,6 +23,10 @@ MONITOR_DEFAULTTONEAREST = 2
 # The hand moves a little in a click: from here on it is a drag, as Windows has it (SM_CXDRAG).
 DRAG_PX = 4
 
+# With Ctrl+Alt, what opens the line to write to the group (`overlay.chat_key`; anything else
+# is off). The game does nothing with any of them (tried with it open, 2026-12-25).
+CHAT_KEYS = {"home": 0x24, "end": 0x23, "insert": 0x2D, "pageup": 0x21, "pagedown": 0x22}
+
 
 class _MONITORINFO(ctypes.Structure):
     _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
@@ -90,6 +94,11 @@ class Win32Input:
         physical right button."""
         swapped = self._user32.GetSystemMetrics(SM_SWAPBUTTON)
         return bool(self._user32.GetAsyncKeyState(VK_RBUTTON if swapped else VK_LBUTTON) & 0x8000)
+
+    def key(self, vk) -> bool:
+        """Whether that key is down, or has been since it was last looked at: a quick
+        press between two looks counts."""
+        return bool(self._user32.GetAsyncKeyState(vk) & 0x8001)
 
     def cursor(self):
         point = wintypes.POINT()

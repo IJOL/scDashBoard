@@ -40,7 +40,10 @@ Threading and rates, after review items 10-12:
   that was clicked stays under the mouse while Ctrl+Alt is down, so it can be
   clicked again; let go, the overlay is back at its corner.
 - 2026-12-25 (user): the group's chat: its last messages show under the pilots for
-  a while. Only when they do not fit on the screen does the window go up.
+  a while. Only when they do not fit on the screen does the window go up. Ctrl+Alt and
+  a key (`overlay.chat_key`), or the CHAT button, open a line to answer there, the only
+  moment in which the app has the keyboard (helpers.overlay.chat_box). The key is looked
+  at in the poll, for the game lets nobody else's hotkey through.
 - 2026-12-21 (user): the move arrows showed but the overlay did not move.
   While grabbed the poll runs every 15 ms and drives the drag itself (press,
   follow the cursor, release), so it no longer needs the window's mouse
@@ -63,6 +66,8 @@ Configuration (src/config.json.template):
     overlay.compact     the compact layout (default false); the button writes it
     overlay.mode        "pve" (default) or "pvp"; the button writes it
     overlay.zoom        1 (default) to 4, by the steps of helpers.overlay.place
+    overlay.chat_key    with Ctrl+Alt, opens the line to write to the group: "home"
+                        (default), "end", "insert", "pageup", "pagedown" or "off"
     overlay.refresh_hz  redraw rate cap, 1..30 (default 10)
 """
 
@@ -75,9 +80,10 @@ import wx
 from ..core.channels import FRAME_CHANNEL, PLAYBACK_CHANNEL, STATUS_CHANNEL
 from ..core.config_utils import ConfigManager
 from ..core.game_env import GameEnvironment
+from ..realtime.groups import current_group
 from ..services.capture import REPLAY_KEY
 from .canvas import GdipCanvas
-from .grab import Win32Input, drag_position, hit, is_drag, wants_grab
+from .grab import CHAT_KEYS, Win32Input, drag_position, hit, is_drag, wants_grab
 from .layered_window import LayeredWindow
 from .panel import (
     BITMAP_H,
@@ -89,6 +95,8 @@ from .panel import (
     W,
     Changes,
     Grab,
+    box_rect,
+    chat_button_rect,
     compact_height,
     compact_panel,
     height,
@@ -139,9 +147,10 @@ class _Tick(wx.Timer):
 
 
 class Overlay:
-    """Owns the overlay window; one instance per application."""
+    """Owns the overlay window; one instance per application. `say(text, group)` is the
+    group's door (AppServices.say); without one there is nothing to write in."""
 
-    def __init__(self, bus, config: ConfigManager | None = None, inputs=None):
+    def __init__(self, bus, config: ConfigManager | None = None, inputs=None, say=None):
         self._bus = bus
         self._config = config or ConfigManager.get_instance()
         self._input = inputs or Win32Input()  # modifier keys, cursor, virtual screen
@@ -176,6 +185,14 @@ class Overlay:
         self._zoom = 1                # the zoom it has: the one of the config, as far as it fits
         self._scale = 1.0             # those two together: real pixels for each logical one
         self._refused = None          # a zoom whose bitmap Windows did not give
+        self._box = None              # the line to write to the group from the game
+        if say is not None:
+            from .chat_box import ChatBox  # it needs wxhud, and an overlay that only shows does not
+            self._box = ChatBox(say)
+        self._key_was = False         # the chat's key was down at the last look
+        self._asked = False           # the player has asked for the line
+        self._chat_marked = False     # CHAT is among the buttons that are drawn
+        self._fast = False            # the poll runs every FAST_POLL_MS
         self._timer = None
         self._window_shown = False
         self._status = None           # latest telemetry status (a retry keeps the last error)
@@ -235,6 +252,8 @@ class Overlay:
                 tracker.add_chat(message["handle"], message["text"], now - self._started_at, message["own"], message["lost"])
 
     def stop(self):
+        if self._box is not None:
+            self._box.close()
         if self._timer is not None:
             self._timer.Stop()
             self._timer = None
@@ -334,8 +353,9 @@ class Overlay:
         """{name: (x, y, w, h)} of the grabbed overlay's buttons, in logical pixels."""
         width = CW if self._compact else W
         minus, number, plus = zoom_button_rects(width, self._rows)
+        chat = {"chat": chat_button_rect(width, self._rows)} if self._chat_marked else {}
         return {"minus": minus, "number": number, "plus": plus, "view": view_button_rect(width, self._rows),
-                "layout": mode_button_rect(width, self._rows)}
+                "layout": mode_button_rect(width, self._rows), **chat}
 
     def _under_the_mouse(self):
         """Where the window goes for the button that was clicked to stay under the
@@ -354,9 +374,11 @@ class Overlay:
         cy = min(max(y - top, math.ceil(by * s)), math.ceil((by + bh) * s) - 1)
         return x - cx, y - cy
 
-    def _marks(self):
-        """What the buttons say of the zoom, or None when the overlay is not grabbed."""
-        return Grab(self._zoom, self._fitting(STEPS[-1])) if self._grabbing else None
+    def _marks(self, live: bool):
+        """What the buttons say of the zoom, and whether CHAT is one of them, or None when
+        the overlay is not grabbed. One writes over the game's own panel only."""
+        self._chat_marked = live and self._box is not None
+        return Grab(self._zoom, self._fitting(STEPS[-1]), self._chat_marked) if self._grabbing else None
 
     def _refit(self):
         """Take the layout and the zoom of the config, where SETTINGS and the overlay's
@@ -480,7 +502,11 @@ class Overlay:
         state.chat = (self._replay_tracker if state.replay else self._tracker).chat()
         state.install = self._install_name(now)  # LIVE in `LIVE · MENU`
         state.view = self._view()
-        marks = self._marks()
+        box = self._box
+        opens, self._asked = self._asked and not box.writing and not self._dragging, False
+        state.writing = opens or (box is not None and box.writing)
+        state.chat_note = box.note if box is not None else ""
+        marks = self._marks(live=True)
         drawn = ("live", self._compact, marks)
         if self._drawn != drawn:
             # Back from the status panel, or another layout or grab state:
@@ -501,6 +527,17 @@ class Overlay:
         # Present only the part of the bitmap in use (the panel grows with
         # participants and event lines; the compact layout is narrower).
         self._present(rows, settled_height(state, self._compact), width)
+        if opens:  # its frame is drawn: the words go over it
+            group = current_group(self._config)
+            box.open(self._words_rect(), self._scale, group.id if group is not None else "")
+        elif state.writing:
+            box.place(self._words_rect(), self._scale)
+
+    def _words_rect(self):
+        """Where the words being written go, on the screen."""
+        x, y, w, h = box_rect(self._state, self._compact)
+        s, (left, top) = self._scale, self._window.rect()[:2]
+        return round(left + x * s), round(top + y * s), round(w * s), round(h * s)
 
     def _install_name(self, now: float) -> str:
         """The install in use, looked up at the first call and then at most
@@ -517,8 +554,12 @@ class Overlay:
         return PVP if str(self._config.get("overlay.mode")).lower() == PVP else PVE
 
     def _draw_status(self):
-        """Draw the telemetry status panel, only when what it shows changed."""
-        view, marks = self._view(), self._marks()
+        """Draw the telemetry status panel, only when what it shows changed. There is
+        no game to write from: a line that was open closes."""
+        self._asked = False
+        if self._box is not None:
+            self._box.close()
+        view, marks = self._view(), self._marks(live=False)
         drawn = ("status", telemetry_status_lines(self._status), self._compact, marks, view)
         if drawn == self._drawn:
             return
@@ -559,13 +600,33 @@ class Overlay:
             self._window.grab_cursor = grab
             self._pin = None  # let go, it is back at its corner
             self._drawn = None  # draw or remove the grab marks now
-            if self._timer is not None:
-                self._timer.Start(FAST_POLL_MS if grab else self._interval_ms)
         if self._grabbing and not self._dragging and pressed and not self._pressed:
             self._start_polled_drag()
         self._pressed = pressed
         if not pressed:
             self._used = False
+        self._poll_chat(ctrl and alt)
+
+    def _poll_chat(self, both: bool):
+        """With Ctrl+Alt down (`both`), the chat's key going down asks for the line to
+        write in; and look after the one that is open. While any of this may happen the
+        poll is a fast one: a key is down for less than a redraw."""
+        vk = None
+        if self._box is not None:
+            self._box.tick()
+            vk = CHAT_KEYS.get(str(self._config.get("overlay.chat_key", "home")).lower())
+        down = vk is not None and self._input.key(vk)
+        if down and both and not self._key_was:
+            self._asked = True
+        self._key_was = down
+        fast = self._grabbing or (both and vk is not None) or (self._box is not None and self._box.writing)
+        if fast != self._fast:
+            self._fast = fast
+            if self._timer is not None:
+                self._timer.Start(FAST_POLL_MS if fast else self._interval_ms)
+
+    def _ask_for_the_box(self):
+        self._asked = True
 
     def _start_polled_drag(self):
         """A press the poll saw while grabbed, and no message told of: a click
@@ -592,7 +653,7 @@ class Overlay:
                 left, top = self._window.rect()[:2]
                 self._pin = name, ((x / s - bx) / bw, (y / s - by) / bh), (left + x, top + y)
                 {"view": self._toggle_view, "layout": self._toggle_compact, "minus": lambda: self._step_zoom(False),
-                 "plus": lambda: self._step_zoom(True), "number": lambda: None}[name]()
+                 "plus": lambda: self._step_zoom(True), "number": lambda: None, "chat": self._ask_for_the_box}[name]()
             return True
         return False
 
@@ -614,6 +675,8 @@ class Overlay:
             if not is_drag(self._drag_from, cursor):
                 return
             self._moved, self._pin = True, None
+            if self._box is not None:
+                self._box.close()
         self._window.move(*drag_position(cursor, self._drag_offset, self._size, self._input.bounds()))
 
     def _on_mouse(self, kind: str, x: int, y: int):

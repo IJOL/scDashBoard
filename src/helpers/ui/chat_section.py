@@ -33,14 +33,14 @@ from datetime import datetime
 
 import wx
 
-from wxhud import Button, Label, Section, TextField
+from wxhud import Button, Label, Section
 from wxhud.layout import Column, Row
 from wxhud.scroll import ScrollView
 from wxhud.theme import DEFAULT_THEME as T
 from wxhud.widget import Widget
 
 from ..core.channels import CHAT_CHANNEL, REALTIME_STATUS_CHANNEL
-from ..realtime.chat import TEXT_MAX
+from .chat_field import ChatField
 
 KEPT = 200        # messages the list keeps: the 201st evicts the first
 LIST_H = 132.0     # the list's own height, whatever its content
@@ -158,34 +158,6 @@ class _Viewport(Widget):
         self._view.scroll_to(y)
 
 
-class _ChatField(TextField):
-    """The write field: at most TEXT_MAX characters, typed and pasted alike.
-    The field's signature is pinned, so the cap lives in the insertion. It says for
-    whom it is until something is written, also with the caret in it: after each
-    message it is empty and one is still there."""
-
-    placeholder_stays = True
-
-    def _insert_text(self, text):
-        if not text:
-            return
-        rng = self._sel_range()
-        base = len(self.text) - (rng[1] - rng[0]) if rng else len(self.text)
-        room = TEXT_MAX - base
-        if room <= 0:
-            return  # full: nothing more gets in, whatever comes
-        if len(text) > room:
-            text = text[:room]
-        super()._insert_text(text)
-
-    def take_focus(self):
-        """To go on writing: the caret at the end, and nothing selected that the next
-        letter would take away."""
-        if self.surface is not None:
-            self.surface.focus(self)
-        self._move_to(len(self.text), False)
-
-
 class ChatSection:
     """The conversation of the session: `bus` carries the group's messages and
     its connection state, `services` says the answer line, `now()` names the
@@ -202,7 +174,7 @@ class ChatSection:
         self._placeholder = Label("Nobody has said anything yet.", color=T.dim, size=T.size_small)
         self.list = _Viewport()
         self.list._stack.add(self._placeholder)
-        self.field = _ChatField(placeholder="Write to your group", on_enter=self._answered)
+        self.field = ChatField(placeholder="Write to your group", on_enter=self._answered)
         self.field.flex = 1  # the field takes all the room there is
         # SEND is plain: CREATE is the page's only primary one
         self.send_button = Button("SEND", on_click=self._clicked)

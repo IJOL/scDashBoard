@@ -72,12 +72,16 @@ each other; with the box, 30 more.
 - No sound, no translation, no mute in this first version: whoever bothers a group is
   left out by changing group.
 
-## Not known yet
+## Tried with the game open, on 2026-12-25
 
-- Which combinations the game leaves alone (question 1): one try with the user.
-- Whether the game takes the keyboard back by itself in full screen without borders,
-  as other windows do. The box is only useful where the overlay is: in borderless or
-  windowed mode.
+- The game does nothing with Ctrl+Alt and Home, End, Insert, Page Up or Page Down. The user
+  chose Ctrl+Alt+Home.
+- It lets no other program's hotkey through, so the overlay looks at the key itself, as it
+  does with Ctrl+Alt.
+- Windows does not give the keyboard to a program that is not in front, unless it joins for an
+  instant the input of the window that is. That way the line has it in 0.15 s, and with Enter
+  the game has it back in as long: the user went on walking without a click.
+- The box is only useful where the overlay is: in borderless or windowed mode.
 
 ## Approaches considered
 
