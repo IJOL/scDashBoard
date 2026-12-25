@@ -17,7 +17,7 @@ Supabase Realtime broadcast; plain-script tests.
 
 ## Global Constraints
 
-- Worktree `C:\Users\nacho\git\scDashBoard-worktrees\overlay-chat`, branch `overlay-chat`; absolute paths, `git -C`. It starts after the PVP mode is in `main`; rebase onto `main` before starting and after every commit.
+- Worktree `C:\Users\nacho\git\scDashBoard-worktrees\overlay-chat`, branch `overlay-chat`; absolute paths, `git -C`. It starts after the overlay's zoom is in `main` (`2026-12-25-overlay-zoom.md`), whose corner it uses; rebase onto `main` before starting and after every commit.
 - Tests: `PYTHONDONTWRITEBYTECODE=1 C:\Users\nacho\git\scDashBoard\.venv\Scripts\python.exe -B tests\<file>.py`; a file passes when its last line is `FAILURES: none`. Suite: `bash C:/Users/nacho/git/scDashBoard/_archive/work/scripts/run-suite-parallel.sh <worktree> <out dir>`.
 - Tests never show a window, never take the focus or the keyboard, never register a real key, never connect to the group's real channel and never read `src/config.json`.
 - **Task 5 waits for the user**: `_archive/work/chat/keyboard_probe.py` is run with them and the game open, and says which key the game leaves alone and whether the keyboard goes back to it.
@@ -68,21 +68,21 @@ How it works, where the names leave a choice: `say` publishes the player's own l
 ### Task 2: Under the pilots
 
 **Files:**
-- Modify: `src/helpers/overlay/state.py`, `src/helpers/overlay/panel.py`, `src/helpers/overlay/overlay.py`, `src/helpers/overlay/grab.py`, `src/helpers/core/app_services.py`
+- Modify: `src/helpers/overlay/state.py`, `src/helpers/overlay/panel.py`, `src/helpers/overlay/overlay.py`, `src/helpers/core/app_services.py`
 - Test: create `tests/test_overlay_chat.py`
 
 **Interfaces:**
-- Consumes: `CHAT_CHANNEL` and its content (Task 1).
-- Produces: `Tracker.add_chat(handle, text, t, own=False, lost=False)`; `S.chat`, a tuple of `(at, handle, text, own, lost)`, oldest first; `Overlay.add_chat(message)`; `panel.CHAT_LINE_H = 19`, `panel.CHAT_SHOW_S = 15.0`, `panel.BOX_H = 30`, `panel.CHAT_MAX_H = 91`, `panel.chat_lines(S) -> list` (the ones that show now, three at most) and `panel.chat_height(S) -> int`; `Win32Input.monitor(rect) -> (x, y, w, h)`, the monitor that has most of the window.
+- Consumes: `CHAT_CHANNEL` and its content (Task 1); from the zoom, `place.top_left` and `panel.settled_height`, which does not count the messages.
+- Produces: `Tracker.add_chat(handle, text, t, own=False, lost=False)`; `S.chat`, a tuple of `(at, handle, text, own, lost)`, oldest first; `Overlay.add_chat(message)`; `panel.CHAT_LINE_H = 19`, `panel.CHAT_SHOW_S = 15.0`, `panel.BOX_H = 30`, `panel.CHAT_MAX_H = 91`, `panel.chat_lines(S) -> list` (the ones that show now, three at most) and `panel.chat_height(S) -> int`.
 
-The drawing is the approved one: a line, then the name in cyan (amber if it is yours) at 25 and the words at 126 up to the edge; it fades in its last two seconds. A lost one says `not sent: ` and its words, in red. Its age comes from `S.t`, which moves with each redraw. The window's bitmap is `CHAT_MAX_H` taller; where the overlay is placed and how far it can be dragged stay as they are, with `HMAX` and `CHMAX`.
+The drawing is the approved one: a line, then the name in cyan (amber if it is yours) at 25 and the words at 126 up to the edge; it fades in its last two seconds. A lost one says `not sent: ` and its words, in red. Its age comes from `S.t`, which moves with each redraw. The window's bitmap is `CHAT_MAX_H` taller. The messages go under what the overlay's corner holds, so your own block does not move for them; only when they do not fit on the screen does `place.top_left` take the window up, until they are gone.
 
 - [ ] **Step 1: failing tests**, with a canvas that writes down what is drawn
   - of five messages the last three show, the oldest on top; one of 14.9 s shows and one of 15.1 s does not, with no new frame between them; from second 13 it fades.
   - the height grows 23, 42 and 61 px, in both layouts, in PVE and in PVP, and at the main menu; without messages every check of `tests/test_overlay.py` and `tests/test_overlay_pvp.py` passes unchanged.
   - the longest name and 200 characters stay in their columns.
   - `Changes`: a new message redraws, the same ones do not, and a fading one redraws eight times at most.
-  - at the bottom of its monitor, with eight pilots and three messages, the window goes up just enough and comes back to its place when they are gone; `overlay.position` is not saved; in the middle of the screen it does not move; during a drag it follows the cursor only; where it is dropped is its new place.
+  - at the bottom of its monitor, with eight pilots and three messages, at 1× and at 2×, the window goes up just enough and comes back to its place when they are gone; `overlay.position` is not saved; in the middle of the screen it does not move; during a drag it follows the cursor only.
   - during a replay the messages show too.
   - `AppServices` feeds the overlay while it runs, on the wx thread, and stops when it stops.
 - [ ] **Step 2: run** — Expected: FAIL. **Step 3: implement. Step 4: run** the four overlay files and `tests\test_app_services.py` — Expected: `FAILURES: none`.
@@ -130,12 +130,12 @@ CHAT has a list of 132 px, each message with its hour (`21:04`), its name and it
 
 **Interfaces:**
 - Consumes: `AppServices.say`, `TextField(on_enter, on_escape)`, `panel.BOX_H`.
-- Produces: `LayeredWindow.set_hotkey(vk) -> bool` (Ctrl+Alt and that key, without repetition; `None` lets it go; it goes with the window) and `LayeredWindow.on_hotkey`; `chat_box.KEYS = {"home": 0x24, "end": 0x23, "insert": 0x2D, "pageup": 0x21, "pagedown": 0x22}`; `ChatBox(say, on_change, desktop=None, make_window=None)` with `open(rect, scale)`, `close()`, `writing: bool`, `note: str`; `S.writing` and `S.chat_note` on the state; `panel.box_rect(S, compact) -> (x, y, w, h)`, where the words go; `panel.chat_button_rect(width, height=HMAX)`, left of `view_button_rect`; `Overlay(…, say=None)` and `Overlay.chat_key_error: str`, what SETTINGS shows under the key when Windows refuses it.
+- Produces: `LayeredWindow.set_hotkey(vk) -> bool` (Ctrl+Alt and that key, without repetition; `None` lets it go; it goes with the window) and `LayeredWindow.on_hotkey`; `chat_box.KEYS = {"home": 0x24, "end": 0x23, "insert": 0x2D, "pageup": 0x21, "pagedown": 0x22}`; `ChatBox(say, on_change, desktop=None, make_window=None)` with `open(rect, scale)`, `close()`, `writing: bool`, `note: str`; `S.writing` and `S.chat_note` on the state; `panel.box_rect(S, compact) -> (x, y, w, h)`, where the words go; `panel.chat_button_rect(width, height=HMAX)`, left of the zoom's buttons; `Overlay(…, say=None)` and `Overlay.chat_key_error: str`, what SETTINGS shows under the key when Windows refuses it.
 
-The overlay draws the box of the approved drawing (`>` and `ENTER sends · ESC closes`), and `ChatBox` puts over `box_rect` a borderless window with one wxhud `TextField`, always on top and out of the taskbar. `desktop` is the seam to Windows: `foreground() -> hwnd` and `give(hwnd) -> bool`. The overlay reads `overlay.chat_key` as it draws, like its mode, and changes the key when it changes.
+The overlay draws the box of the approved drawing (`>` and `ENTER sends · ESC closes`), and `ChatBox` puts over `box_rect` a borderless window with one wxhud `TextField`, at the overlay's own scale, always on top and out of the taskbar. `desktop` is the seam to Windows: `foreground() -> hwnd` and `give(hwnd) -> bool`. The overlay reads `overlay.chat_key` as it draws, like its mode, and changes the key when it changes.
 
 - [ ] **Step 1: failing tests**, all with a fake desktop and a fake window
-  - the key opens the box over the overlay and remembers which window had the keyboard; the CHAT button does the same, in both layouts, and the three buttons do not touch, stay inside the panel and leave the drag as it is.
+  - the key opens the box over the overlay and remembers which window had the keyboard; the CHAT button does the same, in both layouts, and the buttons do not touch, stay inside the panel and leave the drag as it is.
   - Enter says it, closes and gives the keyboard back to that window; with nothing written it only closes; refused, it stays with the words and the reason in amber in the place of the hint; Esc forgets the words, closes and gives the keyboard back.
   - the keyboard goes elsewhere: it closes, keeps the words for the next time and gives the keyboard to nobody.
   - Windows does not give it the keyboard: it closes at once and says so in the log; no key of the player goes to a box that looks open and is not.
