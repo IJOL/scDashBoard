@@ -366,8 +366,8 @@ telemetry is not connected, a capture is playing, the game's actions are off
 (the app switches them on in `USER.cfg`, and they work from the next game
 start), or the game gave none (it may still be loading: REFRESH).
 
-Self destruct, eject and emergency exit have a red button and ask first
-("Send it to the game? It cannot be undone."). The game does not say which
+Self destruct, eject, emergency exit and jettisoning the volatile cargo have a
+red button and ask first ("Send it to the game? It cannot be undone."). The game does not say which
 actions have no way back: the app knows them by name (`NO_WAY_BACK` in
 `src/helpers/core/actions.py`).
 
@@ -399,8 +399,7 @@ recorded data:
    (`--no-loop` to stop, `--speed` to
    fast-forward).
    To try the ACTIONS tab, serve the list of `tools\actions-example.json`
-   beside the capture (the 112 actions the first 5.0 PTU gave, read on
-   2026-11-22):
+   beside the capture (the 191 actions that LIVE gave on 2026-12-25):
    `.venv\Scripts\python.exe tools\replay_server.py --capture captures\session-01.jsonl --actions tools\actions-example.json`
 3. Run the app as usual: it connects to the replay and shows the recorded
    frames. Actions the app sends are answered OK and logged to

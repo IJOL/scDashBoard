@@ -8,10 +8,7 @@ everybody on it, the sender included, as Supabase does with `broadcast: self`. N
 network, no window, and settings of its own.
 """
 
-import asyncio
-import contextlib
 import tempfile
-import threading
 import time
 import types
 from pathlib import Path
@@ -54,16 +51,16 @@ _OWN = tempfile.TemporaryDirectory(prefix="scdash-settings-")
 config_utils.CONFIG_PATH = Path(_OWN.name) / "config.json"  # never the settings of whoever runs this
 
 from helpers.realtime import bridge as bridge_module  # noqa: E402
-from helpers.realtime.bridge import RealtimeBridge  # noqa: E402
 from helpers.services.capture import REPLAY_KEY  # noqa: E402
 
 try:
-    from helpers.core.channels import CHAT_CHANNEL  # noqa: E402
+    from helpers.core.channels import CHAT_CHANNEL  # noqa: E402, F401
     from helpers.realtime.chat import CHAT_TYPE, TEXT_MAX, Throttle, clean  # noqa: E402
-    from helpers.realtime.groups import JoinedGroup  # noqa: E402
 except ImportError as exc:
     check("the chat's own module and channel are there", False, f"{type(exc).__name__}: {exc}")
     finish()
+
+from realtime_fakes import Bus, Config, Member, Pilot, Server, frame, table, wait  # noqa: E402
 
 OFFLINE = "not connected to the group"
 
@@ -97,167 +94,10 @@ def throttle():
 
 # 2. a made-up server ------------------------------------------------------------------
 
-class Server:
-    def __init__(self):
-        self.channels = {}
-        self.sent = []       # (channel name, sender, event_data)
-        self.deaf = False    # what is sent goes nowhere, as on a dead connection
-        self.broken = False  # sending fails, and the session ends
-
-    def deliver(self, name, event, data):
-        self.sent.append((name, data["username"], data["event_data"]))
-        if self.deaf:
-            return
-        for channel in list(self.channels.get(name, [])):
-            channel._handle_message(types.SimpleNamespace(event=event, payload={"type": "broadcast", "event": event, "payload": data}))
-
-    def chats(self):
-        return [(name, sender, data) for name, sender, data in self.sent if data.get("type") == CHAT_TYPE]
-
-
-class Channel:
-    def __init__(self, server, name):
-        self.server, self.name, self.callback = server, name, None
-        self.presence = types.SimpleNamespace(state={})
-
-    def on_presence_sync(self, _callback):
-        pass
-
-    on_presence_join = on_presence_leave = on_presence_sync
-
-    def on_broadcast(self, event, callback):
-        self.callback = callback
-
-    async def subscribe(self, done):
-        self.server.channels.setdefault(self.name, []).append(self)
-        done("SUBSCRIBED")
-
-    async def track(self, _payload):
-        pass
-
-    async def unsubscribe(self):
-        with contextlib.suppress(ValueError):
-            self.server.channels.get(self.name, []).remove(self)
-
-    async def send_broadcast(self, event, data):
-        if self.server.broken:
-            raise ConnectionError("the connection is gone")
-        self.server.deliver(self.name, event, data)
-
-    def _handle_message(self, message):
-        self.callback(message.payload)
-
-
-class Config(dict):
-    def get(self, key, default=None):
-        return dict.get(self, key, default)
-
-    def set(self, key, value, save=True):
-        self[key] = value
-
-
-class Bus:
-    def __init__(self):
-        self.said, self.states = [], []
-
-    def publish(self, channel, content):
-        if channel == CHAT_CHANNEL:
-            self.said.append(content)
-        elif channel == bridge_module.REALTIME_STATUS_CHANNEL:
-            self.states.append(content)
-
-    def subscribe(self, _channel, _callback):
-        return "id"
-
-    def unsubscribe(self, _subscription):
-        pass
-
-
-def frame(handle, **extra):
-    return {"game": {"state": "GAME_STATE_IN_GAME"},
-            "actor": {"vitals": {"health": {"current": 100.0}}, "state": {"player_name": handle}}, **extra}
-
-
-class Member:
-    """A membership that is in that group already ("": Everyone)."""
-
-    off = False
-
-    def __init__(self, group_id, name, channel):
-        self.group = JoinedGroup(group_id or None, name, channel)
-        self.ready, self.changed = threading.Event(), threading.Event()
-        self.ready.set()
-
-    def joined(self):
-        return self.group
-
-    def stop(self, leave=False):
-        pass
-
-
-class Pilot:
-    """One app's bridge on the made-up server, its session in a thread of its own."""
-
-    def __init__(self, server, handle, channel="scdashboard", **extra):
-        self.server, self.bus = server, Bus()
-        self.bridge = RealtimeBridge(self.bus, Config({
-            "realtime.supabase_key": "x", "realtime.supabase_url": "https://abc.supabase.co", "realtime.channel": channel,
-            "realtime.broadcast_interval_s": 0.2}), channel_override=channel)
-        self.bridge._frame = frame(handle, **extra)
-        self.thread, self.ended = None, None  # `ended`: what the session answered
-
-    def join(self):
-        async def connect(_url, _key):
-            async def nothing():
-                pass
-            client = types.SimpleNamespace()
-            client.realtime = types.SimpleNamespace(
-                connect=nothing, close=nothing, _listen_task=asyncio.get_running_loop().create_future(),
-                channel=lambda name, _config: Channel(self.server, name))
-            return client
-
-        def session():
-            with contextlib.suppress(ConnectionError):
-                self.ended = asyncio.run(self.bridge._session(connect=connect))
-
-        self.thread = threading.Thread(target=session, daemon=True)
-        self.thread.start()
-        wait(lambda: any(state.get("state") == "connected" for state in self.bus.states))
-        return self
-
-    def leave(self):
-        self.bridge.stop()
-        if self.thread is not None:
-            self.thread.join(3)
-
-
-def wait(ready, seconds=3.0):
-    """True as soon as `ready` is; False when it never was."""
-    end = time.monotonic() + seconds
-    while time.monotonic() < end:
-        if ready():
-            return True
-        time.sleep(0.02)
-    return ready()
-
-
-@contextlib.contextmanager
-def table(*handles, **how):
-    """A server and its pilots, already connected."""
-    server = Server()
-    pilots = [Pilot(server, handle, **how).join() for handle in handles]
-    try:
-        yield (server, *pilots)
-    finally:
-        for pilot in pilots:
-            pilot.leave()
-
-
 def lines(pilot):
     return [(said["handle"], said["text"], said["own"], said["lost"]) for said in pilot.bus.said]
 
 
-bridge_module.refresh_shared = lambda _config: "defaults"  # no network
 EVERY, ECHO = bridge_module.CHAT_EVERY_S, bridge_module.ECHO_WAIT_S
 bridge_module.CHAT_EVERY_S, bridge_module.ECHO_WAIT_S = 0.3, 0.8
 FIRST, bridge_module.FIRST_FRAME_WAIT_S = bridge_module.FIRST_FRAME_WAIT_S, 0.3
@@ -440,6 +280,7 @@ def cut_off():
             ana.bridge.say("and quickly")
             wait(lambda: server.chats() != [])
             server.broken = True
+            ana.bridge._frame = frame("Ana", vehicle={"state": {"class_name": "AEGS_Gladius"}})  # the next state finds it dead
             told = [("Ana", "help", True, True), ("Ana", "and quickly", True, True)]
             check("the connection dies with one on its way and one waiting: both are told as lost, once", wait(lambda: lines(ana)[2:] == told, 2.0)
                   and not wait(lambda: len(ana.bus.said) > 4, 0.3), lines(ana))

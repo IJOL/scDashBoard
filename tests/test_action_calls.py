@@ -323,9 +323,10 @@ section("the way through the app", way_checks)
 def replay_checks():
     example = ROOT / "tools" / "actions-example.json"
     actions = replay_server.load_actions(example)
-    check("the example file is a list the game gave: 112 actions in 11 categories, one that can be held",
+    check("the example file is the list that LIVE gave: 191 actions in 17 categories, five that can be held",
           (len({entry["action_name"] for entry in actions}), len({entry["category"] for entry in actions}),
-           [entry["action_name"] for entry in actions if entry["holdable"]]) == (112, 11, ["v_invoke_ping"]), len(actions))
+           {entry["action_name"] for entry in actions if entry["holdable"]}) == (191, 17, {
+               "v_invoke_ping", "v_scanning_trigger_scan", "v_ifcs_speed_limiter_up", "v_ifcs_speed_limiter_down", "foip_viewownplayer"}), len(actions))
     served = replay_server.ReplayServicer([], actions=actions).ListTriggerableActions(None, None).actions
     check("the replay tool serves it", [(a.action_name, a.category, a.holdable) for a in served]
           == [(e["action_name"], e["category"], e["holdable"]) for e in json.loads(example.read_text(encoding="utf-8"))])
