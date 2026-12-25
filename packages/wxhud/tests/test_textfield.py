@@ -978,6 +978,13 @@ def look_placeholder():
     scene.surface.focus(None)
     scene.field.set_text("x")
     check("... nor when there is text", not [c for c in drawn(scene) if "Search" in c["s"]])
+    for masked in (False, True):
+        scene = Scene(placeholder="password (private only), six letters at least", masked=masked, other=False)
+        calls = [call for call in drawn(scene) if call["s"].startswith("password")]
+        end = scene.field._text_right(T)
+        check(f"a placeholder longer than its field ends in an ellipsis, not in half a letter (masked: {masked})",
+              len(calls) == 1 and calls[0]["s"].endswith("\u2026") and calls[0]["x"] + measuring_painter().text_width(
+                  calls[0]["s"], calls[0]["size"], 400, T.font_mono) <= end, ([call["s"] for call in calls], end))
 
 
 attempt("the placeholder", look_placeholder)

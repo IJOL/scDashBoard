@@ -1,7 +1,7 @@
 """The text field: a single-line editable field with the mockup's `.field`
 look — CYAN at 5 % inside, a 1 px bottom border (CYAN at 45 %, full CYAN
 while focused), the text in the monospace face, a selection in CYAN at 30 %,
-a 1 px TEXT caret only while focused, and the placeholder in DIM.
+a 1 px TEXT caret only while focused, and the placeholder in DIM, fitted to its room.
 
 The caret sits on a whole pixel column. The sideways scroll is state: it
 moves by the smallest amount that keeps the caret inside the text area and
@@ -789,7 +789,9 @@ class TextField(_Themed):
                              fill=self._colour(_blend(theme.cyan, 0.30,
                                                       _blend(theme.cyan, 0.05, theme.background))))
             if not self.text and not self.focused and self.placeholder:
-                painter.text(text_left, baseline, self.placeholder, size, self._colour(theme.dim),
+                fitted = painter.fit(self.placeholder, size, max(0.0, self._text_right(theme) - text_left),
+                                     400, theme.font_mono)
+                painter.text(text_left, baseline, fitted, size, self._colour(theme.dim),
                              400, "l", face=theme.font_mono)
             else:
                 display = self._display()
