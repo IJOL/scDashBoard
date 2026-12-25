@@ -1,5 +1,5 @@
-"""The app's window: STATUS, GROUPS, SETTINGS and CAPTURES in a wxhud
-HudFrame, and the tray icon.
+"""The app's window: STATUS, GROUPS, ACTIONS, SETTINGS and CAPTURES in a
+wxhud HudFrame, and the tray icon.
 
 MainWindow is a plain object around the HudFrame, so gui.py and the updater
 call it the way they called the old frame: Show() and Close(). Close() only
@@ -16,9 +16,10 @@ starts hidden; a folder it learned shows in SETTINGS and in the subtitle, and
 the telemetry passphrase in SETTINGS.
 
 One 250 ms timer drives the pages: STATUS refreshes, CAPTURES updates its
-recording line, and the title dot follows STATUS's chrome_state(). The
-window's place and size are kept in the hidden key ui.window, as a GetRect
-(four ints).
+recording line, ACTIONS watches for a capture that starts and drops old
+answers, and the title dot follows STATUS's chrome_state(). The window's
+place and size are kept in the hidden key ui.window, as a GetRect (four
+ints).
 """
 
 import logging
@@ -32,6 +33,7 @@ from ..core.channels import GAME_SETUP_CHANNEL
 from ..core.game_env import GameEnvironment
 from ..overlay.state import mode_short
 from ..core.paths import resource_dir
+from .actions_page import ActionsPage
 from .captures_page import CapturesPage
 from .groups_page import GroupsPage
 from .settings_page import SettingsPage
@@ -45,7 +47,7 @@ TOOLTIP = "scDashBoard"
 SIZE = (820, 640)
 MIN_SIZE = (560, 420)
 TICK_MS = 250
-GROUPS_TAB, SETTINGS_TAB, CAPTURES_TAB = 1, 2, 3
+GROUPS_TAB, ACTIONS_TAB, SETTINGS_TAB, CAPTURES_TAB = 1, 2, 3, 4
 SUBTITLE_EVERY = 20  # ticks: the install in use is looked up every 5 s
 GEOMETRY_KEY = "ui.window"
 BALLOON_TITLE = "scDashBoard"
@@ -78,10 +80,12 @@ class MainWindow:
         self.status = StatusPage(bus, config, services, captures)
         # the member row's name until the bridge's heartbeat brings the telemetry handle
         self.groups = GroupsPage(config, services, handle=lambda: config.get("realtime.username", "") or "")
+        self.actions = ActionsPage(bus, config, services, captures)
         self.settings = SettingsPage(config, services, version)
         self.captures_page = CapturesPage(bus, captures, confirm=self._confirm)
         self.tabs = Tabs([("Status", self.status.widget), ("Groups", self.groups.widget),
-                          ("Settings", self.settings.widget), ("Captures", self.captures_page.widget)],
+                          ("Actions", self.actions.widget), ("Settings", self.settings.widget),
+                          ("Captures", self.captures_page.widget)],
                          on_change=self._tab_changed)
         self.frame = HudFrame(TITLE, self.tabs, subtitle=self._subtitle(), size=SIZE, min_size=MIN_SIZE,
                               geometry=self._saved_geometry(), on_geometry=self._save_geometry,
@@ -152,13 +156,15 @@ class MainWindow:
     # -- the tick -----------------------------------------------------------------------------
 
     def tick(self, _event=None):
-        """250 ms: STATUS refreshes, CAPTURES its recording line, the title
-        dot follows STATUS; every 5 s the subtitle reads the install again."""
+        """250 ms: STATUS refreshes, CAPTURES its recording line, ACTIONS its
+        capture watch, the title dot follows STATUS; every 5 s the subtitle
+        reads the install again."""
         if self._quitted:
             return
         self.status.refresh()
         on_screen = self.frame.IsShown() and not self.frame.IsIconized()  # the tray or the taskbar: no polling
         self.groups.tick(visible=on_screen and self.tabs.index == GROUPS_TAB)
+        self.actions.tick()  # always, shown or not: it notices a capture that starts
         self.captures_page.refresh()
         self.frame.chrome.set_status(self.status.chrome_state())
         self._ticks += 1
@@ -256,6 +262,7 @@ class MainWindow:
             ("geometry", self._save_final_geometry),
             ("status page", self.status.close),
             ("groups page", self.groups.close),
+            ("actions page", self.actions.close),
             ("settings page", self.settings.close),
             ("captures page", self.captures_page.close),
             ("services", self._services.close),

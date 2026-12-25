@@ -131,7 +131,8 @@ def self_test(out_path) -> int:
             "supabase", "realtime",
             "helpers.core.config_utils", "helpers.services.telemetry_service",
             "helpers.core.app_services", "helpers.ui.view_text", "wxhud",
-            "helpers.ui.main_window", "helpers.overlay.overlay", "helpers.realtime.bridge",
+            "helpers.ui.main_window", "helpers.ui.actions_page", "helpers.overlay.overlay",
+            "helpers.realtime.bridge",
             "helpers.gamelog.service", "helpers.services.updater", "helpers.services.game_setup",
         ):
             importlib.import_module(module)
