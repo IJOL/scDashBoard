@@ -538,10 +538,13 @@ class RealtimeBridge:
                 break
         # How many lines this pump sends: one at the pace, or — the app quits,
         # review 310 — what waits at once, three at most, because the others
-        # listen to three at once from one pilot. The ones beyond that keep
-        # the tell-lost of the session's end, as before.
+        # listen to three at once from one pilot. Once those have gone
+        # (_chat_flushed) the budget is 0, so the pump does not keep sending
+        # while stop() waits for the LEAVE and more than three go with nobody
+        # told of the rest (review 314); the end of the session tells them
+        # lost, as before.
         if self._chat_quit.is_set():
-            budget = CHAT_QUIT_BURST
+            budget = 0 if self._chat_flushed.is_set() else CHAT_QUIT_BURST
         elif self._chat_outbox and now - self._chat_last >= CHAT_EVERY_S:
             budget = 1
         else:
