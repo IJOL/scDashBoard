@@ -229,8 +229,11 @@ def _crime_stat(value) -> int:
 # ship and its pilot are holding up. Whatever a peer sends is checked here with
 # this module's own _text and _number, so it can neither raise nor draw outside
 # its column; cm and each alarm come back as tuples.
-# The warning lights that tell of the ship itself. Not RADR: in a recorded fight it was
-# red on a ship that nobody had hit, went out by itself, and stayed red until the end.
+# The warning lights that tell of the ship itself. Not RADR: it is not a damage light.
+# The game's RADR goes red when somebody has the ship targeted, and stays red for the
+# whole fight (2026-12-25, the user); in a recorded fight it was red on a ship that
+# nobody had hit and hid what was damaged. It travels on its own instead: a ship's
+# combat has one more key, "lock".
 SYSTEMS = ("pwr", "wpn", "thr", "shld", "cool", "qdrv")
 COMBAT_MODES = ("SCM", "NAV", "QT")
 LEVELS = ("minor", "major")
@@ -246,8 +249,9 @@ def combat_payload(S):
 
     None outside the game or dead. In a ship: the mode (QT in quantum travel),
     the speed as an int, the boost to two decimals, the countermeasures, the
-    alarms of SYSTEMS (the red ones first, four at most) and the side hit in
-    the last second. On foot: the EVA, the air and the crew role. The
+    alarms of SYSTEMS (the red ones first, four at most), the side hit in the
+    last second, and whether somebody has the ship targeted (lock, the RADR
+    light on its own). On foot: the EVA, the air and the crew role. The
     alarms come from panel.alarms, a local import: this module stays light.
     """
     if getattr(S, "phase", "") in ("menu", "loading") or S.dead:
@@ -263,6 +267,9 @@ def combat_payload(S):
             "cm": [S.decoy, S.noise],
             "alarms": [[name, level] for name, level in found[:4]],
             "hit": _side_hit(S),
+            # The RADR light on its own: red, steady or flashing, is somebody
+            # who has the ship targeted; nothing else is.
+            "lock": S.ann["radr"][0] == "major",
         }
     return {"eva": S.loco == 2, "air": S.breathable, "crew": S.crew}
 
@@ -330,6 +337,9 @@ def _ship_combat(value):
         "cm": _cm(value.get("cm")),
         "alarms": _alarms(value.get("alarms")),
         "hit": _hit(value.get("hit")),
+        # Only what says so exactly: an older version sends none, and anything
+        # else is nobody having them targeted.
+        "lock": value.get("lock") is True,
     }
 
 

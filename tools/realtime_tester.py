@@ -65,11 +65,15 @@ def _fighter(u: float) -> dict:
     """A fighter in a fight: it moves, jumps to quantum and lands, and while it
     is under fire or a missile is coming one side is hit — a different one in
     each fight — with a major and a minor alarm. Its boost comes and goes; its
-    countermeasures are spent for a minute and come back all at once, restocked."""
+    countermeasures are spent for a minute and come back all at once, restocked.
+    Somebody has it targeted while the shots come, and in the flight right
+    before them; never in quantum, landed, nor in its other flights."""
     step = int(u // STEP_S)
     wave = 0.5 + 0.5 * math.sin(u / 3.0)
     status = FIGHTER_STATUSES[step % len(FIGHTER_STATUSES)]
     hit = status in ("UNDER FIRE", "MISSILE")
+    targeted = hit or (status == "FLYING"
+                       and FIGHTER_STATUSES[(step + 1) % len(FIGHTER_STATUSES)] == "UNDER FIRE")
     quantum = status == "QUANTUM"
     speed = 0 if (quantum or status == "LANDED") else int(150 + 100 * wave)
     spent = int(u % 60) // 4
@@ -92,7 +96,8 @@ def _fighter(u: float) -> dict:
         "armistice": False,
         "combat": {"mode": "QT" if quantum else "SCM", "speed": speed,
                    "boost": round(0.5 + 0.5 * math.sin(u / 5.0), 2),
-                   "cm": [18 - spent, 10 - spent // 2], "alarms": alarms, "hit": side},
+                   "cm": [18 - spent, 10 - spent // 2], "alarms": alarms, "hit": side,
+                   "lock": targeted},
     }
 
 
@@ -136,7 +141,8 @@ def _hauler(u: float) -> dict:
         "armistice": step % 3 == 0,
         "combat": {"mode": {"LANDED": "SCM", "QUANTUM": "QT", "FLYING": "NAV"}[status], "speed": speed,
                    "boost": round(0.5 + 0.5 * math.sin(u / 9.0), 2), "cm": [24, 8],
-                   "alarms": [["qdrv", "minor"]] if step % 4 == 0 else [], "hit": None},
+                   "alarms": [["qdrv", "minor"]] if step % 4 == 0 else [], "hit": None,
+                   "lock": False},  # nobody has the hauler targeted
     }
 
 
