@@ -12,23 +12,31 @@ in Options.
 
 ## What was verified live (LIVE 5.0, 2026-12-25)
 
-Each test started the game to the main menu after editing its files while it was
-closed.
+Each row is a start of the game, to the main menu. In the first three the profile
+held no telemetry line but the one under test, as on a fresh install.
 
 | written from outside | result |
 | --- | --- |
-| profile: `GameTelemetryEnabled` = 1 alone | the game makes a passphrase, saves it in the profile, streams; no `game.debug`, so no shard |
-| `USER.cfg`: `server.game.telemetry.enabled = 1` alone | the same, and the game copies the switch to the profile; no shard either |
+| profile: `GameTelemetryEnabled` = 1 | the game makes a passphrase, saves it in the profile and streams; no `game.debug`, so no shard |
 | profile: plus `GameTelemetryDebugInfo` = 1 | every frame carries `game.debug` with `shard_id` |
+| `USER.cfg`: the three switches, **written while the game was open** | taken at the next start: passphrase, data and shard; the game copies the switches to the profile |
+| `USER.cfg`: the switches and a passphrase, with **another one in the profile** and, on earlier lines, a third one and the shard's switch at `0` | the last line of each wins, over the earlier line and over the profile |
 
-- After the first test the game was closed: its own rewrite of the profile kept
-  the switch and the passphrase.
-- The running app re-read each new passphrase by itself.
+- `USER.cfg` is the way the official SDK documents for a program ("add the
+  variables to the `user.cfg` file in your game installation folder").
+- The game never rewrites `USER.cfg`, it opens for writing while the game runs,
+  and comment lines starting with `;` pass without a word in its log.
+- **The game does not copy that passphrase to its profile** (it had not after two
+  and a half minutes), and its log does not print it. An app that looks only in
+  the profile is refused, as the one running during that test was.
+- **The wait is the app's.** With a passphrase it did not know, the app connected
+  44 to 53 s after the game's service came up; with one it knew, 17 s. The game
+  makes its passphrase at once; the time goes in the app's retries, up to 30 s
+  apart. A client that knew it and tried every second was in within 5 s.
 - Windows gives the running game's path (`…\LIVE\Bin64\StarCitizen.exe`) with
   the query right Task Manager uses; one scan of all processes takes 6 ms.
-- Not tested: what `GameTelemetryTriggerActions` allows (the ACTIONS tab will).
-
-The profile is `<install>\user\client\0\Profiles\default\attributes.xml`.
+- Not tested: Regenerate in the game's Options, triggering an action (the ACTIONS
+  tab will), and a start after deleting the game's `USER` folder.
 
 ## 1. Finding the game
 
@@ -50,41 +58,76 @@ is known, STATUS says so and how to solve it.
 
 ## 2. Turning telemetry on
 
-For every known install, the app writes `1` in the three switches of the
-profile when any of them is missing or not `1` (user's choice: all three):
-`GameTelemetryEnabled`, `GameTelemetryDebugInfo`, `GameTelemetryTriggerActions`.
-The game makes the passphrase itself.
+In every known install that holds the game, the app keeps these lines at the end
+of `USER.cfg`, a file it creates when there is none (user's choice: the three
+switches, and the passphrase of section 3):
 
-- **Only with the game closed**, because it rewrites the profile when it exits:
-  two lookups in a row without any `StarCitizen.exe`, and one more right before
-  writing. One channel running counts for all, and so does a lookup that fails.
-- **With the game open and telemetry off**, the app waits and writes when it closes.
-- **No profile yet** (the game never ran): nothing to write until it has run.
-- **Once per install and game:** after a write or a refusal the same install is
-  not tried again until the game has been opened and closed, or the app restarted.
+```ini
+; scDashBoard put these lines here for its overlay; its SETTINGS take them out. Do not share the passphrase.
+server.game.telemetry.enabled = 1
+server.game.telemetry.debug.displayinfo = 1
+server.game.telemetry.trigger.actions.enabled = 1
+server.game.telemetry.passphrase = scdash-0123456789abcdef0123456789abcdef
+```
 
-**Safety, since the file also holds the player's other game options:** only the
-three switches are added or changed, as text, every other byte stays. The new
-file is parsed and checked before it replaces the old one in a single step. One
-backup stays beside it (`attributes.xml.scdashboard-bak`, the latest only). A
-file that is not as expected is left alone. The passphrase is never logged.
+- **At any time**, with the game open or closed; they work from its next start.
+- **Once per install and run**, and again when the switch or the passphrase
+  changes in SETTINGS. A `USER.cfg` that already says the same, in any order and
+  whoever wrote it, is left as it is. A later line that says otherwise moves ours
+  to the end.
+- **Safety:** every other byte stays (a missing newline at the end is added);
+  the new file takes the old one's place in one step, and one backup stays
+  beside it (`USER.cfg.scdashboard-bak`, the latest only). A read-only file, or
+  one that is not plain text, is left alone.
+- **Off takes them out:** with the switch off in SETTINGS the app removes its own
+  lines, and only those. From then on the game goes by its own profile.
 
-## 3. Telling the player
+## 3. The passphrase
+
+User's choice (2026-12-25): the app sets it, from its own SETTINGS, so that
+nobody waits for the game to make one and for the app to find out.
+
+- **Where:** SETTINGS > TELEMETRY AND GAME.LOG, `Telemetry passphrase`
+  (`telemetry.passphrase`), hidden like the Supabase key, with the same SHOW.
+- **Which one:** at each start, the one in the game's `USER.cfg` if there is one,
+  so a change made there by hand, or by another copy of the app, is respected; if
+  not, the one in SETTINGS. The first time, the one in the game's profile, so the
+  player's other telemetry programs go on working; and if the game has none, a new
+  random one (`scdash-` and 32 hex digits). The template ships it empty: the repo
+  is public, and a fixed one would be everybody's.
+- **Changing it in SETTINGS** rewrites the lines. The game takes it at its next
+  start; the overlay goes on until then. It accepts letters and digits, with
+  single hyphens between them, 128 at most: what was tested (the SDK allows more).
+- **Regenerate in the game's Options is respected.** As the SDK documents it, the
+  game ends the running stream and puts the new one in its profile; once the game
+  accepts that one, the app puts it in SETTINGS and in `USER.cfg`. Without this,
+  `USER.cfg` would bring the old one back at the next start.
+- **Calling the game:** first the one in `USER.cfg`, which is the one the game
+  reads; after a refusal, the last one the game accepted and the one in its
+  profile, in turns. The environment variable (advanced) still goes before them.
+- One passphrase for every channel. It never reaches a log, a balloon, the group,
+  a capture or COPY CONNECTION.
+
+## 4. Connecting at once
+
+The app tries again every 5 s at most, not 30, so the overlay has data a few
+seconds after the game's service comes up. A failure that repeats is logged once,
+not at every try.
+
+## 5. Telling the player
 
 The user chose "sola, avisando": it happens alone, with a tray balloon.
 
-- Written: **Game telemetry is on** — `LIVE: it works from your next game start.`
-  (one balloon for all the installs written).
-- Game open with telemetry off, once per run: **Game telemetry is off** —
-  `Close the game once and scDashBoard turns it on.`
-- Could not be written, once per run: **Game telemetry is still off** — with the
-  reason, and where to switch it on by hand in the game.
+- Switched on: **Game telemetry is on** — `LIVE: it works from your next game
+  start (lines added to USER.cfg).` One balloon for all the installs written; a
+  change of passphrase alone shows none.
+- Not written, once per run: **Game telemetry could not be switched on** — with
+  the reason, and where to switch it on by hand in the game.
 
-A switch in SETTINGS > TELEMETRY AND GAME.LOG, `Turn the game's telemetry on`
-(`telemetry.auto_enable`, on by default), stops all of this. Without it, a player
-who turns telemetry off in the game on purpose would find it on again.
+The switch is in SETTINGS > TELEMETRY AND GAME.LOG: `Turn the game's telemetry on`
+(`telemetry.auto_enable`, on by default).
 
-## 4. Game.log on from the first start
+## 6. Game.log on from the first start
 
 The template's `gamelog.enabled` becomes `true` (user's choice, 2026-12-25): now
 that the app finds the install by itself, kills, lost ships, hangars and the
@@ -95,7 +138,10 @@ config.json wins, and STATUS and SETTINGS still switch it off.
 
 - The off switch in SETTINGS and its default.
 - Every channel found is switched on, not only LIVE (told to the user, approved).
-- The 5 s lookup, the backup's name, and the balloon texts.
+- Which passphrase wins at each start, following Regenerate, and what the field
+  accepts.
+- The 5 s between tries, the 5 s lookup, the comment line, the backup's name, and
+  the texts of the balloons and hints.
 - On this PC, from source, LIVE is learned the first time the game is open; any
   other channel when it runs or when its folder is set in SETTINGS.
 - The two hints the overlay shows with the game closed or refusing the
@@ -108,9 +154,14 @@ exe nor running, by searching the disks.
 
 ## Approaches considered
 
-- **Where to switch telemetry on:** the profile (chosen: the only one known to
-  give the shard, and what the Options menu writes) or `USER.cfg` (the game never
-  rewrites it, but no line for the shard is known).
+- **Where to switch telemetry on:** `USER.cfg` (chosen by the user: documented,
+  a file of its own, no need to wait for the game to close, and it should outlive
+  a deleted `USER` folder) or the game's profile, where the Options menu writes.
+  The profile was approved first, on my wrong word that no `USER.cfg` line gave the
+  shard, and built; it was replaced the same day, after the third test above.
+- **The passphrase:** set by the app (chosen by the user) or left to the game, with
+  the app reading it from the profile and trying again sooner. The second keeps
+  the secret out of a file that players share, hence the warning in the comment.
 - **Where to find the game:** the exe's folder plus the running game (chosen by
   the user) or the exe's folder alone, as SCLogAnalyzer does (then running from
   source, or an exe kept elsewhere, needs the folder set by hand). The RSI
@@ -119,8 +170,9 @@ exe nor running, by searching the disks.
 
 ## Done when
 
-Tests cover the lookup, the merge into `game.installs` and the profile edit on
-invented files, never the real ones. Then, with the user: the profile is left
-without the three switches, the app is started with the game closed, the balloon
-shows, and the next game start streams with the shard. No push and no release
-without the user's OK.
+Tests cover finding the installs, what goes into `game.installs`, the edit of
+`USER.cfg` and which passphrase is used when, on invented files, never the real
+ones. Then, with the user: the app runs from main, learns LIVE when the game is
+open, writes the lines and shows the balloon; the next game start streams with
+the shard within seconds; and after a Regenerate in Options the overlay comes back
+by itself. No push and no release without the user's OK.
