@@ -52,7 +52,7 @@ try:
     from helpers.realtime.groups import (  # noqa: E402
         DEFAULT_GROUP_NAME, ERROR_TEXT, HEARTBEAT_S, NAME_MAX, PASSWORD_MIN, CurrentGroup, GroupInfo,
         GroupMembership, GroupsApi, GroupsError, PrivateChannelFilter, api_from_config, check_new_group,
-        current_group, forget_owned, member_id, owned_token, remember_owned, set_current_group,
+        current_group, forget_owned, keep_orders, member_id, orders_kept, owned_token, remember_owned, set_current_group,
     )
 except ImportError as exc:
     check("helpers.realtime.groups imports", False, f"{type(exc).__name__}: {exc}")
@@ -166,6 +166,24 @@ def call_checks():
           and opener.requests[0]["body"] == {"p_name": "Bounty", "p_private": True, "p_password": PASSWORD,
                                              "p_member": "m1m1m1m1", "p_handle": "Vexa"}, opener.requests[0])
     check("create returns id, channel and token", made == ("g", "grp-x", TOKEN), made)
+    client, opener = api(json.dumps([{"id": "g", "channel": "grp-x", "owner_token": TOKEN}]).encode())
+    client.create("Parade", False, "", "m1m1m1m1", "Vexa", orders_key="k" * 43 + "=")
+    check("... and one for orders sends its key too", opener.requests[0]["body"].get("p_orders_key") == "k" * 43 + "=", opener.requests[0]["body"])
+
+    client, opener = api(json.dumps([{"id": "a", "name": "Everyone", "private": False, "permanent": True, "pilots": 7, "orders": False},
+                                     {"id": "b", "name": "Parade", "private": False, "permanent": False, "pilots": 5, "orders": True},
+                                     {"id": "c", "name": "Odd", "private": False, "permanent": False, "pilots": 5, "orders": None}]).encode())
+    check("the list says which ones take orders", [row.orders for row in client.list()] == [False, True, False])
+    check("... and None is that the server knows nothing of it", GroupInfo("a", "Everyone", False, True, 7).orders is None)
+
+    key = "A" * 43 + "="
+    client, opener = api(json.dumps(key).encode(), b"null", (404, json.dumps({"code": "PGRST202"}).encode()), b'"no key"', b"7")
+    got = [client.orders_key("g") for _ in range(5)]
+    check("the key of a group: none for a plain one, with an older server, nor for what is no key", got == [key, "", "", "", ""]
+          and opener.requests[0]["url"].endswith("/rpc/groups_orders_key") and opener.requests[0]["body"] == {"p_group": "g"}, got)
+    client, _opener = api(urllib.error.URLError("down"))
+    exc = error_of(lambda: client.orders_key("g"))
+    check("... and with no network it is not that there is none", exc is not None and exc.code == "network", exc)
 
     client, opener = api(b"null", b'"grp-g"')
     default = client.join(None, "", "m1m1m1m1", "Vexa")
@@ -189,6 +207,49 @@ def call_checks():
           and opener.requests[0]["body"] == {"p_group": "g", "p_member": "m1m1m1m1"}
           and opener.requests[1]["url"].endswith("/rpc/groups_delete")
           and opener.requests[1]["body"] == {"p_group": "g", "p_owner_token": TOKEN}, opener.requests)
+
+
+def clock_checks():
+    """The clock is asked for eight times in a row: over one connection, or most of what is
+    measured would be its greeting."""
+    import http.server
+
+    seen, answers = [], []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"  # it keeps the connection
+
+        def do_POST(self):  # noqa: N802
+            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            seen.append((self.client_address[1], self.path, self.headers.get("apikey"), body))
+            status, answer = answers.pop(0) if answers else (200, b"1798000000000.25")
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(answer)))
+            self.end_headers()
+            self.wfile.write(answer)
+
+        def log_message(self, *_args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    client = GroupsApi(f"http://127.0.0.1:{server.server_address[1]}", KEY)
+    try:
+        got = [client.clock() for _ in range(4)]
+        check("the server's clock, in milliseconds", got == [1798000000000.25] * 4, got)
+        check("... asked for as the rest is", {(path, key, body) for _port, path, key, body in seen} == {("/rest/v1/rpc/groups_clock", KEY, b"{}")}, seen[:1])
+        check("... all of them over one connection", len({port for port, *_ in seen}) == 1, [port for port, *_ in seen])
+        answers.extend([(404, b'{"code": "PGRST202"}'), (200, b"null"), (200, b'"x"'), (500, b"")])
+        codes = [getattr(error_of(client.clock), "code", None) for _ in range(4)]
+        check("an older server has none, and what is no time is an error", codes == ["missing", "server", "server", "server"], codes)
+        check("... and the next one is asked for all the same", client.clock() == 1798000000000.25)
+    finally:
+        server.shutdown()
+        server.server_close()
+    exc = error_of(GroupsApi(f"http://127.0.0.1:{server.server_address[1]}", KEY, timeout=3).clock)
+    check("a server that is gone is no network", exc is not None and exc.code == "network", exc)
+    exc = error_of(GroupsApi("nonsense", KEY).clock)
+    check("... and so is a URL that is none", exc is not None and exc.code == "network", exc)
 
 
 # -- the errors ---------------------------------------------------------------------
@@ -342,7 +403,9 @@ class FakeGroupsApi:
     """Scripted join, heartbeat and leave answers (an exception is raised);
     `block_join` is an Event the joins wait on, for a call still out."""
 
-    def __init__(self, joins=(), beats=(), leaves=(), block_join=None):
+    def __init__(self, joins=(), beats=(), leaves=(), block_join=None, keys=()):
+        self.keys = list(keys)  # of the groups for orders: "" when they are over
+        self.asked_keys = []
         self.joins = list(joins)
         self.beats = list(beats)
         self.leaves = list(leaves)
@@ -355,6 +418,13 @@ class FakeGroupsApi:
         if self.block_join is not None:
             self.block_join.wait(5.0)
         answer = self.joins.pop(0) if self.joins else None
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def orders_key(self, group_id):
+        self.asked_keys.append(group_id)
+        answer = self.keys.pop(0) if self.keys else ""
         if isinstance(answer, Exception):
             raise answer
         return answer
@@ -486,6 +556,86 @@ def membership_checks():
 
 # -- quitting leaves the group (user decision 2026-12-22) ------------------------------
 
+def orders_checks():
+    """Whether the group one is in takes orders, and the key that checks them."""
+    from helpers.ui.settings_schema import SCHEMA
+
+    key = "A" * 43 + "="
+
+    def keeper_of(api, stored):
+        told = []
+        config = FakeConfig()
+        config.values["realtime"].update(member_id="a1b2c3d4e5f6", group=stored)
+        return GroupMembership(config, api, handle=lambda: "Vexa", on_joined=told.append), config, told
+
+    api = FakeGroupsApi(joins=["grp-g"], keys=[key])
+    keeper, _config, told = keeper_of(api, dict(BOUNTY))
+    keeper.step()
+    keeper.step()
+    check("a group that takes orders comes with its key, asked for once", keeper.joined().orders_key == key and api.asked_keys == ["g"]
+          and [(joined.group_id, joined.name, joined.orders_key) for joined in told] == [("g", "Bounty", key)], (keeper.joined(), told))
+    api = FakeGroupsApi(joins=["grp-g"])
+    keeper, _config, told = keeper_of(api, dict(BOUNTY))
+    keeper.step()
+    keeper.step()
+    check("a plain one has none, and is not asked again", keeper.joined().orders_key == "" and api.asked_keys == ["g"] and len(told) == 1, (api.asked_keys, told))
+    api = FakeGroupsApi(joins=["grp-g", "grp-g"], beats=[None], keys=[key, key])
+    keeper, _config, told = keeper_of(api, dict(BOUNTY))
+    keeper.step()
+    keeper.step()
+    check("the server forgets one for a while: one joins again, and nobody is told of a group that is the same", [call[0] for call in api.calls] == ["join", "heartbeat", "join"]
+          and len(told) == 1 and keeper.joined().orders_key == key, (api.calls, told))
+    api = FakeGroupsApi()
+    keeper, _config, told = keeper_of(api, None)
+    keeper.step()
+    check("Everyone is never asked", api.asked_keys == [] and [joined.group_id for joined in told] == [None], (api.asked_keys, told))
+
+    api = FakeGroupsApi(joins=["grp-g"], keys=[GroupsError("network"), GroupsError("network"), key])
+    keeper, _config, told = keeper_of(api, dict(BOUNTY))
+    keeper.step()
+    check("the network fails just then: one is in the group all the same", keeper.joined().channel == "grp-g" and keeper.ready.is_set() and not keeper.changed.is_set())
+    keeper.step()
+    keeper.step()
+    keeper.step()
+    check("... and the key comes with a later beat, without leaving the channel", keeper.joined().orders_key == key and len(api.asked_keys) == 3
+          and told[-1].orders_key == key and not keeper.changed.is_set(), (keeper.joined(), api.asked_keys))
+
+    api = FakeGroupsApi(joins=["grp-g", None], beats=[False], keys=[key])
+    keeper, config, told = keeper_of(api, dict(BOUNTY))
+    keeper.step()
+    keeper.step()
+    check("the group is deleted: one is told of Everyone, which takes none", [(joined.group_id, joined.orders_key) for joined in told] == [("g", key), (None, "")]
+          and current_group(config) is None, told)
+
+    def breaks(_joined):
+        raise RuntimeError("a bug of whoever listens")
+
+    keeper = GroupMembership(FakeConfig(), FakeGroupsApi(), on_joined=breaks)
+    check("who listens cannot break it", keeper.step() == HEARTBEAT_S and keeper.joined() is not None)
+
+    config = FakeConfig()
+    check("nothing is kept of a group that is not one's own", orders_kept(config, "g") == {} and orders_kept(config, None) == {})
+    keep_orders(config, "g", key="private")
+    keep_orders(config, "g", line=["a", "b"])
+    keep_orders(config, "h", key="another")
+    check("the creator keeps the key and the numbers of each", orders_kept(config, "g") == {"key": "private", "line": ["a", "b"]} and orders_kept(config, "h") == {"key": "another"},
+          config.get("realtime.orders"))
+    remember_owned(config, "g", TOKEN)
+    remember_owned(config, "h", TOKEN)
+    forget_owned(config, ["h", "z"])
+    check("... until the group is gone, as its token", orders_kept(config, "g") == {} and orders_kept(config, "h") == {"key": "another"} and owned_token(config, "h") == TOKEN
+          and "private" not in str(config.values), config.values)
+    forget_owned(config, [])
+    check("... and nothing is left of the last one", config.get("realtime.orders") is None and config.get("realtime.owned") is None, config.values)
+    for odd in ("junk", 5, {"g": "junk"}, {"g": None}, ["g"]):
+        config.values["realtime"]["orders"] = odd
+        check(f"settings edited by hand break nothing ({odd!r})", orders_kept(config, "g") == {})
+        forget_owned(config, ["g"])
+        keep_orders(config, "g", key="new")
+        check("... and are written over", orders_kept(config, "g") == {"key": "new"}, config.get("realtime.orders"))
+    check("they are hidden settings", SCHEMA["realtime.orders"].hidden is True)
+
+
 def leaves(api):
     return [c for c in api.calls if c[0] == "leave"]
 
@@ -571,6 +721,7 @@ def quit_checks():
 
 
 section("calls", call_checks)
+section("the server's clock", clock_checks)
 section("errors", error_checks)
 section("local", local_checks)
 section("rules", rule_checks)
@@ -578,4 +729,5 @@ section("schema", schema_checks)
 section("review fixes: client", review_client_checks)
 section("review fixes: membership", membership_checks)
 section("quit leaves the group", quit_checks)
+section("groups for orders", orders_checks)
 finish()

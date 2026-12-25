@@ -1,8 +1,10 @@
 """Groups: the server functions over PostgREST, and the group this PC is in.
 
 The groups live in the project's database (supabase/migrations/
-20261222000000_groups.sql) behind six functions the publishable key may run:
-list, create, join, heartbeat, leave and delete. Each call here is one POST
+20261222000000_groups.sql) behind functions the publishable key may run:
+list, create, join, heartbeat, leave and delete, and, for the groups made for
+orders (20261226000000_orders_groups.sql), the key that checks an order and the
+clock they all go by. Each call here is one POST
 to /rest/v1/rpc/groups_<name>, with the key in the ``apikey`` header only, as
 helpers.core.shared_config reads the config table. Nothing here touches wx;
 callers run these off the wx thread.
@@ -17,22 +19,27 @@ The group this PC is in and its password (to re-enter it at start) are kept
 in the hidden config key ``realtime.group``; the owner tokens of the groups
 it created, per group, in ``realtime.owned`` (switching groups keeps them);
 ``realtime.member_id`` is this install's random id, with which the server
-counts its pilots. None of them is ever shown.
+counts its pilots. Of each group for orders that it created, the key that
+signs them and the members' numbers are in ``realtime.orders``. None of them is
+ever shown.
 
 GroupMembership keeps this PC in its group from its own thread, apart from
 the realtime websocket: it joins at once (the stored group, else Everyone)
 and beats every HEARTBEAT_S, so a group outlives a slow connection or a game
-that is not running. The realtime bridge only reads the channel it got.
+that is not running. The realtime bridge only reads the channel it got, and
+whoever does the orders is told of each group with its key (``on_joined``).
 """
 
 import dataclasses
 import http.client
 import json
 import logging
+import math
 import re
 import threading
 import unicodedata
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 
@@ -48,6 +55,8 @@ PASSWORD_MIN = 6
 GROUP_KEY = "realtime.group"
 MEMBER_KEY = "realtime.member_id"
 OWNED_KEY = "realtime.owned"
+ORDERS_KEY = "realtime.orders"
+PUBLIC_KEY = re.compile(r"[A-Za-z0-9+/]{43}=")  # 32 bytes, in base64
 # A private group's channel is a digest of its id and its password: it must
 # never reach a log line (the realtime library logs topics at INFO).
 PRIVATE_CHANNEL = re.compile(r"grp-[0-9a-f]{64}")
@@ -56,7 +65,7 @@ RPC_PATH = "/rest/v1/rpc/"
 MEMBER_ID = re.compile(r"[0-9a-f-]{8,64}")
 
 SERVER_CODES = ("bad_name", "name_taken", "short_password", "bad_member", "too_many_groups", "no_group",
-                "wrong_password", "not_owner", "permanent")
+                "wrong_password", "not_owner", "permanent", "bad_orders_key")
 ERROR_TEXT = {
     "bad_name": f"the name needs 1 to {NAME_MAX} characters",
     "name_taken": "that name is taken",
@@ -67,6 +76,7 @@ ERROR_TEXT = {
     "wrong_password": "wrong password",
     "not_owner": "only its creator can delete it",
     "permanent": f"{DEFAULT_GROUP_NAME} cannot be deleted",
+    "bad_orders_key": "the key for its orders is broken; try again",
     "network": "the server cannot be reached",
     "server": "the server refused the request",
     "missing": "groups are not installed on this project yet (its owner runs tools/supabase_setup.py)",
@@ -85,12 +95,14 @@ class GroupsError(Exception):
 
 @dataclasses.dataclass(frozen=True)
 class GroupInfo:
-    """One group of the list."""
+    """One group of the list. `orders`: whether it takes orders, None with a server
+    that knows nothing of them."""
     id: str
     name: str
     private: bool
     permanent: bool
     pilots: int
+    orders: bool | None = None
 
 
 @dataclasses.dataclass
@@ -107,21 +119,24 @@ class JoinedGroup:
     """What the membership got: the group (None: Everyone), its name, its
     channel (None: the shared realtime.channel), and whether the server has
     this PC in it yet (Everyone is entered on the shared channel even while
-    the server cannot be reached)."""
+    the server cannot be reached). `orders_key` checks the orders of its creator:
+    "" when it takes none."""
     group_id: str | None
     name: str
     channel: str | None
     registered: bool = True
+    orders_key: str = ""
 
 
 class GroupsApi:
-    """The six server functions. `opener` is urllib's urlopen (a test seam)."""
+    """The server functions. `opener` is urllib's urlopen (a test seam)."""
 
     def __init__(self, url: str, key: str, opener=urllib.request.urlopen, timeout: float = 10.0):
         self._url = url.rstrip("/")
         self._key = key
         self._opener = opener
         self._timeout = timeout
+        self._line = None  # the connection that clock() keeps
 
     def _call(self, name: str, body: dict):
         """POST one function; its JSON answer, None for an empty one."""
@@ -152,13 +167,15 @@ class GroupsApi:
             raise GroupsError("server")
         try:
             return [GroupInfo(str(row["id"]), str(row["name"]), bool(row["private"]), bool(row["permanent"]),
-                              int(row["pilots"])) for row in rows]
+                              int(row["pilots"]), bool(row["orders"]) if "orders" in row else None) for row in rows]
         except (KeyError, TypeError, ValueError):
             raise GroupsError("server") from None
 
-    def create(self, name: str, private: bool, password: str, member: str, handle: str) -> tuple:
+    def create(self, name: str, private: bool, password: str, member: str, handle: str, orders_key: str = "") -> tuple:
+        """`orders_key` makes it a group for orders; an older server knows no such argument."""
         rows = self._call("create", {"p_name": name, "p_private": bool(private), "p_password": password,
-                                     "p_member": member, "p_handle": handle})
+                                     "p_member": member, "p_handle": handle,
+                                     **({"p_orders_key": orders_key} if orders_key else {})})
         row = rows[0] if isinstance(rows, list) and rows and isinstance(rows[0], dict) else None
         if row is None or not row.get("id") or not row.get("owner_token"):
             raise GroupsError("server")
@@ -184,6 +201,44 @@ class GroupsApi:
 
     def delete(self, group_id: str, owner_token: str) -> None:
         self._call("delete", {"p_group": group_id, "p_owner_token": owner_token})
+
+    def orders_key(self, group_id: str) -> str:
+        """The key that checks the orders of a group's creator; "" when it takes none,
+        and with a server older than orders."""
+        try:
+            key = self._call("orders_key", {"p_group": group_id})
+        except GroupsError as exc:
+            if exc.code == "missing":
+                return ""
+            raise
+        return key if isinstance(key, str) and PUBLIC_KEY.fullmatch(key) else ""
+
+    def clock(self) -> float:
+        """The server's time, in milliseconds. It is asked for several times in a row to
+        know how long an answer takes, so it keeps its connection: a new one each time
+        would put the greeting in the measure."""
+        address = urllib.parse.urlsplit(self._url)
+        try:
+            if self._line is None:
+                kind = http.client.HTTPConnection if address.scheme == "http" else http.client.HTTPSConnection
+                self._line = kind(address.hostname, address.port, timeout=self._timeout)
+            self._line.request("POST", f"{address.path}{RPC_PATH}groups_clock", b"{}",
+                               {"apikey": self._key, "Content-Type": "application/json", "Accept": "application/json"})
+            answer = self._line.getresponse()
+            status, raw = answer.status, answer.read()
+        except (OSError, http.client.HTTPException, ValueError, AttributeError, TypeError):
+            if self._line is not None:
+                self._line.close()  # the next one opens it again
+            raise GroupsError("network") from None
+        if status == 404:
+            raise GroupsError("missing")
+        try:
+            now = json.loads(raw)
+        except ValueError:
+            now = None
+        if status != 200 or isinstance(now, bool) or not isinstance(now, (int, float)) or not math.isfinite(now):
+            raise GroupsError("server")
+        return float(now)
 
 
 def _code_of(exc) -> str:
@@ -261,11 +316,33 @@ def remember_owned(config, group_id: str, token: str) -> None:
 
 
 def forget_owned(config, keep) -> None:
-    """Drop the tokens of every group not in `keep` (ids still listed)."""
-    owned = _owned(config)
-    kept = {group_id: token for group_id, token in owned.items() if group_id in set(keep)}
-    if kept != owned:
-        config.set(OWNED_KEY, kept or None)
+    """Drop the tokens of every group not in `keep` (ids still listed), and what is
+    kept of its orders."""
+    keep = set(keep)
+    owned, orders = _owned(config), _orders(config)
+    if not owned.keys() <= keep:
+        config.set(OWNED_KEY, {group_id: token for group_id, token in owned.items() if group_id in keep} or None)
+    if not orders.keys() <= keep:
+        config.set(ORDERS_KEY, {group_id: what for group_id, what in orders.items() if group_id in keep} or None)
+
+
+def _orders(config) -> dict:
+    stored = config.get(ORDERS_KEY, None)
+    if not isinstance(stored, dict):
+        return {}
+    return {str(k): dict(v) for k, v in stored.items() if isinstance(k, str) and isinstance(v, dict)}
+
+
+def orders_kept(config, group_id) -> dict:
+    """What this PC keeps of a group for orders that it created: `key`, the one that
+    signs them, and `line`, the members in the order of their numbers. {} of any other."""
+    return _orders(config).get(str(group_id or ""), {})
+
+
+def keep_orders(config, group_id: str, **what) -> None:
+    kept = _orders(config)
+    kept[group_id] = {**kept.get(group_id, {}), **what}
+    config.set(ORDERS_KEY, kept)
 
 
 def check_new_group(name: str, private: bool, password: str):
@@ -308,13 +385,20 @@ class GroupMembership:
     on the shared channel while the server cannot be reached, or the shared
     channel for good when the functions are missing (`off`).
     `on_status(state, **details)` publishes group_gone and errors; no
-    password, token or channel goes in them or in the log."""
+    password, token or channel goes in them or in the log.
+    `on_joined(joined)` is told of each JoinedGroup when it is another one, or
+    when its orders_key comes: a stored group is asked for it after the JOIN, and
+    again at each beat while the network fails."""
 
-    def __init__(self, config, api, handle=lambda: "", on_status=lambda state, **details: None):
+    def __init__(self, config, api, handle=lambda: "", on_status=lambda state, **details: None,
+                 on_joined=lambda joined: None):
         self._config = config
         self._api = api
         self._handle = handle
         self._on_status = on_status
+        self._on_joined = on_joined
+        self._told = None      # the last one that on_joined heard of
+        self._ask_key = False  # the group's key could not be asked for
         self._lock = threading.Lock()
         self._joined = None
         self._stop = threading.Event()
@@ -335,6 +419,24 @@ class GroupMembership:
         if self.ready.is_set() and before is not None and before.channel != joined.channel:
             self.changed.set()
         self.ready.set()
+        told = joined.group_id, joined.name, joined.orders_key
+        if told != self._told:
+            self._told = told
+            try:
+                self._on_joined(joined)
+            except Exception:  # a bug of who listens must not end the membership
+                log.exception("groups: whoever listens to the group failed")
+
+    def _orders_key(self, group_id) -> str:
+        """Whether the group takes orders: its key, or "", also while it cannot be asked."""
+        try:
+            key = self._api.orders_key(group_id)
+        except GroupsError as exc:
+            log.warning("groups: could not ask whether the group takes orders: %s", exc.code)
+            self._ask_key = True
+            return ""
+        self._ask_key = False
+        return key
 
     def step(self):
         """One round; the seconds to wait before the next, None to stop."""
@@ -364,7 +466,7 @@ class GroupMembership:
             else:
                 if self._stop.is_set():
                     return None
-                self._set(JoinedGroup(stored.id, stored.name, channel))
+                self._set(JoinedGroup(stored.id, stored.name, channel, orders_key=self._orders_key(stored.id)))
                 return HEARTBEAT_S
         try:
             channel = self._api.join(None, "", member, handle)
@@ -379,6 +481,7 @@ class GroupMembership:
             return HEARTBEAT_S
         if self._stop.is_set():
             return None
+        self._ask_key = False
         self._set(JoinedGroup(None, DEFAULT_GROUP_NAME, channel))
         return HEARTBEAT_S
 
@@ -401,6 +504,10 @@ class GroupMembership:
             with self._lock:
                 self._joined = dataclasses.replace(joined, registered=False)
             return self._join()
+        if self._ask_key:
+            key = self._orders_key(joined.group_id)
+            if key and not self._stop.is_set():
+                self._set(dataclasses.replace(joined, orders_key=key))
         return HEARTBEAT_S
 
     def _forget(self, stored):

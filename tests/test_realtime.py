@@ -858,6 +858,9 @@ class FakeGroupsApi:
     def leave(self, group_id, member):
         self.calls.append(("leave", group_id, member))
 
+    def orders_key(self, group_id):
+        return ""  # none of them takes orders
+
 
 class NamingRealtime(FakeRealtime):
     """Records the channel names the session subscribes to."""

@@ -386,6 +386,37 @@ check("the replaced functions stay security definer, empty search_path, granted 
               for name in REPLACED)
       and "create table" not in prune and not any(TABLE_WORD.search(line) for line in prune_grants), prune_grants)
 
+# 9. groups made for orders ----------------------------------------------------
+# User, 2026-12-25: the creator of such a group presses an action and every member's game
+# does it. What the functions do is tried on a Postgres of our own before the project's.
+
+ORDERS_SQL = MIGRATIONS / "20261226000000_orders_groups.sql"
+check("a migration makes groups for orders", ORDERS_SQL.is_file())
+orders = ORDERS_SQL.read_text(encoding="utf-8").lower() if ORDERS_SQL.is_file() else ""
+MADE = ("groups_list", "groups_create", "groups_orders_key", "groups_clock")
+check("the key that checks an order is kept with the group, and only a key is",
+      "alter table public.groups add column orders_key text" in orders and "check (orders_key ~ '^[a-za-z0-9+/]{43}=$')" in orders, orders[:900])
+check("the two that change are made again, for `create or replace` cannot change what they give",
+      "drop function public.groups_list()" in orders and "drop function public.groups_create(text, boolean, text, text, text)" in orders)
+create = orders[orders.find("create function public.groups_create("):]
+create = create[:create.find("$$;")]
+check("an app older than this calls CREATE as before: its five arguments keep their names, and the new one has a default",
+      all(name in create[:create.find("returns")] for name in ("p_name text", "p_private boolean", "p_password text", "p_member text", "p_handle text", "p_orders_key text default null")),
+      create[:400])
+check("... and CREATE keeps its checks", all(f"'{code}'" in create for code in ("bad_name", "name_taken", "short_password", "bad_member", "too_many_groups", "bad_orders_key"))
+      and "extensions.crypt(" in create and "extensions.digest(" in create and "public._groups_move(" in create)
+listed = orders[orders.find("create function public.groups_list("):]
+listed = listed[:listed.find("$$;")]
+check("the list says which ones take orders, and gives no key", "orders boolean" in listed and "g.orders_key is not null" in listed
+      and "orders_key text" not in listed and "interval '30 seconds'" in listed, listed[:400])
+check("every function stays security definer with an empty search_path, granted to the client roles only",
+      orders.count("create function public.") == orders.count("security definer") == orders.count("set search_path = ''") == len(MADE)
+      and all("from public" in _statement(orders, f"revoke execute on function public.{name}(") for name in MADE)
+      and all("to anon, authenticated" in _statement(orders, f"grant execute on function public.{name}(") for name in MADE)
+      and not any(TABLE_WORD.search(line) for line in orders.splitlines() if line.strip().startswith("grant ")),
+      (orders.count("create function public."), orders.count("security definer")))
+check("the clock is the time it is, not the one at which the call began", "clock_timestamp()" in orders)
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

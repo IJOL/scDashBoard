@@ -41,7 +41,8 @@
     "stale_after_s": 120,
     "group": null,
     "member_id": "",
-    "owned": null
+    "owned": null,
+    "orders": null
   },
   "actions": {
     "favourites": [],
