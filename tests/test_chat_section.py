@@ -224,6 +224,13 @@ def looking():
     check("a long lost one goes on in its column, in red to the end", " ".join(one[3] for one in red) == f"not sent: {LONG}" and len(red) > 1
           and {one[4] for one in red} == {T.red[:3]} and len({round(one[0]) for one in red}) == 1, red)
 
+    for width in (790, 540):
+        env = Env(width=width)
+        for _ in range(12):
+            env.hear(LONG, who="Vexa_Nova")
+        left, _top, wide, _tall = env.section.list.rect
+        ends = max(one[1] for one in drawn_spans(env)[0])
+        check(f"the words stop before the scroll bar ({width} px)", env.section.list.max_offset() > 0 and ends <= left + wide - ScrollView.THUMB_W - 2, (ends, left + wide))
     env = Env()
     env.connect("Everyone")
     env.hear("hello", who="Tamsin_Rook")

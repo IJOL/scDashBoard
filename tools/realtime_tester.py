@@ -17,11 +17,15 @@ usage:
     python tools\realtime_tester.py                         2 pilots, mixed shards
     python tools\realtime_tester.py --pilots 5 --shards different
     python tools\realtime_tester.py --malformed             also send broken broadcasts
+    python tools\realtime_tester.py --talk                  the pilots also talk in the chat
 
 With --pilots 5 the five profiles each show one case the overlay's PVP mode
 draws: a ship under fire, a ship in NAV on the move, somebody on foot without
 air, a gunner seated in somebody else's turret, and an app older than the PVP
 mode that says nothing of combat.
+
+With --talk each pilot says something every 30 seconds. What the app's player
+says is always printed, whole.
 
 URL, key, event and rates come from the app's own configuration and the
 group's shared settings, so the pilots talk exactly like the app; the
@@ -49,6 +53,7 @@ MAX_PILOTS = 20                          # one realtime connection each
 STEP_S = 6.0                             # a pilot changes status every few seconds
 PHASE_S = 7.0                            # pilots are out of step with each other
 PILOT_PREFIX = "TestPilot_"
+TALK_EVERY_S = 30                        # more than MAX_PILOTS: each has a second of its own
 
 
 # --- what the pilots send -------------------------------------------------------
@@ -197,6 +202,20 @@ def pilot_states(count: int, t: float, shard_mode: str = "mixed", app_shard: str
     return states
 
 
+_LONG = ("this one is as long as a message can be, so that the overlay cuts it at the end of its line and the GROUPS tab shows it whole, on as many "
+         "lines as it needs, however narrow the window is made by whoever reads it")
+WORDS = ("two on me at Everus Harbor, need help", "on my way, 30 s", "landed, refuelling, 2 min", "\u00bfqui\u00e9n viene a Ruin Station? ma\u00f1ana no puedo",
+         "does anybody have a tractor beam?", _LONG[:200].rstrip(), "shields are gone, I am leaving", "good fight, thanks all")
+
+
+def pilot_words(index: int, second: int) -> str:
+    """What pilot `index` says at that whole second of the run, "" for nothing."""
+    turn, moment = divmod(second - 3 - index, TALK_EVERY_S)
+    if moment or turn < 0:
+        return ""
+    return WORDS[(index * 3 + turn) % len(WORDS)]
+
+
 def malformed_payloads(handle: str) -> list:
     """Broadcasts a broken client could send; the app must drop or clean them."""
     return [
@@ -237,7 +256,16 @@ def parse_broadcast(payload):
         return None
     return {"sender": sender, "type": event_data.get("type"), "status": event_data.get("status"),
             "location": event_data.get("location"), "shard": event_data.get("shard"),
-            "hull": event_data.get("hull"), "combat": event_data.get("combat")}
+            "hull": event_data.get("hull"), "combat": event_data.get("combat"), "text": event_data.get("text")}
+
+
+def printed(heard: dict) -> str:
+    """The line that tells what the app sent."""
+    if heard["type"] == "chat":
+        return f"<- {heard['sender']} says: {heard['text']}"
+    combat = f" combat={json.dumps(heard['combat'])}" if heard["combat"] is not None else ""
+    return (f"<- {heard['sender']}: {heard['type']} status={heard['status']} "
+            f"location={heard['location']!r} shard={heard['shard']} hull={heard['hull']}{combat}")
 
 
 def load_settings() -> dict:
@@ -309,12 +337,11 @@ async def run(args, settings, stats):
             if heard["type"] == "player_state" and isinstance(heard["shard"], str) and heard["shard"]:
                 app_shard["value"] = heard["shard"]
             now = time.monotonic()
-            if now - last_printed.get(sender, -1e9) >= args.print_every:
+            if heard["type"] == "chat":
+                print(printed(heard), flush=True)  # every one of them
+            elif now - last_printed.get(sender, -1e9) >= args.print_every:
                 last_printed[sender] = now
-                combat = f" combat={json.dumps(heard['combat'])}" if heard.get("combat") is not None else ""
-                print(f"<- {sender}: {heard['type']} status={heard['status']} "
-                      f"location={heard['location']!r} shard={heard['shard']} hull={heard['hull']}{combat}",
-                      flush=True)
+                print(printed(heard), flush=True)
         except Exception as exc:
             print(f"warning: could not read a broadcast: {exc!r}", flush=True)
 
@@ -346,6 +373,7 @@ async def run(args, settings, stats):
 
         start = time.monotonic()
         last_ping = last_malformed = -1e9
+        talked_until = -1  # the last whole second whose words are out
         while args.seconds <= 0 or time.monotonic() - start < args.seconds:
             t = time.monotonic() - start
             states = dict(pilot_states(args.pilots, t, args.shards, app_shard["value"]))
@@ -356,6 +384,15 @@ async def run(args, settings, stats):
                 last_ping = t
                 for handle, _client, channel in clients:
                     await channel.send_broadcast(settings["event"], envelope(handle, {"type": "ping"}))
+            if args.talk:
+                for second in range(talked_until + 1, int(t) + 1):
+                    for index, (handle, _client, channel) in enumerate(clients):
+                        words = pilot_words(index, second)
+                        if words:
+                            await channel.send_broadcast(settings["event"], envelope(
+                                handle, {"type": "chat", "id": f"{index:02x}{second:06x}", "text": words}))
+                            print(f"-> {handle} says: {words}", flush=True)
+                talked_until = int(t)
             if args.malformed and t - last_malformed >= 10.0:
                 last_malformed = t
                 for bad in malformed_payloads(handles[0]):
@@ -384,6 +421,7 @@ def main():
                         help=f"private test channel (default {DEFAULT_CHANNEL}); the group's is refused")
     parser.add_argument("--seconds", type=float, default=0.0, help="stop after N seconds (default: Ctrl+C)")
     parser.add_argument("--malformed", action="store_true", help="every 10 s also send 3 broken broadcasts")
+    parser.add_argument("--talk", action="store_true", help="the pilots also talk in the group's chat, each every 30 s")
     parser.add_argument("--print-every", type=float, default=5.0,
                         help="print what each other client sends at most every N seconds (default 5)")
     args = parser.parse_args()

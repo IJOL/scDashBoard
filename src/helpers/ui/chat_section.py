@@ -42,6 +42,7 @@ HOUR_W = 40.0      # the hour's column
 NAME_W = 110.0     # the name's column, cut with an ellipsis when longer
 WORDS_GAP = 8.0    # between the name's column and the words'
 WORDS_X = HOUR_W + NAME_W + WORDS_GAP  # the words' column, its own
+BAR_W = ScrollView.THUMB_W + 4.0  # at its right, the list's scroll bar
 DIVIDER_GAP = 10.0  # between a divider's name and its lines
 BASELINE = 13.0    # the baseline inside an 18 px row
 
@@ -69,7 +70,7 @@ class _Message(Widget):
         lines = self._wrapped.get(width)
         if lines is None:
             lines = self._wrapped[width] = painter.wrap(
-                self._shown(), painter.theme.size_body, max(0.0, width - WORDS_X))
+                self._shown(), painter.theme.size_body, max(0.0, width - WORDS_X - BAR_W))
         return lines
 
     def measure(self, painter, width):

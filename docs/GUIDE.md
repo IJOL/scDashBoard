@@ -80,6 +80,8 @@ values change). Top to bottom:
   bars, for one at the main menu or loading), mission, location, `ARM` and
   `CS n` tags, and shard, in amber when it differs from the player's own
   (compared only in game);
+- the group's last three messages, each for 15 s: who, in cyan, or in amber for
+  yours, and the words, cut at the end of the line (see "Chat" below);
 - the latest Game.log event.
 
 At the main menu and on the loading screen the game sends no player (only
@@ -145,7 +147,9 @@ The overlay is held by one of its corners, the one nearest to a corner of the
 screen, and grows away from it: at the bottom it grows upwards as pilots join,
 at the right it grows to the left. The same corner holds it when the zoom or the
 layout change, so going to 3× and back leaves it where it was. An event does not
-move it: the line it shows in is always counted. `overlay.position` says which
+move it: the line it shows in is always counted. Nor do the group's messages:
+they show under what the corner holds, and only when they do not fit on the
+screen does the overlay go up, until they are gone. `overlay.position` says which
 corner and where it is, in screen pixels (`2536,1368,br`: `tl`, `tr`, `bl` or
 `br`), or `auto`, the bottom right of the primary display. A place saved as
 `x,y` by an older version is its top left corner at 1×, and stays so until you
@@ -272,6 +276,31 @@ installs them once by running `tools\supabase_setup.py` again (it applies
 `20261222100000_groups_join_prunes.sql`); until then the app stays
 on the shared channel and GROUPS says groups are not installed yet.
 
+### Chat
+
+Whoever is in a group can write to it, in Everyone too. GROUPS › CHAT has the
+conversation since the app started, up to the last 200 messages, each with its
+hour and whole, on as many lines as it needs, and a field to answer: Enter or
+SEND. A line with a group's name marks where you changed to it. On the overlay
+only the last three show, for 15 s each.
+
+A message is one line of 200 characters at most. It goes on the group's realtime
+channel, as another kind of event beside the pilots' states
+(`{"type": "chat", "id": …, "text": …}`), and is stored nowhere, neither on the
+server nor on disk nor in the log: who joins later does not see what was said
+before. An app older than the chat ignores it.
+
+Yours shows at once. The library that sends does not tell when a message is lost,
+but the server returns each app its own ones: one that has not come back in six
+seconds shows again in red, as `not sent`. So does one whose group was deleted
+before it left; it never goes to another group. With the group switched off, or
+not connected, the field keeps what you wrote and says why.
+
+What others write is cleaned like the rest of what they send: one line, no
+control characters nor any that turn the text around. No more than one message a
+second from the same pilot is listened to, with three at once let through, and no
+more than five a second from everybody together.
+
 Roadmap: the rest of SCLogAnalyzer's functionality will be imported into
 the new UI later.
 
@@ -371,7 +400,8 @@ their status, shields, hull, mission, location, CrimeStat and armistice
 keep changing; `--malformed` also sends broken broadcasts. With `--pilots 5`
 there is one of each case of the overlay's PVP mode: a ship under fire, one in
 NAV, somebody on foot who runs out of air, a gunner, and an app older than the
-mode. The tester prints what the app broadcasts, so both directions are proven.
+mode. With `--talk` each pilot also says something in the chat every 30 s. The
+tester prints what the app broadcasts, so both directions are proven.
 
 1. With the game closed, give the app frames to broadcast:
    `.venv\Scripts\python.exe tools\replay_server.py --capture captures\session-02.jsonl`

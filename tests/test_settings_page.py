@@ -299,6 +299,7 @@ def build_checks():
     untold = {key: word for key, word in TOLD.items() if word not in told}
     check("APPLICATION says all that goes to the group, only while the group switch is on",
           not untold and "only while the group switch is on" in told, untold or application)
+    check("... and what the player writes in the chat", "what you write in the chat" in told.partition(ON_FOOT)[0], told)
     always, _on_foot, then = told.partition(ON_FOOT)
     misplaced = {key: word for key, word in TOLD.items() if word not in (then if key not in in_a_ship else always)}
     check("... and what goes only without a ship apart from what always goes", then and not misplaced, misplaced)

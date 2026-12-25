@@ -61,7 +61,8 @@ alarms.
 **Your group, in real time**<br>
 Create groups at will, public or private with a password, and switch
 between them; no account, no login, just the two lines the group's owner
-posts on Discord.
+posts on Discord. And talk: the last messages show on the overlay, under the
+pilots, and the whole conversation is in the window.
 
 </td>
 <td valign="top">
@@ -138,8 +139,8 @@ the overlay and the window show it, marked `REPLAY`.
 <sub><b>STATUS</b>: every part's live state, the mission, the events and the group.</sub>
 </td>
 <td width="50%" align="center" valign="top">
-<img src="docs/images/window-groups.png" alt="The GROUPS tab: the group you are in, every other group with its pilots, and a new one"><br>
-<sub><b>GROUPS</b>: yours, everybody else's and a new one, public or private.</sub>
+<img src="docs/images/window-groups.png" alt="The GROUPS tab: the group you are in and its chat, every other group with its pilots, and a new one"><br>
+<sub><b>GROUPS</b>: yours with its chat, everybody else's and a new one, public or private.</sub>
 </td>
 </tr>
 <tr>
@@ -205,6 +206,7 @@ use. Do not share it, nor a `USER.cfg` that has it.
 | Switch PVE / PVP | Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click `PVP` or `PVE`, or SETTINGS › OVERLAY › Mode |
 | Turn a part on or off | STATUS › POWER: telemetry, group, Game.log and overlay each have a switch |
 | Join or create a group | GROUPS: JOIN beside a group (with its password if it is private), or NEW GROUP › CREATE |
+| Write to your group | GROUPS › CHAT: write and press Enter |
 | Send a game action | ACTIONS: PRESS sends it once; HOLD holds the ones that can be held |
 | Start it with Windows | SETTINGS › APPLICATION › Start with Windows (the packaged exe only) |
 | Show the window | Click the tray icon |
@@ -230,11 +232,12 @@ flowchart LR
   second each pilot broadcasts handle, ship, shields, hull, health, status,
   mission, location, shard and tags, and what the PVP mode shows of them:
   flight mode, speed, boost, countermeasures and alarms, or without a ship of
-  their own the air, EVA and seat. Nothing a peer sends is trusted: texts are cut to one line, numbers
-  clamped, malformed messages dropped. The groups
-  themselves live in the project's database behind six functions; a private
-  group's password is kept only as a bcrypt hash, and its channel is handed
-  out only after the right password.
+  their own the air, EVA and seat. What you write in the chat goes the same way
+  and is stored nowhere. Nothing a peer sends is trusted: texts are cut to one
+  line, numbers clamped, malformed messages dropped. The groups themselves live
+  in the project's database behind six functions; a private group's password is
+  kept only as a bcrypt hash, and its channel is handed out only after the right
+  password.
 - **The overlay** draws with GDI+ straight into a per-pixel-alpha window and
   redraws only when something it shows has changed. It was the cheapest of
   ten setups measured: about 3 % of one CPU core in combat and no GPU of its
@@ -302,7 +305,8 @@ GDI+ through `ctypes` ·
 - [x] Record and replay inside the app
 - [x] Groups: public or private with a password, created by anyone
 - [x] PVE and PVP modes on the overlay
-- [ ] Group chat on the overlay
+- [x] Group chat: on the overlay, and whole in the window
+- [ ] Answer in the chat from the game, with a key
 - [x] ACTIONS tab: game actions you trigger yourself, one deliberate press each
 - [ ] Voice commands
 - [ ] The rest of SCLogAnalyzer's tools

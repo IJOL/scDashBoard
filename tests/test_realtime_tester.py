@@ -99,7 +99,7 @@ heard = realtime_tester.parse_broadcast({"payload": {"username": "Nachito", "eve
     "type": "player_state", "status": "FLYING", "location": "Nyx", "shard": APP_SHARD, "hull": 0.9}}})
 check("a broadcast from the app is read",
       heard == {"sender": "Nachito", "type": "player_state", "status": "FLYING", "location": "Nyx",
-                "shard": APP_SHARD, "hull": 0.9, "combat": None}, heard)
+                "shard": APP_SHARD, "hull": 0.9, "combat": None, "text": None}, heard)
 fight = {"mode": "SCM", "speed": 214, "boost": 0.31, "cm": [6, 2], "alarms": [["shld", "major"]], "hit": 0}
 heard = realtime_tester.parse_broadcast({"payload": {"username": "Nachito", "event_data": {
     "type": "player_state", "status": "UNDER FIRE", "combat": fight}}})
@@ -108,7 +108,30 @@ check("odd messages read as None, never raise",
       all(realtime_tester.parse_broadcast(odd) is None
           for odd in ("x", {"payload": "x"}, {"payload": {"event_data": []}}, {"payload": {"username": ["x"]}})))
 
-# 5. the pilots go through all the PVP overlay can show ------------------------------
+heard = realtime_tester.parse_broadcast({"payload": {"username": "Nachito", "event_data": {"type": "chat", "id": "0a1b2c3d", "text": "hello all"}}})
+check("what the player says in the chat is read, and printed as said", heard is not None and heard["text"] == "hello all"
+      and realtime_tester.printed(heard) == "<- Nachito says: hello all", heard)
+check("... and their state as before", realtime_tester.printed({"sender": "Nachito", "type": "player_state", "status": "FLYING", "location": "Nyx", "shard": "x",
+                                                                "hull": 0.9, "combat": None, "text": None})
+      == "<- Nachito: player_state status=FLYING location='Nyx' shard=x hull=0.9")
+
+# 5. the pilots talk ------------------------------------------------------------------
+# 2026-12-25: the chat needs somebody at the other side.
+from helpers.realtime.chat import TEXT_MAX, clean  # noqa: E402
+
+said = {index: [(second, words) for second in range(600) for words in [realtime_tester.pilot_words(index, second)] if words] for index in range(realtime_tester.MAX_PILOTS)}
+gaps = {b[0] - a[0] for talk in said.values() for a, b in zip(talk, talk[1:])}
+check("each pilot says something every 20 to 40 s", bool(gaps) and 20 <= min(gaps) and max(gaps) <= 40 and all(talk[0][0] <= 40 for talk in said.values()), gaps)
+moments = [second for talk in said.values() for second, _words in talk]
+check("never two of them in the same second", len(moments) == len(set(moments)), len(moments) - len(set(moments)))
+words = {text for talk in said.values() for _second, text in talk}
+check("the group takes every word as it is", all(clean(text) == text for text in words), [text for text in words if clean(text) != text])
+check("there is one as long as they can be, one with accents, and they do not repeat themselves", max(map(len, words)) == TEXT_MAX
+      and any(not text.isascii() for text in words) and all(a[1] != b[1] for talk in said.values() for a, b in zip(talk, talk[1:])), sorted(map(len, words)))
+first = {words for talk in list(said.values())[:2] for _second, words in talk[:12]}
+check("with two pilots all of it is seen in a few minutes", first == words, words - first)
+
+# 6. the pilots go through all the PVP overlay can show ------------------------------
 # 2026-12-25: nobody can order a fight, so the invented pilots have one. With five of
 # them each shows one case: a ship under fire, a ship in NAV, somebody on foot without
 # air, a gunner in somebody else's turret, and an app older than the PVP mode.
