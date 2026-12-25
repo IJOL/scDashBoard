@@ -76,7 +76,12 @@ packages/wxhud/
 - `Group` — a title row with a chevron and a note that opens and closes what is
   under it.
 - `Column`, `Row` — the stacks; `Spacer` — fixed empty space between widgets.
-- `ScrollView` — a vertical scroll view: wheel, thumb drag, track click.
+- `ScrollView` — a vertical scroll view: wheel, thumb drag, track click. The
+  wheel belongs to the view that moves: a notch that shifts the list — even
+  only part of the way to its end — stays with the list, and a notch that
+  moves nothing (the list is at its end that way) goes on to the parent, so
+  a list inside a page that scrolls too lets the page scroll once the list
+  is spent.
 - `SurfaceWindow` — the wx window that hosts and paints a widget tree (below).
 - `Chrome` — the drawn window chrome: cut corners, title row, status dot, icon buttons.
 - `HudFrame` — the borderless main window: the chrome around a tree, the native caption stripped, drag to move.

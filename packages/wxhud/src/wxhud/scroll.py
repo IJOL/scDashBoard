@@ -9,6 +9,12 @@ painting must not measure the content again (the least-CPU goal). A scroll
 step does not measure or lay the child out again either: it shifts the
 rects the layout already made by the delta. The thumb lives in viewport
 coordinates, so a press compares its own local y.
+
+The wheel belongs to the view that moves: a notch that shifts the content —
+even only part of the way to its end — is the view's alone, and one that
+moves nothing (the content is already at its end that way) goes on to the
+parent, so a list inside a page that scrolls too lets the page take the
+wheel once the list is spent (item 308).
 """
 
 import contextlib
@@ -121,8 +127,13 @@ class ScrollView(Widget):
             if self.max_offset() <= 0:
                 return False  # the content fits: the wheel goes on to the parent
             # One event may carry several notches (a fast spin on Windows).
+            before = self.offset
             self.scroll_to(self.offset - event.wheel * self._step_px())
-            return True
+            # A notch that moves the content — even only part of the way to
+            # its end — is this view's alone; one that moves nothing (it is
+            # already at its end that way) goes on to the parent, so the
+            # page can scroll once the list is spent (item 308).
+            return self.offset != before
         if self._grab is not None:
             if event.kind == "move":
                 free = self._free_track()
