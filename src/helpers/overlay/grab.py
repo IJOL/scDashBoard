@@ -34,6 +34,13 @@ class _MONITORINFO(ctypes.Structure):
     _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
 
 
+def orders_key(config) -> str:
+    """The one of CHAT_KEYS that stops the orders, "" when it is off. Nor is there one when it
+    is the chat's too: SETTINGS does not let it, but the chat may have had END from before."""
+    key, chat = (str(config.get(name, default)).lower() for name, default in (("overlay.orders_key", "end"), ("overlay.chat_key", "home")))
+    return key if key in CHAT_KEYS and key != chat else ""
+
+
 def combination(key) -> str:
     """One of CHAT_KEYS in words, with what goes with it: "Ctrl+Alt+End"; "" when it is off."""
     word = KEY_WORDS.get(str(key).lower())

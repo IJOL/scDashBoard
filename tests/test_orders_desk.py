@@ -277,6 +277,10 @@ def the_key():
         bea.config["overlay.orders_key"] = off
         bea.press_key()
         check(f"switched off, no key does ({off})", bea.state.following)
+    bea.config["overlay.orders_key"], bea.config["overlay.chat_key"] = "end", "END"
+    bea.press_key()
+    check("nor does the one that the chat had already: one press is one thing", bea.state.following)
+    bea.config["overlay.chat_key"] = "home"
     ana.press_key()
     check("the creator's does not take them out of their own group", ana.state.following and ana.state.role == "creator")
     lone = App(now, "Fay", "f" * 16)

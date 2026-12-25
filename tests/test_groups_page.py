@@ -762,7 +762,8 @@ def question_checks():
     env = orders_env(orders={"g4": {"key": "x"}})
     env.press(env.page.rows["g4"].join)
     check("nor for one's own", env.asked == [] and env.config.get("realtime.group")["id"] == "g4" and ("accept", "g4") not in env.services.calls, (env.asked, env.services.calls))
-    for key, words in (("pageup", "Ctrl+Alt+Page Up stops it, and follows again."), ("off", "The button in GROUPS stops it, and follows again."), (None, "The button in GROUPS stops it, and follows again.")):
+    for key, words in (("pageup", "Ctrl+Alt+Page Up stops it, and follows again."), ("off", "The button in GROUPS stops it, and follows again."), (None, "The button in GROUPS stops it, and follows again."),
+                       ("home", "The button in GROUPS stops it, and follows again.")):  # the chat's
         env = orders_env()
         env.config.values["overlay"]["orders_key"] = key
         env.press(env.page.rows["g4"].join)

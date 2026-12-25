@@ -85,7 +85,7 @@ from ..core.game_env import GameEnvironment
 from ..realtime.groups import DEFAULT_GROUP_NAME, current_group
 from ..services.capture import REPLAY_KEY
 from .canvas import GdipCanvas
-from .grab import CHAT_KEYS, Win32Input, combination, drag_position, hit, is_drag, wants_grab
+from .grab import CHAT_KEYS, Win32Input, combination, drag_position, hit, is_drag, orders_key, wants_grab
 from .layered_window import LayeredWindow
 from .panel import (
     BITMAP_H,
@@ -516,7 +516,7 @@ class Overlay:
         state.install = self._install_name(now)  # LIVE in `LIVE · MENU`
         state.view = self._view()
         state.orders = self._orders()
-        state.orders_keys = combination(self._config.get("overlay.orders_key", "end")) if orders_height(state) else ""
+        state.orders_keys = combination(orders_key(self._config)) if orders_height(state) else ""
         opens, self._asked = self._asked and not box.writing and not self._dragging, False
         state.writing = opens or (box is not None and box.writing)
         state.chat_note = box.note if box is not None else ""

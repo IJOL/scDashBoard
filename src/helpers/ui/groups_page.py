@@ -43,7 +43,7 @@ from wxhud.scroll import ScrollView
 from wxhud.theme import DEFAULT_THEME as T
 
 from ..core.channels import ORDERS_CHANNEL, REALTIME_STATUS_CHANNEL
-from ..overlay.grab import combination
+from ..overlay.grab import combination, orders_key
 from ..realtime.groups import (
     DEFAULT_GROUP_NAME,
     ERROR_TEXT,
@@ -425,7 +425,7 @@ class GroupsPage:
             return
         # its creator is not asked, and does not have to accept: they give the orders
         asks = bool(info.orders) and not orders_kept(self._config, info.id).get("key")
-        if asks and not self._confirm(*join_question(info.name, combination(self._config.get("overlay.orders_key", "end")))):
+        if asks and not self._confirm(*join_question(info.name, combination(orders_key(self._config)))):
             return
         member, handle = member_id(self._config), self._handle() or ""
 

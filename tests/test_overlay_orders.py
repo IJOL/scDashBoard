@@ -250,9 +250,12 @@ def on_the_overlay():
     made._on_tick()
     check("in a group for orders the overlay has the line at the next look", made._window.presented[-1] == (before[0], before[1] + 21), (before, made._window.presented[-1]))
     check("... with the key that SETTINGS says", made._state.orders_keys == "Ctrl+Alt+Page Up", made._state.orders_keys)
-    config["overlay.orders_key"] = "off"
+    config["overlay.chat_key"] = "pageup"
     made._on_tick()
-    check("... or with none", made._state.orders_keys == "")
+    check("... or with none, when the chat has it", made._state.orders_keys == "", made._state.orders_keys)
+    config["overlay.chat_key"], config["overlay.orders_key"] = "home", "off"
+    made._on_tick()
+    check("... or it is off", made._state.orders_keys == "")
     now["orders"] = DeskState()
     made._on_tick()
     check("... and out of it, none", made._window.presented[-1] == before, made._window.presented[-1])

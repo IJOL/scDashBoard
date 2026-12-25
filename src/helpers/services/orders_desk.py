@@ -39,7 +39,7 @@ from typing import NamedTuple
 from ..core.actions import Action
 from ..core.channels import FRAME_CHANNEL, ORDERS_CHANNEL, PARTICIPANTS_CHANNEL
 from ..core.telemetry_client import ActionCallError
-from ..overlay.grab import CHAT_KEYS, Win32Input
+from ..overlay.grab import CHAT_KEYS, Win32Input, orders_key
 from ..overlay.state import GAME_PHASES, PHASE_GAME
 from ..realtime.clock import ServerClock
 from ..realtime.groups import api_from_config, keep_orders, member_id, orders_kept
@@ -506,7 +506,7 @@ class OrdersDesk:
     def _look_at_the_key(self):
         """With Ctrl+Alt down, the orders' key going down: a member stops, or follows again;
         the creator stops everybody's lights."""
-        vk = CHAT_KEYS.get(str(self._config.get("overlay.orders_key", "end")).lower())
+        vk = CHAT_KEYS.get(orders_key(self._config))
         down = vk is not None and self._keys.key(vk)
         pressed = down and not self._key_was and all(self._keys.keys())
         self._key_was = down
