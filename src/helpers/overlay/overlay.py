@@ -67,6 +67,7 @@ Configuration (src/config.json.template):
 """
 
 import logging
+import math
 import time
 
 import wx
@@ -343,7 +344,16 @@ class Overlay:
         click lands on another button, nor in the game."""
         name, (across, down), (x, y) = self._pin
         bx, by, bw, bh = self._buttons()[name]
-        return int(round(x - (bx + across * bw) * self._scale)), int(round(y - (by + down * bh) * self._scale))
+        s = self._scale
+        left = int(round(x - (bx + across * bw) * s))
+        top = int(round(y - (by + down * bh) * s))
+        # The rounding of the button's rect and of the point inside it do not agree
+        # at 1.25x, 1.5x and so on: the point stays inside the pixels that `hit`
+        # counts as the button's, from ceil(start * scale) to ceil((start + size) *
+        # scale) - 1, so the next click still lands on it (review item 312).
+        cx = min(max(x - left, math.ceil(bx * s)), math.ceil((bx + bw) * s) - 1)
+        cy = min(max(y - top, math.ceil(by * s)), math.ceil((by + bh) * s) - 1)
+        return x - cx, y - cy
 
     def _marks(self):
         """What the buttons say of the zoom, or None when the overlay is not grabbed."""
