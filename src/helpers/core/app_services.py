@@ -229,6 +229,18 @@ class AppServices:
         else (TelemetryClient.trigger_action). It waits for the game too."""
         return self._service.trigger_action(name, hold_ms)
 
+    # -- the group's door ---------------------------------------------------------
+
+    def say(self, text) -> str:
+        """One line of chat to the group (helpers.realtime.chat), for the
+        window's SEND and the overlay's box: the bridge's answer — "" when
+        it takes the message — or that the group is switched off. The
+        bridge itself answers when no session is connected."""
+        part = self._parts.get("realtime") if self._running["realtime"] else None
+        if part is None:
+            return "the group is switched off"
+        return part.say(text)
+
     # -- the overlay's feeds ---------------------------------------------------------
 
     def _subscribe_overlay(self):
