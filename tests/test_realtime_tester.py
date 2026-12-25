@@ -100,7 +100,7 @@ heard = realtime_tester.parse_broadcast({"payload": {"username": "Nachito", "eve
 check("a broadcast from the app is read",
       heard == {"sender": "Nachito", "type": "player_state", "status": "FLYING", "location": "Nyx",
                 "shard": APP_SHARD, "hull": 0.9, "combat": None, "text": None}, heard)
-fight = {"mode": "SCM", "speed": 214, "boost": 0.31, "cm": [6, 2], "alarms": [["shld", "major"]], "hit": 0}
+fight = {"mode": "SCM", "speed": 214, "boost": 0.31, "cm": [6, 2], "alarms": [["shld", "major"]], "hit": 0, "lock": True}
 heard = realtime_tester.parse_broadcast({"payload": {"username": "Nachito", "event_data": {
     "type": "player_state", "status": "UNDER FIRE", "combat": fight}}})
 check("and so is how its ship is holding up", heard is not None and heard.get("combat") == fight, heard)
@@ -199,6 +199,18 @@ check("a landed ship does not move",
       and all(combat.get("speed") == 0 for status, combat in ships if status == "LANDED"))
 check("only a ship under fire, or with a missile coming, is hit",
       all(status in ("UNDER FIRE", "MISSILE") for status, combat in ships if combat.get("hit") is not None))
+# 2026-12-25: somebody has the fighter targeted before the first shot, and until the last.
+check("every ship says whether somebody has it targeted", bool(ships) and all(combat.get("lock") in (True, False) for _, combat in ships),
+      [combat for _, combat in ships if combat.get("lock") not in (True, False)][:2])
+before = [(then["status"], now["status"]) for states in sent.values() for then, now in zip(states, states[1:])
+          if (then.get("combat") or {}).get("lock") is True]
+check("the fighter is targeted while it still flies, and then come the shots", ("FLYING", "UNDER FIRE") in before, sorted(set(before)))
+check("... all the time that it is under fire or a missile comes",
+      all(combat.get("lock") is True for status, combat in ships if status in ("UNDER FIRE", "MISSILE")))
+check("... and neither in quantum nor landed; nobody has the hauler targeted",
+      not [status for status, combat in ships if combat.get("lock") and status not in ("FLYING", "UNDER FIRE", "MISSILE")]
+      and len({handle for handle, state in fights if state["combat"].get("lock")}) == 1)
+check("... but not always while it flies", {combat.get("lock") for status, combat in ships if status == "FLYING" and combat["mode"] == "SCM"} == {True, False})
 levels = {level for _, combat in ships for _, level in combat.get("alarms", [])}
 check("systems fail a little and fail badly, and there are ships with none failing",
       levels == {"minor", "major"} and any(combat.get("alarms") == [] for _, combat in ships), levels)
@@ -223,7 +235,7 @@ try:
     taken = [participant_from_envelope("TestPilot_1", bad) for bad in broken]
     check("the broken broadcasts bring a broken fight too, in a ship, and the app cleans it",
           bool(taken) and all(row["ship"] and row["combat"] == {"mode": "", "speed": 0, "boost": 0.0, "cm": (0, 0),
-                                                                "alarms": [], "hit": None} for row in taken), taken)
+                                                                "alarms": [], "hit": None, "lock": False} for row in taken), taken)
 except Exception as exc:  # reported, never a traceback
     check("the broken broadcasts bring a broken fight too, in a ship, and the app cleans it", False,
           f"{type(exc).__name__}: {exc}")

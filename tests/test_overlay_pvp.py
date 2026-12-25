@@ -82,8 +82,8 @@ def pilot(handle="Vexa", ship="GLADIUS", status="FLYING", faces=(0.9, 0.5, 0.2, 
             "combat": combat, **more}
 
 
-def fight(mode="SCM", speed=214, boost=0.31, cm=(6, 2), alarms=(("thr", "major"), ("wpn", "major")), hit=None):
-    return {"mode": mode, "speed": speed, "boost": boost, "cm": cm, "alarms": list(alarms), "hit": hit}
+def fight(mode="SCM", speed=214, boost=0.31, cm=(6, 2), alarms=(("thr", "major"), ("wpn", "major")), hit=None, lock=False):
+    return {"mode": mode, "speed": speed, "boost": boost, "cm": cm, "alarms": list(alarms), "hit": hit, "lock": lock}
 
 
 def on_foot(eva=False, air=True, crew=""):
@@ -300,6 +300,69 @@ def variety_checks():
 section("all kinds of ships", variety_checks)
 
 
+# 2026-12-25 (user): in the PVP mode the pilot somebody has targeted shows LOCK, in red.
+# It is on for the whole of a fight, so it is no alarm among the others, that tell of
+# damage: it goes where the status is, while the status says nothing worse.
+
+def lock_checks():
+    for name, draw, _tall, _width, compact in LAYOUTS:
+        def row(**more):
+            S = state(pilot(**more))
+            drawn = Drawn(draw, S)
+            texts, rects, arcs = drawn.row(0, S, compact)
+            return {t[3]: (round(t[0]), t[4]) for t in texts}, rects, arcs
+
+        for status in ("FLYING", "LANDED", "QUANTUM"):
+            calm, calm_rects, calm_arcs = row(status=status, combat=fight())
+            said, rects, arcs = row(status=status, combat=fight(lock=True))
+            check(f"{name}: {status} and targeted: LOCK, in red, in the place of the status", said.get("LOCK") == (calm[status][0], RED)
+                  and status not in said, said)
+            check(f"{name}: ... and the rest of the row as it was", (rects, arcs) == (calm_rects, calm_arcs)
+                  and {word: at for word, at in said.items() if word != "LOCK"} == {word: at for word, at in calm.items() if word != status}, (said, calm))
+        for status in ("UNDER FIRE", "MISSILE", "DISABLED", "DOWN"):
+            said, _rects, _arcs = row(status=status, combat=fight(lock=True))
+            check(f"{name}: {status} says more than that, and stays", status in said and "LOCK" not in said, said)
+        for what, combat in (("nobody has them targeted", fight()), ("a version that says nothing of it", {k: v for k, v in fight().items() if k != "lock"}),
+                             ("a version older than this mode", None)):
+            said, _rects, _arcs = row(combat=combat)
+            check(f"{name}: {what}: the status, as before", "FLYING" in said and "LOCK" not in said, said)
+        said, _rects, _arcs = row(status="A STATUS OF ANOTHER VERSION", combat=fight(lock=True))
+        check(f"{name}: a status this version does not know stays too", "LOCK" not in said, said)
+        for who, p in (("on foot", pilot("Orca", "", "ON FOOT", faces=(), combat={**on_foot(), "lock": True})),
+                       ("at the menu", pilot("Away", "", "MENU", faces=(), combat=fight(lock=True)))):
+            S = state(p)
+            check(f"{name}: {who} there is none", "LOCK" not in Drawn(draw, S).words, Drawn(draw, S).words)
+    said = Drawn(panel, state(pilot(combat=fight(lock=True)), view=None)).words
+    check("in PVE the rows are as they were", "LOCK" not in said and "FLYING" in said, said)
+
+
+section("who somebody has targeted", lock_checks)
+
+
+def own_light_checks():
+    def own(level, view, **others):
+        """The words and the filled chips of my own block, with the light at this level."""
+        frame = copy.deepcopy(FRAME)
+        frame["vehicle"]["state"]["annunciators"] = {"radr": level, **others}
+        drawn = Drawn(panel, state(view=view, frame=frame, t=40.0))
+        return drawn, [r for r in drawn.rects if r[3] == 13 and r[1] == 49]
+
+    for view in (None, "pvp"):
+        for level, color in (("ANNUNCIATOR_STATE_MAJOR_ON", RED), ("ANNUNCIATOR_STATE_MINOR_ON", AMBER)):
+            drawn, lights = own(level, view)
+            word = next((t for t in drawn.texts if t[3] == "LOCK"), None)
+            check(f"{view or 'pve'}: my own light says LOCK too, in its colour ({level[18:]})", word is not None and "RADR" not in drawn.words
+                  and [tuple(r[4][:3]) for r in lights] == [color], (drawn.words, lights))
+            check("... whole inside its chip", word is not None and lights and lights[0][0] <= word[0] and word[1] <= lights[0][0] + lights[0][2], (word, lights))
+        drawn, lights = own("ANNUNCIATOR_STATE_NOMINAL", view)
+        check(f"{view or 'pve'}: nobody has me targeted: no light", "LOCK" not in drawn.words and lights == [], (drawn.words, lights))
+        drawn, _lights = own("ANNUNCIATOR_STATE_MAJOR_ON", view, thr="ANNUNCIATOR_STATE_MAJOR_ON", misl="ANNUNCIATOR_STATE_MAJOR_ON")
+        check(f"{view or 'pve'}: the other lights keep their names", {"THR", "MISL", "LOCK"} <= set(drawn.words), drawn.words)
+
+
+section("my own light", own_light_checks)
+
+
 # 3. A person, and who says nothing ----------------------------------------------------------------------------
 
 def person_checks():
@@ -367,7 +430,7 @@ def changes_checks():
         changes.visible(one)
         return changes.visible(two)
 
-    others = {"mode": "NAV", "speed": 215, "boost": 0.5, "cm": (5, 2), "alarms": [("thr", "minor")], "hit": 2}
+    others = {"mode": "NAV", "speed": 215, "boost": 0.5, "cm": (5, 2), "alarms": [("thr", "minor")], "hit": 2, "lock": True}
     check("the same again draws nothing", not redraws(base, copy.deepcopy(base)))
     got = {key: redraws(base, {**base, key: value}) for key, value in others.items()}
     check("each thing it shows draws it again when it changes", all(got.values()), got)
@@ -379,6 +442,15 @@ def changes_checks():
                                                                              {**base, "alarms": [("thr", "major"), ("wpn", "major"), ("cool", "minor")]}))
     got = {key: redraws(base, {**base, key: value}, compact=True) for key, value in others.items()}
     check("the compact layout has neither speed nor boost: they do not draw it", got == {key: key not in ("speed", "boost") for key in others}, got)
+
+    def locked(before, after, status):
+        changes = Changes()
+        changes.visible(state(pilot(status=status, combat={**base, "lock": before})))
+        return changes.visible(state(pilot(status=status, combat={**base, "lock": after})))
+
+    got = {status: (locked(False, True, status), locked(True, False, status), locked(True, True, status)) for status in ("LANDED", "UNDER FIRE", "DISABLED")}
+    check("LOCK draws the row when it comes and when it goes, and not under a status that hides it", got == {
+        "LANDED": (True, True, False), "UNDER FIRE": (False, False, False), "DISABLED": (False, False, False)}, got)
 
     def hull(before, after, view="pvp"):
         changes = Changes()

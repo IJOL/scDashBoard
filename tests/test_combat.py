@@ -137,7 +137,7 @@ def sent_checks():
     got = combat_payload(S)
     check("a ship under fire: its mode, speed, boost, countermeasures, alarms and the side being hit", got == {
         "mode": "SCM", "speed": 214, "boost": 0.31, "cm": [6, 2], "alarms": [["wpn", "major"], ["cool", "major"], ["thr", "minor"]],
-        "hit": 1}, got)
+        "hit": 1, "lock": False}, got)
     check("it is in what each app broadcasts", player_state_payload(S, "Ana")["combat"] == got)
     check("... which is still a message of the JSON kind, and a short one", len(json.dumps(got)) < 200, len(json.dumps(got)))
     S = seen(ship(), ship(faces=(0.9, 0.4, 1.0, 0.7), ann=fire), *[ship(faces=(0.9, 0.4, 1.0, 0.7), ann=fire)] * 12)
@@ -149,7 +149,17 @@ def sent_checks():
     # the fight; THR went amber as the shield fell and never went out. With room for two,
     # the first would have hidden the second, the one that was damage.
     got = combat_payload(seen(ship(ann={"shld": MAJOR, "thr": MINOR, "radr": MAJOR})))["alarms"]
-    check("the radar's light goes out in every fight: it is not told, and hides nothing", got == [["shld", "major"], ["thr", "minor"]], got)
+    check("the radar's light is on in every fight: it is not among the alarms, and hides nothing", got == [["shld", "major"], ["thr", "minor"]], got)
+    # What it means (2026-12-25, the user): it goes red when somebody has you targeted. In
+    # that fight it was amber for half a second before; amber alone is nobody yet.
+    got = {level: combat_payload(seen(ship(ann={"radr": level}) if level else ship())).get("lock") for level in (
+        MAJOR, "ANNUNCIATOR_STATE_MAJOR_FLASHING", MINOR, "ANNUNCIATOR_STATE_MINOR_FLASHING", "ANNUNCIATOR_STATE_NOMINAL",
+        "ANNUNCIATOR_STATE_OFF", None)}
+    check("it is told apart: red, steady or flashing, is somebody who has the ship targeted; nothing else is",
+          got == {level: "MAJOR" in (level or "") for level in got}, got)
+    got = [combat_payload(seen(ship(ann={"radr": MAJOR}), ship())), combat_payload(seen(ship(), ship(ann={"radr": MAJOR})))]
+    check("... from the moment it is on and only while it is", [part["lock"] for part in got] == [False, True], got)
+    check("a person has none", "lock" not in combat_payload(seen(person(crew="PILOT"))))
 
     def told(*frames):
         """The side said to be hit after each frame, a tenth of a second apart."""
@@ -167,7 +177,7 @@ def sent_checks():
     check("a side of the ship one has left is not told of the new one", 2 in other and other[-1] is None, other)
     S = seen(ship(mode="NAV", speed=1012.0, boost=1.0, cm=()))
     check("in NAV, without countermeasures", combat_payload(S) == {"mode": "NAV", "speed": 1012, "boost": 1.0, "cm": [0, 0], "alarms": [],
-                                                                    "hit": None}, combat_payload(S))
+                                                                    "hit": None, "lock": False}, combat_payload(S))
     S = seen(ship(mode="NAV", speed=0.0, quantum="QUANTUM_TRAVEL_STATE_TRAVELING", ann={"thr": MAJOR}))
     check("in quantum the mode is QT, and its thrusters are no damage", (combat_payload(S)["mode"], combat_payload(S)["alarms"]) == ("QT", []),
           combat_payload(S))
@@ -191,20 +201,23 @@ def received(combat, cls="AEGS_Gladius", **more):
     return participant_from_envelope("Peer", {"type": "player_state", "cls": cls, "status": "FLYING", "combat": combat, **more})["combat"]
 
 
-GOOD = {"mode": "SCM", "speed": 214, "boost": 0.31, "cm": [6, 2], "alarms": [["wpn", "major"], ["thr", "minor"]], "hit": 1}
+GOOD = {"mode": "SCM", "speed": 214, "boost": 0.31, "cm": [6, 2], "alarms": [["wpn", "major"], ["thr", "minor"]], "hit": 1, "lock": True}
 
 
 def received_checks():
-    S = seen(ship(), ship(faces=(0.9, 0.4, 1.0, 0.7), ann={"hit": MAJOR, "wpn": MAJOR}))
+    S = seen(ship(), ship(faces=(0.9, 0.4, 1.0, 0.7), ann={"hit": MAJOR, "wpn": MAJOR, "radr": MAJOR}))
     arrived = participant_from_envelope("Ana", json.loads(json.dumps(player_state_payload(S, "Ana"))))
     check("what one app sends the others have", arrived["combat"] == {"mode": "SCM", "speed": 214, "boost": 0.31, "cm": (6, 2),
-          "alarms": [("wpn", "major")], "hit": 1}, arrived["combat"])
+          "alarms": [("wpn", "major")], "hit": 1, "lock": True}, arrived["combat"])
     arrived = participant_from_envelope("Ana", json.loads(json.dumps(player_state_payload(seen(person("SEATED", "GUNNER", air=False)), "Ana"))))
     check("... also of a person", arrived["combat"] == {"eva": False, "air": False, "crew": "Gunner"} and arrived["ship"] == "", arrived["combat"])
     for odd in (None, [], "SCM", 5, True):
         check(f"no combat part, or something else ({odd!r}): nothing is known", received(odd) is None, received(odd))
     got = received({**GOOD, "alarms": [["radr", "major"], ["thr", "minor"]]})["alarms"]
-    check("the radar's light is not listened to either", got == [("thr", "minor")], got)
+    check("the radar's light is not listened to among the alarms either", got == [("thr", "minor")], got)
+    before = {key: value for key, value in GOOD.items() if key != "lock"}
+    check("a version older than this says nothing of it: nobody has them targeted, that one knows", received(before) == {**received(GOOD), "lock": False},
+          received(before))
     old = participant_from_envelope("Old", {"type": "player_state", "cls": "AEGS_Gladius"})
     check("an older version sends none", old["combat"] is None)
 
@@ -235,6 +248,8 @@ def bounded_checks():
     check("a list that is none", [with_(alarms=value)["alarms"] for value in ("wpn", 7, None, {"wpn": "major"})] == [[]] * 4)
     got = [with_(hit=value)["hit"] for value in (7, -1, True, "rear", 1.0, None, 0, 3)]
     check("the side being hit is one of the four", got == [None, None, None, None, None, None, 0, 3], got)
+    got = [with_(lock=value)["lock"] for value in (True, False, 1, "true", None, [True], {"radr": "major"})]
+    check("somebody has them targeted only when it says so", got == [True] + [False] * 6, got)
     crew = received({"eva": "yes", "air": 0, "crew": " two\nlines \x00" + "x" * 90}, cls="")
     check("a person: one short line, and no alarm out of a value that is none", crew["eva"] is False and crew["air"] is True
           and crew["crew"].startswith("two lines") and len(crew["crew"]) <= 40 and "\n" not in crew["crew"], crew)
@@ -242,7 +257,7 @@ def bounded_checks():
         "Peer", {"type": "player_state", "cls": "Unknown", "combat": GOOD})["combat"] == {"eva": False, "air": True, "crew": ""})
     check("what a ship says is not asked of a person, nor the other way round",
           received(GOOD, cls="") == {"eva": False, "air": True, "crew": ""} and received({"eva": True}) == {
-              "mode": "", "speed": 0, "boost": 0.0, "cm": (0, 0), "alarms": [], "hit": None}, (received(GOOD, cls=""), received({"eva": True})))
+              "mode": "", "speed": 0, "boost": 0.0, "cm": (0, 0), "alarms": [], "hit": None, "lock": False}, (received(GOOD, cls=""), received({"eva": True})))
 
 
 section("whatever comes", bounded_checks)

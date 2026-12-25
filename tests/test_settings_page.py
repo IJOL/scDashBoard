@@ -260,7 +260,7 @@ def shown_error(row):
 TOLD = {"handle": "your name", "cls": "ship", "status": "status", "mission": "mission", "location": "location",
         "shard": "shard", "crime_stat": "tags", "armistice": "tags", "game_mode": "tags", "faces": "shields",
         "hull": "hull", "mode": "flight mode", "speed": "speed", "boost": "boost", "cm": "countermeasures",
-        "alarms": "alarms", "hit": "shields", "health": "health", "air": "air", "eva": "EVA", "crew": "seat"}
+        "alarms": "alarms", "lock": "alarms", "hit": "shields", "health": "health", "air": "air", "eva": "EVA", "crew": "seat"}
 ON_FOOT = "without a ship of your own"  # what comes after it goes only then
 
 
