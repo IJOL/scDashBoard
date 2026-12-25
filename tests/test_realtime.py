@@ -12,12 +12,19 @@ participant merge.
 import base64
 import json
 import sys
+import tempfile
 import time
 import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+
+from helpers.core import config_utils  # noqa: E402
+
+# Never the settings of whoever runs this: with a compact overlay in theirs, a check of its height failed.
+_OWN = tempfile.TemporaryDirectory(prefix="scdash-settings-")
+config_utils.CONFIG_PATH = Path(_OWN.name) / "config.json"
 
 from helpers.overlay.state import Tracker  # noqa: E402
 from helpers.realtime.payload import (  # noqa: E402

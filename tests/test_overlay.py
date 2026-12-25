@@ -15,11 +15,18 @@ proto3 defaults omitted.
 
 import ctypes
 import sys
+import tempfile
 import wx
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+
+from helpers.core import config_utils  # noqa: E402
+
+# Never the settings of whoever runs this: with a compact overlay in theirs, a check of its height failed.
+_OWN = tempfile.TemporaryDirectory(prefix="scdash-settings-")
+config_utils.CONFIG_PATH = Path(_OWN.name) / "config.json"
 
 from helpers.overlay.panel import (  # noqa: E402
     AMBER,
