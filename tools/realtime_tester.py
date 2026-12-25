@@ -4,8 +4,9 @@ Keeps the illusion of other pilots for the app without involving anyone
 else (user, 2026-12-19): any number of pilots join a channel of their own,
 each with presence, pings and a player_state every second whose status,
 shields, hull, mission, location, CrimeStat and armistice keep changing,
-on the app's shard or on others. What the app broadcasts is printed, so
-both directions of the realtime path are proven.
+and — for the overlay's PVP mode — a combat part saying how the ship and its
+pilot are holding up, on the app's shard or on others. What the app broadcasts
+is printed, combat and all, so both directions of the realtime path are proven.
 
 Start the app on the same channel:
     .venv\Scripts\python.exe src\gui.py --realtime-channel scdashboard-test
@@ -16,6 +17,11 @@ usage:
     python tools\realtime_tester.py                         2 pilots, mixed shards
     python tools\realtime_tester.py --pilots 5 --shards different
     python tools\realtime_tester.py --malformed             also send broken broadcasts
+
+With --pilots 5 the five profiles each show one case the overlay's PVP mode
+draws: a ship under fire, a ship in NAV on the move, somebody on foot without
+air, a gunner seated in somebody else's turret, and an app older than the PVP
+mode that says nothing of combat.
 
 URL, key, event and rates come from the app's own configuration and the
 group's shared settings, so the pilots talk exactly like the app; the
@@ -51,10 +57,22 @@ FIGHTER_STATUSES = ("FLYING", "QUANTUM", "FLYING", "UNDER FIRE", "MISSILE", "FLY
 
 
 def _fighter(u: float) -> dict:
+    """A fighter in a fight: it moves, jumps to quantum and lands, and while it
+    is under fire or a missile is coming one side is hit — a different one in
+    each fight — with a major and a minor alarm; its boost and its countermeasures
+    run low as it flies and come back full."""
     step = int(u // STEP_S)
     wave = 0.5 + 0.5 * math.sin(u / 3.0)
     status = FIGHTER_STATUSES[step % len(FIGHTER_STATUSES)]
     hit = status in ("UNDER FIRE", "MISSILE")
+    quantum = status == "QUANTUM"
+    speed = 0 if (quantum or status == "LANDED") else int(150 + 100 * wave)
+    if hit:
+        alarms = [["shld", "major"], ["thr", "minor"]]
+        side = (step // len(FIGHTER_STATUSES)) % 4  # another side in each fight
+    else:
+        alarms = []
+        side = None
     return {
         "cls": "AEGS_Gladius",
         "faces": [round(wave * (0.3 if hit else 1.0), 4), round(1.0 - wave / 2, 4), 1.0, round(0.4 + wave / 2, 4)],
@@ -65,11 +83,19 @@ def _fighter(u: float) -> dict:
         "location": "Stanton › Hurston",
         "crime_stat": 0,
         "armistice": False,
+        "combat": {"mode": "QT" if quantum else "SCM", "speed": speed,
+                   "boost": round(0.5 + 0.5 * math.sin(u / 5.0), 2),
+                   "cm": [int(20 * (0.5 + 0.5 * math.sin(u / 8.0))),
+                          int(12 * (0.5 + 0.5 * math.sin(u / 6.0)))],
+                   "alarms": alarms, "hit": side},
     }
 
 
 def _on_foot(u: float) -> dict:
+    """Somebody on foot: it breathes for a while, then the air is gone, then it
+    floats outside with no air, and back."""
     step = int(u // STEP_S)
+    phase = int((u % 30) // 10)  # breathe, run out of air, float outside
     return {
         "cls": "",
         "faces": [],
@@ -80,26 +106,54 @@ def _on_foot(u: float) -> dict:
         "location": "Pyro › Ruin Station",
         "crime_stat": 1 + step % 5,
         "armistice": True,
+        "combat": {"eva": phase == 2, "air": phase == 0, "crew": ""},
     }
 
 
 def _hauler(u: float) -> dict:
+    """A cargo hauler: NAV at speed when it flies, quantum when it jumps, still
+    when it lands, and an occasional minor alarm in its quantum drive."""
     step = int(u // STEP_S)
+    status = ("LANDED", "QUANTUM", "FLYING")[step % 3]
+    quantum = status == "QUANTUM"
+    speed = 0 if (quantum or status == "LANDED") else int(800 + 300 * (0.5 + 0.5 * math.sin(u / 7.0)))
     return {
         "cls": "RSI_Constellation_Taurus",
         "faces": [round(0.6 + 0.4 * math.sin(u / 4.0), 4)],  # one bubble face
         "hull": 0.92,
         "health": 100.0,
-        "status": ("LANDED", "QUANTUM", "FLYING")[step % 3],
+        "status": status,
         "mission": ["A very long cargo contract title that will not fit its column",
                     "Deliver the cargo to People's Service Station Alpha"],
         "location": "Nyx › People's Service Station Alpha",
         "crime_stat": 0,
         "armistice": step % 3 == 0,
+        "combat": {"mode": "QT" if quantum else "NAV", "speed": speed,
+                   "boost": round(0.5 + 0.5 * math.sin(u / 9.0), 2), "cm": [0, 0],
+                   "alarms": [["qdrv", "minor"]] if step % 4 == 0 else [], "hit": None},
+    }
+
+
+def _gunner(u: float) -> dict:
+    """A gunner in somebody else's turret: seated, no ship of their own, crew
+    Gunner, breathing."""
+    return {
+        "cls": "",
+        "faces": [],
+        "hull": 0.0,
+        "health": round(80 + 20 * (0.5 + 0.5 * math.sin(u / 6.0)), 2),
+        "status": "SEATED",
+        "mission": None,
+        "location": "Stanton › Hurston",
+        "crime_stat": 0,
+        "armistice": False,
+        "combat": {"eva": False, "air": True, "crew": "Gunner"},
     }
 
 
 def _escort(u: float) -> dict:
+    """An escort from an app older than the PVP mode: it knows nothing of combat
+    and sends none, so the overlay sees a pilot like any other."""
     step = int(u // STEP_S)
     status = ("FLYING", "UNDER FIRE", "FLYING", "QUANTUM")[step % 4]
     level = round(0.35 if status == "UNDER FIRE" else 0.85, 4)
@@ -116,7 +170,7 @@ def _escort(u: float) -> dict:
     }
 
 
-PROFILES = (_fighter, _on_foot, _hauler, _escort)
+PROFILES = (_fighter, _on_foot, _hauler, _gunner, _escort)
 
 
 def pilot_shard(index: int, shard_mode: str, app_shard: str) -> str:
@@ -147,7 +201,10 @@ def malformed_payloads(handle: str) -> list:
     return [
         {"username": handle, "event_data": ["not", "an", "object"]},
         {"username": ["not", "text"], "event_data": {"type": "ping"}},
-        {"username": handle, "event_data": {"type": "player_state", "hull": "x", "faces": "abc", "health": [1]}},
+        {"username": handle, "event_data": {"type": "player_state", "cls": "AEGS_Gladius",
+                                            "hull": "x", "faces": "abc", "health": [1],
+                                            "combat": {"mode": ["SCM"], "speed": "fast", "boost": None,
+                                                       "cm": 5, "alarms": {"wpn": "major"}, "hit": 99}}},
     ]
 
 
@@ -179,7 +236,7 @@ def parse_broadcast(payload):
         return None
     return {"sender": sender, "type": event_data.get("type"), "status": event_data.get("status"),
             "location": event_data.get("location"), "shard": event_data.get("shard"),
-            "hull": event_data.get("hull")}
+            "hull": event_data.get("hull"), "combat": event_data.get("combat")}
 
 
 def load_settings() -> dict:
@@ -253,8 +310,10 @@ async def run(args, settings, stats):
             now = time.monotonic()
             if now - last_printed.get(sender, -1e9) >= args.print_every:
                 last_printed[sender] = now
+                combat = f" combat={json.dumps(heard['combat'])}" if heard.get("combat") is not None else ""
                 print(f"<- {sender}: {heard['type']} status={heard['status']} "
-                      f"location={heard['location']!r} shard={heard['shard']} hull={heard['hull']}", flush=True)
+                      f"location={heard['location']!r} shard={heard['shard']} hull={heard['hull']}{combat}",
+                      flush=True)
         except Exception as exc:
             print(f"warning: could not read a broadcast: {exc!r}", flush=True)
 
