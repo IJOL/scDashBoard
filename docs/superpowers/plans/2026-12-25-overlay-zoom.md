@@ -12,7 +12,7 @@ The overlay reads the zoom as it draws, as it does with its mode.
 
 **Tech Stack:** Python 3.12, GDI+ through the overlay's canvas, Win32 through ctypes, wxPython 4.4; plain-script tests.
 
-**Spec:** `docs/superpowers/specs/2026-12-25-overlay-zoom-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-25-overlay-zoom-design.md`, approved by the user on 2026-12-25
 
 ## Global Constraints
 

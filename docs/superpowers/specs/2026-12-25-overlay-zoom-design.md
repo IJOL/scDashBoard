@@ -4,7 +4,7 @@
 1.5×, 2×, 3× and so on. At 1× it is 840 px wide with 12 px letters: a third of a 2560 px
 screen, and small to read in the middle of a fight.
 
-**Waiting for the user's approval.** Nothing is built.
+**Approved by the user on 2026-12-25**, with one zoom for both layouts.
 
 ## What it looks like
 
@@ -78,7 +78,7 @@ to be looked at with the user.
   see it too. **Dragging a corner** gives any size but the exact ones asked for. Either can
   come later.
 
-## My calls, to correct if they are wrong
+## My calls, approved with the rest
 
 - The steps, and nothing smaller than 1×.
 - One zoom for both layouts.
