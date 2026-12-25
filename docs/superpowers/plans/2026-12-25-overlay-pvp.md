@@ -12,8 +12,8 @@ it draws (as it does with the install's name); `panel.py` asks it, and a new
 
 **Tech Stack:** Python 3.12, GDI+ through the overlay's canvas, wxPython 4.4; plain-script tests.
 
-**Spec:** `docs/superpowers/specs/2026-12-25-overlay-pvp-design.md` — NOT approved yet:
-do not start before the user has approved it and confirmed that more telemetry travels.
+**Spec:** `docs/superpowers/specs/2026-12-25-overlay-pvp-design.md`, approved by the user
+on 2026-12-25 with one line for each pilot, and with more telemetry going to the group.
 
 ## Global Constraints
 

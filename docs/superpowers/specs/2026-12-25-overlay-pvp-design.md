@@ -6,7 +6,8 @@ de las naves o los personajes del grupo". In a fight the mission is noise, and w
 matters is who needs help: whose shield is gone on which side, who is out of
 countermeasures, whose thrusters are hit, who is outside without air.
 
-**Waiting for the user's approval.** Nothing is built.
+**Approved by the user on 2026-12-25**, with one line for each pilot, and knowing that
+each app sends its group more of the player's telemetry than before.
 
 ## What it looks like
 
@@ -58,9 +59,9 @@ seat stay on the player's PC. So:
   older version ignores what it does not know;
 - numbers and names from others are checked and cut as the rest of what they send.
 
-**For the user to confirm:** this shares more of each player's telemetry. The SDK's
-terms (§5) ask to keep telemetry on the player's device; on 2026-12-19 the user read
-that and chose to keep the group as it is. This piece adds to what is shared.
+This shares more of each player's telemetry. The SDK's terms (§5) ask to keep telemetry
+on the player's device; on 2026-12-19 the user read that and chose to keep the group as
+it is, and on 2026-12-25 confirmed that this piece adds to what is shared.
 
 ## Calls I made
 
