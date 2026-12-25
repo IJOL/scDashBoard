@@ -832,6 +832,15 @@ for _raising in (None, "realtime", "gamelog", "overlay"):
 def close_more_checks():
     env = Env(ALL_ON)
     s = env.services
+    order, real_stop = [], s.stop
+    s.stop = lambda part, **how: (order.append(part), real_stop(part, **how))[1]
+    attempt(s.start_configured)
+    attempt(s.close)
+    check("the overlay goes first: the line on it may have the keyboard, and the group takes a while to say goodbye",
+          order[:1] == ["overlay"] and sorted(order) == sorted(PARTS), order)
+
+    env = Env(ALL_ON)
+    s = env.services
     env.service.stop_error = RuntimeError("telemetry stuck")
     attempt(s.start_configured)
     _, exc = attempt(s.close)

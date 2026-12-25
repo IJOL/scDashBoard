@@ -80,7 +80,7 @@ import wx
 from ..core.channels import FRAME_CHANNEL, PLAYBACK_CHANNEL, STATUS_CHANNEL
 from ..core.config_utils import ConfigManager
 from ..core.game_env import GameEnvironment
-from ..realtime.groups import current_group
+from ..realtime.groups import DEFAULT_GROUP_NAME, current_group
 from ..services.capture import REPLAY_KEY
 from .canvas import GdipCanvas
 from .grab import CHAT_KEYS, Win32Input, drag_position, hit, is_drag, wants_grab
@@ -340,8 +340,8 @@ class Overlay:
         monitor = self._monitor()
         if self._dragging:
             at = None
-        elif self._pin is not None:
-            at = self._under_the_mouse()
+        elif self._pin is not None and self._pin[0] in self._buttons():
+            at = self._under_the_mouse()  # the telemetry's panel has no CHAT
         elif self._stay:
             at = None  # held and not dropped yet: it stays where it is, whatever its panel
         else:
@@ -482,7 +482,11 @@ class Overlay:
         # A replay is held while its capture plays or is paused: a pause, or a
         # gap in the capture, is not the game going quiet.
         replaying = self._playback is not None and self._state is not None and self._state.replay
-        if self._state is None or (now - self._last_frame_at > STALE_AFTER_S and not replaying):
+        # Nor does it leave a line that is being written: closed there, the rest of the
+        # sentence would go to the game, each letter a key.
+        box = self._box
+        held = replaying or (box is not None and box.writing)
+        if self._state is None or (now - self._last_frame_at > STALE_AFTER_S and not held):
             # No live data: show the telemetry status, never the last frame
             # as if it were live and never an empty window.
             self._draw_status()
@@ -502,7 +506,6 @@ class Overlay:
         state.chat = (self._replay_tracker if state.replay else self._tracker).chat()
         state.install = self._install_name(now)  # LIVE in `LIVE · MENU`
         state.view = self._view()
-        box = self._box
         opens, self._asked = self._asked and not box.writing and not self._dragging, False
         state.writing = opens or (box is not None and box.writing)
         state.chat_note = box.note if box is not None else ""
@@ -529,7 +532,8 @@ class Overlay:
         self._present(rows, settled_height(state, self._compact), width)
         if opens:  # its frame is drawn: the words go over it
             group = current_group(self._config)
-            box.open(self._words_rect(), self._scale, group.id if group is not None else "")
+            whose = (group.id, group.name) if group is not None else ("", DEFAULT_GROUP_NAME)
+            box.open(self._words_rect(), self._scale, *whose)
         elif state.writing:
             box.place(self._words_rect(), self._scale)
 
@@ -555,7 +559,7 @@ class Overlay:
 
     def _draw_status(self):
         """Draw the telemetry status panel, only when what it shows changed. There is
-        no game to write from: a line that was open closes."""
+        no game to write from: a line that was open (a capture has stopped) closes."""
         self._asked = False
         if self._box is not None:
             self._box.close()

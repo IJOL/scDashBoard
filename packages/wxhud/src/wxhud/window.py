@@ -292,4 +292,9 @@ class SurfaceWindow(wx.Window):
     def _on_char(self, event):
         code = event.GetUnicodeKey()
         if code >= 32:
-            self.surface.dispatch_key(KeyEvent("char", _mods(event), chr(code)))
+            mods = _mods(event)
+            if {"ctrl", "alt"} <= mods:
+                # AltGr made it, and it is no shortcut. wx takes both off only from the
+                # characters that have a byte in the C locale: the euro sign has none
+                mods -= {"ctrl", "alt"}
+            self.surface.dispatch_key(KeyEvent("char", mods, chr(code)))

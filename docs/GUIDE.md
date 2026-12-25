@@ -95,8 +95,8 @@ older version still sends it. Nothing turns red or blinks there;
 `PILOT DOWN` and the red edge are for a death in game.
 
 At 1×, with Windows at 100 %, the panel is 840 px wide and up to 307 px tall
-(eight participants, the first ones of a larger group, and an event line), and
-up to 61 px more while messages show. Own data comes from telemetry,
+(eight participants, the first ones of a larger group, and an event line), up to
+61 px more while messages show and 30 more while you write. Own data comes from telemetry,
 participants from the realtime layer, events from the Game.log analyzer. The
 overlay ran against the live game on 2026-12-19; the location, shard and combat
 tags are checked against the PTU capture so far.
@@ -143,7 +143,7 @@ fit the screen where the overlay is shows as the largest one that does, and
 comes back on a larger screen: at Windows' 100 %, a 2560 × 1440 screen takes the
 full layout up to 3× and the compact one up to 4×; a 1920 × 1080 one, up to 2×
 and 3×. It costs more as it grows: redrawing ten times a second, the most it
-does, the full layout took about 2 % of one core at 1×, 4 to 5 % at 2× and 7 to
+does on its own, the full layout took about 2 % of one core at 1×, 4 to 5 % at 2× and 7 to
 9 % at 3× on the PC where it was measured, and the compact one about half.
 
 The overlay is held by one of its corners, the one nearest to a corner of the
@@ -285,15 +285,17 @@ on the shared channel and GROUPS says groups are not installed yet.
 
 **From the game**, Ctrl+Alt+Home opens a line on the overlay, under the
 messages; so does `CHAT` among the buttons of the overlay held with Ctrl+Alt.
+It says for whom it is (`Write to Everyone`) until you write something.
 **While it is open the game does not get your keys**: your ship goes on as it
 was. Enter sends it and gives the keyboard back to the game, Esc forgets it and
-does the same. If something else takes the keyboard (Alt+Tab, a click on the
+does the same; the game gets it when you let that key go. If something else takes the keyboard (Alt+Tab, a click on the
 game) the line closes, and keeps what you wrote for the next time in the same
 group. When the group does not take it, the line stays and says why. SETTINGS ›
 OVERLAY › Chat key (`overlay.chat_key`) has HOME, END, INSERT, PAGEUP, PAGEDOWN
 and OFF: the game does nothing with any of them with Ctrl+Alt. It works where
-the overlay does, with the game in borderless or windowed mode, and only while
-the game's telemetry comes in.
+the overlay does, with the game in borderless or windowed mode, and opens only
+while the game's telemetry comes in. If that stops while you write, the line
+stays: closed there, the rest of the sentence would go to the game.
 
 Whoever is in a group can write to it, in Everyone too. GROUPS › CHAT has the
 conversation since the app started, up to the last 200 messages, each with its

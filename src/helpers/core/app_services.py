@@ -205,13 +205,14 @@ class AppServices:
 
     def close(self):
         """The app is closing: stop every running part exactly once — even
-        when one stop raises — and leave no subscription behind. The group
-        part leaves its group (the last one out deletes it). A second close
-        does nothing, and nothing raises."""
+        when one stop raises — and leave no subscription behind. The overlay
+        goes first: the line to write in may have the keyboard, and the group
+        part takes a while to leave its group (the last one out deletes it).
+        A second close does nothing, and nothing raises."""
         if self._closed:
             return
         self._closed = True
-        for part in PARTS:
+        for part in START_ORDER:
             try:
                 self.stop(part, leave_group=(part == "realtime"))
             except Exception:  # a part that will not stop must not keep the others running

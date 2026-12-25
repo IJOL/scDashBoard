@@ -107,6 +107,17 @@ Seen in the final review:
 - **Two accents at most on a letter**, in the messages and in all that comes from others: a pile
   of them was drawn over the whole overlay.
 
+Seen in the final review of the line to write from the game:
+
+- **It says for whom it is.** A private group may be deleted while you fly, and nothing on the
+  overlay said that you were in Everyone.
+- **The game going quiet does not close it.** The keyboard went back to the game in the middle of
+  a sentence, and its other letters were keys there. It closes with Enter, Esc, or when something
+  else takes the keyboard; the telemetry's state shows then.
+- **The game never sees the key that closes it**, held for as long as three seconds: not even
+  Alt+F4, which would close the game.
+- **€ can be written**, here and in every field of the app: AltGr made it look like a shortcut.
+
 ## Done when
 
 Tests cover what is sent, what is accepted, how long it shows, and that the keyboard

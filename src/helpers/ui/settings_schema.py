@@ -91,7 +91,8 @@ SCHEMA = {
         "Chat key", "With Ctrl+Alt it opens a line to write to your group. The game does not get your keys until Enter or Esc.",
         kind="choice", choices=("home", "end", "insert", "pageup", "pagedown", "off")),
     "overlay.refresh_hz": Field(
-        "Refresh rate (Hz)", "How many times a second the overlay redraws at most.", kind="int",
+        "Refresh rate (Hz)", "How many times a second the overlay redraws at most, unless you move it or write on it. "
+                             "Below 5 a quick chat key may be missed.", kind="int",
         minimum=1, maximum=30, advanced=True),
 
     # TELEMETRY AND GAME.LOG

@@ -75,7 +75,7 @@ except ImportError as exc:
     check("the overlay has a box to write in", False, f"{type(exc).__name__}: {exc}")
     finish()
 
-ENTER, ESC, HOME = 0x0D, 0x1B, 0x24
+ENTER, ESC, HOME, ALT, F4 = 0x0D, 0x1B, 0x24, 0x12, 0x73
 
 
 class Desk:
@@ -186,15 +186,109 @@ def writing():
     box, desk, said = made()
     box.open(RECT, 1, "")
     type_text(window().surface, "hello")
+    for name, vk in (("enter", ENTER), ("escape", ESC)):
+        said.clear()
+        if not box.writing:
+            box.open(RECT, 1, "")
+            type_text(window().surface, "hello")
+        desk.down = {vk}
+        key(window().surface, name)
+        waits = []
+        for _ in range(28):  # held down, it repeats itself
+            Clock.now += 0.1
+            key(window().surface, name)
+            box.tick()
+            waits.append(box.writing)
+        Clock.now += 0.3
+        box.tick()
+        check(f"{name}: held for almost three seconds it is still not the game's; after that it does not keep the line open", all(waits) and not box.writing
+              and desk.front == "the game" and said == ([("hello", "")] if vk == ENTER else []), (waits.count(True), box.writing, said))
+
+    box, desk, said = made()
+    box.open(RECT, 1, "g1")
+    type_text(window().surface, "half")
+    window().asked_to_close, waits = True, []
+    for desk.down in ({ALT, F4}, {ALT}, {F4}):
+        box.tick()
+        waits.append(box.writing and desk.front == window().hwnd)
+    check("Alt+F4 closes it when both keys are let go: held, they would close the game", waits == [True] * 3, waits)
+    desk.down = set()
+    box.tick()
+    check("... and gives the keyboard back", not box.writing and desk.front == "the game" and said == [], (box.writing, desk.front, said))
+    box.open(RECT, 1, "g1")
+    check("... with the words there for the next time", window().field.text == "half", window().field.text)
+    window().asked_to_close = True
+    box.tick()
+    check("closed with the mouse, from the list of windows, it closes at once", not box.writing)
+    box.open(RECT, 1, "g1")
+    window().asked_to_close, desk.down, waits = True, {ALT, F4}, []
+    for _ in range(4):
+        box.tick()
+        waits.append(box.writing)
+        Clock.now += 1.1
+    check("... and keys that seem to be down for ever do not keep it open", waits == [True, True, True, False], waits)
+
+    box, desk, said = made()
+    box.open(RECT, 1, "g1")
+    type_text(window().surface, "first")
     desk.down = {ENTER}
     key(window().surface, "enter")
-    Clock.now += 0.4
-    key(window().surface, "enter")  # held down, it repeats itself
     box.tick()
-    waits = box.writing
-    Clock.now += 0.2
+    type_text(window().surface, "typed too soon")
+    desk.down = set()
     box.tick()
-    check("a key that is held for long does not keep it open, and says it once", waits and not box.writing and len(said) == 1, (waits, box.writing, said))
+    box.open(RECT, 1, "g1")
+    check("what is typed between Enter and its letting go is for nobody", said == [("first", "g1")] and window().field.text == "", (said, window().field.text))
+    box.tick()
+    type_text(window().surface, "second")
+    desk.front = "a browser"
+    box.tick()
+    desk.front = "the game"
+    box.open(RECT, 1, "g1")
+    check("... and the next line keeps its own words", window().field.text == "second", window().field.text)
+
+    box, desk, said = made()
+    box.open(RECT, 1, "")
+    gone = window()
+    type_text(gone.surface, "nobody hears this")
+    box.close()
+    for name in ("enter", "escape"):
+        key(gone.surface, name)  # its window may still be there for an instant
+    check("closed, its keys do nothing", said == [] and not box.writing, said)
+
+
+def for_whom():
+    box, desk, said = made()
+    box.open(RECT, 1, "g1", "Night Ops")
+    check("it says for whom it is", window().field.placeholder == "Write to Night Ops" and window().field.placeholder_stays, window().field.placeholder)
+    game, config, mouse, desk, said = ready()
+    config["realtime.group"] = {"id": "g7", "name": "Night Ops", "private": True, "password": "x"}
+    chord(game, mouse)
+    check("... from the game too: the group there is", window().field.placeholder == "Write to Night Ops", window().field.placeholder)
+    key(window().surface, "escape")
+    game._on_tick()
+    config["realtime.group"] = None  # deleted while one flies: the app goes to Everyone by itself
+    chord(game, mouse)
+    check("... and Everyone when there is no other: nobody writes to all without knowing", window().field.placeholder == "Write to Everyone", window().field.placeholder)
+
+
+def the_same_key_again():
+    box, desk, said = made()
+    box.open(RECT, 1, "g1")
+    box.tick()
+    type_text(window().surface, "half a sen")
+    desk.front = "a browser"
+    box.tick()
+    desk.front = "the game"
+    box.open(RECT, 1, "g1")
+    for name in ("home", "end", "insert", "pageup", "pagedown", "left", "delete", "backspace"):
+        key(window().surface, name, "ctrl", "alt")
+        key(window().surface, name, "ctrl", "alt", "shift")
+    type_text(window().surface, "tence")
+    check("the keys that open it, pressed again, do nothing to the words", window().field.text == "half a sentence", window().field.text)
+    key(window().surface, "home")
+    type_text(window().surface, "x")
+    check("... and Home alone is still Home", window().field.text == "xhalf a sentence", window().field.text)
 
 
 def refused():
@@ -239,6 +333,36 @@ def taken_away():
     desk.front = "the game"
     box.open(RECT, 1, "g2")
     check("... but not for another group", window().field.text == "", window().field.text)
+
+
+def nobody_has_it():
+    """Windows may say that no window has the keyboard: with the session locked, at a
+    prompt for the administrator's password, or while a window is losing it."""
+    box, desk, said = made()
+    box.open(RECT, 1, "g1")
+    box.tick()
+    type_text(window().surface, "half")
+    desk.front, desk.asked = None, []
+    Clock.now += 60
+    box.tick()
+    check("nobody has the keyboard: the line waits to see who does", box.writing and desk.asked == [], (box.writing, desk.asked))
+    desk.front = window().hwnd
+    box.tick()
+    check("... it comes back: one goes on writing", box.writing and window().field.text == "half", window().field.text)
+    desk.front = None
+    key(window().surface, "escape")
+    box.tick()
+    check("closed while nobody has it, it is for the game", not box.writing and desk.front == "the game", desk.front)
+    box, desk, said = made()
+    desk.arrives = False
+    box.open(RECT, 1, "")
+    desk.front, desk.arrives = None, True  # the game has lost it, and it has not come here
+    Clock.now += 0.1
+    box.tick()
+    waits = box.writing
+    Clock.now += 0.3
+    box.tick()
+    check("it did not come and the game has lost it: the game gets it back", waits and not box.writing and desk.front == "the game", (waits, box.writing, desk.front))
 
 
 class Heard(logging.Handler):
@@ -416,12 +540,24 @@ def with_the_panel():
     type_text(window().surface, "half")
     game._last_frame_at -= 10
     game._on_tick()
-    check("the game goes quiet: the box closes and the game has the keyboard", not game._box.writing and desk.front == "the game", desk.front)
+    check("the game goes quiet: the line stays, or the rest of the sentence would go to the game", game._box.writing and desk.front == window().hwnd
+          and window().rect == words_on_screen(game), (game._box.writing, desk.front))
+    type_text(window().surface, " way")
     game._on_frame(fresh())
     game._on_tick()
-    check("... and it does not open by itself when it comes back", not game._box.writing and not game._state.writing)
+    check("... and goes on when it comes back", game._box.writing and window().field.text == "half way" and game._drawn[0] == "live", (window().field.text, game._drawn[0]))
+    game._last_frame_at -= 10
+    key(window().surface, "enter")
+    game._on_tick()
+    game._on_tick()
+    check("... said, the overlay tells how the telemetry is", not game._box.writing and said[-1] == ("half way", "") and desk.front == "the game" and game._drawn[0] == "status",
+          (said, desk.front, game._drawn[0]))
     chord(game, mouse)
-    check("... but the words are there", window().field.text == "half", window().field.text)
+    check("... and with no data it does not open", not game._box.writing)
+    game._on_frame(fresh())
+    game._on_tick()
+    check("... nor by itself when the data comes back", not game._box.writing and not game._state.writing)
+    chord(game, mouse)
     mouse.held, mouse.at = True, (game._window.x + 60, game._window.y + 60)
     game._on_tick()
     mouse.pressed = True
@@ -469,8 +605,14 @@ def the_button():
             game._on_tick()
             check(f"a click on CHAT opens the box and drags nothing ({width} px, {'the poll alone' if poll else 'with the message'})", game._box.writing and not game._dragging and config.saved == [],
                   (game._box.writing, config.saved))
-            mouse.held = False
+            place = game._window.rect()[:2]
+            key(window().surface, "escape")
             game._on_tick()
+            game._last_frame_at -= 10
+            game._on_tick()  # the telemetry's panel has no CHAT to keep under the mouse
+            check("... closed and with no data, with Ctrl+Alt still down, the overlay stays where it is", game._drawn[0] == "status" and game._window.rect()[:2] == place, (game._drawn[0], place, game._window.rect()))
+            game._on_frame(fresh())
+            chord(game, mouse)
             check("... and let go it is where the overlay goes", game._box.writing and window().rect == words_on_screen(game), (window().rect, words_on_screen(game)))
 
 
@@ -557,8 +699,91 @@ def real():
         check("it moves and grows with the overlay", tuple(box.frame.GetRect()) == (-21000, -20000, 1000, 36) and box.inner.scale == 2 and [round(value) for value in field.rect] == [0, 0, 500, 18],
               (tuple(box.frame.GetRect()), field.rect))
         check("it has a window of Windows to give the keyboard to", isinstance(box.hwnd, int) and box.hwnd != 0, box.hwnd)
+        for rect in ((-1, -1, 600, 27), (-20000, -1, 600, 27)):
+            box.place(rect, 1.5)
+            check(f"it goes to {rect[:2]} too: for wx -1 is wherever", tuple(box.frame.GetRect()) == rect, tuple(box.frame.GetRect()))
+        done = []
+        frame, hide, destroy = box.frame, box.frame.Hide, box.frame.Destroy
+        frame.Hide, frame.Destroy = (lambda: done.append("hidden") or hide()), (lambda: done.append("destroyed") or destroy())
     finally:
         box.close()
+    check("closed, it is out of sight at once: wx may take a while to destroy it", done == ["hidden", "destroyed"], done)
+
+
+class User32:
+    """What Windows answers when it is asked for the keyboard, and what it was asked.
+    `plain` and `joined`: whether it gives it as it is, and joined to the input of the
+    window in front; `joins`: whether that can be done; `thread`: whose that window is."""
+
+    def __init__(self, front="the game", thread=424242, plain=False, joined=True, joins=True, raises=False):
+        self.front, self.thread, self.plain, self.joined, self.joins, self.raises = front, thread, plain, joined, joins, raises
+        self.together, self.joinings, self.keys = 0, 0, {}
+
+    def GetForegroundWindow(self):  # noqa: N802 - Windows' names
+        return self.front
+
+    def GetWindowThreadProcessId(self, hwnd, _process):  # noqa: N802
+        return self.thread if hwnd else 0
+
+    def SetForegroundWindow(self, hwnd):  # noqa: N802
+        if not (self.joined if self.together else self.plain):
+            return 0
+        self.front = hwnd
+        return 1
+
+    def AttachThreadInput(self, ours, theirs, on):  # noqa: N802
+        if (ours, theirs) != (OURS, self.thread) or on and not self.joins:
+            return 0
+        self.together += 1 if on else -1
+        self.joinings += bool(on)
+        return 1
+
+    def BringWindowToTop(self, _hwnd):  # noqa: N802
+        if self.raises:
+            raise OSError("made up")
+        return 1
+
+    def GetAsyncKeyState(self, vk):  # noqa: N802
+        return self.keys.get(vk, 0)
+
+
+OURS = module.ctypes.windll.kernel32.GetCurrentThreadId()
+
+
+def windows():
+    """The code that asks Windows, on a made-up one."""
+    def desktop(**how):
+        made = module.Desktop()
+        made._user32 = User32(**how)
+        return made, made._user32
+
+    desk, windows = desktop(plain=True)
+    check("Windows gives the keyboard at once: nothing is joined", desk.give(777) is True and windows.front == 777 and windows.joinings == 0, (windows.front, windows.joinings))
+    desk, windows = desktop()
+    check("with the game in front it is joined to it for an instant, and gets it", desk.give(777) is True and windows.front == 777 and (windows.joinings, windows.together) == (1, 0),
+          (windows.front, windows.joinings, windows.together))
+    for what, how in {"it says no all the same": {"joined": False}, "it cannot be joined": {"joins": False}, "nobody is in front": {"front": None},
+                      "we are in front already": {"thread": OURS}}.items():
+        desk, windows = desktop(**how)
+        front = windows.front
+        check(f"{what}: the answer is no, and nothing stays joined", desk.give(777) is False and windows.front == front and windows.together == 0, (windows.front, windows.together))
+    desk, windows = desktop(raises=True)
+    try:
+        desk.give(777)
+    except OSError:
+        pass
+    check("something fails while they are joined: they do not stay so", (windows.joinings, windows.together) == (1, 0), (windows.joinings, windows.together))
+    desk, windows = desktop(plain=True)
+    check("there is no window to give it to", desk.give(None) is False and desk.give(0) is False and windows.front == "the game", windows.front)
+    windows.keys = {ENTER: -32768, ESC: 1}
+    check("held is down now, not pressed a while ago", (desk.held(ENTER), desk.held(ESC), desk.held(HOME)) == (True, False, False))
+
+    from helpers.overlay.grab import Win32Input
+    reads = Win32Input()
+    reads._user32 = User32()
+    reads._user32.keys = {HOME: 1, ESC: -32767, ENTER: -32768}
+    check("a quick press between two looks counts for the key that opens it", [reads.key(vk) for vk in (HOME, ESC, ENTER, F4)] == [True, True, True, False],
+          [reads.key(vk) for vk in (HOME, ESC, ENTER, F4)])
 
 
 def the_app():
@@ -592,7 +817,10 @@ def the_app():
 
 section("writing", writing)
 section("refused", refused)
+section("for whom", for_whom)
+section("the same key again", the_same_key_again)
 section("taken away", taken_away)
+section("nobody has it", nobody_has_it)
 section("not given", not_given)
 section("placed", placed)
 section("from the game", from_the_game)
@@ -602,5 +830,6 @@ section("refused by Windows", refused_by_windows)
 section("the button", the_button)
 section("drawing", drawing)
 section("real", real)
+section("windows", windows)
 section("the app", the_app)
 finish()

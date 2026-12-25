@@ -294,6 +294,22 @@ log.clear()
 send_key(window, wx.wxEVT_KEY_DOWN, ord("A"), ctrl=True)
 check("Ctrl+A arrives from the key down as char 'a' with ctrl",
       log == [("second", "char", frozenset({"ctrl"}), "a")], log)
+# 2026-12-25: AltGr is Ctrl+Alt. wx takes them off a character that it makes only when the
+# character has a byte in the C library's locale: @ has one, the euro sign has none, and it
+# came with both, as a shortcut that no field writes.
+for sign in "@\u20ac\u0142":
+    for held in (False, True):
+        log.clear()
+        send_key(window, wx.wxEVT_CHAR, ord(sign) if ord(sign) < 128 else 0, unicode=ord(sign), ctrl=held, alt=held)
+        check(f"a character of AltGr arrives as what it is ({ascii(sign)}, {'with' if held else 'without'} Ctrl+Alt on it)",
+              log == [("second", "char", frozenset(), sign)], log)
+log.clear()
+send_key(window, wx.wxEVT_CHAR, 0, unicode=ord("\u20ac"), ctrl=True, alt=True, shift=True)
+check("... and keeps Shift", log == [("second", "char", frozenset({"shift"}), "\u20ac")], log)
+for held in ("ctrl", "alt"):
+    log.clear()
+    send_key(window, wx.wxEVT_CHAR, ord("1"), unicode=ord("1"), **{held: True})
+    check(f"with {held} alone it is a shortcut still", log == [("second", "char", frozenset({held}), "1")], log)
 
 # 5. the gallery and the README --------------------------------------------------------------------------
 gallery_path = ROOT / "examples" / "gallery.py"

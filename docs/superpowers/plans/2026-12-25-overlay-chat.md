@@ -137,7 +137,7 @@ about 0.15 s, and the way back takes as long. The user chose **Ctrl+Alt+Home**.
 
 **Interfaces:**
 - Consumes: `AppServices.say(text, group)`, with the id of the group there was when the box was opened (`current_group(config)`, `""` for Everyone): one written for a group that is gone is not said to Everyone; `TextField(on_enter, on_escape)`, `panel.BOX_H`.
-- Produces: `Win32Input.key(vk) -> bool` (down, or pressed since the last look); `chat_box.KEYS = {"home": 0x24, "end": 0x23, "insert": 0x2D, "pageup": 0x21, "pagedown": 0x22}`; `chat_box.Desktop` with `foreground() -> hwnd`, `give(hwnd) -> bool`, `held(vk) -> bool`; `ChatBox(say, desktop=None, make_window=None)` with `open(rect, scale, group) -> bool`, `place(rect, scale)`, `tick()`, `close()`, `writing: bool`, `note: str`; `S.writing` and `S.chat_note` on the state; `panel.box_rect(S, compact) -> (x, y, w, h)`, where the words go; `panel.chat_button_rect(width, height=HMAX)`, left of the zoom's buttons; `Overlay(…, say=None)`.
+- Produces: `Win32Input.key(vk) -> bool` (down, or pressed since the last look); `chat_box.KEYS = {"home": 0x24, "end": 0x23, "insert": 0x2D, "pageup": 0x21, "pagedown": 0x22}`; `chat_box.Desktop` with `foreground() -> hwnd`, `give(hwnd) -> bool`, `held(vk) -> bool`; `ChatBox(say, desktop=None, make_window=None)` with `open(rect, scale, group, name) -> bool`, `place(rect, scale)`, `tick()`, `close()`, `writing: bool`, `note: str`; `S.writing` and `S.chat_note` on the state; `panel.box_rect(S, compact) -> (x, y, w, h)`, where the words go; `panel.chat_button_rect(width, height=HMAX)`, left of the zoom's buttons; `Overlay(…, say=None)`.
 
 The overlay draws the box of the approved drawing (`>` and `ENTER sends · ESC closes`), and `ChatBox` puts over `box_rect` a borderless window with one wxhud `TextField`, at the overlay's own scale, always on top and out of the taskbar; it is made when the box opens and destroyed when it closes. The overlay reads `overlay.chat_key` as it draws, like its mode, and looks at the key at each poll, every 15 ms while Ctrl+Alt is down or somebody writes. The keyboard goes back when Enter or Esc is let go, not before: held down, it would repeat itself in the game.
 
@@ -147,7 +147,7 @@ The overlay draws the box of the approved drawing (`>` and `ENTER sends · ESC c
   - the keyboard goes elsewhere: it closes, keeps the words for the next time in the same group and gives the keyboard to nobody.
   - Windows does not give it the keyboard: it closes at once and says so in the log; no key of the player goes to a box that looks open and is not.
   - the key again with the box open: nothing new opens and the words stay.
-  - the box moves with the panel when pilots or messages come and go; it closes with the overlay, when live data is lost, and when a drag begins.
+  - the box moves with the panel when pilots or messages come and go; it closes with the overlay and when a drag begins. (Live data lost closed it too, until the final review: see the design.)
   - `off` does nothing; another key in SETTINGS works at once.
   - SETTINGS > OVERLAY has **Chat key** with HOME, END, INSERT, PAGEUP, PAGEDOWN and OFF, `With Ctrl+Alt it opens a line to write to your group. The game does not get your keys until Enter or Esc.`
 - [ ] **Step 2: run** — Expected: FAIL. **Step 3: implement. Step 4: run** them with the overlay's files — Expected: `FAILURES: none`.
