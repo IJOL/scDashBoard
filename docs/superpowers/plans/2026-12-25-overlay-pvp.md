@@ -38,13 +38,13 @@ on 2026-12-25 with one line for each pilot, and with more telemetry going to the
 
 **Files:**
 - Modify: `src/helpers/overlay/state.py`, `src/helpers/realtime/payload.py`
-- Test: `tests/test_overlay.py` (state), `tests/test_realtime.py` (payload)
+- Test: `tests/test_combat.py` (new: the state, what is sent, what is accepted), `tests/test_realtime.py`
 
 **Interfaces — produces:**
 - On the state: `S.seated: bool` (seated, no vehicle of one's own) and `S.crew: str` (`"Gunner"`, `"Crew"`, `"Pilot"` or `""`, from `ActorState.crew_role`).
 - `payload.STATUS_SEATED = "SEATED"`, given by `participant_status` after DOWN and before ON FOOT.
-- `payload.combat_payload(S) -> dict | None`: in a ship `{"mode": "SCM"|"NAV"|"QT"|"", "speed": int, "boost": 0..1, "cm": [decoys, noises], "alarms": [[name, "minor"|"major"], …4], "hit": face or None}`; on foot `{"eva": bool, "air": bool, "crew": str}`; `None` outside the game or dead. It goes in `player_state_payload(S, handle)["combat"]`.
-- A participant's `"combat"`: the same dict, checked, or `None` when it is missing or not a dict.
+- `payload.combat_payload(S) -> dict | None`: in a ship `{"mode": "SCM"|"NAV"|"QT"|"", "speed": int, "boost": 0..1, "cm": [decoys, noises], "alarms": [[name, "minor"|"major"], …4], "hit": face or None}`; the alarms are those of the seven systems, never `hit`, `misl` or `prox`, which the status already tells; on foot `{"eva": bool, "air": bool, "crew": str}`; `None` outside the game or dead. It goes in `player_state_payload(S, handle)["combat"]`.
+- A participant's `"combat"`: the same dict, checked, with `cm` and each alarm as tuples, or `None` when it is missing or not a dict. Whether it is a ship's or a person's follows the row's own ship.
 
 - [ ] **Step 1: failing tests**
   - state: locomotion SEATED without a vehicle is `seated`, with one it is not; crew roles GUNNER, CREW and PILOT give their words; the actor-less frames in game keep the last ones, as the vitals do.

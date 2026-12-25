@@ -134,8 +134,9 @@ def status_of(**frame_overrides):
 
 
 check("dead is DOWN", status_of(actor={"vitals": {"health": {"current": 0.0}}, "state": frame()["actor"]["state"]}) == "DOWN")
+walking = dict(frame()["actor"], state=dict(frame()["actor"]["state"], locomotion="ACTOR_LOCOMOTION_STATE_ON_FOOT"))
 check("no ship is ON FOOT",
-      status_of(vehicle=None) == "ON FOOT")
+      status_of(vehicle=None, actor=walking) == "ON FOOT")
 check("plant off is DISABLED",
       status_of(vehicle={"state": dict(frame()["vehicle"]["state"], power={"powerplants": False})}) == "DISABLED")
 check("hit annunciator major is UNDER FIRE",
