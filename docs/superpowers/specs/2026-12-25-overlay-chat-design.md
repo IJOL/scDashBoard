@@ -1,0 +1,80 @@
+# Group chat on the overlay — short design
+
+**Why:** the user's queue of 2026-12-22: "group chat reachable from the overlay". The
+group sees each other's ships but cannot say a word without leaving the game.
+
+**Waiting for the user's approval.** Nothing is built. Four things are the user's to
+decide; each has the choice I would make.
+
+## What it looks like
+
+Under the pilots, while there is something new:
+
+```
+ ● Vexa_Nova    GLADIUS   ▂▂▂▂  UNDER FIRE  …              euw1b-230
+ ● IronKestrel  VANGUARD  ▂▂▂▂  FLYING      …              euw1b-230
+ ─────────────────────────────────────────────────────────────────────
+   Vexa_Nova    two on me at Ruin Station, need help
+   IronKestrel  on my way, 30 s
+ ┌───────────────────────────────────────────────────────────────────┐
+ │ > I am coming from the south_                                     │
+ └───────────────────────────────────────────────────────────────────┘
+```
+
+The box is there only while you type. The whole conversation of the session is in the
+window's GROUPS tab, with a line to write from there too.
+
+## The user's four decisions
+
+1. **How it opens.** The overlay never takes the keyboard from the game, so writing
+   needs a moment in which it does: a key opens the box, Enter sends and gives the
+   keyboard back to the game, Esc closes it. **While it is open the game does not
+   get your keys**; your ship goes on as it was.
+   *My choice:* a combination of Ctrl+Alt, as the rest of the overlay's gestures,
+   set in SETTINGS. I first said Ctrl+Alt+Enter: better not, because Alt+Enter is what
+   many games use to leave full screen, and this one may see the keys all the same.
+   `Ctrl+Alt+Home` is my candidate, to be tried with the game open before it is fixed.
+   With the mouse free, a CHAT button beside ½ / 1× opens it as well.
+2. **Where messages show.** *My choice:* the last three, 15 s each, under the pilots;
+   one line each, cut with an ellipsis, whole in GROUPS.
+   Others: a fixed block (always there, always taking room), or only in the window.
+3. **Whether they are kept.** *My choice:* no. They go straight from one app to the
+   others; who joins later does not see what was said before, and nothing stays on the
+   server. Keeping them needs a new table, a time limit, and somebody to answer for it.
+4. **Whether Everyone has a chat.** *My choice:* yes. Everybody starts there, and only
+   who has the group's key can write.
+
+## How it works
+
+- A message is one more kind of what the group's channel already carries, beside
+  `ping` and `player_state`; older versions ignore a kind they do not know. A private
+  group's messages go on its private channel, as the rest.
+- Yours shows at once in your overlay. With the group switched off or not connected
+  the box says so and keeps what you wrote.
+- 200 characters at most, one line. What comes from others is cleaned as their other
+  texts are: one line, no control characters, never a link to click. More than one
+  message a second from the same pilot is dropped.
+- The app never presses a key in the game: it takes the keyboard for its own box and
+  gives it back to the window that had it.
+- No sound, no translation, no mute in this first version: whoever bothers a group is
+  left out by changing group.
+
+## Not known yet
+
+- Which combinations the game leaves alone (question 1): one try with the user.
+- Whether the game takes the keyboard back by itself in full screen without borders,
+  as other windows do. The box is only useful where the overlay is: in borderless or
+  windowed mode.
+
+## Approaches considered
+
+- **The box in the overlay (proposed)**, or **writing only from the window**: nothing to
+  steal and nothing to try, but you have to leave the game, which is what the user
+  wanted to avoid. Or **the game's own chat**: the app can neither read it nor write in it
+  (the API has nothing for it, and typing for the player is not allowed).
+
+## Done when
+
+Tests cover what is sent, what is accepted, how long it shows, and that the keyboard
+goes back to where it was. Then the user writes from the game to a second copy of the
+app.
