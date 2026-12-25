@@ -548,11 +548,15 @@ def beside():
     made.set_participants([pilot(number) for number in range(6)])
     made._on_frame(fresh())
     made._on_tick()
+    before = made._window.rect()[:2]
     mouse.pressed = False
     made._on_tick()
+    check("the button held still while the group grows: nothing moves and nothing is saved", config.saved == [] and made._window.rect()[:2] == before,
+          (config.saved, before, made._window.rect()))
+    mouse.held = False
+    made._on_tick()
     x, y, w, _h = made._window.rect()
-    check("the button held still while the group grows: nothing is saved, and it is at its corner", config.saved == [] and (x + w, y + made._size[1]) == (2500, 1440),
-          (config.saved, made._window.rect(), made._size))
+    check("... and let go it is at its corner, whole", (x + w, y + made._size[1]) == (2500, 1440), (made._window.rect(), made._size))
     made, config, mouse = held(hold=Hold(1000, 500, "tl"))
     start = made._window.rect()[:2]
     mouse.at = (start[0] + 60, start[1] + 60)

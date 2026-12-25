@@ -125,9 +125,10 @@ window receiving the mouse messages (the game in front may keep them).
   status, location, mission, one short line per participant (handle, status,
   location, tags, shard) and the event line.
 
-The button you click stays under the mouse while Ctrl+Alt is down, whatever size
-the overlay takes, so it can be clicked again without aiming. Let go, and the
-overlay goes to its place. SETTINGS › OVERLAY has the same three, and follows the
+While you hold it the overlay does not move by itself, though pilots come and go,
+and the button you click stays under the mouse whatever size the overlay takes,
+so it can be clicked again without aiming. Let go, and the overlay goes to its
+place. SETTINGS › OVERLAY has the same three, and follows the
 buttons while it is on the screen. None of them restarts the overlay: the mission,
 the pilots and the events stay.
 
@@ -293,12 +294,12 @@ channel, as another kind of event beside the pilots' states
 server nor on disk nor in the log: who joins later does not see what was said
 before. An app older than the chat ignores it.
 
-Yours shows at once. The library that sends does not tell when a message is
-lost, but the server returns each app its own ones: one that has not come back
-in six seconds shows again in red, as `not sent`, and once more as said if it
-does come back later, when the network had only stopped for a while. One whose
-group was deleted before it left shows in red too: it never goes to another
-group.
+Yours shows at once, and they leave one a second; when you quit the app, up to
+three that were waiting go first. The library does not tell when one is lost,
+but the server returns each app its own ones: one that has not come back in six
+seconds shows again in red, as `not sent`, and once more as said if it does come
+back later, when the network had only stopped for a while. One whose group was
+deleted before it left shows in red too: it never goes to another group.
 
 What you are writing is for the group that the field names (`Write to
 Everyone`). When you go to another one, or the app does because yours is gone,

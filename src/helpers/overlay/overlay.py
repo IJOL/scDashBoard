@@ -152,9 +152,6 @@ class Overlay:
         self._drag_offset = (0, 0)    # cursor offset from the window's top-left at the click
         self._drag_from = (0, 0)      # where the mouse was pressed
         self._moved = False           # it has gone further than in a click: only then the overlay moves
-        self._press_shape = None      # the panel's shape (rows, size) when the press under way began: a
-                                      # press that sees it change under it no longer stays, it goes to its
-                                      # corner at the size that fits there (review item 313)
         self._hold = None             # the corner that stays, and where it is (helpers.overlay.place)
         self._screen = None           # the monitor it was last shown on
         self._size = (W, HMAX)        # what the corner holds, in real pixels
@@ -314,15 +311,10 @@ class Overlay:
         self._drawn = None
 
     def _present(self, rows, settled, width):
-        """Show `rows` of the bitmap where the corner says. From the moment Ctrl+Alt
-        grabs it (`_stay`) until it is dropped or let go it stays where it is,
-        whatever its panel, so a button does not go from under the mouse before the
-        click (review items 311 and 313); during a drag the cursor does, and after a
-        click on a button the button. A real drop clears `_stay` in `_end_drag`, so
-        the next tick puts it in its place, whole, at the size that fits there; a
-        press that moved nothing but saw the panel change size under it clears
-        `_stay` too, and goes to its corner; let go, `_poll_grab` clears it too,
-        and the corner rules again."""
+        """Show `rows` of the bitmap where the corner says. While Ctrl+Alt holds it
+        (`_stay`) it is where it was, whatever its panel, so that no button goes from
+        under the mouse before the click; during a drag the cursor says, and after a
+        click on a button the button. Dropped, or let go, the corner says again."""
         scale = self._scale
         self._rows = rows
         self._size = int(round(width * scale)), int(round(settled * scale))
@@ -586,7 +578,6 @@ class Overlay:
             return
         self._drag_offset, self._drag_from = offset, (cx, cy)
         self._dragging, self._moved = True, False
-        self._press_shape = (self._rows, self._size)
 
     def _click_button(self, x, y) -> bool:
         """Do what the button under (x, y), in client pixels, says; False when
@@ -648,23 +639,17 @@ class Overlay:
             self._drag_offset, self._drag_from = (x, y), (left + x, top + y)
             self._window.capture(True)
             self._dragging, self._moved = True, False  # only once the window holds the mouse
-            self._press_shape = (self._rows, self._size)
         elif kind == "move" and self._dragging:
             self._follow_cursor()
         elif kind in ("up", "lost") and self._dragging:
             self._end_drag(release=kind == "up")
 
     def _end_drag(self, release: bool):
-        """Drop: stop dragging and free the mouse when asked. A real drop clears
-        `_stay`, so the next tick puts the overlay in its place, whole, at the size
-        that fits there, also with Ctrl+Alt still down (review items 311 and 313); a
-        click that moved nothing leaves it where it is, under the mouse, and has no
-        place to save (review item 45) - unless the panel changed size under the
-        press: the window is not at its corner for the panel it shows now then, so
-        the release does not stay and the next tick puts it there, whole, at the
-        size that fits (review item 313, "the button held still while the group
-        grows"). Not dragging before releasing: ReleaseCapture sends "lost" at
-        once."""
+        """Drop: stop dragging, free the mouse when asked, and hold the overlay by its
+        nearest corner from there: the next tick puts it in its place, whole, at the
+        size that fits that screen, also with Ctrl+Alt still down. A click that moved
+        nothing leaves it where it is, and has no place to save (review item 45). Not
+        dragging before releasing: ReleaseCapture sends "lost" at once."""
         self._dragging = False
         if release:
             self._window.capture(False)
@@ -673,11 +658,6 @@ class Overlay:
             width, tall = self._size
             self._hold = nearest((left, top, width, tall), self._input.monitor((left + width // 2, top + tall // 2)))
             self._config.set("overlay.position", self._hold.text())
-            self._stay = False  # a real drop: the next tick puts it in its place, whole
-        elif self._stay and (self._rows, self._size) != self._press_shape:
-            # A press that moved nothing while the panel changed size under it: the
-            # window is not at its corner for the panel it shows now, so it does not
-            # stay; the next tick puts it in its place, whole, at the size that fits.
             self._stay = False
         self._drawn = None
 
