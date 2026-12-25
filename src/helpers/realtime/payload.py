@@ -19,6 +19,7 @@ SCLogAnalyzer users on the same Supabase project (code map §8 warning).
 import base64
 import json
 import math
+import re
 import unicodedata
 
 # Panel status vocabulary (helpers.overlay.panel STATUS_COLORS keys).
@@ -360,6 +361,24 @@ def _combat(value, has_ship):
     return _ship_combat(value) if has_ship else _person_combat(value)
 
 
+# The orders of a group's creator (2026-12-25): a member that follows them says so with the
+# id of theirs in that group, and what their game answered to the last few.
+FOLLOWER_ID = re.compile(r"[0-9a-f]{8}")
+DID_MAX, DID_TEXT_MAX = 4, 40
+
+
+def _follower(value) -> str:
+    return value if isinstance(value, str) and FOLLOWER_ID.fullmatch(value) else ""
+
+
+def _did(value) -> tuple:
+    """((order id, answer), ...) of the last orders; what is not a pair of texts is dropped."""
+    if not isinstance(value, list):
+        return ()
+    return tuple((_text(one[0])[:DID_TEXT_MAX], _text(one[1])[:DID_TEXT_MAX]) for one in value[:DID_MAX]
+                 if isinstance(one, list) and len(one) == 2 and all(isinstance(part, str) for part in one))
+
+
 def participant_from_envelope(handle: str, event_data: dict) -> dict:
     """Rebuild a panel participant row from a received player_state.
 
@@ -386,6 +405,8 @@ def participant_from_envelope(handle: str, event_data: dict) -> dict:
         "armistice": event_data.get("armistice") is True,
         "game_mode": _text(event_data.get("game_mode")),
         "combat": _combat(event_data.get("combat"), bool(ship)),
+        "follow": _follower(event_data.get("follow")),
+        "did": _did(event_data.get("did")),
     }
 
 

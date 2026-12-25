@@ -16,6 +16,9 @@ REALTIME_STATUS_CHANNEL = "realtime.status"
 # Group chat (helpers.realtime.chat): one message per pilot a second.
 CHAT_CHANNEL = "realtime.chat"
 
+# The orders of a group's creator (helpers.services.orders_desk): a DeskState when it changes.
+ORDERS_CHANNEL = "orders.state"
+
 # Game.log residual analyzer: events and the mission snapshot.
 GAMELOG_CHANNEL = "gamelog.event"
 GAMELOG_MISSION_CHANNEL = "gamelog.mission"

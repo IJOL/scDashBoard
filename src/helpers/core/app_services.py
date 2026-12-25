@@ -11,12 +11,17 @@ telemetry service and the capture controller are handed in as they are. The
 overlay has no start(): its factory makes it and shows it, and while it runs
 AppServices feeds it the group rows and the Game.log events, always hopping
 to the wx main thread with wx.CallAfter. Nothing here touches the desktop.
+
+The desk of the group's orders (`orders`, helpers.services.orders_desk) is not one
+of the parts: it has no switch, and lives as long as the app, whichever group's
+bridge there is. It does nothing out of a group that takes them.
 """
 
 import logging
 
 import wx
 
+from ..services.orders_desk import OrdersDesk
 from .channels import CHAT_CHANNEL, GAMELOG_CHANNEL, PARTICIPANTS_CHANNEL
 
 log = logging.getLogger(__name__)
@@ -60,6 +65,7 @@ class AppServices:
         self._overlay = None  # the live overlay, or None
         self._overlay_subs = []
         self._closed = False
+        self.orders = OrdersDesk(bus, config, self)
 
     # -- the parts ---------------------------------------------------------------
 
@@ -69,7 +75,9 @@ class AppServices:
 
         def make_realtime(bus, config):
             from ..realtime.bridge import RealtimeBridge
-            return RealtimeBridge(bus, config, channel_override=self._channel_override)
+            bridge = RealtimeBridge(bus, config, channel_override=self._channel_override)
+            bridge.attach(self.orders)
+            return bridge
 
         def make_gamelog(bus, config):
             from ..gamelog.service import GameLogService
@@ -101,6 +109,11 @@ class AppServices:
     def overlay(self):
         """The live overlay, or None."""
         return self._overlay
+
+    @property
+    def captures(self):
+        """The CaptureController."""
+        return self._captures
 
     # -- starting and stopping ------------------------------------------------------
 
@@ -205,13 +218,19 @@ class AppServices:
 
     def close(self):
         """The app is closing: stop every running part exactly once — even
-        when one stop raises — and leave no subscription behind. The overlay
-        goes first: the line to write in may have the keyboard, and the group
-        part takes a while to leave its group (the last one out deletes it).
-        A second close does nothing, and nothing raises."""
+        when one stop raises — and leave no subscription behind. The orders
+        go first: with a rhythm under way they leave the lights on, which
+        needs the game. Of the parts, the overlay: the line to write in may
+        have the keyboard, and the group part takes a while to leave its group
+        (the last one out deletes it). A second close does nothing, and
+        nothing raises."""
         if self._closed:
             return
         self._closed = True
+        try:
+            self.orders.close()
+        except Exception:
+            log.exception("closing the orders failed")
         for part in START_ORDER:
             try:
                 self.stop(part, leave_group=(part == "realtime"))
@@ -226,8 +245,9 @@ class AppServices:
         return self._service.list_actions()
 
     def trigger_action(self, name, hold_ms=None) -> tuple:
-        """Press one action, for a click of the player and never for anything
-        else (TelemetryClient.trigger_action). It waits for the game too."""
+        """Press one action: for a click of the player, or for an order of the
+        group's creator while the player follows them (`orders`), and never for
+        anything else (TelemetryClient.trigger_action). It waits for the game too."""
         return self._service.trigger_action(name, hold_ms)
 
     # -- the group's door ---------------------------------------------------------

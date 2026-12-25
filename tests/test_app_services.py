@@ -934,6 +934,41 @@ def leave_checks():
 
 section("quit leaves the group", leave_checks)
 
+
+# 15. The desk of the orders lives as long as the app (2026-12-25) ----------------------------
+
+def desk_checks():
+    env = Env(ALL_ON)
+    s = env.services
+    desk = getattr(s, "orders", None)
+    check("the app has one desk for the orders, from the start", desk is not None and desk.state.role == "", desk)
+    check("... that presses in the game through the services, and knows of the captures", desk._services is s and s.captures is env.captures)
+    made = s._default_factories()["realtime"](env.bus, env.config)
+    check("the group's bridge gets it", made._desk is desk and desk.send == made.send_order)
+    order, closes = [], desk.close
+    desk.close = lambda: (order.append(("orders", env.service.is_running)), closes())
+    stop = s.stop
+    s.stop = lambda part, **how: (order.append((part, None)), stop(part, **how))[1]
+    attempt(s.start_configured)
+    attempt(s.close)
+    check("the app closes: the desk is the first, while the game still answers", order[:1] == [("orders", True)] and len(order) == 5, order)
+    check("... and leaves no subscription", env.bus.count_all() == 0, env.bus.live)
+
+    env = Env(ALL_ON)
+    s = env.services
+
+    def breaks():
+        raise RuntimeError("stuck")
+
+    s.orders.close = breaks
+    attempt(s.start_configured)
+    _, exc = attempt(s.close)
+    counts = {part: env.stops(part) for part in PARTS}
+    check("one that breaks does not keep the rest running", exc is None and counts == {part: 1 for part in PARTS}, (exc, counts))
+
+
+section("the orders", desk_checks)
+
 for _bus in buses:
     _bus.stop()
 

@@ -135,7 +135,7 @@ def self_test(out_path) -> int:
             "helpers.overlay.chat_box", "helpers.ui.chat_field",
             "helpers.realtime.bridge", "helpers.realtime.orders", "helpers.realtime.clock",
             "helpers.realtime.pace",
-            "helpers.gamelog.service", "helpers.services.updater", "helpers.services.game_setup",
+            "helpers.gamelog.service", "helpers.services.updater", "helpers.services.game_setup", "helpers.services.orders_desk",
         ):
             importlib.import_module(module)
         from helpers.core import config_utils

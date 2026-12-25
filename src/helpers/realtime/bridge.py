@@ -52,6 +52,14 @@ _archive/research/sclog-code-map.md §3) in this project's style:
   new frame for GAME_QUIET_S), and when somebody enters presence the pace
   hurries, so they see everybody within HELLO_S and not all at once.
 
+- Orders (plan 2026-12-25-orders-group, Task 4): the desk that attach()
+  takes (helpers.services.orders_desk) does all of it, and the bridge only
+  carries. It tells the desk which group this PC is in, gives it each order
+  that comes, whoever sent it (what is good is said by its signature, and
+  one's own come back), sends the desk's at the next pass, whatever the pace,
+  and adds what it tells to one's own state. An order is for its session: what
+  had not gone when that ends does not go in the next.
+
 Configuration (src/config.json.template, section ``realtime``):
 
     enabled                start the bridge at startup (default false)
@@ -97,6 +105,7 @@ log = logging.getLogger(__name__)
 
 PING_TYPE = "ping"
 PLAYER_STATE_TYPE = "player_state"
+ORDER_TYPE = "order"
 
 # Group chat (plan 2026-12-25-overlay-chat, Task 1): the worker sends the
 # lines say() leaves it one at a time, CHAT_EVERY_S apart, and the
@@ -171,6 +180,9 @@ class RealtimeBridge:
         # config -> GroupsApi | None; None here means api_from_config.
         self._groups_api_factory = groups_api_factory
         self._membership = None  # the GroupMembership while the bridge runs
+        self._desk = None        # who does the orders (attach)
+        self._desk_lock = threading.Lock()  # a group is not told after stop(); the desk never needs it
+        self._orders = deque()   # what the desk gives, until the next pass; under _chat_lock
         self._load_settings()
 
         self._stop = threading.Event()
@@ -231,6 +243,12 @@ class RealtimeBridge:
 
     # -- lifecycle -----------------------------------------------------------
 
+    def attach(self, desk):
+        """Who does the group's orders (helpers.services.orders_desk), before
+        start(). It outlives the bridge: another one takes this one's place."""
+        self._desk = desk
+        desk.send = self.send_order
+
     def start(self):
         if self._thread is not None:
             return
@@ -250,7 +268,17 @@ class RealtimeBridge:
         api = (self._groups_api_factory or api_from_config)(self._config)
         if api is None:
             return None
-        return GroupMembership(self._config, api, handle=self._current_handle, on_status=self._status)
+        return GroupMembership(self._config, api, handle=self._current_handle, on_status=self._status,
+                               on_joined=self._entered)
+
+    def _entered(self, joined):
+        """This PC is in another group (the membership's thread): the desk has
+        to know which, and the key that checks its orders."""
+        if self._desk is None:
+            return
+        with self._desk_lock:
+            if not self._stop.is_set():
+                self._desk.entered(joined.group_id or "", joined.name, joined.orders_key)
 
     def _current_handle(self):
         """The name for the group's member row: the session's handle, else the
@@ -274,6 +302,9 @@ class RealtimeBridge:
             self._membership.stop(leave=leave_group)  # a call still out is let finish unused
         self._tell_lost_pending()
         self._stop.set()
+        if self._desk is not None:
+            with self._desk_lock:  # after the last word of the membership, if it was saying it
+                self._desk.entered("", "", "")
         thread = self._thread
         if thread is not None:
             thread.join(QUIT_WAIT_S if leave_group else SWITCH_OFF_WAIT_S)
@@ -307,6 +338,15 @@ class RealtimeBridge:
             self._chat_outbox.append((line, self._channel_name, uuid.uuid4().hex[:8], handle))
         return ""
 
+    def send_order(self, event_data) -> bool:
+        """An order of the desk's, for the next pass of the loop; False when
+        there is no session to take it. From any thread, and it waits for none."""
+        with self._chat_lock:
+            if self._stop.is_set() or not self._chat_connected:
+                return False
+            self._orders.append(event_data)
+            return True
+
     # -- bus thread -----------------------------------------------------------
 
     def _on_frame_message(self, message):
@@ -330,10 +370,14 @@ class RealtimeBridge:
         if not broadcastable(frame):
             return None
         state = self._tracker.update(frame, now)
+        told = self._desk.told() if self._desk is not None else {}
+        return self._envelope({**player_state_payload(state, self._handle), **told})
+
+    def _envelope(self, event_data):
         return {
             "username": self._handle,
             "timestamp": datetime.datetime.now().isoformat(),
-            "event_data": player_state_payload(state, self._handle),
+            "event_data": event_data,
         }
 
     # -- worker thread ---------------------------------------------------------
@@ -480,6 +524,9 @@ class RealtimeBridge:
                     log.info("realtime: the game says the player's name; joining again with it")
                     return True, True
 
+                while self._orders:
+                    await channel.send_broadcast(self._event, self._envelope(self._orders.popleft()))
+
                 self._look(now)
                 # Review 321: the own envelope is built each pass and sent
                 # only when the pace says that it is due — for as many
@@ -540,6 +587,7 @@ class RealtimeBridge:
         finally:
             with self._chat_lock:
                 self._chat_connected = False  # the session is over: say() says so
+                self._orders.clear()
             # Review 305: the connection died (or the group moved): the lines
             # that had not come back are told lost at once, not when the next
             # session happens to connect — which may be minutes later or never.
@@ -801,6 +849,10 @@ class RealtimeBridge:
         handle = username if isinstance(username, str) and username else "Unknown"
         event_data = data.get("event_data") or data
         kind = event_data.get("type") if isinstance(event_data, dict) else None
+        if kind == ORDER_TYPE:
+            if self._desk is not None:
+                self._desk.hear(event_data)
+            return
         # Our own echoes (broadcast self is on): a chat line is known by its id, for
         # two pilots that the game has not named yet are both Unknown, and there is
         # the same player on two PCs; the rest goes by the name.

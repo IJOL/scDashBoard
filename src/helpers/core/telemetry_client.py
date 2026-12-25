@@ -24,7 +24,8 @@ client trigger (list_actions) and presses one (trigger_action), from any
 thread but the wx one: both wait for the game's answer. The SDK's Developer
 Terms, §4, rule trigger_action: "Send only documented commands that the
 player deliberately initiates". So one call sends one request, gRPC's own
-retries are off, and nothing here calls it.
+retries are off, and nothing here calls it: a click in ACTIONS does, or an
+order of a group that the player follows (helpers.services.orders_desk).
 """
 
 import logging
@@ -137,7 +138,7 @@ class TelemetryClient:
 
     def trigger_action(self, name: str, hold_ms=None) -> tuple:
         """Press the action once, or hold it for `hold_ms`; only ever for a
-        click of the player. Returns the game's answer, (status name without
+        click of the player, or an order that they follow. Returns the game's answer, (status name without
         its prefix, message). Raises ActionCallError."""
         request = api_pb2.TriggerGameActionRequest(action_name=name)
         if hold_ms and hold_ms > 0:
