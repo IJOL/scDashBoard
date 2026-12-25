@@ -12,6 +12,7 @@ like any other.
 import copy
 import json
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -205,12 +206,17 @@ def bounded_checks():
     check("only known systems and levels, each once, the red ones first", got == [("pwr", "major"), ("wpn", "minor")], got)
     got = with_(alarms=[["pwr", "major"], ["wpn", "major"], ["thr", "major"], ["shld", "major"], ["cool", "major"]] * 1000)["alarms"]
     check("... and four at most, however many come", len(got) == 4, len(got))
+    began = time.monotonic()
+    with_(alarms=[["warp", "major"]] * 2_000_000)
+    check("... nor does a huge list hold the group up", time.monotonic() - began < 0.05, round(time.monotonic() - began, 3))
     check("a list that is none", [with_(alarms=value)["alarms"] for value in ("wpn", 7, None, {"wpn": "major"})] == [[]] * 4)
     got = [with_(hit=value)["hit"] for value in (7, -1, True, "rear", 1.0, None, 0, 3)]
     check("the side being hit is one of the four", got == [None, None, None, None, None, None, 0, 3], got)
     crew = received({"eva": "yes", "air": 0, "crew": " two\nlines \x00" + "x" * 90}, cls="")
     check("a person: one short line, and no alarm out of a value that is none", crew["eva"] is False and crew["air"] is True
           and crew["crew"].startswith("two lines") and len(crew["crew"]) <= 40 and "\n" not in crew["crew"], crew)
+    check("a class name with no ship in it is a person's row, and has a person's part", participant_from_envelope(
+        "Peer", {"type": "player_state", "cls": "Unknown", "combat": GOOD})["combat"] == {"eva": False, "air": True, "crew": ""})
     check("what a ship says is not asked of a person, nor the other way round",
           received(GOOD, cls="") == {"eva": False, "air": True, "crew": ""} and received({"eva": True}) == {
               "mode": "", "speed": 0, "boost": 0.0, "cm": (0, 0), "alarms": [], "hit": None}, (received(GOOD, cls=""), received({"eva": True})))

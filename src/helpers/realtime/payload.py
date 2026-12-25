@@ -218,6 +218,7 @@ COMBAT_MODES = ("SCM", "NAV", "QT")
 LEVELS = ("minor", "major")
 SPEED_MAX = 9999    # a speed of at most four figures
 CM_MAX = 999        # countermeasures: decoys and noises
+ALARMS_READ = 32    # of a peer's list, which has seven at most when it is honest
 CREW_TEXT_MAX = 40  # a crew role is one short line
 HIT_FACES = 4       # the sides a ship can be hit on
 
@@ -270,7 +271,7 @@ def _alarms(value):
     if not isinstance(value, list):
         return []
     seen, out = set(), []
-    for entry in value:
+    for entry in value[:ALARMS_READ]:
         if not isinstance(entry, (list, tuple)) or len(entry) < 2:
             continue
         name, level = entry[0], entry[1]

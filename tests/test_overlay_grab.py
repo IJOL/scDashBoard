@@ -568,6 +568,13 @@ else:
         check(f"... also over the telemetry's state, with no live data ({view})",
               other in said(lambda c: status_panel(c, UNREACHABLE, grab=True, view=view)))
 
+    for view, other in (("pve", "PVP"), ("pvp", "PVE")):
+        waiting, _cfg, _keys = grabbed({"overlay.mode": view})
+        waiting._canvas, waiting._drawn = Words(), None
+        waiting._on_tick()
+        check(f"with no live data the overlay's own button offers {other} too", other in waiting._canvas.said and view.upper() not in waiting._canvas.said,
+              sorted(waiting._canvas.said))
+
     def on_button(overlay, compact=False):
         x, y, w, h = view_button_rect(CW if compact else W)
         return x + w // 2, y + h // 2
@@ -599,7 +606,8 @@ else:
         check(f"with the game in front the poll takes the click too, once ({saves[0]})", alone_cfg.saved == [saves] and not alone._dragging,
               alone_cfg.saved)
         alone._on_mouse("down", x, y)
-        check(f"... and a message that comes late does not take it again ({saves[0]})", alone_cfg.saved == [saves], alone_cfg.saved)
+        check(f"... and a message that comes late neither takes it again nor drags ({saves[0]})",
+              alone_cfg.saved == [saves] and not alone._dragging, (alone_cfg.saved, alone._dragging))
         alone_keys.pressed = False
         alone._on_tick()
         alone_keys.at = (alone._window.x + 50, alone._window.y + 20)
