@@ -160,6 +160,8 @@ def pacing():
     pace.hurry(105.0)
     pace.hurry(107.0)
     check("... several have: the soonest is enough", (pace.due(SHIP, 5, 104.9), pace.due(SHIP, 5, 105.0)) == (False, True))
+    pace.sent(with_(hull=0.5), 104.95)  # by itself, and they were there already
+    check("... and one that goes by itself meanwhile will do", not pace.due(with_(hull=0.5), 5, 105.0) and not pace.due(with_(hull=0.5), 5, 114.0))
     for luck, wanted in ((0.0, 3.12), (1.0, 4.22)):
         got = times(falling, pilots=10, until=20, rnd=lambda luck=luck: luck)
         check(f"each wait is up to 15 % shorter or longer ({wanted} s): who starts together does not go on together", all(wanted - 0.05 <= b - a <= wanted + 0.15 for a, b in zip(got, got[1:])), got)

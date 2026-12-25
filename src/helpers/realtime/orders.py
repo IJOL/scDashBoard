@@ -14,14 +14,15 @@ import base64
 import hashlib
 import json
 import os
+import time
 from collections import deque
 from dataclasses import asdict, dataclass, fields
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
-from helpers.core.actions import Action
-from helpers.realtime.payload import peer_handle
+from ..core.actions import Action
+from .payload import peer_handle
 
 KINDS = ("press", "blink", "turns", "run", "stop", "line")  # what an order says to do
 RHYTHMS = ("blink", "turns", "run")  # the rhythms of the lights
@@ -31,7 +32,8 @@ FLASHLIGHT = "toggle_flashlight"  # on foot, the game only knows the switch
 BODY_MAX = 4000  # characters of a body, looked at before the signature
 ID_MAX, LINE_MAX, ACTION_MAX = 64, 64, 120  # an id, the places of a line, an action name
 AT_MAX = 10 ** 13  # milliseconds by the server's clock: far beyond any real one
-HOLD_MAX, STEP_MAX, SECONDS_MAX = 10000, 60000, 60  # a hold, a step, a rhythm
+HOLD_MAX, STEP_MAX, SECONDS_MAX = 10000, 5000, 60  # a hold, a step, a rhythm
+BEAT_MIN_MS = 200  # of a rhythm: the game refuses the same action twice in less
 SEEN_MAX = 256  # ids remembered, not every one there has been
 FLOOD_MAX, FLOOD_WINDOW_MS = 4, 2000  # four orders in two seconds at most
 LATE_MS, EARLY_MS = 1000, 10000  # over a second late, over ten seconds ahead
@@ -165,13 +167,10 @@ class Reader:
     def read(self, event_data, now_ms=None):
         """The order, or None with the reason counted. `now_ms` is the server's
         milliseconds now, or None when there is no clock yet: then neither late nor
-        early, and no flood."""
+        early."""
         try:
             return self._read(event_data, now_ms)
-        except _Malformed:
-            self.refused["malformed"] += 1
-            return None
-        except Exception:
+        except Exception:  # _Malformed, or whatever else a mad app may cause
             self.refused["malformed"] += 1
             return None
 
@@ -220,14 +219,16 @@ class Reader:
         if forbidden(order.action):
             self.refused["forbidden"] += 1
             return None
-        if order.kind not in ("stop", "line") and now_ms is not None:
-            # STOP and the numbers always go; the rest are four in two seconds at most.
-            while self._recent and self._recent[0] < now_ms - FLOOD_WINDOW_MS:
+        if order.kind not in ("stop", "line"):
+            # STOP and the numbers always go; the rest are four in two seconds at most,
+            # by a counter of this PC: it needs no server's clock, nor one that is right.
+            came = time.monotonic() * 1000 if now_ms is None else now_ms
+            while self._recent and self._recent[0] < came - FLOOD_WINDOW_MS:
                 self._recent.popleft()
             if len(self._recent) >= FLOOD_MAX:
                 self.refused["flood"] += 1
                 return None
-            self._recent.append(now_ms)
+            self._recent.append(came)
         return order
 
     def _order(self, values: dict) -> Order:
@@ -255,8 +256,8 @@ class Reader:
             raise _Malformed()
         at = number("at", AT_MAX)
         hold_ms, step_ms, seconds = number("hold_ms", HOLD_MAX), number("step_ms", STEP_MAX), number("seconds", SECONDS_MAX)
-        if kind in RHYTHMS and (step_ms < 1 or seconds < 1):
-            raise _Malformed()  # a rhythm needs a step and a length
+        if kind in RHYTHMS and (step_ms < BEAT_MIN_MS or seconds < 1):
+            raise _Malformed()  # a rhythm needs a beat that the game can keep, and a length
         if kind == "press" and not action:
             raise _Malformed()  # a press of nothing presses nothing
         return Order(ident, group, peer_handle(values["by"]), at, kind, tuple(line), action, hold_ms, step_ms, seconds)

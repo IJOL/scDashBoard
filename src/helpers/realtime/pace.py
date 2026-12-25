@@ -161,12 +161,12 @@ class Pace:
 
     def sent(self, state, now: float):
         """This state went at `now`: the next wait is measured from it, and
-        one's own JITTER shorter or longer at random."""
+        one's own JITTER shorter or longer at random. Who had come already has
+        it, so nothing more is owed to them."""
         self._last = state
         self._sent_at = now
         self._factor = 1.0 - JITTER + 2.0 * JITTER * self._rnd()
-        if self._hurry_at is not None and now >= self._hurry_at:
-            self._hurry_at = None  # the one more it asked for has gone
+        self._hurry_at = None
 
     def hurry(self, at: float):
         """One more state at `at`, whatever has changed: somebody has come

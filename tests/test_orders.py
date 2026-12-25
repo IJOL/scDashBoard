@@ -123,6 +123,9 @@ def floods():
     got = [read(20, 700, kind="stop", action=""), read(21, 700, kind="line", action="")]
     check("STOP and the numbers always go", got == [True, True], got)
     check("two seconds later there is room again", read(22, 2200), reader.refused)
+    blind = Reader(GROUP, PUBLIC)
+    got = [blind.read(signed(order(100 + number), PRIVATE), None) is not None for number in range(6)]
+    check("... and so for who has no clock yet", got == [True] * 4 + [False] * 2 and blind.refused["flood"] == 2, (got, blind.refused))
     del now
     for number in range(400):
         reader.read(signed(order(1000 + number, kind="line", action=""), PRIVATE), NOW)
@@ -138,7 +141,8 @@ def odd():
         "true": {**base, "at": True}, "no id": {**base, "id": ""}, "a list for an id": {**base, "id": ["x"]}, "ten thousand places": {**base, "line": ["aaaaaaaa"] * 10_000},
         "sixty-five": {**base, "line": ["aaaaaaaa"] * 65}, "a line that is none": {**base, "line": "aaaaaaaa"}, "places that are none": {**base, "line": [1, None]},
         "a hold of an hour": {**base, "hold_ms": 3_600_000}, "a step of minus one": {**base, "step_ms": -1}, "a rhythm of an hour": {**base, "kind": "blink", "step_ms": 250, "seconds": 3600},
-        "a rhythm with no step": {**base, "kind": "blink", "step_ms": 0, "seconds": 5}, "an action that is none": {**base, "action": 7}, "one of a mile": {**base, "action": "x" * 3000},
+        "a rhythm with no step": {**base, "kind": "blink", "step_ms": 0, "seconds": 5}, "one that the game cannot keep": {**base, "kind": "blink", "step_ms": 199, "seconds": 5},
+        "a wave that lasts an hour": {**base, "step_ms": 60_000}, "an action that is none": {**base, "action": 7}, "one of a mile": {**base, "action": "x" * 3000},
         "a press of nothing": {**base, "action": ""}, "a novel": {**base, "note": "x" * 5000},
     }
     reader, slowest, wrong = Reader(GROUP, PUBLIC), 0.0, []

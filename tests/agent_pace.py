@@ -165,22 +165,20 @@ def pace_edges():
     check("every wait is its own at random: 0.9 s, then 1.2 s, then 0.9 s of one second",
           out[:4] == [0.0, 0.9, 2.1, 3.0], out[:4])
 
-    # A hurry that has not come is not spent by another state going.
+    # Who has come gets whatever goes from then on: a state of one's own is the one they were owed.
     pace = Pace(1.0, rnd=lambda: 0.5)
     pace.sent(SHIP, 100.0)
     pace.hurry(102.0)
     pace.sent(SHIP, 101.0)  # a state of its own went before the hurry came
-    got = [pace.due(SHIP, 1, 101.9), pace.due(SHIP, 1, 102.0)]
-    pace.sent(SHIP, 102.0)
-    check("a hurry waits for its time, though a state went meanwhile, and only one goes for it",
-          got == [False, True] and not pace.due(SHIP, 1, 103.0), got)
+    got = [pace.due(SHIP, 1, 101.9), pace.due(SHIP, 1, 102.0), pace.due(SHIP, 1, 103.0)]
+    check("a hurry is over when a state goes meanwhile", got == [False] * 3, got)
 
-    # A hurry asked before the first state still counts after it.
+    # Who was there already when one joined gets the first state: nothing more is owed.
     pace = Pace(1.0, rnd=lambda: 0.5)
-    pace.hurry(50.0)
+    pace.hurry(45.0)
     pace.sent(SHIP, 40.0)  # the first one, at once
-    check("a hurry asked before the first state is not lost by it",
-          not pace.due(SHIP, 1, 49.0) and pace.due(SHIP, 1, 50.0), None)
+    check("... also when that is the first one",
+          not pace.due(SHIP, 1, 45.0) and not pace.due(SHIP, 1, 49.9), None)
 
     # States that are not states raise nothing.
     pace = Pace(1.0, rnd=lambda: 0.5)
