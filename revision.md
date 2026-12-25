@@ -2,6 +2,35 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-25 — Review of starting with Windows and the config renewal (293, 294): 295, 296
+
+Moved from `review-inbox.md` (gitignored) when taken. The reviewer reviewed 75d29f7
+and 700d905; the config renewal is right. Two findings in autostart.py, pinned by
+failing checks on `startup-tests-2` (cut from `startup`, brought in with
+`merge --ff-only`). Same rules: own worktree only, no merge into main, no push,
+never open the real registry in a test, commit in English with the usual author.
+
+- [x] **295. (minor)** The module's docstring in `src/helpers/core/autostart.py:4` is not raw and has backslashes (`HKCU\Software\Microsoft\…`): Python 3.12 warns `invalid escape sequence '\S'`. Fix: `r"""`. Test: `tests/test_sources.py` (new, compiles every source with warnings as errors). — fixed in e0eb3bf.
+- [x] **296. (minor)** The switch says on for an app that Windows does not start: Windows' own Startup page writes a mark in `HKCU\...\Explorer\StartupApproved\Run` (bytes under the same name, first byte odd=off, even=on) and does not take the Run value out. Fix: `on()` is our path under Run **and** no mark that says off; `set(True)` writes our value then deletes our mark only when it says off (never another app's, never creates that key); `set(False)` deletes our Run value also when it was off there. A mark missing, empty, or not bytes says nothing: on. `on()` still never raises; `set()` raises OSError when Windows refuses either step. Test: "Windows' own Startup page" in `tests/test_autostart.py`. — fixed in e0eb3bf.
+  Also: `git add` `tests/agent_startup.py` (uncommitted); GUIDE says switching off in Windows' own Startup page counts here too; the README Controls row becomes `| Start it with Windows | SETTINGS › APPLICATION › Start with Windows (the packaged exe only) |`.
+  Fixed on the branch in e0eb3bf (autostart.py + the two words) and 9a20c5a (the checks), not
+  merged into main (the user has not seen these pieces yet). 295: the module docstring is raw
+  (`r"""`), so `tests/test_sources.py` — which compiles every source under src, packages, tools
+  and tests with warnings as errors — passes. 296: `on()` is our path under Run (`_run_is_ours`)
+  **and** no StartupApproved mark that says off (`_mark_says_off`: bytes whose first one is odd;
+  a mark that is missing, empty, or not bytes says nothing, so on); `set(True)` writes our Run
+  value and then takes our mark out only when it says off (never another app's, and never making
+  that Windows-owned key); `set(False)` removes our Run value when it is this copy's — whether or
+  not the page marked it — and leaves another copy's alone; `on()` still never raises and `set()`
+  raises OSError when Windows refuses either step. The reviewer's `tests/test_autostart.py`
+  ("Windows' own Startup page" and the registry) prints FAILURES: none; `tests/test_sources.py`
+  and the lead's `tests/agent_startup.py` (committed in 9a20c5a: a refresh() never trips a
+  registry that refuses writes, and a config_version that is a number or null is no version) print
+  FAILURES: none; every file in tests\ and packages\wxhud\tests\ ends with FAILURES: none. The
+  GUIDE now says switching it off in Windows' own Startup page counts here too, and the README
+  Controls row is `| Start it with Windows | SETTINGS › APPLICATION › Start with Windows (the
+  packaged exe only) |`. The real registry was never opened in a test.
+
 ## 2026-12-25 — Two tasks: start with Windows (293) and the config renewal (294)
 
 Moved from `review-inbox.md` (gitignored) when taken. Two features of the
