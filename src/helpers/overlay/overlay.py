@@ -309,8 +309,12 @@ class Overlay:
         self._drawn = None
 
     def _present(self, rows, settled, width):
-        """Show `rows` of the bitmap where the corner says. During a drag the cursor
-        does, and after a click on a button, till Ctrl+Alt goes up, the button."""
+        """Show `rows` of the bitmap where the corner says. From the moment Ctrl+Alt
+        grabs it until it lets go it stays where it is, whatever its panel, so a
+        button does not go from under the mouse before the click (review item 311);
+        during a drag the cursor does, and after a click on a button the button. Let
+        go, it goes to its corner: _poll_grab forgets _drawn, and the corner rules
+        again."""
         scale = self._scale
         self._rows = rows
         self._size = int(round(width * scale)), int(round(settled * scale))
@@ -319,6 +323,8 @@ class Overlay:
             at = None
         elif self._pin is not None:
             at = self._under_the_mouse()
+        elif self._grabbing:
+            at = None  # held by Ctrl+Alt: it stays where it is, whatever its panel
         else:
             at = top_left(self._hold, self._size, int(round(rows * scale)), monitor)
         self._screen = monitor
@@ -641,6 +647,12 @@ class Overlay:
             width, tall = self._size
             self._hold = nearest((left, top, width, tall), self._input.monitor((left + width // 2, top + tall // 2)))
             self._config.set("overlay.position", self._hold.text())
+        if self._pin is None:
+            # A drop puts it in its place at once, also with Ctrl+Alt still down: from
+            # the grab on the window stays where it is (review item 311), so after a
+            # drag it cannot wait for the tick to go to its corner. With a button
+            # clicked the pin rules, as now.
+            self._window.move(*top_left(self._hold, self._size, int(round(self._rows * self._scale)), self._monitor()))
         self._drawn = None  # the next tick puts it where it is held, whole
 
     def _toggle_compact(self):
