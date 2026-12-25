@@ -2,6 +2,46 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-25 — One task: invented pilots that have a fight (item 299)
+
+Moved from `review-inbox.md` (gitignored) when taken. NOT merged: the branch
+stays (no merge into main, no push); the reviewer brings it in. Work in
+`pvp-tester` (cut from `pvp-tester-tests`, itself cut from `overlay-pvp`, not
+in main yet — so no rebase onto main); the reviewer's failing checks in
+`tests/test_realtime_tester.py` are never edited and never committed on. Only
+`tools/realtime_tester.py` changes (and this file); the README and the GUIDE
+are the reviewer's this time.
+
+- [x] **299. (task)** The invented pilots of `tools/realtime_tester.py` go through all that the overlay's PVP mode can show, looking like real people playing. Each adds a `"combat"` part in the shape `payload.combat_payload` sends (whole numbers for speed and countermeasures, boost to two decimals, lists not tuples): `_fighter` (SCM, QT while QUANTUM, 150-250 m/s, still when LANDED or in quantum, one side hit with a major and a minor alarm while UNDER FIRE or MISSILE, boost/decoys/noises dipping under 0.35/8 and back full), `_on_foot` (breathes, then air false, then EVA with no air, then back), `_hauler` (NAV 800-1100 m/s when FLYING, QT in quantum, still when LANDED, an occasional minor qdrv alarm), `_gunner` (new: SEATED, no ship, crew Gunner, breathing), `_escort` (an older app: sends no combat at all). `PROFILES = (_fighter, _on_foot, _hauler, _gunner, _escort)` so `--pilots 5` shows one of each; the default stays 2. `parse_broadcast` also returns `"combat"` (untouched, None when none) and the printed line shows it. `malformed_payloads`: still three, the third with a ship class and a broken combat. The docstring and usage say it. Do not run the tester; show no window. — fixed in "Give the invented pilots a fight for the overlay's PVP mode".
+  Implemented on the branch, not merged (the reviewer brings it in; the branch is
+  cut from overlay-pvp, not in main yet, so no rebase onto main). Only
+  tools/realtime_tester.py changed (and this file); the README and the GUIDE are
+  the reviewer's this time. The five profiles now each add a "combat" part in
+  the shape payload.combat_payload sends — whole numbers for the speed and the
+  countermeasures, the boost to two decimals, lists and not tuples: _fighter
+  (SCM, QT in quantum, 150-250 m/s, still when LANDED or in quantum, a different
+  side hit in each fight with a major and a minor alarm while UNDER FIRE or
+  MISSILE and none otherwise, boost and countermeasures dipping under 0.35 and 8
+  and back full), _on_foot (breathes, runs out of air, floats outside with no
+  air, and back), _hauler (NAV at 800-1100 m/s when FLYING, QT in quantum, still
+  when LANDED, an occasional minor qdrv alarm), the new _gunner (SEATED, no ship,
+  crew Gunner, breathing) and _escort (an app older than the PVP mode: it sends
+  no combat at all, said in a comment). PROFILES is in that order so --pilots 5
+  shows one of each case; the default stays 2. parse_broadcast also returns
+  "combat" (what the app sent, untouched, None when it sent none) and the printed
+  line shows it at the end when there is one. malformed_payloads is still three;
+  the third carries a ship class and a broken combat (a text for the speed, a
+  number for the countermeasures, a dict for the alarms, 99 for the side, a list
+  for the mode, None for the boost) that the app cleans to its defaults. The
+  module docstring and the usage say what the pilots now send and that --pilots 5
+  shows one of each PVP case. The reviewer's tests/test_realtime_tester.py prints
+  FAILURES: none; every file in tests\ and packages\wxhud\tests\ ends with
+  FAILURES: none. The lead's own tests/agent_tester.py pins what the tests leave
+  out: the fighter is hit on a different side in each fight, the speeds and the
+  countermeasures are whole numbers, the boost carries at most two decimals, and
+  the fighter is SCM whenever it is not in quantum. The tester itself was never
+  run (it connects to the real server) and no window was shown.
+
 ## 2026-12-25 — The overlay's PVP mode: Task 1, the data (item 298)
 
 Moved from `review-inbox.md` (gitignored) when taken. Plan
