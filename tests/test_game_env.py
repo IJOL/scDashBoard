@@ -82,6 +82,9 @@ with open(ROOT / "src" / "config.json.template", encoding="utf-8") as handle:
     template = json.load(handle)
 game = template.get("game", {})
 check("template lists the LIVE and PTU installs", {"LIVE", "PTU"} <= set(game.get("installs", {})))
+# Zero setup (2026-12-25): the template ships in every exe, so it names nobody's folders;
+# helpers.core.game_finder finds the installs and saves them in config.json.
+check("template names no install folder", not any(game.get("installs", {}).values()), game.get("installs"))
 check("template picks the install automatically", game.get("environment") == "auto")
 check("template has no other game path",
       "profile_path" not in template.get("telemetry", {})

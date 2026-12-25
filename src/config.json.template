@@ -2,8 +2,8 @@
   "game": {
     "environment": "auto",
     "installs": {
-      "LIVE": "C:\\Roberts Space Industries\\StarCitizen\\LIVE",
-      "PTU": "E:\\Roberts Space Industries\\StarCitizen\\PTU",
+      "LIVE": "",
+      "PTU": "",
       "EPTU": "",
       "TECH-PREVIEW": "",
       "HOTFIX": ""
@@ -21,7 +21,7 @@
     "refresh_hz": 10
   },
   "gamelog": {
-    "enabled": false,
+    "enabled": true,
     "poll_interval_s": 0.5
   },
   "realtime": {

@@ -71,6 +71,11 @@ except ImportError as exc:
     finish()
 
 TEMPLATE = json.loads((ROOT / "src" / "config.json.template").read_text(encoding="utf-8"))
+# The template names no folder (zero setup): the values the page shows are those of
+# a player whose LIVE and PTU the app has found.
+FOUND = {"LIVE": "C:\\Games\\StarCitizen\\LIVE", "PTU": "D:\\Games\\StarCitizen\\PTU"}
+VALUES = copy.deepcopy(TEMPLATE)
+VALUES["game"]["installs"].update(FOUND)
 TITLES = ["APPLICATION", "GAME", "OVERLAY", "TELEMETRY AND GAME.LOG", "GROUP (REALTIME)"]
 EDITABLE = (TextField, Toggle, Segmented, PathField)
 ADVANCED = ("overlay.refresh_hz", "telemetry.target", "telemetry.passphrase_env", "gamelog.poll_interval_s")
@@ -174,7 +179,7 @@ class FakeClipboard:
 
 class Env:
     def __init__(self, running=("telemetry", "overlay"), shared=None, clipboard_text=None):
-        self.config = FakeConfig(TEMPLATE, shared)
+        self.config = FakeConfig(VALUES, shared)
         self.services = FakeServices(self.config, running)
         self.chosen = []
         self.answer = [None]
@@ -280,8 +285,8 @@ def build_checks():
     installs = [f"game.installs.{name}" for name in ("LIVE", "PTU", "EPTU", "TECH-PREVIEW", "HOTFIX")]
     check("each install is a PathField", all(isinstance(env.row(k).control, PathField) for k in installs),
           {k: kind_of(k) for k in installs})
-    check("the LIVE folder shows the template's value",
-          field_of(env.row("game.installs.LIVE")).text == TEMPLATE["game"]["installs"]["LIVE"])
+    check("the LIVE folder shows the saved folder",
+          field_of(env.row("game.installs.LIVE")).text == FOUND["LIVE"])
     key = env.row("realtime.supabase_key").control
     check("the Supabase key is a masked TextField", isinstance(key, TextField) and key.masked is True,
           kind_of("realtime.supabase_key"))

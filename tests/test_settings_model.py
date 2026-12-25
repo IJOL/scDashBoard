@@ -81,8 +81,6 @@ from helpers.core.shared_config import SHARED_KEYS  # noqa: E402
 
 # What the plan fixes --------------------------------------------------------------------
 CHANNELS = ["LIVE", "PTU", "EPTU", "TECH-PREVIEW", "HOTFIX"]
-LIVE_FOLDER = "C:\\Roberts Space Industries\\StarCitizen\\LIVE"
-PTU_FOLDER = "E:\\Roberts Space Industries\\StarCitizen\\PTU"
 SWITCH_KEYS = ("telemetry.auto_connect", "realtime.enabled", "gamelog.enabled", "overlay.enabled")
 SECTION_TITLES = ["APPLICATION", "GAME", "OVERLAY", "TELEMETRY AND GAME.LOG", "GROUP (REALTIME)"]
 GROUP_SECTION = {
@@ -168,12 +166,10 @@ def template_checks():
     installs = template_installs()
     check("the template's game.installs holds exactly LIVE, PTU, EPTU, TECH-PREVIEW and HOTFIX, in that order",
           list(installs) == CHANNELS, list(installs))
-    check("the template keeps its LIVE and PTU folders unchanged",
-          installs.get("LIVE") == LIVE_FOLDER and installs.get("PTU") == PTU_FOLDER,
-          (installs.get("LIVE"), installs.get("PTU")))
-    new = {name: installs.get(name) for name in ("EPTU", "TECH-PREVIEW", "HOTFIX")}
-    check("the template's EPTU, TECH-PREVIEW and HOTFIX folders are empty",
-          all(folder == "" for folder in new.values()), new)
+    check("the template's five folders are empty: the app finds the installs (zero setup)",
+          all(folder == "" for folder in installs.values()), installs)
+    gamelog = TEMPLATE.get("gamelog") if isinstance(TEMPLATE.get("gamelog"), dict) else {}
+    check("Game.log is read from the first start (user, 2026-12-25)", gamelog.get("enabled") is True, gamelog)
     stale = [key for key in TEMPLATE_LEAVES if key.split(".")[-1] == "frame_log_max_lines"]
     check("ui.frame_log_max_lines is gone from the template", not stale, stale)
 
@@ -197,8 +193,7 @@ def game_env_checks():
     from helpers.core.game_env import GameEnvironment
 
     names = list(GameEnvironment(FakeConfig({"game.installs": dict(template_installs())})).installs())
-    check("with the template's installs AUTO considers only the channels with a folder (LIVE, PTU)",
-          names == ["LIVE", "PTU"], names)
+    check("with the template's empty folders no install is known", names == [], names)
     with tempfile.TemporaryDirectory() as tmp:
         live, eptu = Path(tmp) / "LIVE", Path(tmp) / "EPTU"
         for folder, mtime in ((live, 1000), (eptu, 2000)):
@@ -395,8 +390,8 @@ def structure_checks():
     check("the group's shared keys are locked and no other key is", locked == sorted(SHARED_KEYS), locked)
     environment = shown.get("game.environment")
     choices = list(environment.field.choices) if environment is not None else None
-    check("game.environment offers auto plus the channels with a template folder (auto, LIVE, PTU)",
-          choices == ["auto", "LIVE", "PTU"], choices)
+    check("before any install is found game.environment offers only auto (the template names no folder)",
+          choices == ["auto"], choices)
 
 
 # 6. Values win over the template's defaults -----------------------------------------------
@@ -456,7 +451,7 @@ def environment_function_checks():
     got = (list(choices({name: "" for name in CHANNELS})), list(choices({})))
     check("environment_choices with no folder at all is only auto", got == (["auto"], ["auto"]), got)
     got = list(choices(copy.deepcopy(template_installs())))
-    check("environment_choices of the template's installs is auto, LIVE, PTU", got == ["auto", "LIVE", "PTU"], got)
+    check("environment_choices of the template's empty installs is only auto", got == ["auto"], got)
 
 
 def environment_setting_checks():
@@ -697,7 +692,8 @@ def parse_checks():
           [accepted(switch, True, True, (bool,)), accepted(switch, False, False, (bool,))])
     every("a bool field refuses a value that is not a bool, with a message", [refused(switch, "maybe")])
 
-    environment = base.get("game.environment")
+    with_folders = {"game.installs.LIVE": "C:\\Games\\LIVE", "game.installs.PTU": "D:\\Games\\PTU"}
+    environment = by_key(model.build_sections(copy.deepcopy(TEMPLATE), with_folders)).get("game.environment")
     every("game.environment takes auto and the channels with a folder",
           [accepted(environment, "auto", "auto"), accepted(environment, "LIVE", "LIVE"),
            accepted(environment, "PTU", "PTU")])
