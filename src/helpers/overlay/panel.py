@@ -241,10 +241,16 @@ def _above_rows(S) -> int:
     return HEAD_H if S.participants else 0
 
 
+def shown_pilots(S) -> list:
+    """The pilots with a row: Everyone has no limit of them, and the bitmap has room
+    for MAX_PARTICIPANTS, with the group's messages under them."""
+    return S.participants[:MAX_PARTICIPANTS]
+
+
 def height(S, compact: bool = False):
     """Panel height in logical pixels for the current state."""
     return (
-        own_block_height(S, compact) + LOCATION_H + _above_rows(S) + ROW_H * len(S.participants)
+        own_block_height(S, compact) + LOCATION_H + _above_rows(S) + ROW_H * len(shown_pilots(S))
         + chat_height(S) + (EVENT_H if event_line(S) else NO_EVENT_H)
     )
 
@@ -955,7 +961,7 @@ def _rows(c, S, y, width, compact):
         y, draw = y + _above_rows(S), pvp.compact_row if compact else pvp.row
     else:
         y, draw = _mission_line(c, S, y, width), _compact_row if compact else _participant_row
-    for p in S.participants:
+    for p in shown_pilots(S):
         draw(c, S, p, y)
         y += ROW_H
     return _chat(c, S, y, width)

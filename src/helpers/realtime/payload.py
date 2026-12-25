@@ -19,6 +19,7 @@ SCLogAnalyzer users on the same Supabase project (code map §8 warning).
 import base64
 import json
 import math
+import unicodedata
 
 # Panel status vocabulary (helpers.overlay.panel STATUS_COLORS keys).
 STATUS_DOWN = "DOWN"
@@ -142,14 +143,28 @@ def presence_payload(handle: str) -> dict:
 # line break drew into the next participant's row, and a 12,000-character
 # text stalled the wx main loop for ~0.4 s on every redraw.
 PEER_TEXT_MAX = 120
+MARKS_MAX = 2
+
+
+def unpiled(text: str) -> str:
+    """`text` with MARKS_MAX accents at most on each letter. They are drawn one over
+    another: a pile of them climbs out of its line, over the hull, the mission and
+    the pilots of everybody's overlay (2026-12-25, final review of the chat)."""
+    kept, marks = [], 0
+    for ch in text:
+        marks = marks + 1 if unicodedata.category(ch) in ("Mn", "Me") else 0
+        if marks <= MARKS_MAX:
+            kept.append(ch)
+    return "".join(kept)
 
 
 def _text(value) -> str:
     """Peer text as one bounded line: "" unless it is a string, every run of
-    whitespace (line breaks included) one space, at most PEER_TEXT_MAX characters."""
+    whitespace (line breaks included) one space, at most PEER_TEXT_MAX characters,
+    and no pile of accents."""
     if not isinstance(value, str):
         return ""
-    return " ".join(value.split())[:PEER_TEXT_MAX]
+    return unpiled(" ".join(value.split())[:PEER_TEXT_MAX])
 
 
 def peer_handle(value) -> str:

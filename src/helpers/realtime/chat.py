@@ -13,7 +13,7 @@ words.
   control characters, the format ones — the bidi turns, the zero-width
   spaces, the soft hyphen — private use, surrogates and unassigned), at
   most TEXT_MAX characters; "" for anything that is not text. Accents
-  and ñ stay.
+  and ñ stay, two at most on each letter (payload.unpiled).
 - Throttle(rate, burst).allows(key, now): a token bucket for each key —
   `burst` at once, then `rate` per second — with at most 256 keys, the
   oldest (least recently used) out.
@@ -22,6 +22,8 @@ words.
 import threading
 import unicodedata
 from collections import OrderedDict
+
+from .payload import unpiled
 
 CHAT_TYPE = "chat"
 TEXT_MAX = 200
@@ -48,7 +50,7 @@ def clean(value) -> str:
         return ""
     prefix = value[:TEXT_MAX * 20]
     kept = [ch for ch in prefix if ch.isspace() or unicodedata.category(ch) not in _FORBIDDEN]
-    return " ".join("".join(kept).split())[:TEXT_MAX]
+    return " ".join(unpiled("".join(kept)).split())[:TEXT_MAX]
 
 
 class Throttle:

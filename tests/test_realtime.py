@@ -1016,6 +1016,13 @@ def group_checks():
 
 group_checks()
 
+PILE = "\u0301" * 90
+piled = participant_from_envelope("Z" + PILE, {"type": "player_state", "handle": "Z" + PILE, "cls": "C" + PILE, "status": "S" + PILE, "shard": "H" + PILE,
+                                               "mission": ["M" + PILE, "O" + PILE], "location": "L" + PILE})
+check("no text of a peer is a pile of accents, which climbs over the rows above", repr(piled).count("Z") and all(
+    text.count("\u0301") <= 2 for value in piled.values() for text in ([value] if isinstance(value, str) else value if isinstance(value, tuple) else [])
+    if isinstance(text, str)), ascii(piled)[:300])
+
 
 def stop_checks():
     """The window's thread stops the group on every switch, JOIN and LEAVE: a session slow to close must not freeze it."""

@@ -171,6 +171,34 @@ def heights():
     check("the event stays the last line, inside the panel", drawn.find("hello")[2] < line[2] < height(S), (line, height(S)))
 
 
+def crowded():
+    """Everyone has no limit of pilots, and the bitmap has room for eight: with more, the
+    messages fell off its end, the newest first."""
+    said = (3, "Ana", "one"), (2, "Bea", "two"), (1, "Ana", "three")
+    for view in ("pve", "pvp"):
+        for name, draw, tall, _width in LAYOUTS:
+            eight = [Drawn(draw, state(*said, pilots=8, view=view)).find(words)[2] for words in ("one", "two", "three")]
+            for pilots in (9, 14, 30):
+                S = state(*said, pilots=pilots, view=view)
+                drawn = Drawn(draw, S)
+                lines = [(drawn.find(words) or (0, 0, 9999))[2] for words in ("one", "two", "three")]
+                rows = {text[2] for text in drawn.texts if text[3].startswith("Pilot_")}
+                check(f"with {pilots} pilots the three messages are where they are with eight ({name}, {view})", lines == eight and max(lines) < BITMAP_H and len(rows) == 8
+                      and tall(S) == tall(state(*said, pilots=8, view=view)), (lines, eight, len(rows)))
+
+
+def piled():
+    from helpers.realtime.chat import clean
+
+    def rows(words):
+        data = bytes(Drawn(panel, state((1, "Ana", words))).canvas.buffer)
+        return [data[y * W * 4:(y + 1) * W * 4] for y in range(BITMAP_H)]
+    line = round(Drawn(panel, state((1, "Ana", "Zalgo"))).find("Zalgo")[2])
+    plain, pile = rows("Zalgo"), rows(clean("Z" + "\u0301" * 196 + "algo"))
+    touched = [y for y in range(BITMAP_H) if plain[y] != pile[y]]
+    check("a pile of accents stays in its own line", touched and line - 15 <= min(touched) and max(touched) <= line + 4, (line, touched[:1], touched[-1:]))
+
+
 def redraws():
     changes, S = Changes(), state((1, "Ana", "hello"))
     check("a message is drawn", changes.visible(S))
@@ -336,6 +364,8 @@ def from_the_group():
 section("which", which)
 section("colours", colours)
 section("heights", heights)
+section("crowded", crowded)
+section("piled", piled)
 section("redraws", redraws)
 section("on screen", on_screen)
 section("dragged", dragged)
