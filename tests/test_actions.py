@@ -54,6 +54,17 @@ for name, label in (
     ("v_ATC_request", "ATC request"),
     ("v_", "v_"),
     ("__odd__name__", "Odd name"),
+    # names the game gave (5.0 PTU, 2026-11-22), with its shorthand said as the game says it
+    ("v_ifcs_toggle_esp", "IFCS toggle ESP"),
+    ("v_ifcs_gsafe_off", "IFCS G-safe off"),
+    ("v_atc_request", "ATC request"),
+    ("v_vtol_on", "VTOL on"),
+    ("v_master_mode_set_scm", "Master mode set SCM"),
+    ("v_toggle_qdrive_engagement", "Toggle quantum drive engagement"),
+    ("v_toggle_all_doorlocks", "Toggle all door locks"),
+    ("v_flightready", "Flight ready"),
+    ("mobiglas", "MobiGlas"),
+    ("emote_salute", "Emote salute"),
 ):
     got = Action(name, "", False).label
     check(f"{name} reads {label}", got == label, got)
@@ -61,6 +72,21 @@ for category, group in (("spaceship_movement", "SPACESHIP MOVEMENT"), ("", "OTHE
                         ("Turret Movement", "TURRET MOVEMENT")):
     got = Action("v_a", category, False).group
     check(f"the category {category!r} reads {group}", got == group, got)
+
+check("the search finds an action by the game's shorthand and by its words",
+      matches(Action("v_toggle_qdrive_engagement", "", False), "qdrive")
+      and matches(Action("v_toggle_qdrive_engagement", "", False), "quantum drive"))
+
+# What cannot be undone: a click on it is not enough.
+for name, asks in (("v_self_destruct", True), ("v_eject", True), ("v_emergency_exit", True), ("V_Self_Destruct", True),
+                   ("v_eject_all", True), ("v_reject_call", False), ("v_toggle_landing_system", False), ("v_power_set_off", False)):
+    got = Action(name, "", False).no_way_back
+    check(f"{name} {'has no way back' if asks else 'can be undone'}", got is asks, got)
+
+odd = Action("v_new\x1bline\n" + "x" * 200, "cat\tegory\n" + "y" * 200, False)
+check("a name and a category become one line, cut when they are too long", odd.label.isprintable() and odd.group.isprintable()
+      and len(odd.label) <= 60 and len(odd.group) <= 60 and odd.label.startswith("New line x") and odd.group.startswith("CAT EGORY Y"),
+      (ascii(odd.label), ascii(odd.group)))
 
 # 2. The game's list -----------------------------------------------------------------------
 got = actions_from([named("v_b", "x", True), named("v_a"), named("v_b", "y"), named(""), named("  "), {"name": None},
@@ -122,6 +148,8 @@ for status, expected in (
 
 # 7. Texts of the game ---------------------------------------------------------------------
 got = one_line("  a\r\nb\tc\x00d\x1b[0m   e  ")
+for code in ("PERMISSION_DENIED", "FAILED_PRECONDITION", "UNIMPLEMENTED"):
+    check(f"a press refused with {code}: the actions are off in the game", answer(code) == ("off in the game", "bad"), answer(code))
 check("a text of the game becomes one line", got == "a b c d [0m e", ascii(got))
 got = one_line("x" * 200)
 check("... of 120 characters at most", got == "x" * 119 + "\u2026" and one_line("y" * 120) == "y" * 120, len(got))

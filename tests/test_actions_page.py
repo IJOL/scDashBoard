@@ -54,8 +54,9 @@ import wx  # noqa: E402
 app = wx.App(False)
 wx.Log.SetActiveTarget(wx.LogStderr())  # a wx log error never becomes a message box
 
+from wxhud.events import MouseEvent  # noqa: E402
 from wxhud.surface import Surface  # noqa: E402
-from wxhud.testing import click, press, shortcut, type_text, wheel  # noqa: E402
+from wxhud.testing import click, double_click, press, shortcut, type_text, wheel  # noqa: E402
 from wxhud.theme import DEFAULT_THEME as T  # noqa: E402
 
 from helpers.core.channels import STATUS_CHANNEL  # noqa: E402
@@ -164,16 +165,21 @@ class Runner:
 
 
 class Env:
-    def __init__(self, listed=LIST, connected=True, size=(820, 640), **values):
+    def __init__(self, listed=LIST, connected=True, size=(820, 640), says=None, **values):
+        self.asked, self.says = [], says  # the questions of the page, and what the player says to each
         self.bus, self.config, self.services = FakeBus(), FakeConfig(**values), FakeServices(listed)
         self.captures, self.runner, self.clock = types.SimpleNamespace(playing=False), Runner(), [100.0]
-        self.page = ActionsPage(self.bus, self.config, self.services, self.captures, runner=self.runner,
+        self.page = ActionsPage(self.bus, self.config, self.services, self.captures, confirm=self.confirm, runner=self.runner,
                                 clock=lambda: self.clock[0], now=lambda: datetime.datetime(2026, 12, 25, 12, 31, 5))
         self.surface = Surface(self.page.widget)
         self.surface.resize(*size)
         if connected:
             self.status("connected")
             self.runner.go()
+
+    def confirm(self, title, message):
+        self.asked.append((title, message))
+        return self.says()
 
     def status(self, state, **details):
         self.bus.publish(STATUS_CHANNEL, {"state": state, **details})
@@ -214,7 +220,34 @@ class Env:
 
     @property
     def log(self):
-        return [line for line in self.page.log_texts() if line]
+        return self.page.log_texts()
+
+
+def centre(widget):
+    x, y, w, h = widget.rect
+    return x + w / 2, y + h / 2
+
+
+def shown_texts(widget):
+    """The texts to be seen in a part of the page, from top to bottom."""
+    out, stack = [], [widget]
+    while stack:
+        node = stack.pop()
+        if node.is_shown() and isinstance(getattr(node, "text", None), str) and node.text:
+            out.append(node.text)
+        stack.extend(reversed(node.children))
+    return out
+
+
+class AtOnce:
+    """A runner whose game answers before the next click, as a local one does."""
+
+    def __call__(self, work, done):
+        done(work())
+
+
+def sixty():
+    return [{"name": f"v_action_{i:02d}", "category": f"category_{i % 6:02d}", "holdable": i % 2 == 0} for i in range(60)]
 
 
 # 1. The list ---------------------------------------------------------------------------------
@@ -333,6 +366,58 @@ def favourite_checks():
 section("favourites", favourite_checks)
 
 
+def place_checks():
+    """What the player is looking at stays where it is."""
+    env = Env(listed=sixty())
+    env.open("CATEGORY 01", "CATEGORY 03")
+    x, y, w, h = env.page.list.rect
+    wheel(env.surface, x + w / 2, y + h / 2, -6)
+    was = env.page.list.offset
+    row = next(row for rows in env.page.rows.values() for row in rows if y + 60 < row.star.rect[1] < y + h - 60)
+    top = row.star.rect
+    env.click(row.star)
+    again = env.row(row.action.name, -1)
+    check("a star far down the list stays under the pointer, though FAVOURITES has grown above", was > 100
+          and again.star is not row.star and again.star.rect == top and env.page.favourites_section.visible,
+          (was, top, again.star.rect))
+    env.click(again.star)
+    check("... and when it is unmarked", env.row(row.action.name).star.rect == top and not env.page.favourites_section.visible,
+          (top, env.row(row.action.name).star.rect))
+    env.click(env.row(row.action.name).star)
+    again, was = env.row(row.action.name, -1), env.page.list.offset
+    env.services.listed = list(reversed(sixty()))
+    env.click(env.page.refresh_button)
+    env.runner.go()
+    check("the same actions in another order are the same list", env.row(row.action.name, -1) is again and env.page.list.offset == was)
+    env.services.listed = [item for item in sixty() if item["name"] not in ("v_action_02", "v_action_08")]  # in a closed group
+    env.click(env.page.refresh_button)
+    env.runner.go()
+    check("a list that has changed stays in its place too", env.state[0] == "58 actions" and env.page.list.offset == was,
+          (env.state, was, env.page.list.offset))
+    env.search("action")
+    check("a search begins at the top", env.page.list.offset == 0, env.page.list.offset)
+    env = Env(listed=sixty())
+    env.open("CATEGORY 01")
+    env.click(env.row("v_action_19").star)
+    check("at the top of the list FAVOURITES shows, in sight",
+          env.config.values["actions"]["favourites"] == ["v_action_19"] and env.page.list.offset == 0
+          and env.row("v_action_19").widget.rect[1] >= env.page.list.rect[1],
+          (env.config.values["actions"]["favourites"], env.page.list.offset))
+    env = Env(listed=sixty())
+    env.open("CATEGORY 01")
+    star = env.row("v_action_07").star
+    env.surface.focus(star)
+    press(env.surface, "space")
+    check("a star marked with the keyboard keeps the keyboard", env.config.values["actions"]["favourites"] == ["v_action_07"]
+          and env.surface.focused is env.row("v_action_07", -1).star, env.surface.focused)
+    press(env.surface, "space")
+    check("... and unmarks it", env.config.values["actions"]["favourites"] == []
+          and env.surface.focused is env.row("v_action_07").star, env.surface.focused)
+
+
+section("what the player looks at", place_checks)
+
+
 # 4. The search ----------------------------------------------------------------------------------------
 
 def search_checks():
@@ -360,6 +445,25 @@ def search_checks():
 section("the search", search_checks)
 
 
+def escape_checks():
+    """Escape clears the search, whatever was typed before."""
+    env = Env()
+    env.search("ping")
+    press(env.surface, "escape")
+    check("Escape empties the search and brings the whole list back", env.page.search.text == ""
+          and env.titles == [("OTHER", "1", False), ("SPACESHIP MOVEMENT", "2", False), ("SPACESHIP SCANNING", "1", False)],
+          (env.page.search.text, env.titles))
+    env.search("ping")
+    press(env.surface, "enter")
+    env.search("")
+    press(env.surface, "escape")
+    check("... and never brings an old search back", env.page.search.text == "" and len(env.titles) == 3,
+          (env.page.search.text, env.titles))
+
+
+section("Escape in the search", escape_checks)
+
+
 # 5. PRESS -----------------------------------------------------------------------------------------------
 
 def press_checks():
@@ -367,8 +471,9 @@ def press_checks():
     env.open("SPACESHIP MOVEMENT")
     top, bottom = env.page.rows[LAND]
     check("PRESS is a button with that word", top.press.text == "PRESS" and top.hold is None)
-    list_h = env.page.list.rect[3]
-    check("nothing sent yet: no LAST SENT", not env.page.log_section.is_shown() and env.log == [])
+    places = env.page.list.rect, env.page.log_section.rect
+    check("nothing sent yet: LAST SENT says so, at the bottom", env.page.log_section.is_shown() and env.log == []
+          and "Nothing sent yet" in shown_texts(env.page.log_section), shown_texts(env.page.log_section))
     env.click(top.press)
     check("a click makes one call, off the wx thread", env.services.presses == [] and len(env.runner.calls) == 1)
     check("... and the buttons of that action are off until the answer, in both places, and only those",
@@ -381,11 +486,8 @@ def press_checks():
           [(row.answer.text, row.answer.color) for row in (top, bottom)])
     check("... and the buttons are back", top.press.enabled and bottom.press.enabled)
     check("... and in LAST SENT", env.log == ["12:31:05  Toggle landing system  sent"], env.log)
-    x, y, w, h = env.page.log_section.rect
-    check("... which shows at once at the bottom, as tall as what it says, the list giving it the room",
-          env.page.log_section.is_shown() and T.row_h < h < 3 * T.row_h and y + h <= 640
-          and env.page.list.rect[1] + env.page.list.rect[3] <= y and env.page.list.rect[3] < list_h,
-          (env.page.log_section.rect, env.page.list.rect))
+    check("... in place of that", shown_texts(env.page.log_section) == ["12:31:05  Toggle landing system  sent"],
+          shown_texts(env.page.log_section))
     env.wait(2.4)
     before = top.answer.text
     env.wait(0.2)
@@ -403,8 +505,11 @@ def press_checks():
         check(f"the answer {text!r} shows in its colour, and the log says why",
               (top.answer.text, top.answer.color) == (text, colour) and env.log[0] == f"12:31:05  Toggle landing system  {logged}",
               (top.answer.text, env.log[:1]))
-    check("the log keeps the last four, newest first", [line.split("  ")[2] for line in env.log]
-          == ["not connected", "sent", "failed: " + "x" * 119 + "\u2026", "too soon"], env.log)
+    check("the log keeps the last three, newest first", [line.split("  ")[2] for line in env.log]
+          == ["not connected", "sent", "failed: " + "x" * 119 + "\u2026"]
+          and shown_texts(env.page.log_section) == env.log, (env.log, shown_texts(env.page.log_section)))
+    check("and nothing on the page has moved with any answer", (env.page.list.rect, env.page.log_section.rect) == places,
+          (places, env.page.list.rect, env.page.log_section.rect))
     env.services.reply = RuntimeError("a bug")
     env.click(top.press)
     env.runner.go()
@@ -449,6 +554,55 @@ def hold_checks():
 
 
 section("HOLD", hold_checks)
+
+
+# What cannot be undone ------------------------------------------------------------------------
+
+def no_way_back_checks():
+    """The game's own list has self destruct and eject, one click away from a slip."""
+    listed = [{"name": "v_self_destruct", "category": "spaceship_general", "holdable": True},
+              {"name": "v_flightready", "category": "spaceship_general", "holdable": False}]
+    env = Env(listed=listed, says=lambda: False)
+    env.open("SPACESHIP GENERAL")
+    row, plain = env.row("v_self_destruct"), env.row("v_flightready")
+    check("its buttons are red, and only its", (row.press.kind, row.hold.kind, plain.press.kind) == ("danger", "danger", "normal"),
+          (row.press.kind, row.hold.kind, plain.press.kind))
+    env.click(row.press)
+    check("a click asks first, by its name", env.asked == [("Self destruct", "Send it to the game? It cannot be undone.")], env.asked)
+    check("no is no: nothing goes, and nothing is on its way", env.runner.calls == [] and env.services.presses == []
+          and row.answer.text == "" and row.press.enabled and env.log == [], (row.answer.text, env.log))
+    env.click(row.hold)
+    check("HOLD asks too", len(env.asked) == 2 and env.runner.calls == [])
+    env.says = lambda: True
+    env.click(row.press)
+    env.runner.go()
+    check("yes sends it, once", env.services.presses == [("v_self_destruct", None)] and len(env.asked) == 3, env.services.presses)
+    env.click(plain.press)
+    env.runner.go()
+    check("the others go with their click alone", env.services.presses[1:] == [("v_flightready", None)] and len(env.asked) == 3)
+
+    def capture_starts():
+        env.captures.playing = True
+        return True
+
+    def game_closes():
+        env.status("error", code="UNAVAILABLE")
+        return True
+
+    def app_quits():
+        env.page.close()
+        return True
+
+    for what, meanwhile in (("a capture that starts", capture_starts), ("a game that closes", game_closes),
+                            ("the app that quits", app_quits)):
+        env = Env(listed=listed, says=meanwhile)
+        env.open("SPACESHIP GENERAL")
+        env.click(env.row("v_self_destruct").press)
+        check(f"{what} while the question is open: yes sends nothing", len(env.asked) == 1 and env.runner.calls == []
+              and env.services.presses == [], env.services.presses)
+
+
+section("what cannot be undone", no_way_back_checks)
 
 
 # 7. Nothing but a click sends --------------------------------------------------------------------------------
@@ -500,6 +654,41 @@ def deliberate_checks():
 section("nothing but a click", deliberate_checks)
 
 
+def meant_checks():
+    """A click sends what it was meant for, once."""
+    env = Env(actions__favourites=[PING, LAND])
+    env.page._runner = AtOnce()
+    double_click(env.surface, *centre(env.row(LAND).press))
+    double_click(env.surface, *centre(env.row(PING).hold))
+    check("a double click sends once, also when the game answers in between", env.services.presses == [(LAND, None), (PING, 1000)],
+          env.services.presses)
+    env.click(env.row(LAND).press, times=2)
+    check("two clicks apart send twice", env.services.presses[2:] == [(LAND, None)] * 2, env.services.presses)
+    for double in (False, True):
+        risky, sent = 0, []
+        for down in range(3, 20, 4):  # wherever on the title the pointer is
+            env = Env(listed=sixty())
+            env.page._runner = AtOnce()
+            env.open("CATEGORY 04", "CATEGORY 05")
+            x, y, w, h = env.page.list.rect
+            wheel(env.surface, x + w / 2, y + h / 2, -100)
+            title = (env.row("v_action_05").press.rect[0] + 5, env.page.groups["CATEGORY 05"].rect[1] + down)
+            click(env.surface, *title)
+            buttons = [button for rows in env.page.rows.values() for row in rows for button in (row.press, row.hold) if button]
+            risky += env.surface.root.hit(*title) in buttons
+            if double:
+                env.surface.dispatch_mouse(MouseEvent("down", *title, double=True))
+                env.surface.dispatch_mouse(MouseEvent("up", *title))
+            else:
+                click(env.surface, *title)
+            sent += env.services.presses
+        check("(precondition) closing the last group brings a PRESS under the pointer", risky > 0, risky)
+        check(f"a second click there sends nothing (double: {double})", sent == [], sent)
+
+
+section("the click that was meant", meant_checks)
+
+
 # 8. Without the game -----------------------------------------------------------------------------------------------
 
 def missing_checks():
@@ -530,25 +719,47 @@ def missing_checks():
     env.page.tick()
     check("... until it stops", env.state == away, env.state)
 
-    by_itself = ("The game gives no actions", "scDashBoard switches them on in its USER.cfg: start the game again once.")
-    by_hand = ("The game gives no actions", "Switch them on in the game: Options > Comms, FOIP, VR & Head Tracking > "
-                                            "Game Telemetry Actions.")
-    for listed in ([], "PERMISSION_DENIED", "FAILED_PRECONDITION", "UNIMPLEMENTED"):
+    by_itself = ("The game's actions are off", "scDashBoard switches them on in its USER.cfg: start the game again once.")
+    by_hand = ("The game's actions are off", "Switch them on in the game: Options > Comms, FOIP, VR & Head Tracking > "
+                                             "Game Telemetry Actions.")
+    for listed in ("PERMISSION_DENIED", "FAILED_PRECONDITION", "UNIMPLEMENTED"):
         env = Env(listed=listed)
-        check(f"no actions ({listed or 'an empty list'}): what the app does about it", env.state == by_itself, env.state)
-    env = Env(listed=[], telemetry__auto_enable=False)
+        check(f"a list refused ({listed}): what the app does about it", env.state == by_itself, env.state)
+    env = Env(listed="PERMISSION_DENIED", telemetry__auto_enable=False)
     check("... or what the player can do, when the app may not write USER.cfg", env.state == by_hand, env.state)
+    env = Env(listed=[])
+    check("an empty list: the game may be loading", env.state == (
+        "The game gives no actions", "If it is loading, press REFRESH once you are in; if not, start the game again once."), env.state)
+
+    env = Env(actions__favourites=[LAND])  # telemetry was on before the app, and the actions were not
+    env.services.reply = ActionCallError("PERMISSION_DENIED")
+    row = env.row(LAND)
+    env.click(row.press)
+    env.runner.go()
+    check("a press refused says the actions are off, as a list refused does", env.state == by_itself
+          and row.answer.text == "off in the game" and not row.press.enabled and env.log == ["12:31:05  Toggle landing system  off in the game"],
+          (env.state, row.answer.text, env.log))
+    env.services.reply = ("OK", "")
+    env.click(env.page.refresh_button)
+    env.runner.go()
+    env.click(env.row(LAND).press)
+    env.runner.go()
+    check("... until REFRESH, once they are on", env.state == ("4 actions", EXPLAINS) and env.log[0].endswith("sent"), (env.state, env.log))
     env = Env(listed="DEADLINE_EXCEEDED")
     check("another failure is said with its reason", env.state == ("Could not read the actions: no answer", "REFRESH asks again."),
           env.state)
     env.services.listed = LIST
     env.click(env.page.refresh_button)
+    check("... and is not said any more while it asks again", env.state[0] == "Reading the game's actions", env.state)
     env.runner.go()
     check("... and REFRESH gets over it", env.state == ("4 actions", EXPLAINS), env.state)
     env.services.listed = "DEADLINE_EXCEEDED"
     env.click(env.page.refresh_button)
     env.runner.go()
     check("a refresh that fails keeps the list", env.titles and env.state[0] == "Could not read the actions: no answer", env.state)
+    env.click(env.page.refresh_button)
+    check("... and the failure goes while it asks again", env.state == ("4 actions", EXPLAINS), env.state)
+    env.runner.go()
     env.open("SPACESHIP MOVEMENT")
     env.click(env.row(LAND).press)
     env.runner.go()

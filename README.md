@@ -75,7 +75,8 @@ lost ships, hangar requests and contract notices read from `Game.log`.
 **The game's own actions**<br>
 Every action the game offers, by category, with a search and your
 favourites on top. PRESS sends one and HOLD holds it, and the game's answer
-shows beside it. One click, one action: nothing fires by itself.
+shows beside it. One click, one action: nothing fires by itself, and self
+destruct or eject ask first.
 
 </td>
 <td valign="top">

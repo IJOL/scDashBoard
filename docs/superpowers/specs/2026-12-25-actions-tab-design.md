@@ -15,9 +15,10 @@ switches the game's actions on by itself.
  FAVOURITES
  ★ Toggle landing system                          sent    [PRESS]
  ★ Invoke ping         [0.5|1|2|5|10] s  [HOLD]           [PRESS]
- ▸ COCKPIT                                                     14
- ▾ FLIGHT                                                      23
- ☆ Toggle autoland                                        [PRESS]
+ ▸ PLAYER EMOTES                                               34
+ ▾ SPACESHIP GENERAL                                           11
+ ☆ Lock all doors                                         [PRESS]
+ ☆ Self destruct                                  (in red) [PRESS]
  ☆ …
  ──────────────────────────────────────────────────────────────
  LAST SENT
@@ -38,8 +39,7 @@ switches the game's actions on by itself.
   cannot be held, failed.
 - **The tab says what is missing** when actions cannot work: telemetry not
   connected, a capture playing, the game giving no actions.
-- `tools/replay_server.py` can serve a made-up list, to try the tab with the game
-  closed.
+- `tools/replay_server.py` can serve a list, to try the tab with the game closed.
 
 ## The rule it has to keep
 
@@ -52,18 +52,27 @@ macros. So:
   failure.
 - **These two buttons take the mouse only.** A key held down repeats, and Enter on a
   focused button would send the action again and again.
-- While an action is on its way its buttons are off, so an impatient second click
-  does not send another.
+- While an action is on its way its buttons are off, and a double click counts as one:
+  a game on the same PC answers before the second click comes.
+- A button that a change of the list brings under a resting pointer takes no click
+  until the pointer moves: closing a group near the end of the list brought another
+  row under the hand, and the next click pressed that one.
 
 ## Calls I made
 
 - The tab goes after GROUPS.
-- An action shows as words: `v_toggle_landing_system` → `Toggle landing system`.
-  The search finds the game's own name too.
+- **Self destruct, eject and emergency exit ask first**, in red, with the dialog the
+  app uses to delete. They are in the game's own list, one row away from locking the
+  doors, and a slip there costs the ship. The app knows them by name; if the game
+  adds others with no way back, they have to be added.
+- An action shows as words: `v_toggle_landing_system` → `Toggle landing system`, with
+  the game's shorthand said as on its screens (IFCS, VTOL, SCM, quantum drive). The
+  search finds the game's own name too.
 - Categories and actions in alphabetical order, the categories closed at first; a
   search opens the ones with a match. Favourites in the order they were marked.
 - Five lengths for HOLD (0.5, 1, 2, 5 and 10 s) instead of a field to type in.
-- The answer stays 2.5 s; the log keeps the last four.
+- The answer stays 2.5 s; the log keeps the last three, and its room is there from the
+  start: nothing on the page moves when an answer comes, nor when a star is marked.
 - With the actions off in the game the tab says what the app does about it: it
   switches them on in `USER.cfg`, and they work from the next game start.
 
@@ -74,10 +83,12 @@ the game after a click, and favourites on the overlay: ideas for the user to wei
 
 ## Not verified
 
-Nobody has triggered an action in the real game yet, nor read its list: what the
-game answers with actions switched off is unknown, so an empty list and a refusal
-are treated the same. The tab needs a try with the user in the game before it is
-merged.
+The list was read once, on the first 5.0 PTU (2026-11-22): 112 actions in 11
+categories, and only the ping could be held. It is what `tools/actions-example.json`
+has now. LIVE's may be another one. Nobody has triggered an action yet, and what the
+game answers with actions switched off is unknown: a refusal, of the list or of a
+press, says that they are off, and an empty list that the game may still be loading.
+The tab needs a try with the user in the game before it is merged.
 
 ## Done when
 

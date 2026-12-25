@@ -836,6 +836,20 @@ def back_from_tray_checks():
 
 
 section("back from the tray", back_from_tray_checks)
+
+
+def action_question_checks():
+    """ACTIONS asks over the window before what cannot be undone."""
+    env = make()
+    say = env.window.actions._confirm("Self destruct", "Send it to the game?")
+    asked = CONFIRMS.pop() if CONFIRMS else None
+    check("the question is the window's own dialog, with SEND in red", say is False and asked is not None
+          and asked[0][0] is env.window.frame and asked[0][1:] == ("Self destruct", "Send it to the game?")
+          and asked[1] == {"ok": "Send", "danger": True}, asked)
+    env.window.quit()
+
+
+section("the question of ACTIONS", action_question_checks)
 section("nothing shown", nothing_shown_checks)
 check("every tray icon built here is destroyed", all(id(window.tray) in DESTROYED for window in WINDOWS))
 for _bus in BUSES:

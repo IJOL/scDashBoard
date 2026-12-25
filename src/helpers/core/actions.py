@@ -10,8 +10,14 @@ Plain functions over plain data: no wx, no game, no config.
 from dataclasses import dataclass
 
 PREFIXES = ("v_", "pl_")  # the game's own shorthand: vehicle, player
+SHORTHAND = {  # and the rest of it, said as the game says it on the screen
+    "atc": "ATC", "doorlocks": "door locks", "esp": "ESP", "flightready": "flight ready", "gforce": "G-force",
+    "gmeter": "G-meter", "gsafe": "G-safe", "hud": "HUD", "ifcs": "IFCS", "mobiglas": "mobiGlas", "nav": "NAV",
+    "portlocks": "port locks", "qdrive": "quantum drive", "scm": "SCM", "vtol": "VTOL",
+}
+NO_WAY_BACK = ("self_destruct", "eject", "emergency_exit")  # the ship or the seat is lost
 NO_CATEGORY = "OTHER"
-TEXT_MAX = 120
+NAME_MAX, TEXT_MAX = 60, 120  # characters of a name or a category, and of a message of the game
 
 HOLD_CHOICES_MS = (500, 1000, 2000, 5000, 10000)  # the game holds 10 s at most
 DEFAULT_HOLD_MS = 1000
@@ -26,6 +32,9 @@ ANSWERS = {
     "HOLD_NOT_ALLOWED": ("cannot be held", BAD),
     "FAILED": ("failed", BAD),
     # no answer from the game: the codes of telemetry_client.ActionCallError
+    "PERMISSION_DENIED": ("off in the game", BAD),  # with its actions switched off, or none in this version
+    "FAILED_PRECONDITION": ("off in the game", BAD),
+    "UNIMPLEMENTED": ("off in the game", BAD),
     "NOT_CONNECTED": ("not connected", BAD),
     "UNAVAILABLE": ("not connected", BAD),
     "UNAUTHENTICATED": ("not connected", BAD),
@@ -45,12 +54,17 @@ class Action:
     def label(self) -> str:
         """The name as words: v_toggle_landing_system -> Toggle landing system."""
         bare = next((self.name[len(prefix):] for prefix in PREFIXES if self.name.startswith(prefix)), self.name)
-        words = " ".join(bare.replace("_", " ").split())
+        words = " ".join(SHORTHAND.get(word, word) for word in one_line(bare.replace("_", " "), NAME_MAX).split())
         return words[:1].upper() + words[1:] if words else self.name
 
     @property
+    def no_way_back(self) -> bool:
+        """Whether it cannot be undone: a click on it is not enough."""
+        return any(f"_{what}_" in f"_{self.name.casefold()}_" for what in NO_WAY_BACK)
+
+    @property
     def group(self) -> str:
-        return " ".join(self.category.replace("_", " ").split()).upper() or NO_CATEGORY
+        return one_line(self.category.replace("_", " "), NAME_MAX).upper() or NO_CATEGORY
 
 
 def actions_from(items) -> list:
@@ -95,8 +109,8 @@ def answer(status: str) -> tuple:
     return ANSWERS.get(status, (f"failed ({status})", BAD))
 
 
-def one_line(text) -> str:
-    """A text that comes from the game, safe to show: one line, TEXT_MAX at most."""
+def one_line(text, longest: int = TEXT_MAX) -> str:
+    """A text that comes from the game, safe to show: one line, `longest` at most."""
     plain = "".join(char if char.isprintable() else " " for char in str(text or ""))
     line = " ".join(plain.split())
-    return line if len(line) <= TEXT_MAX else line[:TEXT_MAX - 1] + "\u2026"
+    return line if len(line) <= longest else line[:longest - 1] + "\u2026"

@@ -53,7 +53,7 @@ LABEL_W = 190
 LOCKED_HELP = "Set for the whole group"
 SAVED = "\u2713 saved"
 COPIED = "\u2713 copied"
-READS = "Reads the game's telemetry on this PC and its Game.log."
+READS = "Reads the game's telemetry on this PC and its Game.log; sends the game only the actions you click."
 SENDS = ("Sends to the group your ship, status, hull, mission, location, shard and tags, "
          "only while the group switch is on.")
 AUTOSTART_LABEL = "Start with Windows"

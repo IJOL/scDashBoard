@@ -80,7 +80,7 @@ class MainWindow:
         self.status = StatusPage(bus, config, services, captures)
         # the member row's name until the bridge's heartbeat brings the telemetry handle
         self.groups = GroupsPage(config, services, handle=lambda: config.get("realtime.username", "") or "")
-        self.actions = ActionsPage(bus, config, services, captures)
+        self.actions = ActionsPage(bus, config, services, captures, confirm=self._confirm_send)
         self.settings = SettingsPage(config, services, version)
         self.captures_page = CapturesPage(bus, captures, confirm=self._confirm)
         self.tabs = Tabs([("Status", self.status.widget), ("Groups", self.groups.widget),
@@ -223,6 +223,9 @@ class MainWindow:
 
     def _confirm(self, title, message):
         return hud_confirm(self.frame, title, message, ok="Delete", danger=True)
+
+    def _confirm_send(self, title, message):
+        return hud_confirm(self.frame, title, message, ok="Send", danger=True)
 
     # -- the geometry -------------------------------------------------------------------------
 

@@ -216,27 +216,36 @@ the new UI later.
 The ACTIONS tab shows the actions the game itself offers. The app keeps no
 list of its own: it asks the game (`ListTriggerableActions`) when telemetry
 connects and on REFRESH. The actions show as words
-(`v_toggle_landing_system` → `Toggle landing system`) in the game's
-categories, which open and close. The search finds the game's own name too,
-and the star of an action pins it on top, in FAVOURITES.
+(`v_toggle_landing_system` → `Toggle landing system`, `v_ifcs_toggle_esp` →
+`IFCS toggle ESP`) in the game's categories, which open and close. The
+search finds the game's own name too, and the star of an action pins it on
+top, in FAVOURITES.
 
 **PRESS** sends the action once. **HOLD**, on the actions the game says can
 be held, holds it for the length chosen beside it (0.5, 1, 2, 5 or 10 s;
 1 s to begin with, remembered for each action). The game's answer shows
-beside the action for a few seconds, and the last four stay in LAST SENT:
+beside the action for a few seconds, and the last three stay in LAST SENT:
 sent, blocked by the game, too soon, not available now, not allowed, cannot
-be held or failed. With no actions to show, the tab says what is missing:
-telemetry is not connected, a capture is playing, or the game gave none
+be held or failed. When actions cannot work the tab says what is missing:
+telemetry is not connected, a capture is playing, the game's actions are off
 (the app switches them on in `USER.cfg`, and they work from the next game
-start).
+start), or the game gave none (it may still be loading: REFRESH).
+
+Self destruct, eject and emergency exit have a red button and ask first
+("Send it to the game? It cannot be undone."). The game does not say which
+actions have no way back: the app knows them by name (`NO_WAY_BACK` in
+`src/helpers/core/actions.py`).
 
 The SDK's Developer Terms (§4) say: "The player controls each action", "Send
 only documented commands that the player deliberately initiates", and no
 automation or macros. So an action goes out only when the player clicks
 PRESS or HOLD, once for each click: telemetry, a refresh, the group and the
-app's timers never send one, and a call that fails is not sent again. Those
-two buttons answer to the mouse only: a held Enter repeats itself, and on a
-focused button it would send the action again and again.
+app's timers never send one, and a call that fails is not sent again. A
+double click counts as one, and a button that the list brings under a resting
+pointer, because a group was closed for example, takes no click until the
+pointer moves. Those two buttons answer to the mouse only: a held Enter
+repeats itself, and on a focused button it would send the action again and
+again.
 
 ## Developing without the game
 
@@ -254,8 +263,9 @@ recorded data:
    ADVANCED > Telemetry address to it. The replay loops by default
    (`--no-loop` to stop, `--speed` to
    fast-forward).
-   To try the ACTIONS tab, serve the made-up list of
-   `tools\actions-example.json` beside the capture:
+   To try the ACTIONS tab, serve the list of `tools\actions-example.json`
+   beside the capture (the 112 actions the first 5.0 PTU gave, read on
+   2026-11-22):
    `.venv\Scripts\python.exe tools\replay_server.py --capture captures\session-01.jsonl --actions tools\actions-example.json`
 3. Run the app as usual: it connects to the replay and shows the recorded
    frames. Actions the app sends are answered OK and logged to
