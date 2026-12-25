@@ -5,7 +5,8 @@ Implements sc.game.telemetry.v1.GameTelemetryService over gRPC so the app
 
 - TelemetryStream replays the captured frames at their original pace,
   looping by default (each pass starts immediately);
-- ListTriggerableActions returns an empty list;
+- ListTriggerableActions returns the made-up list of --actions (a JSON file
+  like tools/actions-example.json), or an empty one;
 - TriggerGameAction accepts anything, replies OK and appends it to
   <capture>.sent.jsonl, so you can see exactly what the app under test
   sends. The real game's rate limits are not enforced.
@@ -19,6 +20,7 @@ usage:
     python tools\replay_server.py --capture captures\session-02.jsonl --port 29420
     python tools\replay_server.py --capture captures\session-02.jsonl --speed 2.0 --no-loop
     python tools\replay_server.py --capture captures\session-02.jsonl --start-seconds 420
+    python tools\replay_server.py --capture captures\session-02.jsonl --actions tools\actions-example.json
 """
 
 import argparse
@@ -69,12 +71,20 @@ def frame_to_response(frame: dict) -> api_pb2.TelemetryStreamResponse:
     return response
 
 
+def load_actions(path) -> list:
+    """The actions of a --actions file: [{"action_name", "category", "holdable"}]."""
+    with open(path, encoding="utf-8") as handle:
+        return [{"action_name": str(entry["action_name"]), "category": str(entry.get("category", "")),
+                 "holdable": bool(entry.get("holdable", False))} for entry in json.load(handle)]
+
+
 class ReplayServicer(api_pb2_grpc.GameTelemetryServiceServicer):
-    def __init__(self, records, loop: bool = True, speed: float = 1.0, sent_path=None):
+    def __init__(self, records, loop: bool = True, speed: float = 1.0, sent_path=None, actions=()):
         self._records = records
         self._loop = loop
         self._speed = max(speed, 0.01)
         self._sent_path = Path(sent_path) if sent_path else None
+        self._actions = list(actions)
 
     def TelemetryStream(self, request, context):
         if not self._records:
@@ -91,7 +101,8 @@ class ReplayServicer(api_pb2_grpc.GameTelemetryServiceServicer):
                 break
 
     def ListTriggerableActions(self, request, context):
-        return api_pb2.ListTriggerableActionsResponse()
+        return api_pb2.ListTriggerableActionsResponse(
+            actions=[api_pb2.TriggerableAction(**entry) for entry in self._actions])
 
     def TriggerGameAction(self, request, context):
         hold_ms = request.hold_ms if request.HasField("hold_ms") else None
@@ -142,7 +153,13 @@ def main():
         help="skip the first N seconds of the capture (a recording starts in "
         "the menu and loading screens; this jumps to the interesting part)",
     )
+    parser.add_argument(
+        "--actions",
+        help="JSON file with the actions to offer, e.g. tools/actions-example.json "
+        "(default: none)",
+    )
     args = parser.parse_args()
+    actions = load_actions(args.actions) if args.actions else []
 
     capture_path = Path(args.capture)
     records = load_capture(capture_path)
@@ -171,7 +188,7 @@ def main():
 
     sent_path = capture_path.parent / (capture_path.stem + ".sent.jsonl")
     servicer = ReplayServicer(
-        records, loop=not args.no_loop, speed=args.speed, sent_path=sent_path
+        records, loop=not args.no_loop, speed=args.speed, sent_path=sent_path, actions=actions
     )
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=4))
     api_pb2_grpc.add_GameTelemetryServiceServicer_to_server(servicer, server)

@@ -1,0 +1,16 @@
+[
+  {"action_name": "v_toggle_landing_system", "category": "spaceship_movement", "holdable": false},
+  {"action_name": "v_toggle_autoland", "category": "spaceship_movement", "holdable": true},
+  {"action_name": "v_toggle_cruise_control", "category": "spaceship_movement", "holdable": false},
+  {"action_name": "v_toggle_quantum_mode", "category": "spaceship_quantum", "holdable": true},
+  {"action_name": "v_invoke_ping", "category": "spaceship_scanning", "holdable": true},
+  {"action_name": "v_toggle_scan_mode", "category": "spaceship_scanning", "holdable": false},
+  {"action_name": "v_toggle_all_doors", "category": "seat_general", "holdable": false},
+  {"action_name": "v_toggle_all_doorlocks", "category": "seat_general", "holdable": false},
+  {"action_name": "v_flightready", "category": "seat_general", "holdable": false},
+  {"action_name": "v_lights", "category": "lights_controller", "holdable": false},
+  {"action_name": "v_power_toggle_shields", "category": "spaceship_power", "holdable": false},
+  {"action_name": "v_power_toggle_weapons", "category": "spaceship_power", "holdable": false},
+  {"action_name": "v_hailing_target", "category": "spaceship_hud", "holdable": false},
+  {"action_name": "pl_toggle_flashlight", "category": "player", "holdable": false}
+]

@@ -27,7 +27,7 @@ from ..core.config_utils import ConfigManager
 from ..core.game_cfg import REPLACED, cfg_passphrase, sendable, usable_passphrase
 from ..core.game_env import PROFILE, GameEnvironment
 from ..core.game_profile import read_passphrase
-from ..core.telemetry_client import TelemetryClient
+from ..core.telemetry_client import NOT_CONNECTED, ActionCallError, TelemetryClient
 from .game_setup import PASSPHRASE_KEY
 
 log = logging.getLogger(__name__)
@@ -89,6 +89,20 @@ class TelemetryService:
         if self._client is not None:
             self._client.stop()
             self._client = None
+
+    def list_actions(self) -> list:
+        """TelemetryClient.list_actions, through the running client."""
+        return self._running_client().list_actions()
+
+    def trigger_action(self, name, hold_ms=None) -> tuple:
+        """TelemetryClient.trigger_action, through the running client."""
+        return self._running_client().trigger_action(name, hold_ms)
+
+    def _running_client(self):
+        client = self._client
+        if client is None:
+            raise ActionCallError(NOT_CONNECTED)
+        return client
 
     def _on_frame(self, frame: dict):
         self._bus.publish(FRAME_CHANNEL, frame)

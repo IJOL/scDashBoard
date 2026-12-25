@@ -217,6 +217,18 @@ class AppServices:
             except Exception:  # a part that will not stop must not keep the others running
                 log.exception("stopping %s failed", part)
 
+    # -- the game's actions ----------------------------------------------------------
+
+    def list_actions(self) -> list:
+        """The actions the game lets a client trigger (TelemetryClient.list_actions).
+        It waits for the game: never call it from the wx thread."""
+        return self._service.list_actions()
+
+    def trigger_action(self, name, hold_ms=None) -> tuple:
+        """Press one action, for a click of the player and never for anything
+        else (TelemetryClient.trigger_action). It waits for the game too."""
+        return self._service.trigger_action(name, hold_ms)
+
     # -- the overlay's feeds ---------------------------------------------------------
 
     def _subscribe_overlay(self):
