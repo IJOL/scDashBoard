@@ -2,6 +2,44 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-25 — The overlay's PVP mode: Task 1, the data (item 298)
+
+Moved from `review-inbox.md` (gitignored) when taken. Plan
+`docs/superpowers/plans/2026-12-25-overlay-pvp.md` Task 1; design
+`docs/superpowers/specs/2026-12-25-overlay-pvp-design.md`. The reviewer does
+Task 2 (the drawing) at the same time, so nothing of the overlay but state.py
+is touched. NOT merged: the branch stays, the reviewer brings it in. Work from
+`pvp-data-tests` (the reviewer's failing checks `tests/test_combat.py` and
+`tests/test_realtime.py`, never edited); own checks in `tests/agent_combat.py`.
+
+- [x] **298. (task)** Tell the group how each ship and pilot is holding up, in `src/helpers/overlay/state.py` and `src/helpers/realtime/payload.py`. The state: `S.crew` ("Pilot"/"Gunner"/"Crew"/"" from `ActorState.crew_role`) and `S.seated` (sitting, no vehicle, alive; kept across actor-less frames, forgotten by a new game state, as the vitals); `S.loco` keeps 1 and 2. `payload.STATUS_SEATED`, given by `participant_status` after DOWN instead of ON FOOT. `payload.combat_payload(S)`: in a ship mode/speed/boost/cm/alarms/hit, on foot eva/air/crew, None at the menu, loading and when down; the alarms from `panel.alarms` (local import), the seven systems, major first, four at most. `participant_from_envelope(...)["combat"]`: the same, checked, cm and alarms as tuples, ship's or person's keys per the row's own ship. — fixed in "Tell the group how each ship and pilot is holding up".
+  Implemented on the branch, not merged (the reviewer brings it in). The state
+  (src/helpers/overlay/state.py): S.crew is the crew role's word (Gunner, Crew,
+  Pilot, or "" for a role this version does not know) and S.seated is the
+  player sitting without a vehicle of their own and alive; like the vitals, an
+  actor-less frame in game keeps the last ones and a new game state forgets
+  them, and S.loco keeps its 1 and 2. The payload (src/helpers/realtime/
+  payload.py): STATUS_SEATED, given by participant_status after DOWN instead of
+  ON FOOT; combat_payload(S) — None at the menu, loading and when down, in a
+  ship the mode (QT in quantum), the speed as an int, the boost to two decimals,
+  the countermeasures, the alarms of the seven systems from panel.alarms (a
+  local import, the red ones first, four at most) and the side hit in the last
+  second, on foot the EVA, the air and the crew role — goes in
+  player_state_payload(...)["combat"]; participant_from_envelope(...)["combat"]
+  checks it with this module's own _text and _number (cm and each alarm as
+  tuples, the ship's or the person's keys per the row's own ship), so whatever
+  a peer sends neither raises nor leaves its range. The reviewer's arbiters
+  test_combat.py and test_realtime.py print FAILURES: none; every file in tests\
+  and packages\wxhud\tests\ ends with FAILURES: none. The lead's own
+  tests/agent_combat.py pins what the tests leave out: a dead player is not
+  seated, S.loco keeps 1 and 2 and 0, a new game state forgets the seat and the
+  role, a side hit exactly one second ago is still the one being hit,
+  countermeasures that are floats become whole numbers, a mode in the wrong case
+  is no mode, an alarm list whose first entry is unknown keeps the known one,
+  and a crew role at the limit keeps every character. Nothing of the overlay but
+  state.py is touched (the reviewer draws the PVP mode at the same time); no
+  window is shown and the real registry is never opened.
+
 ## 2026-12-25 — Review of starting with Windows and the config renewal (293, 294): 295, 296
 
 Moved from `review-inbox.md` (gitignored) when taken. The reviewer reviewed "Add a switch that starts scDashBoard with Windows"
