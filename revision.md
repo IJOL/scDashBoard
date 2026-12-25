@@ -2,6 +2,37 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-25, 18:15: review of `small-fixes`: findings 313 and 314
+
+Moved from `review-inbox.md` (gitignored) when taken. The reviewer's failing
+checks are cherry-picked in (e9d05cd). Own worktree only, one commit for each,
+still NOT merged into main (the reviewer merges when these are green). The
+running app is never stopped or restarted; no window is shown.
+
+- [x] **313. (important)** Held with Ctrl+Alt the overlay still jumps, in two cases, in `src/helpers/overlay/overlay.py`, `_end_drag` and `_present`: (a) a click beside the buttons that moves nothing takes it to its corner with the keys still down; (b) dragged from the small screen and dropped on the large one with Ctrl+Alt still down, it takes a larger size a tick later and two thirds are out of the screen until the keys go up. How: `tests/test_overlay_zoom.py` "held still" and `tests/test_overlay_place.py` "dropped on the large screen…". Suggested: do not move the window in `_end_drag`; remember it stays (`self._stay` taken by `_poll_grab`, asked by `_present` via `elif self._stay: at = None`; a real drop `if self._moved:` sets it False so the next tick puts it in its place whole). Commit: "Leave the overlay where it is held, until it is dropped". — fixed in "Leave the overlay where it is held, until it is dropped".
+- [x] **314. (nit)** More than three lines go when the app quits, in `src/helpers/realtime/bridge.py`, `_pump_chat`: the budget of three is per pump turn and the pump goes on while `stop` waits for the LEAVE, so eight waiting lines all go. How: `tests/test_chat.py` "quitting", red on 5ab9bf3: `(8, 0)`. Suggested: once `_chat_flushed` is set the budget is 0; the end of the session tells the rest lost. Commit: "Send three lines at most when the app quits". — fixed in "Send three lines at most when the app quits".
+  Done on the branch, NOT merged into main (the reviewer merges when these are green).
+  The reviewer's failing checks were cherry-picked in (e9d05cd); one commit for each,
+  named by title above. 313 "Leave the overlay where it is held, until it is dropped"
+  (overlay.py): the `_stay` mechanism — `_poll_grab` takes `_stay = grab` where the
+  grab changes, `_present` asks it (`elif self._stay: at = None`), and `_end_drag` no
+  longer moves the window on every no-pin release (that was 313(a)'s bug). A real drop
+  (`_moved`) clears `_stay` so the next tick puts the overlay in its place, whole, at
+  the size that fits, even with Ctrl+Alt still down (313(b)); a press that moved
+  nothing but saw the panel change size under it (`_press_shape`, snapshotted at both
+  drag-start paths) clears `_stay` too, so the existing "the button held still while
+  the group grows" still ends at its corner; a quick click that crosses no size change
+  leaves it where it is, under the mouse. The literal suggestion did conflict with
+  that existing check; the `_press_shape` discriminator reconciles them without editing
+  any test. 314 "Send three lines at most when the app quits" (bridge.py): once
+  `_chat_flushed` is set the pump's quit budget is 0, so the pump does not keep
+  sending while `stop` waits for the LEAVE and more than three go with nobody told of
+  the rest; the end of the session tells them lost, as before. The reviewer's checks
+  (test_overlay_zoom "held still" and "the button held still while the group grows",
+  test_overlay_place "dropped on the large screen…", test_chat "quitting") pass, and
+  the whole suite — `run-suite-parallel.sh`, 100 files — ends `FAILURES none`. The
+  running app was never stopped or restarted and no window was shown.
+
 ## 2026-12-25, evening: five small things of the chat and the zoom (307 to 312)
 
 Moved from `review-inbox.md` (gitignored) when taken. The chat is in main
