@@ -79,6 +79,9 @@ SCHEMA = {
     "overlay.position": Field(
         "Position", "auto (bottom right), or x,y in screen pixels; hold Ctrl+Alt and drag the overlay to move it.",
         kind="text"),
+    "overlay.mode": Field(
+        "Mode", "PVE shows everybody's missions; PVP how their ships and people are holding up. "
+                "Ctrl+Alt over the overlay shows a button for it.", kind="choice", choices=("pve", "pvp")),
     "overlay.refresh_hz": Field(
         "Refresh rate (Hz)", "How many times a second the overlay redraws at most.", kind="int",
         minimum=1, maximum=30, advanced=True),

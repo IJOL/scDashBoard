@@ -75,6 +75,7 @@ SWITCH_PARTS = {key: part for part, key in SWITCH_KEYS.items()}
 RESTARTS = {
     "telemetry.auto_enable": (),  # the next lookup of the game setup reads these two; the stream goes on
     "telemetry.passphrase": (),
+    "overlay.mode": (),  # the overlay reads it as it draws; a restart would lose its mission
     "overlay": ("overlay",),
     "realtime": ("realtime",),
     "gamelog": ("gamelog",),

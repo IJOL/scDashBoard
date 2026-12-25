@@ -520,6 +520,111 @@ except OSError:
 refused_poll._on_tick()
 check("a drag that could not take the mouse never starts, not even on the next poll", not refused_poll._dragging)
 
+# 7. the PVE / PVP button, beside the layout's (2026-12-25, user: "un modo al overlay
+# con valores pve o pvp"). Both buttons answer to the poll as well: with the game in
+# front the window's own click may never come, as with the drag.
+try:
+    from helpers.overlay.panel import compact_panel, height, panel, status_panel, view_button_rect  # noqa: E402
+except ImportError as exc:
+    check("view_button_rect imports", False, f"{type(exc).__name__}: {exc}")
+else:
+    from helpers.overlay.state import Tracker  # noqa: E402
+
+    IN_GAME = {"header": {"sequence": "1"}, "game": {"state": "GAME_STATE_IN_GAME"},
+               "actor": {"vitals": {"health": {"current": 100.0}}, "state": {"player_name": "N", "tracked_contract": {
+                   "details": {"title": "MY MISSION", "current_objective": {"text": "GO"}}}}}}
+
+    class Words:
+        """A real canvas that remembers the words drawn on it, and where."""
+
+        def __init__(self):
+            self.canvas, self.said = GdipCanvas(W, HMAX), {}
+
+        def text(self, x, y, s, *args, **kwargs):
+            self.said[s] = (x, y)
+            self.canvas.text(x, y, s, *args, **kwargs)
+
+        def __getattr__(self, name):
+            return getattr(self.canvas, name)
+
+    for width in (W, CW):
+        (vx, vy, vw, vh), (mx, my, mw, mh) = view_button_rect(width), mode_button_rect(width)
+        check(f"the two buttons of the {width} px layout are side by side and do not touch",
+              vx + vw + 2 <= mx and (vy, vh) == (my, mh) and vx > width / 2 and mx + mw <= width, (view_button_rect(width), mode_button_rect(width)))
+
+    def said(draw):
+        canvas = Words()
+        draw(canvas)
+        return canvas.said
+
+    for view, other in (("pve", "PVP"), ("pvp", "PVE")):
+        S = Tracker().update(IN_GAME, 1.0)
+        S.view = view
+        for name, draw, width in (("full", panel, W), ("compact", compact_panel, CW)):
+            words, (x, y, w, h) = said(lambda c: draw(c, S, grab=True)), view_button_rect(width)
+            check(f"grabbed in {view}, the {name} panel offers {other}, inside its button",
+                  other in words and x <= words[other][0] <= x + w and y <= words[other][1] <= y + h, words.get(other))
+            check(f"... and nothing of it when it is not grabbed ({name}, {view})", other not in said(lambda c: draw(c, S)))
+        check(f"... also over the telemetry's state, with no live data ({view})",
+              other in said(lambda c: status_panel(c, UNREACHABLE, grab=True, view=view)))
+
+    def on_button(overlay, compact=False):
+        x, y, w, h = view_button_rect(CW if compact else W)
+        return x + w // 2, y + h // 2
+
+    for compact in (False, True):
+        name = "compact" if compact else "full"
+        clicked, clicked_cfg, clicked_keys = grabbed({"overlay.compact": compact})
+        x, y = on_button(clicked, compact)
+        clicked_keys.at = (clicked._window.x + x, clicked._window.y + y)
+        clicked_keys.pressed = True
+        clicked._on_mouse("down", x, y)
+        clicked._on_tick()
+        clicked._on_tick()
+        check(f"a click on it in the {name} layout changes the mode once and saves it, and moves nothing",
+              clicked_cfg.saved == [("overlay.mode", "pvp")] and clicked._compact is compact and not clicked._dragging, clicked_cfg.saved)
+        clicked_keys.pressed = False
+        clicked._on_tick()
+        clicked_keys.pressed = True
+        clicked._on_mouse("down", x, y)
+        check(f"... and the next one brings PVE back ({name})", clicked_cfg.saved[1:] == [("overlay.mode", "pve")], clicked_cfg.saved)
+
+    for button, saves in ((view_button_rect, ("overlay.mode", "pvp")), (mode_button_rect, ("overlay.compact", True))):
+        alone, alone_cfg, alone_keys = grabbed()
+        x, y = button(W)[0] + 5, button(W)[1] + 5
+        alone_keys.at = (alone._window.x + x, alone._window.y + y)
+        alone_keys.pressed = True
+        alone._on_tick()  # the window's message never comes
+        alone._on_tick()
+        check(f"with the game in front the poll takes the click too, once ({saves[0]})", alone_cfg.saved == [saves] and not alone._dragging,
+              alone_cfg.saved)
+        alone._on_mouse("down", x, y)
+        check(f"... and a message that comes late does not take it again ({saves[0]})", alone_cfg.saved == [saves], alone_cfg.saved)
+        alone_keys.pressed = False
+        alone._on_tick()
+        alone_keys.at = (alone._window.x + 50, alone._window.y + 20)
+        alone_keys.pressed = True
+        alone._on_mouse("down", 50, 20)
+        check(f"... nor stop the next press ({saves[0]})", alone._dragging)
+
+    for saved, shows in (("pvp", False), ("pve", True), ("", True), (None, True), ("PVP", True), ("war", True), (5, True)):
+        live, _cfg, _keys = windowed({"overlay.mode": saved})
+        live._on_frame(dict(IN_GAME))
+        live._on_tick()
+        check(f"overlay.mode {saved!r} is {'PVE' if shows else 'PVP'}", (live._state.view == "pve") is shows, live._state.view)
+    live, live_cfg, _keys = windowed()
+    live._on_frame(dict(IN_GAME))
+    live._on_tick()
+    tall = live._window.presented[-1][1]
+    live_cfg.values["overlay.mode"] = "pvp"  # SETTINGS saved it
+    live._on_tick()
+    check("a mode saved in SETTINGS shows on the next tick, without starting the overlay again", live._window.presented[-1][1] == tall - MISSION_H,
+          (tall, live._window.presented[-1:]))
+    live_cfg.values["overlay.mode"] = "pve"
+    live._on_tick()
+    check("... and the mission is still there when PVE comes back", live._state.mission and live._state.mission["title"] == "MY MISSION"
+          and live._window.presented[-1][1] == tall)
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

@@ -154,8 +154,12 @@ def alarms(S):
     return out
 
 
+def _view(S) -> str:
+    return getattr(S, "view", PVE)
+
+
 def in_pvp(S) -> bool:
-    return getattr(S, "view", PVE) == PVP
+    return _view(S) == PVP
 
 
 def event_line(S):
@@ -847,16 +851,24 @@ def mode_button_rect(width):
     return width - 46, 6, 34, 20
 
 
-def _grab_marks(c, panel_height, width, compact, cut=9):
-    """While Ctrl+Alt grabs the overlay: a bright edge, and the mode button
-    (½ switches to the compact layout, 1× back to the full one)."""
+def view_button_rect(width):
+    """(x, y, w, h) of the PVE / PVP button, at the left of the layout's."""
+    x, y, _w, h = mode_button_rect(width)
+    return x - 42, y, 38, h
+
+
+def _grab_marks(c, panel_height, width, compact, view, cut=9):
+    """While Ctrl+Alt grabs the overlay: a bright edge, and its two buttons,
+    each with what it changes to: the other mode, and the other layout (½ the
+    compact one, 1× the full one)."""
     c.poly(_outline(panel_height, width, cut), None, A(CYAN, 1.0), 2, True)
-    x, y, w, h = mode_button_rect(width)
-    c.rect(x, y, w, h, A(DARK, 0.92), A(CYAN, 1.0), 1, 3)
-    c.text(x + w / 2, y + h - 5, "1×" if compact else "½", 12, A(CYAN), "c", 700)
+    for (x, y, w, h), text in ((view_button_rect(width), PVE.upper() if view == PVP else PVP.upper()),
+                               (mode_button_rect(width), "1×" if compact else "½")):
+        c.rect(x, y, w, h, A(DARK, 0.92), A(CYAN, 1.0), 1, 3)
+        c.text(x + w / 2, y + h - 5, text, 12, A(CYAN), "c", 700)
 
 
-def status_panel(c, status, width=W, grab=False):
+def status_panel(c, status, width=W, grab=False, view=PVE):
     """The panel without live data: the telemetry state, then its hint."""
     title, color, hint = telemetry_status_lines(status)
     panel_height = status_height(status, width)
@@ -868,7 +880,7 @@ def status_panel(c, status, width=W, grab=False):
     for i, line in enumerate(hint_lines(c, hint, width)):
         c.text(25, 35 + i * STATUS_HINT_H, line, 11, A(DIM), "l", 400)
     if grab:
-        _grab_marks(c, panel_height, width, compact=width < W, cut=cut)
+        _grab_marks(c, panel_height, width, width < W, view, cut)
 
 
 def _rows(c, S, y, width, compact):
@@ -903,7 +915,7 @@ def compact_panel(c, S, grab=False):
     y = _rows(c, S, own + LOCATION_H, CW, compact=True)
     _event_line(c, S, y, CW)
     if grab:
-        _grab_marks(c, panel_height, CW, compact=True)
+        _grab_marks(c, panel_height, CW, True, _view(S))
 
 
 def panel(c, S, region=None, grab=False):
@@ -919,4 +931,4 @@ def panel(c, S, region=None, grab=False):
     y = _rows(c, S, own + LOCATION_H, W, compact=False)
     _event_line(c, S, y, W)
     if grab:
-        _grab_marks(c, panel_height, W, compact=False)
+        _grab_marks(c, panel_height, W, False, _view(S))

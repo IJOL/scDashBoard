@@ -65,6 +65,8 @@ from .panel import (
     CHMAX,
     CW,
     HMAX,
+    PVE,
+    PVP,
     W,
     Changes,
     compact_height,
@@ -75,6 +77,7 @@ from .panel import (
     status_height,
     status_panel,
     telemetry_status_lines,
+    view_button_rect,
 )
 from .state import Tracker
 
@@ -125,6 +128,7 @@ class Overlay:
         self._drag_offset = (0, 0)    # cursor offset from the window's top-left at the click
         self._drag_origin = None      # top-left at "down"; saved only if it changed
         self._pressed = False         # the primary mouse button at the last poll
+        self._used = False            # the press under way has clicked a button already
         self._drawn = None            # what the bitmap holds: ("live"|"status", ...), None = redraw
         self._tracker = Tracker()
         # A capture played in the app gets its own tracker, so a replay never
@@ -331,6 +335,7 @@ class Overlay:
         state.replay_speed = float(self._playback.get("speed") or 1.0) if replaying else 1.0
         state.replay_paused = replaying and self._playback.get("state") == "paused"
         state.install = self._install_name(now)  # LIVE in `LIVE · MENU`
+        state.view = self._view()
         drawn = ("live", self._compact, self._grabbing)
         if self._drawn != drawn:
             # Back from the status panel, or another layout or grab state:
@@ -361,15 +366,21 @@ class Overlay:
             self._install = active[0] if active else ""
         return self._install
 
+    def _view(self) -> str:
+        """PVE or PVP, as the config says now: SETTINGS and the overlay's own
+        button only save it."""
+        return PVP if self._config.get("overlay.mode") == PVP else PVE
+
     def _draw_status(self):
         """Draw the telemetry status panel, only when what it shows changed."""
-        drawn = ("status", telemetry_status_lines(self._status), self._compact, self._grabbing)
+        view = self._view()
+        drawn = ("status", telemetry_status_lines(self._status), self._compact, self._grabbing, view)
         if drawn == self._drawn:
             return
         self._drawn = drawn
         width = CW if self._compact else W
         self._canvas.begin()
-        status_panel(self._canvas, self._status, width=width, grab=self._grabbing)
+        status_panel(self._canvas, self._status, width=width, grab=self._grabbing, view=view)
         self._canvas.end()
         if not self._window_shown:
             self._window.show()
@@ -406,21 +417,37 @@ class Overlay:
         if self._grabbing and not self._dragging and pressed and not self._pressed:
             self._start_polled_drag()
         self._pressed = pressed
+        if not pressed:
+            self._used = False
 
     def _start_polled_drag(self):
-        """A press the poll saw while grabbed: drag from where the cursor holds
-        the window. The mode button's click is left to the window's message;
-        no capture is taken, the poll moves the window."""
+        """A press the poll saw while grabbed, and no message told of: a click
+        on a button, or a drag from where the cursor holds the window. No
+        capture is taken, the poll moves the window."""
         cx, cy = self._input.cursor()
         left, top, _w, _h = self._window.rect()
         offset = (cx - left, cy - top)
-        s = self._scale
-        bx, by, bw, bh = mode_button_rect(CW if self._compact else W)
-        if hit((bx * s, by * s, bw * s, bh * s), *offset):
+        if self._click_button(*offset):
             return
         self._drag_offset = offset
         self._dragging = True
         self._drag_origin = (left, top)
+
+    def _click_button(self, x, y) -> bool:
+        """Do what the button under (x, y), in client pixels, says; False when
+        there is none there. One press does it once, whoever sees it first."""
+        s = self._scale
+        for rect, change in ((view_button_rect, self._toggle_view), (mode_button_rect, self._toggle_compact)):
+            bx, by, bw, bh = rect(CW if self._compact else W)
+            if hit((bx * s, by * s, bw * s, bh * s), x, y):
+                if not self._used:
+                    self._used = True
+                    change()
+                return True
+        return False
+
+    def _toggle_view(self):
+        self._config.set("overlay.mode", PVE if self._view() == PVP else PVP)
 
     def _follow_cursor(self):
         """Move the window under the cursor, keeping the grab offset, on screen."""
@@ -428,8 +455,8 @@ class Overlay:
                                          self._max_size(self._scale), self._input.bounds()))
 
     def _on_mouse(self, kind: str, x: int, y: int):
-        """Mouse on the grabbed window, in client pixels: a click on the mode
-        button switches the layout, a click anywhere else starts a drag."""
+        """Mouse on the grabbed window, in client pixels: a click on a button
+        does what it says, a click anywhere else starts a drag."""
         if kind == "down":
             if self._dragging:
                 return  # the poll saw the press first and drags already: keep its offset
@@ -444,10 +471,7 @@ class Overlay:
                 # later clicks reach the game (review items 42 and 50).
                 self._poll_grab()
                 return
-            s = self._scale
-            bx, by, bw, bh = mode_button_rect(CW if self._compact else W)
-            if hit((bx * s, by * s, bw * s, bh * s), x, y):
-                self._toggle_compact()
+            if self._used or self._click_button(x, y):
                 return
             self._drag_offset = (x, y)
             self._window.capture(True)

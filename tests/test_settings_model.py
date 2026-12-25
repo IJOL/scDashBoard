@@ -385,6 +385,11 @@ def structure_checks():
     check("the template ships no passphrase: it is public, and one there would be everybody's",
           TEMPLATE_LEAVES.get("telemetry.passphrase") == "")
     check("game.environment is a choice", kind("game.environment") == "choice", kind("game.environment"))
+    mode = shown.get("overlay.mode")
+    order = [setting.key for sec in sections if sec.title == "OVERLAY" for setting in sec.settings]
+    check("overlay.mode is a choice of PVE and PVP, after the position, and PVE to begin with",
+          mode is not None and (mode.field.kind, tuple(mode.field.choices), mode.value) == ("choice", ("pve", "pvp"), "pve")
+          and order.index("overlay.mode") == order.index("overlay.position") + 1, (mode, order))
     switches = {key: kind(key) for key in SWITCH_KEYS}
     check("the four switch keys are bool", all(k == "bool" for k in switches.values()), switches)
     check("realtime.broadcast_interval_s is a float field", kind("realtime.broadcast_interval_s") == "float",

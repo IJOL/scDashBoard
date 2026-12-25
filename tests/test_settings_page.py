@@ -467,6 +467,18 @@ def environment_checks():
     check("and leaves the choices", environment.options == ["AUTO", "LIVE", "PTU", "HOTFIX"], environment.options)
 
 
+def mode_checks():
+    """The overlay's PVE / PVP mode (2026-12-25, user)."""
+    env = Env(running=("telemetry", "overlay"))
+    shown, row = texts(env.page.sections["OVERLAY"]), env.row("overlay.mode")
+    check("SETTINGS > OVERLAY has the mode, with what each one shows", "Mode" in shown and row.control.options == ["PVE", "PVP"]
+          and row.control.index == 0 and "PVE shows everybody's missions; PVP how their ships and people are holding up. "
+          "Ctrl+Alt over the overlay shows a button for it." in shown, (shown, row.control.options))
+    click_option(env.surface, row.control, "PVP")
+    check("choosing PVP saves it, and the overlay takes it as it runs: no restart, which would lose its mission",
+          env.config.sets == [("overlay.mode", "pvp")] and env.services.calls == [], (env.config.sets, env.services.calls))
+
+
 def chooser_checks():
     env = Env()
     env.answer[0] = None
@@ -735,6 +747,7 @@ section("numbers", number_checks)
 section("refused values", refused_checks)
 section("text", text_checks)
 section("environment", environment_checks)
+section("the overlay's mode", mode_checks)
 section("chooser", chooser_checks)
 section("locked", locked_checks)
 section("refresh", refresh_checks)

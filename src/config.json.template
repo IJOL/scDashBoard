@@ -19,6 +19,7 @@
   "overlay": {
     "enabled": true,
     "position": "auto",
+    "mode": "pve",
     "compact": false,
     "refresh_hz": 10
   },
