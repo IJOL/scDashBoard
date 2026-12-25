@@ -179,8 +179,18 @@ for each pilot, under a line with the names of the columns.
   0 and the mode here is `QT`); the boost, amber under
   35 %; decoys and noises, amber at 8 decoys or fewer; and up to two of the
   ship's warning lights, the red ones first (`PWR`, `WPN`, `THR`, `SHLD`,
-  `COOL`, `QDRV`). `RADR` and `PROX` are left out: they light up on ships that
-  nobody has hit.
+  `COOL`, `QDRV`). `RADR` and `PROX` are left out of the alarms: `PROX` lights
+  up on ships nobody has hit, and `RADR` is not a damage light — it goes red
+  when somebody has the ship targeted, and stays red for the whole fight. It
+  travels on its own instead, as `lock`, and the row says it below.
+  On your own block, in both modes, that light is written `LOCK` in both halves
+  of its flash; the other lights keep their names.
+- **Targeted**: a pilot whose ship is targeted (`lock`) has its row say `LOCK`
+  in red where the status goes — the same size, weight and place — while the
+  status is one that says nothing worse, `FLYING`, `LANDED` or `QUANTUM`. Any
+  other status says more than that and stays (`UNDER FIRE`, `MISSILE`,
+  `DISABLED`, `DOWN`, ...). Nothing else of the row changes: neither its dot
+  nor its background.
 - **On foot or in somebody else's ship**: the health, `NO AIR` where the air
   cannot be breathed, `EVA`, and what they do in the seat they have taken
   (`Gunner`, `Crew` or `Pilot`), with the status `SEATED`.
@@ -192,10 +202,12 @@ they are. Change the mode with the overlay's button or in SETTINGS › OVERLAY �
 Mode; nothing restarts.
 
 Each app sends this in the `combat` part of its `player_state`, whichever mode
-its own overlay is in: `mode`, `speed`, `boost`, `cm`, `alarms` and `hit` in a
-ship; `eva`, `air` and `crew` without one; nothing at the main menu, while
-loading or when down. What arrives is checked like the rest: only those six
-lights, four at most, and every number in the range its column draws.
+its own overlay is in: `mode`, `speed`, `boost`, `cm`, `alarms`, `hit` and
+`lock` in a ship; `eva`, `air` and `crew` without one; nothing at the main
+menu, while loading or when down. What arrives is checked like the rest: only
+those six lights, four at most, every number in the range its column draws,
+and `lock` true only when the sender says so — an older version, which sends
+none of it, has nobody targeting them.
 
 ### The main window
 

@@ -103,5 +103,14 @@ Seen in the one real fight there is on record (2026-12-18) and in the final revi
   and SHLD is on whenever the shield is down.
 - RADR is left out, as PROX: it was red on a ship that nobody had hit, and all through
   the fight it would have hidden the thrusters, which were damaged.
+- RADR is not a damage light, though (2026-12-25, the user): it goes red when somebody
+  has the ship targeted, and it stays red for the whole fight. So it travels on its
+  own, as the combat part's **lock**, and the row says it: in PVP, the pilot they have
+  targeted says **LOCK** in red where the status goes, while the status is one that says
+  nothing worse — FLYING, LANDED or QUANTUM; any other status says more than that and
+  stays, and nothing else of the row changes. On one's own block the light is written
+  LOCK in both halves of its flash, and the others keep their names. In PVE the rows
+  of the others stay as they are. An older version sends none of it: nobody has them
+  targeted, that one knows.
 - A side of the shield that is gone while its pilot is under fire is red and in pieces,
   as in one's own compass. Drawn faint, it was what one saw last.

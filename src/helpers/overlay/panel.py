@@ -661,12 +661,16 @@ def _own(c, S):
             width = 29 if len(name) < 4 else 33
             if x + width > x_right - 92:
                 break
+            # RADR is not a damage light: it says somebody has you targeted, so
+            # it is written LOCK, in both halves of its flash; the others keep
+            # their names.
+            word = "LOCK" if name == "radr" else name.upper()
             if not flashing or blink(t, 2.2):
                 c.rect(x, 49, width, 13, A(color, 0.92), None, 0, 2)
-                c.text(x + width / 2, 59, name.upper(), 10, A(DARK), "c", 700)
+                c.text(x + width / 2, 59, word, 10, A(DARK), "c", 700)
             else:
                 c.rect(x, 49, width, 13, None, A(color, 0.7), 1, 2)
-                c.text(x + width / 2, 59, name.upper(), 10, A(color, 0.7), "c", 700)
+                c.text(x + width / 2, 59, word, 10, A(color, 0.7), "c", 700)
             x += width + 3
         c.text(
             x_right, 59, f"{g_text(S)}   CM {S.decoy}/{S.noise}", 11,

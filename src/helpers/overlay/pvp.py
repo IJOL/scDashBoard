@@ -28,6 +28,10 @@ ALARMS_MAX = 2
 RING, RING_W = 7.5, 3  # the compass: its radius and stroke
 FULL_SPAN = 72         # degrees of a side that is whole
 GONE = 0.02            # a side with so little left is gone
+# The statuses that say nothing worse than LOCK (2026-12-25, the user): while one
+# of these holds and somebody has the pilot targeted, the row says LOCK in red
+# where the status goes. Any other status says more than that and stays.
+LOCK_STATUSES = ("FLYING", "LANDED", "QUANTUM")
 
 
 class Columns:
@@ -78,9 +82,19 @@ def signature(p, compact=False) -> tuple:
     if not fight:
         return seen
     if "mode" not in fight:  # a person's
-        return *seen, fight["eva"], fight["air"], fight["crew"]
+        return *seen, fight["eva"], fight["air"], fight["crew"], shows_lock(p)
     moving = () if compact else (fight["speed"], round(fight["boost"] * BOOST_W), fight["boost"] < LOW_BOOST)
-    return *seen, fight["mode"], *moving, tuple(fight["cm"]), tuple(fight["alarms"][:ALARMS_MAX]), fight["hit"]
+    return *seen, fight["mode"], *moving, tuple(fight["cm"]), tuple(fight["alarms"][:ALARMS_MAX]), fight["hit"], shows_lock(p)
+
+
+def shows_lock(p) -> bool:
+    """Whether this row says LOCK where its status goes: the pilot has the ship
+    targeted (combat's lock, True and only True) and the status says nothing
+    worse — FLYING, LANDED or QUANTUM. Any other status says more than that and
+    stays. One rule for both layouts; the signature asks it too, so a lock a
+    status hides draws nothing again."""
+    fight = p.get("combat") or {}
+    return fight.get("lock") is True and p.get("status") in LOCK_STATUSES
 
 
 def _condition(p):
@@ -95,7 +109,9 @@ def _pilot(c, S, p, y, width, handle, columns):
     base = y + 14.5
     color, alert, down = _row_start(c, S, p, y, width, handle)
     x, room = columns.status
-    c.text(x, base, fit(c, p["status"], 10.5, room, 700), 10.5, A(color), "l", 700)
+    locked = shows_lock(p)  # the same size, weight and place as the status, in red
+    c.text(x, base, fit(c, "LOCK" if locked else p["status"], 10.5, room, 700), 10.5,
+           A(RED if locked else color), "l", 700)
     if p["status"] in PHASE_STATUSES:
         return  # at the main menu or loading: nothing to show
     _compass(c, p, columns.compass, y + 10.5, columns.number, base, alert or down)
