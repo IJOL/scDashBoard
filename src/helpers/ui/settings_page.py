@@ -79,8 +79,9 @@ SWITCH_PARTS = {key: part for part, key in SWITCH_KEYS.items()}
 RESTARTS = {
     "telemetry.auto_enable": (),  # the next lookup of the game setup reads these two; the stream goes on
     "telemetry.passphrase": (),
-    "overlay.mode": (),  # the overlay reads these two as it draws; a restart would lose its mission
+    "overlay.mode": (),  # the overlay reads these three as it draws; a restart would lose its mission
     "overlay.zoom": (),
+    "overlay.compact": (),
     "overlay": ("overlay",),
     "realtime": ("realtime",),
     "gamelog": ("gamelog",),
@@ -149,6 +150,11 @@ def _display(value) -> str:
     if isinstance(value, (list, dict)):
         return json.dumps(value)
     return str(value)
+
+
+def _options(field) -> list:
+    """What a choice's segments say."""
+    return [f"{choice}{field.unit}".upper() for choice in field.choices]
 
 
 def _index(choices, value):
@@ -287,8 +293,7 @@ class SettingsPage:
         return control
 
     def _segmented(self, setting):
-        choices = list(setting.field.choices)
-        return Segmented([f"{choice}{setting.field.unit}".upper() for choice in choices], _index(choices, setting.value),
+        return Segmented(_options(setting.field), _index(setting.field.choices, setting.value),
                          on_change=lambda index, key=setting.key: self._picked(key, index))
 
     # -- changes -----------------------------------------------------------------------------
@@ -469,10 +474,9 @@ class SettingsPage:
     def _show_choice(self, setting):
         row = self.rows[setting.key]
         control = row.control
-        labels = [str(choice).upper() for choice in setting.field.choices]
         if not isinstance(control, Segmented):
             return  # locked: shown as text
-        if control.options == labels:
+        if control.options == _options(setting.field):
             control.set_index(_index(setting.field.choices, setting.value))
             return
         fresh = self._segmented(setting)

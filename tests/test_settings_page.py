@@ -245,6 +245,12 @@ def click_option(surface, seg, label):
     click(surface, (edges[index] + edges[index + 1]) / 2, y + h / 2)
 
 
+def selectors(env):
+    """{section: [(what each of its selectors offers, the one chosen)]}, read from the page."""
+    return {title: [(tuple(node.options), node.index) for node in walk(block) if isinstance(node, Segmented)]
+            for title, block in env.page.sections.items()}
+
+
 def shown_error(row):
     return row.error.text if row.error.visible else ""
 
@@ -365,8 +371,7 @@ def toggle_checks():
     other = Env()
     click(other.surface, *centre(other.row("overlay.compact").control))
     check("another bool is saved at once", other.config.sets == [("overlay.compact", True)], other.config.sets)
-    check("an overlay key restarts the running overlay (stop, then start)",
-          other.services.calls == [("stop", "overlay"), ("start", "overlay")], other.services.calls)
+    check("the layout restarts nothing: the overlay takes it as it runs, and keeps its mission", other.services.calls == [], other.services.calls)
 
     # Zero setup (2026-12-25): the app turns the game's telemetry on by itself, and this
     # switch stops it. The running stream has nothing to do with it.
@@ -530,9 +535,12 @@ def zoom_checks():
           (env.config.sets, env.services.calls))
     env.surface.resize(558, 3200)
     check("the eight fit in the smallest window", row.control.rect[0] + row.control.rect[2] <= 558, row.control.rect)
+    before = selectors(env)
+    env.page.refresh()  # the window does it each time SETTINGS is shown
+    check("shown again, each section has the selectors it had", selectors(env) == before, (before, selectors(env)))
     env.config.values["overlay"]["zoom"] = 3.0
     env.page.refresh()
-    check("a 3 written 3.0 is the same", env.row("overlay.zoom").control.index == 6, env.row("overlay.zoom").control.index)
+    check("a 3 written 3.0 is the same", dict(selectors(env)["OVERLAY"]).get(tuple(sizes)) == 6, selectors(env)["OVERLAY"])
 
 
 def following_checks():
@@ -545,8 +553,8 @@ def following_checks():
     env.page.tick(visible=False)
     check("in the tray, or on another tab, it reads nothing", env.row("overlay.zoom").control.index == 0)
     env.page.tick(visible=True)
-    shown = env.row("overlay.zoom").control.index, env.row("overlay.mode").control.index, env.row("overlay.compact").control.value
-    check("on the screen, the zoom, the mode and the layout follow the overlay", shown == (4, 1, True), shown)
+    shown = [index for _options, index in selectors(env)["OVERLAY"]], env.row("overlay.compact").control.value
+    check("on the screen, the mode, the zoom and the layout follow the overlay", shown == ([1, 4], True), shown)
     check("... saving and restarting nothing, and the field being edited is left alone", env.config.sets == [] and env.services.calls == []
           and field_of(env.row("realtime.supabase_url")).text.endswith("https://half"), (env.config.sets, field_of(env.row("realtime.supabase_url")).text))
     click_option(env.surface, env.row("overlay.mode").control, "PVE")
