@@ -111,6 +111,8 @@ class MainWindow:
         if self._quitted:
             return
         frame = self.frame
+        if not frame.IsShown():
+            self._tab_changed(self.tabs.index)  # read again: the tray's menu may have changed a value
         if frame.IsIconized():
             frame.Iconize(False)
         frame.Show(True)

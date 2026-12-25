@@ -795,6 +795,30 @@ for _window in WINDOWS:
         _window.quit()
     except Exception as exc:  # reported, never a traceback
         check("every window quits cleanly", False, f"{type(exc).__name__}: {exc}")
+def back_from_tray_checks():
+    """What changed while the window waited in the tray is there when it comes back."""
+    env = make()
+    window = env.window
+    tab = [label for label, _page in window.tabs.pages].index("Settings")
+    window.tabs.select(tab)
+    switch = window.settings.rows["overlay.enabled"].control
+    window.Close()
+    before = switch.value
+    env.config.set("overlay.enabled", not before)  # the tray's Show overlay, with the window hidden
+    window.Show()
+    check("back from the tray, SETTINGS shows what the tray's menu changed meanwhile", switch.value is not before,
+          (before, switch.value))
+    read = []
+    window.settings.refresh = lambda: read.append("settings")
+    window.groups.show = lambda: read.append("groups")
+    window.captures_page.refresh_list = lambda: read.append("captures")
+    window.frame.IsShown = lambda: True
+    window.Show()
+    check("a window already on the screen is only raised: nothing typed in SETTINGS is lost", read == [], read)
+    window.quit()
+
+
+section("back from the tray", back_from_tray_checks)
 section("nothing shown", nothing_shown_checks)
 check("every tray icon built here is destroyed", all(id(window.tray) in DESTROYED for window in WINDOWS))
 for _bus in BUSES:
