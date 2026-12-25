@@ -79,9 +79,16 @@ check("the search finds an action by the game's shorthand and by its words",
 
 # What cannot be undone: a click on it is not enough.
 for name, asks in (("v_self_destruct", True), ("v_eject", True), ("v_emergency_exit", True), ("V_Self_Destruct", True),
-                   ("v_eject_all", True), ("v_reject_call", False), ("v_toggle_landing_system", False), ("v_power_set_off", False)):
+                   ("v_eject_all", True), ("v_jettison_volatile_cargo", True), ("v_reject_call", False), ("v_toggle_landing_system", False), ("v_power_set_off", False)):
     got = Action(name, "", False).no_way_back
     check(f"{name} {'has no way back' if asks else 'can be undone'}", got is asks, got)
+
+# In the list that LIVE gave on 2026-12-25 they are four, and no other one looks like them.
+import json  # noqa: E402
+
+LIVE = json.loads((Path(__file__).resolve().parents[1] / "tools" / "actions-example.json").read_text(encoding="utf-8"))
+got = sorted(entry["action_name"] for entry in LIVE if Action(entry["action_name"], "", False).no_way_back)
+check("of LIVE's own, four have no way back", got == ["v_eject", "v_emergency_exit", "v_jettison_volatile_cargo", "v_self_destruct"], got)
 
 odd = Action("v_new\x1bline\n" + "x" * 200, "cat\tegory\n" + "y" * 200, False)
 check("a name and a category become one line, cut when they are too long", odd.label.isprintable() and odd.group.isprintable()
