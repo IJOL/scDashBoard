@@ -62,6 +62,37 @@ here. One commit per item.
   that refuses writes (reading the switch needs read access only), and a config_version that is a
   number or null is no version, so the file is renewed. Nothing was shown, started, read from the real
   config or the real registry, or connected to port 2942.
+## 2026-12-25 — One task: the ACTIONS tab in the window (item 292)
+
+Moved from `review-inbox.md` (gitignored) when taken. This time the work is NOT
+merged: the branch stays where it is (no merge into main or actions, no push,
+no branch deleted) — the user has not seen this piece yet. Work from
+`actions-window-tests` (the reviewer's failing checks in
+`tests/test_main_window.py`, never edited). Plan
+`docs/superpowers/plans/2026-12-25-actions-tab.md` Task 5; design
+`docs/superpowers/specs/2026-12-25-actions-tab-design.md`. The page
+(`src/helpers/ui/actions_page.py`) is written and tested — do not change it.
+
+- [x] **292. (task)** Put the ACTIONS tab in the window, and document it. In `src/helpers/ui/main_window.py`: build `ActionsPage(bus, config, services, captures)` after the GROUPS page; tabs Status, Groups, Actions, Settings, Captures in that order (the tab-number constants move with them); the window's tick calls `self.actions.tick()` once, always, shown or not; `quit()` closes it as its own step `("actions page", self.actions.close)` between groups and settings; the module docstring lists what each page gets from the tick. In `README.md`: a Highlights cell about ACTIONS (balance the table), ACTIONS wherever the tabs are listed, a Controls row, and in "Fair play" that nothing is sent without a click. In `docs/GUIDE.md`: a section on the tab (list source, PRESS and HOLD, the answers, the no-actions line, §4 of the SDK's terms and why PRESS and HOLD take no keyboard) and the replay-server line in "Developing without the game". Done when `tests/test_main_window.py` and every other file in `tests/` and `packages\wxhud\tests\` ends with `FAILURES: none`. Own checks pinned in `tests/agent_actions_window.py`. Never: start the app, show a window or tray icon, read `src/config.json`, open the Roberts Space Industries folders, connect to port 2942, `pip install`, or write a passphrase anywhere. — fixed in 7415039 (window) + 8589f04 (docs).
+  Implemented on the branch, not merged (the reviewer's instruction: the user has not seen
+  this piece yet). Window (7415039): main_window.py builds ActionsPage after the GROUPS page,
+  the tabs are Status, Groups, Actions, Settings, Captures, the tab-number constants move with
+  them (GROUPS 1, ACTIONS 2, SETTINGS 3, CAPTURES 4 — every user of a tab number checked), the
+  window's tick calls actions.tick() once, always, shown or not (it notices a capture that
+  starts and drops old answers), quit() closes it as its own step between groups and settings,
+  and the module docstring lists what each page gets from the tick; gui.py's self-test imports
+  helpers.ui.actions_page. Docs (8589f04): the README's Highlights table gains the ACTIONS cell
+  and groups a cell of their own (eight cells, two per row), ACTIONS wherever the tabs are
+  listed, a Controls row, and in Fair play that nothing is sent to the game without a click;
+  the GUIDE gains an Actions section (where the list comes from, PRESS and HOLD, the answers,
+  the no-actions line, §4 of the SDK's terms and why PRESS and HOLD take no keyboard) and the
+  replay-server --actions line. The reviewer's test_main_window.py prints FAILURES: none (about
+  120 checks); every file in tests\ and packages\wxhud\tests\ ends with FAILURES: none. The
+  lead's own tests/agent_actions_window.py pins what the reviewer's checks leave out: each
+  tab's number after the change and what showing each tab reads, a page that fails in the tick
+  or while quitting (the window survives and the other steps still run), and telemetry that
+  connects before the window has ever been shown. Nothing was shown, started, read from config,
+  or connected to port 2942.
 
 ## 2026-12-20 — Plan 4, the scDashBoard main window: Task 1 (item 291)
 
