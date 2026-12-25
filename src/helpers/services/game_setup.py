@@ -2,45 +2,54 @@
 
 2026-12-25 (user): the app works like SCLogAnalyzer, with nothing to configure
 in it and nothing to switch on in the game's Options. One thread looks every
-few seconds at whether the game runs:
+few seconds:
 
 - the running game tells its folder (helpers.core.game_finder), and at the
   start so does the exe's own folder; both go into game.installs;
-- while no game runs, every known install whose profile has a telemetry switch
-  off gets it switched on (helpers.core.game_profile). The game rewrites that
-  file when it exits, so nothing is written until two lookups in a row find no
-  game and one more, right before the write, finds none either. Any channel
-  running counts for all of them, and so does a lookup that fails.
+- every known install that holds the game gets the lines that switch its
+  telemetry on in its USER.cfg (helpers.core.game_cfg), with the game open or
+  closed: they work from its next start.
 
-An install gets one look between two games: whether it was written or refused,
-it is not tried again until a game has been opened and closed, or the app
-restarted. telemetry.auto_enable (SETTINGS) stops the writing, not the finding.
+An install is seen to once per run, whether it was written or refused, and again
+when the switch or the passphrase changes in SETTINGS. With telemetry.auto_enable
+off the app's lines are taken out instead, and folders are still learned.
+
+The passphrase of those lines is the one SETTINGS shows (telemetry.passphrase).
+At the first look of a run the one already in the game's USER.cfg comes first:
+another copy of the app, or the player, may have put it there, and the running
+game knows no other.
 
 What happened goes out on GAME_SETUP_CHANNEL, for the window to tell the player:
 
     {"kind": "installs", "names": [...]}               folders learned
-    {"kind": "on", "names": [...]}                     switched on just now
-    {"kind": "open"}                                   off, and the game is open
-    {"kind": "failed", "name": ..., "reason": ...}     a profile was left alone
+    {"kind": "passphrase"}                             SETTINGS holds another one
+    {"kind": "on", "names": [...]}                     telemetry switched on just now
+    {"kind": "failed", "name": ..., "reason": ...}     a USER.cfg was left alone
 
-The last two come once per run.
+The last one comes once per run. The passphrase itself is a secret: never in a
+notice, never in the log.
 """
 
 import logging
 import threading
 
 from ..core.channels import GAME_SETUP_CHANNEL
+from ..core.game_cfg import (
+    CfgError, cfg_passphrase, new_passphrase, take_out, turn_on_telemetry, usable_passphrase,
+)
 from ..core.game_env import PROFILE, GameEnvironment
-from ..core.game_finder import GAME_EXE, INSTALLS_KEY, installs_beside, installs_running, remember_installs
+from ..core.game_finder import (
+    GAME_EXE, INSTALLS_KEY, holds_game, installs_beside, installs_running, remember_installs,
+)
 from ..core.game_process import process_paths
-from ..core.game_profile import SWITCHES, ProfileError, switches_off, turn_on_telemetry
+from ..core.game_profile import read_passphrase
 
 log = logging.getLogger(__name__)
 
 SWITCH_KEY = "telemetry.auto_enable"
+PASSPHRASE_KEY = "telemetry.passphrase"
 LOOKUP_EVERY_S = 5.0
-CLOSED_LOOKUPS = 2  # this many in a row without the game: it is closed, and done saving its profile
-STOP_WAIT_S = 3.0   # quitting waits this long for a lookup under way
+STOP_WAIT_S = 3.0  # quitting waits this long for a lookup under way
 
 
 class GameSetup:
@@ -54,11 +63,10 @@ class GameSetup:
         self._processes = processes
         self._every = every
         self._environment = GameEnvironment(config)
-        self._closed_lookups = 0   # lookups in a row that found no game
-        self._looked_at = set()    # the folders already seen to since the last game
-        self._asked_open = False   # this game's profile was already read while it runs
-        self._told = set()         # the notices that come once per run
-        self._logged = set()       # the unexpected errors already logged
+        self._seen_to = {}       # folder: the switch and the passphrase it was last seen to with
+        self._passphrase = None  # the one of this run, once an install has been seen to
+        self._told = set()       # the notices that come once per run
+        self._logged = set()     # the unexpected errors already logged
         self._ending = threading.Event()
         self._thread = None
 
@@ -74,7 +82,8 @@ class GameSetup:
         self._thread.start()
 
     def stop(self):
-        """End the thread; a lookup under way finishes first."""
+        """End the thread; a lookup under way finishes first, and a change made
+        in SETTINGS since then is written."""
         self._ending.set()
         if self._thread is not None:
             self._thread.join(STOP_WAIT_S)
@@ -84,6 +93,7 @@ class GameSetup:
         while not self._ending.is_set():
             self._guard(self.step)
             self._ending.wait(self._every)
+        self._guard(self._see_to_installs)
 
     def _guard(self, call):
         try:
@@ -100,6 +110,15 @@ class GameSetup:
         """The install the exe itself is kept in, and its siblings."""
         self._learn(installs_beside(self._exe_dir, self._names()))
 
+    def step(self):
+        """One lookup: learn from the running game, then see to the installs."""
+        try:
+            running = self._processes(GAME_EXE)
+        except OSError:
+            running = ()  # nothing to learn this time
+        self._learn(installs_running(running, self._names()))
+        self._see_to_installs()
+
     def _names(self) -> tuple:
         return tuple(self._config.get(INSTALLS_KEY, {}) or {})
 
@@ -109,66 +128,52 @@ class GameSetup:
             log.info("game folders found: %s", ", ".join(f"{name} ({found[name]})" for name in names))
             self._publish(kind="installs", names=names)
 
-    # -- one lookup ------------------------------------------------------------------
+    # -- the lines in USER.cfg ---------------------------------------------------------
 
-    def step(self):
-        """Look once for the game, and act on what is seen."""
-        try:
-            running = self._processes(GAME_EXE)
-        except OSError:
-            self._closed_lookups = 0  # nobody knows: as if the game were open
+    def _see_to_installs(self):
+        """Put the lines in every install that is due, or take them out."""
+        on = bool(self._config.get(SWITCH_KEY, True))
+        wanted = (on, self._config.get(PASSPHRASE_KEY) if on else None)
+        due = {name: folder for name, folder in self._environment.installs().items()
+               if self._seen_to.get(folder) != wanted and holds_game(folder)}
+        if not due:
             return
-        if running:
-            self._game_open(running)
-            return
-        self._asked_open = False
-        self._closed_lookups += 1
-        if self._closed_lookups >= CLOSED_LOOKUPS and self._enabled():
-            self._switch_on()
-
-    def _enabled(self) -> bool:
-        return bool(self._config.get(SWITCH_KEY, True))
-
-    def _game_open(self, running):
-        self._closed_lookups = 0
-        self._looked_at.clear()
-        found = installs_running(running, self._names())
-        self._learn(found)
-        if found and not self._asked_open and self._enabled():
-            self._asked_open = True
-            if any(_no_data(folder) for folder in found.values()):
-                self._publish_once(kind="open")
-
-    def _switch_on(self):
+        passphrase = self._choose_passphrase(due.values()) if on else None
         written, refused = [], None
-        for name, folder in self._environment.installs().items():
-            key = str(folder).lower()
-            if key in self._looked_at:
-                continue
-            profile = folder / PROFILE
+        for name, folder in due.items():
+            self._seen_to[folder] = (on, passphrase)
             try:
-                if switches_off(profile):
-                    if self._opened_meanwhile():
-                        self._closed_lookups = 0
-                        break  # not looked at: its turn comes when that game closes
-                    turn_on_telemetry(profile)
+                if not on:
+                    take_out(folder)
+                elif turn_on_telemetry(folder, passphrase):
                     written.append(name)
-            except ProfileError as exc:
-                log.warning("game telemetry is still off in %s: %s", name, exc)
+            except CfgError as exc:
+                log.warning("the telemetry lines of %s were left as they are: %s", name, exc)
                 refused = refused or {"name": name, "reason": str(exc)}
-            self._looked_at.add(key)
         if written:
             log.info("game telemetry switched on in %s", ", ".join(written))
             self._publish(kind="on", names=written)
-        if refused:
+        if refused and on:
             self._publish_once(kind="failed", **refused)
 
-    def _opened_meanwhile(self) -> bool:
-        """The last look before a write; not knowing counts as open."""
-        try:
-            return bool(self._processes(GAME_EXE))
-        except OSError:
-            return True
+    def _choose_passphrase(self, folders) -> str:
+        """The one in SETTINGS. At the first look of a run, and when that one is
+        empty, the best there is: the USER.cfg of the game in use, SETTINGS, that
+        game's profile, the other installs' files and profiles, a new one."""
+        shown = self._config.get(PASSPHRASE_KEY) or ""
+        chosen = shown
+        if self._passphrase is None or not shown:
+            in_use = self._environment.active()[1]
+            known = [passphrase for folder in sorted(folders, key=lambda folder: folder != in_use)
+                     for passphrase in (cfg_passphrase(folder), _profile_passphrase(folder))]
+            known.insert(1, shown)
+            chosen = next(filter(None, known), None) or new_passphrase()
+        if chosen != shown:
+            self._config.set(PASSPHRASE_KEY, chosen)  # before any file: the app may end in between
+        if chosen != shown or self._passphrase not in (None, chosen):
+            self._publish(kind="passphrase")
+        self._passphrase = chosen
+        return chosen
 
     # -- telling ---------------------------------------------------------------------
 
@@ -181,10 +186,7 @@ class GameSetup:
             self._publish(**notice)
 
 
-def _no_data(folder) -> bool:
-    """Whether the game in `folder` runs without giving its data (the other
-    switches only add to it). An unreadable or missing profile says nothing."""
-    try:
-        return SWITCHES[0] in (switches_off(folder / PROFILE) or ())
-    except ProfileError:
-        return False
+def _profile_passphrase(folder):
+    """The one the game made for itself, when it could be written as a line."""
+    passphrase = read_passphrase(folder / PROFILE)
+    return passphrase if usable_passphrase(passphrase) else None

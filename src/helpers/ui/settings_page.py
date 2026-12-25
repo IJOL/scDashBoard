@@ -64,7 +64,8 @@ GROUP_SWITCH = "realtime.enabled"
 SWITCH_PARTS = {key: part for part, key in SWITCH_KEYS.items()}
 # The parts a key's template group restarts when they run; a key of its own wins.
 RESTARTS = {
-    "telemetry.auto_enable": (),  # the next lookup of the game setup reads it; the stream goes on
+    "telemetry.auto_enable": (),  # the next lookup of the game setup reads these two; the stream goes on
+    "telemetry.passphrase": (),
     "overlay": ("overlay",),
     "realtime": ("realtime",),
     "gamelog": ("gamelog",),

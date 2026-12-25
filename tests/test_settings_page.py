@@ -339,6 +339,22 @@ def toggle_checks():
     check("flipping it saves the key and restarts nothing",
           setup.config.sets == [("telemetry.auto_enable", False)] and setup.services.calls == [],
           (setup.config.sets, setup.services.calls))
+    secret = Env()
+    row = secret.row("telemetry.passphrase")
+    check("the telemetry passphrase is there, hidden, with the lines the plan fixed",
+          "Telemetry passphrase" in shown and row.control.masked
+          and {"The game and its telemetry programs share it; scDashBoard writes it in USER.cfg. A change works from the "
+               "next game start.",
+               "Keeps the game's telemetry lines (data, shard, actions) in its USER.cfg; they work from its next start. "
+               "Off takes them out."} <= set(shown), shown[:14])
+    secret.edit(row.control, "two words")
+    check("a passphrase the game might not take is refused, saying why",
+          secret.config.sets == [] and shown_error(row)
+          == "Not saved: Letters and digits, with single hyphens between them; 128 at most.", shown_error(row))
+    secret.edit(row.control, "one-two-three")
+    check("a good one is saved and restarts nothing: the running stream goes on",
+          secret.config.sets == [("telemetry.passphrase", "one-two-three")] and secret.services.calls == []
+          and shown_error(row) == "", (len(secret.config.sets), secret.services.calls, shown_error(row)))
 
 
 # 3. Text fields save on Enter or blur, never per keystroke -------------------------------

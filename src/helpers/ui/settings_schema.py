@@ -13,6 +13,8 @@ its template group (GROUP_SECTIONS). Set it only to move a key elsewhere.
 
 from dataclasses import dataclass
 
+from ..core.game_cfg import usable_passphrase
+
 KINDS = ("bool", "choice", "path", "secret", "text", "int", "float")
 
 # The five Star Citizen channels, in the template's order (user decision,
@@ -40,7 +42,9 @@ GROUP_SECTIONS = {
 @dataclass(frozen=True)
 class Field:
     """One setting's human side. An empty `kind` is inferred from the
-    template value; `minimum` and `maximum` bound an int or a float."""
+    template value; `minimum` and `maximum` bound an int or a float; `accepts`
+    says whether a typed text will do (an empty one always does), and `refusal`
+    is the message when it does not."""
 
     label: str
     help: str = ""
@@ -51,6 +55,8 @@ class Field:
     maximum: object = None
     advanced: bool = False
     hidden: bool = False
+    accepts: object = None
+    refusal: str = ""
 
 
 def _install(channel):
@@ -82,12 +88,16 @@ SCHEMA = {
         "Read the game's telemetry", "Connects to the game on this PC; the game needs its telemetry on.",
         kind="bool"),
     "telemetry.auto_enable": Field(
-        "Turn the game's telemetry on", "With the game closed, switches on what the app reads from it (data, "
-                                        "shard, actions); it works from the next game start.", kind="bool"),
+        "Turn the game's telemetry on", "Keeps the game's telemetry lines (data, shard, actions) in its USER.cfg; "
+                                        "they work from its next start. Off takes them out.", kind="bool"),
+    "telemetry.passphrase": Field(
+        "Telemetry passphrase", "The game and its telemetry programs share it; scDashBoard writes it in USER.cfg. "
+                                "A change works from the next game start.", kind="secret", accepts=usable_passphrase,
+        refusal="Letters and digits, with single hyphens between them; 128 at most."),
     "telemetry.target": Field(
         "Telemetry address", "The game's telemetry service, host:port.", kind="text", advanced=True),
     "telemetry.passphrase_env": Field(
-        "Passphrase variable", "An environment variable read before the passphrase in the game's profile.",
+        "Passphrase variable", "An environment variable that goes before the passphrase the game has.",
         kind="text", advanced=True),
     "gamelog.enabled": Field(
         "Read the Game.log", "Kills, ship losses, hangars and the mission's objectives from the game's log.",

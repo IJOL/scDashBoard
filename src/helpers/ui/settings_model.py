@@ -172,4 +172,7 @@ def parse_value(setting: Setting, text_or_value):
                 return True, choice, ""
         return False, setting.value, "Must be one of: " + ", ".join(str(c) for c in spec.choices) + "."
     # path, secret and text are kept as typed, trimmed; empty is allowed
-    return True, str(raw if raw is not None else "").strip(), ""
+    text = str(raw if raw is not None else "").strip()
+    if text and spec.accepts is not None and not spec.accepts(text):
+        return False, setting.value, spec.refusal
+    return True, text, ""

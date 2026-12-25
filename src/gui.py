@@ -289,7 +289,7 @@ def main():
     # Game.log's mission), which some of them send only once.
     window = MainWindow(bus, config, services, captures, VERSION)
     # Zero setup (2026-12-25, user): finds the game and switches its telemetry on
-    # while it is closed. Started before the parts, so an exe kept in the game's
+    # in its USER.cfg. Started before the parts, so an exe kept in the game's
     # folder starts them knowing the install.
     setup = GameSetup(bus, config, exe_dir=app_dir() if is_frozen() else None)
     setup.start()

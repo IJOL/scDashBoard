@@ -377,6 +377,13 @@ def structure_checks():
     installs = {name: kind(f"game.installs.{name}") for name in CHANNELS}
     check("each of the five installs is a path field", all(k == "path" for k in installs.values()), installs)
     check("realtime.supabase_key is a secret", kind("realtime.supabase_key") == "secret", kind("realtime.supabase_key"))
+    # 2026-12-25 (user): the app sets the game's telemetry passphrase, and shows it here.
+    order = [setting.key for sec in sections if sec.title == "TELEMETRY AND GAME.LOG" for setting in sec.settings]
+    spot = order.index("telemetry.passphrase") if "telemetry.passphrase" in order else 0
+    check("telemetry.passphrase is a secret, right after the switch that writes it",
+          kind("telemetry.passphrase") == "secret" and order[spot - 1] == "telemetry.auto_enable", order)
+    check("the template ships no passphrase: it is public, and one there would be everybody's",
+          TEMPLATE_LEAVES.get("telemetry.passphrase") == "")
     check("game.environment is a choice", kind("game.environment") == "choice", kind("game.environment"))
     switches = {key: kind(key) for key in SWITCH_KEYS}
     check("the four switch keys are bool", all(k == "bool" for k in switches.values()), switches)
@@ -712,6 +719,19 @@ def parse_checks():
           [accepted(name, "  Nacho_Ortega  ", "Nacho_Ortega", (str,)),
            accepted(target, " 127.0.0.1:2942 ", "127.0.0.1:2942", (str,))])
     every("an empty text is accepted", [accepted(name, "", "", (str,))])
+    passphrase = unlocked("telemetry.passphrase")
+    every("the telemetry passphrase takes letters and digits with single hyphens between them, and nothing at all",
+          [accepted(passphrase, " One-two-3 ", "One-two-3", (str,)), accepted(passphrase, "x" * 128, "x" * 128, (str,)),
+           accepted(passphrase, "", "", (str,))])
+    every("... and refuses the rest, with a message",
+          [refused(passphrase, text) for text in ("a b", "a;b", "a--b", "-a", "\u00f1", "x" * 129)])
+    said = model.parse_value(passphrase, "a b")[2] if passphrase else ""
+    check("... that says what it takes",
+          said == "Letters and digits, with single hyphens between them; 128 at most.", said)
+    picky = made("text", "kept", accepts=lambda text: text == "yes", refusal="Only yes.")
+    every("a field with a check of its own takes what the check takes", [accepted(picky, "yes", "yes", (str,))])
+    check("... and refuses the rest with its message, keeping the value", model.parse_value(picky, "no") == (False, "kept", "Only yes."),
+          model.parse_value(picky, "no"))
 
     grown = by_key(model.build_sections(grown_template(), {}))  # a missing key gives None: its checks fail
     count, ratio = grown.get("gamelog.new_count"), grown.get("telemetry.new_ratio")
