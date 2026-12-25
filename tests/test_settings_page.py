@@ -535,6 +535,28 @@ def zoom_checks():
     check("a 3 written 3.0 is the same", env.row("overlay.zoom").control.index == 6, env.row("overlay.zoom").control.index)
 
 
+def following_checks():
+    """SETTINGS on the screen while the overlay's own buttons are clicked."""
+    env = Env(running=("telemetry", "overlay"))
+    click(env.surface, *centre(field_of(env.row("realtime.supabase_url"))))
+    type_text(env.surface, "https://half")
+    env.config.values["overlay"].update({"zoom": 2, "mode": "pvp", "compact": True})
+    env.config.sets.clear()
+    env.page.tick(visible=False)
+    check("in the tray, or on another tab, it reads nothing", env.row("overlay.zoom").control.index == 0)
+    env.page.tick(visible=True)
+    shown = env.row("overlay.zoom").control.index, env.row("overlay.mode").control.index, env.row("overlay.compact").control.value
+    check("on the screen, the zoom, the mode and the layout follow the overlay", shown == (4, 1, True), shown)
+    check("... saving and restarting nothing, and the field being edited is left alone", env.config.sets == [] and env.services.calls == []
+          and field_of(env.row("realtime.supabase_url")).text.endswith("https://half"), (env.config.sets, field_of(env.row("realtime.supabase_url")).text))
+    click_option(env.surface, env.row("overlay.mode").control, "PVE")
+    check("and a click there does what it says", env.config.sets[-1:] == [("overlay.mode", "pve")], env.config.sets)
+    env.page.close()
+    env.config.values["overlay"]["zoom"] = 3
+    env.page.tick(visible=True)
+    check("closed, it is over", env.row("overlay.zoom").control.index == 4)
+
+
 def chooser_checks():
     env = Env()
     env.answer[0] = None
@@ -805,6 +827,7 @@ section("text", text_checks)
 section("environment", environment_checks)
 section("the overlay's mode", mode_checks)
 section("the overlay's zoom", zoom_checks)
+section("following the overlay's buttons", following_checks)
 section("chooser", chooser_checks)
 section("locked", locked_checks)
 section("refresh", refresh_checks)

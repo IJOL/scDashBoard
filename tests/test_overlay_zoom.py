@@ -54,12 +54,13 @@ from helpers.core.message_bus import MessageBus  # noqa: E402
 from helpers.overlay import layered_window as lw  # noqa: E402
 from helpers.overlay.canvas import GdipCanvas  # noqa: E402
 from helpers.overlay.overlay import Overlay  # noqa: E402
-from helpers.overlay.panel import CHMAX, CW, HMAX, W, compact_height, height, status_height  # noqa: E402
+from helpers.overlay.panel import CHMAX, CW, CYAN, HMAX, W, compact_height, height, status_height  # noqa: E402
 
 try:
-    from helpers.overlay.place import STEPS, fitting, step, zoom_of  # noqa: E402
+    from helpers.overlay.panel import mode_button_rect, view_button_rect, zoom_button_rects  # noqa: E402
+    from helpers.overlay.place import STEPS, Hold, fitting, step, zoom_of  # noqa: E402
 except ImportError as exc:
-    check("helpers.overlay.place imports", False, f"{type(exc).__name__}: {exc}")
+    check("the overlay knows of its zoom and its buttons", False, f"{type(exc).__name__}: {exc}")
     finish()
 
 FULL, COMPACT = (W, HMAX), (CW, CHMAX)
@@ -260,6 +261,191 @@ def real_window():
         window.destroy()
 
 
+# 3. the buttons on the overlay ------------------------------------------------------------------------
+
+AT_MENU = {"header": {"sequence": "1"}, "game": {"state": "GAME_STATE_FRONT_END"}}
+KINDS = (("full, PVE", {}), ("full, PVP", {"overlay_mode": "pvp"}), ("compact, PVP", {"overlay_mode": "pvp", "overlay_compact": True}),
+         ("no live data", {"live": False}), ("compact, no live data", {"live": False, "overlay_compact": True}), ("one line", {"overlay_mode": "pvp", "menu": True}))
+
+
+class Words:
+    """The overlay's canvas, writing down the words of the last drawing: {words: (x, y, alpha)}."""
+
+    def __init__(self, canvas):
+        self.canvas, self.said = canvas, {}
+
+    def begin(self):
+        self.said = {}
+        self.canvas.begin()
+
+    def text(self, x, y, s, size, color, *args, **more):
+        self.said[s] = (x, y, tuple(color[:3]), color[3])
+        self.canvas.text(x, y, s, size, color, *args, **more)
+
+    def __getattr__(self, name):
+        return getattr(self.canvas, name)
+
+
+def held(menu=False, hold=Hold(2500, 1400, "br"), **how):
+    """An overlay held by a corner, with Ctrl+Alt down over it."""
+    made, config, mouse = overlay(pilots=0 if menu else 2, **how)
+    made._canvas, made._hold, made._drawn = Words(made._canvas), hold, None
+    if menu:
+        made._on_frame(fresh(AT_MENU))
+    made._on_tick()
+    mouse.held, mouse.at = True, (made._window.x + 5, made._window.y + 5)
+    made._on_tick()
+    return made, config, mouse
+
+
+def rects(made):
+    """{name: where each button is, in logical pixels}."""
+    width = CW if made._compact else W
+    minus, label, plus = zoom_button_rects(width, made._rows)
+    return {"minus": minus, "label": label, "plus": plus, "view": view_button_rect(width, made._rows), "layout": mode_button_rect(width, made._rows)}
+
+
+def on(made, name):
+    """The middle of a button on the screen."""
+    x, y, w, h = rects(made)[name]
+    return round(made._window.x + (x + w / 2) * made._scale), round(made._window.y + (y + h / 2) * made._scale)
+
+
+def press(made, mouse, poll=False):
+    """One click where the mouse is, seen by the window's message and the poll, or
+    by the poll alone, as with the game in front."""
+    x, y = mouse.at[0] - made._window.x, mouse.at[1] - made._window.y
+    mouse.pressed = True
+    if not poll:
+        made._on_mouse("down", x, y)
+    made._on_tick()
+    made._on_tick()
+    mouse.pressed = False
+    if not poll:
+        made._on_mouse("up", x, y)
+    made._on_tick()
+
+
+def under(made, mouse):
+    """The button under the mouse now."""
+    x, y = (mouse.at[0] - made._window.x) / made._scale, (mouse.at[1] - made._window.y) / made._scale
+    return next((name for name, (bx, by, bw, bh) in rects(made).items() if bx <= x < bx + bw and by <= y < by + bh), None)
+
+
+def shown():
+    for zoom in (1, 1.5, 3):
+        for name, how in KINDS:
+            made, _config, _mouse = held(overlay_zoom=zoom, **how)
+            where, width, rows, said = rects(made), CW if made._compact else W, made._rows, made._canvas.said
+            order = [where[one] for one in ("minus", "label", "plus", "view", "layout")]
+            check(f"{zoom:g}\u00d7, {name}: from left to right and inside the panel", all(a[0] + a[2] <= b[0] for a, b in zip(order, order[1:]))
+                  and order[2][0] + order[2][2] + 4 <= order[3][0] and order[3][0] + order[3][2] + 2 <= order[4][0]
+                  and order[0][0] > width / 2 and order[4][0] + order[4][2] <= width - 8 and all(y >= 2 and y + h <= rows - 2 and h >= 16 for _x, y, _w, h in order), (rows, order))
+            words = {"minus": "\u2212", "label": f"{zoom:g}\u00d7", "plus": "+", "view": "PVE" if how.get("overlay_mode") == "pvp" else "PVP",
+                     "layout": "FULL" if made._compact else "COMPACT"}
+            inside = {one: word in said and where[one][0] <= said[word][0] <= where[one][0] + where[one][2] and where[one][1] < said[word][1] < where[one][1] + where[one][3]
+                      for one, word in words.items()}
+            check(f"... each with its word inside ({zoom:g}\u00d7, {name})", all(inside.values()), (inside, said))
+            wide = {one: made._canvas.text_width(word, 12, 700) <= where[one][2] - 4 for one, word in words.items()}
+            check(f"... and room for it ({zoom:g}\u00d7, {name})", all(wide.values()), wide)
+    free, _config, mouse = overlay(pilots=2)
+    free._canvas, free._drawn = Words(free._canvas), None
+    free._on_tick()
+    check("without Ctrl+Alt there are none", not {"\u2212", "+", "1\u00d7", "COMPACT"} & set(free._canvas.said), free._canvas.said)
+
+
+def clicks():
+    wanted = {"minus": lambda zoom, how: ("overlay.zoom", step(zoom, False)), "plus": lambda zoom, how: ("overlay.zoom", step(zoom, True)),
+              "view": lambda zoom, how: ("overlay.mode", "pve" if how.get("overlay_mode") == "pvp" else "pvp"),
+              "layout": lambda zoom, how: ("overlay.compact", not how.get("overlay_compact", False))}
+    for zoom in (1.25, 1.5, 2.5):
+        for name, how in KINDS:
+            for poll in (False, True):
+                wrong = {}
+                for button, says in wanted.items():
+                    made, config, mouse = held(overlay_zoom=zoom, **how)
+                    mouse.at = on(made, button)
+                    press(made, mouse, poll)
+                    if config.saved != [says(zoom, how)] or made._dragging:
+                        wrong[button] = (config.saved, made._dragging)
+                    if under(made, mouse) != button:
+                        wrong[button + " is not under the mouse any more"] = under(made, mouse)
+                check(f"{zoom:g}\u00d7, {name}: each button does its thing once and stays under the mouse ({'the poll alone' if poll else 'with the message'})", wrong == {}, wrong)
+    made, config, mouse = held(overlay_zoom=2)
+    mouse.at = on(made, "label")
+    before = made._window.rect()
+    mouse.pressed = True
+    made._on_mouse("down", mouse.at[0] - before[0], mouse.at[1] - before[1])
+    made._on_tick()
+    mouse.at = (mouse.at[0] - 200, mouse.at[1] - 100)
+    made._on_tick()
+    check("the number is no button: it does nothing and drags nothing", config.saved == [] and made._window.rect() == before, (config.saved, made._window.rect()))
+
+
+def again():
+    for name, how in (("full", {}), ("compact", {"overlay_compact": True})):
+        made, config, mouse = held(overlay_zoom=1, **how)
+        corner = made._hold
+        mouse.at = on(made, "plus")
+        for poll in (False, True, False):
+            press(made, mouse, poll)
+        check(f"+ three times without moving the mouse is three steps ({name})", config.saved == [("overlay.zoom", zoom) for zoom in (1.25, 1.5, 1.75)], config.saved)
+        check("... with the button always under it", under(made, mouse) == "plus", under(made, mouse))
+        mouse.held = False
+        made._on_tick()
+        x, y, w, _h = made._window.rect()
+        check("let go, the overlay goes to its corner, at its new size", made._scale == 1.75 and (x + w, y + made._size[1]) == (2500, 1400) and made._hold == corner,
+              (made._scale, made._window.rect(), made._hold))
+        mouse.held, mouse.at = True, on(made, "minus")
+        made._on_tick()
+        config.saved.clear()
+        for _ in range(3):
+            press(made, mouse)
+        check(f"\u2212 the same, though the overlay shrinks ({name})", config.saved == [("overlay.zoom", zoom) for zoom in (1.5, 1.25, 1)] and under(made, mouse) == "minus",
+              (config.saved, under(made, mouse)))
+        mouse.at = on(made, "view")
+        press(made, mouse)
+        check("... and from there another button can be clicked", config.saved[-1] == ("overlay.mode", "pvp"), config.saved)
+        for poll, (to_x, to_y) in ((False, (1000, 300)), (True, (900, 250))):
+            mouse.at = (made._window.x + 20, made._window.y + 40)
+            made._on_tick()
+            mouse.pressed = True
+            if not poll:
+                made._on_mouse("down", 20, 40)
+            made._on_tick()
+            mouse.at = (to_x + 20, to_y + 40)
+            made._on_tick()
+            seen = "the poll alone" if poll else "with the message"
+            check(f"... or the overlay dragged, from where it is ({seen})", made._dragging and made._window.rect()[:2] == (to_x, to_y), (made._dragging, made._window.rect()))
+            mouse.pressed = False
+            if not poll:
+                made._on_mouse("up", 20, 40)
+            places = []
+            for _ in range(3):
+                made._on_tick()
+                places.append(made._window.rect()[:2])
+            check(f"... and it stays where it is dropped, with Ctrl+Alt still down ({seen})", places == [(to_x, to_y)] * 3, places)
+            mouse.at = on(made, "view")
+            press(made, mouse, poll)
+
+
+def ends():
+    for button, zoom, how in (("minus", 1, {}), ("plus", 3, {}), ("plus", 4, {"overlay_compact": True})):
+        made, config, mouse = held(overlay_zoom=zoom, **how)
+        word = "\u2212" if button == "minus" else "+"
+        other = "+" if button == "minus" else "\u2212"
+        check(f"{word} at {zoom}\u00d7 is dim, the other is not", made._canvas.said[word][3] < 0.5 and made._canvas.said[other][2:] == (CYAN, 1.0),
+              (made._canvas.said[word], made._canvas.said[other]))
+        mouse.at, before = on(made, button), made._window.rect()
+        press(made, mouse)
+        check("... and does nothing", config.saved == [] and made._window.rect() == before and not made._dragging, (config.saved, made._window.rect()))
+    made, config, mouse = held(overlay_zoom=4)
+    check("a zoom that does not fit shows the one it has", "3\u00d7" in made._canvas.said and "4\u00d7" not in made._canvas.said, made._canvas.said)
+    mouse.at = on(made, "minus")
+    press(made, mouse)
+    check("... and \u2212 goes down from that one", config.saved == [("overlay.zoom", 2.5)] and made._scale == 2.5, (config.saved, made._scale))
+
+
 section("steps", steps)
 section("fits", fits)
 section("sizes", sizes)
@@ -267,4 +453,8 @@ section("changing", changing)
 section("born", born)
 section("refused", refused)
 section("real window", real_window)
+section("shown", shown)
+section("clicks", clicks)
+section("again", again)
+section("ends", ends)
 finish()

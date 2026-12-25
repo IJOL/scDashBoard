@@ -89,6 +89,10 @@ RESTARTS = {
 }
 
 
+# What the overlay's own buttons change: SETTINGS follows them while it is on the screen.
+FOLLOWED = ("overlay.zoom", "overlay.mode", "overlay.compact")
+
+
 @dataclass
 class SettingRow:
     """One setting on the page: its control (a Label when it is locked), the
@@ -501,6 +505,14 @@ class SettingsPage:
         # SETTINGS is shown. set_value never fires on_change, so nothing is
         # written back to Windows.
         self.autostart_row.control.set_value(self._autostart.on())
+
+    def tick(self, visible: bool):
+        """The window's tick: with SETTINGS on the screen, what the overlay's buttons
+        have changed shows here too. It saves nothing."""
+        if self._closed or not visible:
+            return
+        if any(key in self.rows and self._config.get(key) != self._settings[key].value for key in FOLLOWED):
+            self.refresh()
 
     def _show_value(self, row, setting):
         control = row.control

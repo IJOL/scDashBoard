@@ -496,6 +496,8 @@ def tab_checks():
     check("showing CAPTURES reads the folder again", calls == ["groups", "settings", "captures"], calls)
     ticks = []
     window.groups.tick = lambda visible: ticks.append(visible)
+    settings_ticks = []
+    window.settings.tick = lambda visible: settings_ticks.append(visible)
     frame = {"shown": True, "iconized": False}
     window.frame.IsShown = lambda: frame["shown"]
     window.frame.IsIconized = lambda: frame["iconized"]
@@ -503,6 +505,10 @@ def tab_checks():
     window.tabs.select(1)
     window.tick()  # GROUPS is the tab, the window is on screen
     check("each tick tells GROUPS whether it is shown", ticks == [False, True], ticks)
+    window.tabs.select(3)
+    window.tick()  # SETTINGS is the tab
+    window.tabs.select(1)
+    check("... and SETTINGS, which follows the overlay's buttons then", settings_ticks == [False, False, True], settings_ticks)
     frame["shown"] = False
     window.tick()  # the window waits in the tray
     check("GROUPS in a window hidden in the tray is not shown: no polling", ticks[-1] is False, ticks)

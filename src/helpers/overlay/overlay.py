@@ -36,7 +36,9 @@ Threading and rates, after review items 10-12:
 - 2026-12-25 (user): a zoom for the whole overlay, by steps (helpers.overlay.place).
   Each tick reads it too: it multiplies Windows' own scale as far as it fits the
   monitor, and the window changes its bitmap and nothing else. The overlay is held
-  by its corner nearest to one of the screen, and grows away from it.
+  by its corner nearest to one of the screen, and grows away from it. A button
+  that was clicked stays under the mouse while Ctrl+Alt is down, so it can be
+  clicked again; let go, the overlay is back at its corner.
 - 2026-12-21 (user): the move arrows showed but the overlay did not move.
   While grabbed the poll runs every 15 ms and drives the drag itself (press,
   follow the cursor, release), so it no longer needs the window's mouse
@@ -82,6 +84,7 @@ from .panel import (
     PVP,
     W,
     Changes,
+    Grab,
     compact_height,
     compact_panel,
     height,
@@ -92,8 +95,9 @@ from .panel import (
     status_panel,
     telemetry_status_lines,
     view_button_rect,
+    zoom_button_rects,
 )
-from .place import Hold, fitting, nearest, parse, top_left, zoom_of
+from .place import STEPS, Hold, fitting, nearest, parse, step, top_left, zoom_of
 from .state import Tracker
 
 log = logging.getLogger(__name__)
@@ -146,6 +150,7 @@ class Overlay:
         self._size = (W, HMAX)        # what the corner holds, in real pixels
         self._pressed = False         # the primary mouse button at the last poll
         self._used = False            # the press under way has clicked a button already
+        self._pin = None              # (button, where in it, the mouse) of the last click, till Ctrl+Alt goes up
         self._drawn = None            # what the bitmap holds: ("live"|"status", ...), None = redraw
         self._rows = HMAX             # the height of what is drawn, in logical pixels
         self._tracker = Tracker()
@@ -161,8 +166,9 @@ class Overlay:
         self._window = None
         self._canvas = None
         self._dpi = 1.0               # Windows' own scale
-        self._scale = 1.0             # that one times the zoom: real pixels for each logical one
-        self._refused = None          # a scale whose bitmap Windows did not give
+        self._zoom = 1                # the zoom it has: the one of the config, as far as it fits
+        self._scale = 1.0             # those two together: real pixels for each logical one
+        self._refused = None          # a zoom whose bitmap Windows did not give
         self._timer = None
         self._window_shown = False
         self._status = None           # latest telemetry status (a retry keeps the last error)
@@ -183,7 +189,8 @@ class Overlay:
         if self._window is not None:
             return
         self._hold, self._dpi = self._placement()
-        self._scale = scale = self._dpi * self._zoom()
+        self._zoom = self._fitting(zoom_of(self._config.get("overlay.zoom", 1)))
+        self._scale = scale = self._dpi * self._zoom
         x, y = self._hold.x, self._hold.y  # until the first tick, which knows its size
         self._window = LayeredWindow(
             x, y, int(round(W * scale)), int(round(HMAX * scale))
@@ -263,11 +270,11 @@ class Overlay:
             self._hold = Hold(*self._window.rect()[:2])
         return self._input.monitor(self._hold.inside())
 
-    def _zoom(self) -> float:
-        """The zoom that the config says, as far as the layout's tallest panel fits
+    def _fitting(self, zoom) -> float:
+        """The largest zoom up to that one with which the layout's tallest panel fits
         the monitor."""
         width, rows = (CW, CHMAX) if self._compact else (W, HMAX)
-        return fitting(zoom_of(self._config.get("overlay.zoom", 1)), (width * self._dpi, rows * self._dpi), self._monitor())
+        return fitting(zoom, (width * self._dpi, rows * self._dpi), self._monitor())
 
     def _held_rect(self):
         """What the corner holds, where it is on the screen now."""
@@ -282,33 +289,58 @@ class Overlay:
 
     def _present(self, rows, settled, width):
         """Show `rows` of the bitmap where the corner says. During a drag the cursor
-        does."""
+        does, and after a click on a button, till Ctrl+Alt goes up, the button."""
         scale = self._scale
         self._rows = rows
         self._size = int(round(width * scale)), int(round(settled * scale))
         monitor = self._monitor()
-        at = None if self._dragging else top_left(self._hold, self._size, int(round(rows * scale)), monitor)
+        if self._dragging:
+            at = None
+        elif self._pin is not None:
+            at = self._under_the_mouse()
+        else:
+            at = top_left(self._hold, self._size, int(round(rows * scale)), monitor)
         self._window.present(int(rows * scale) + 1, self._size[0], at=at)
+
+    def _buttons(self) -> dict:
+        """{name: (x, y, w, h)} of the grabbed overlay's buttons, in logical pixels."""
+        width = CW if self._compact else W
+        minus, number, plus = zoom_button_rects(width, self._rows)
+        return {"minus": minus, "number": number, "plus": plus, "view": view_button_rect(width, self._rows),
+                "layout": mode_button_rect(width, self._rows)}
+
+    def _under_the_mouse(self):
+        """Where the window goes for the button that was clicked to stay under the
+        mouse, whatever the size it has now: clicked again it does the same, and no
+        click lands on another button, nor in the game."""
+        name, (across, down), (x, y) = self._pin
+        bx, by, bw, bh = self._buttons()[name]
+        return int(round(x - (bx + across * bw) * self._scale)), int(round(y - (by + down * bh) * self._scale))
+
+    def _marks(self):
+        """What the buttons say of the zoom, or None when the overlay is not grabbed."""
+        return Grab(self._zoom, self._fitting(STEPS[-1])) if self._grabbing else None
 
     def _refit(self):
         """Take the zoom of the config, which SETTINGS and the overlay's buttons only
         save. The window stays, with all that the overlay knows: only its bitmap
         is another one. If Windows does not give it, the size does not change."""
-        scale = self._dpi * self._zoom()
-        if scale == self._scale:
+        zoom = self._fitting(zoom_of(self._config.get("overlay.zoom", 1)))
+        if zoom == self._zoom:
             self._refused = None
             return
-        if scale == self._refused:
+        if zoom == self._refused:
             return  # said already
+        scale = self._dpi * zoom
         try:
             self._window.resize(int(round(W * scale)), int(round(HMAX * scale)))
         except OSError as exc:
-            self._refused = scale
-            log.warning("overlay: no zoom of %g: %s", scale / self._dpi, exc)
+            self._refused = zoom
+            log.warning("overlay: no zoom of %g: %s", zoom, exc)
             return
         self._hold_corner()
         self._canvas.resize(scale, self._window.bits, self._window.stride)
-        self._scale, self._refused = scale, None
+        self._zoom, self._scale, self._refused = zoom, scale, None
         self._drawn = None  # the new bitmap is empty
 
     # -- bus callback (worker thread -> wx main thread) ------------------------
@@ -393,7 +425,8 @@ class Overlay:
         state.replay_paused = replaying and self._playback.get("state") == "paused"
         state.install = self._install_name(now)  # LIVE in `LIVE · MENU`
         state.view = self._view()
-        drawn = ("live", self._compact, self._grabbing)
+        marks = self._marks()
+        drawn = ("live", self._compact, marks)
         if self._drawn != drawn:
             # Back from the status panel, or another layout or grab state:
             # the bitmap does not hold this panel, so draw it even when its
@@ -404,10 +437,10 @@ class Overlay:
             return
         self._canvas.begin()
         if self._compact:
-            compact_panel(self._canvas, state, grab=self._grabbing)
+            compact_panel(self._canvas, state, grab=marks)
             rows, width = compact_height(state), CW
         else:
-            panel(self._canvas, state, grab=self._grabbing)
+            panel(self._canvas, state, grab=marks)
             rows, width = height(state), W
         self._canvas.end()
         # Present only the part of the bitmap in use (the panel grows with
@@ -430,14 +463,14 @@ class Overlay:
 
     def _draw_status(self):
         """Draw the telemetry status panel, only when what it shows changed."""
-        view = self._view()
-        drawn = ("status", telemetry_status_lines(self._status), self._compact, self._grabbing, view)
+        view, marks = self._view(), self._marks()
+        drawn = ("status", telemetry_status_lines(self._status), self._compact, marks, view)
         if drawn == self._drawn:
             return
         self._drawn = drawn
         width = CW if self._compact else W
         self._canvas.begin()
-        status_panel(self._canvas, self._status, width=width, grab=self._grabbing, view=view)
+        status_panel(self._canvas, self._status, width=width, grab=marks, view=view)
         self._canvas.end()
         if not self._window_shown:
             self._window.show()
@@ -468,6 +501,7 @@ class Overlay:
             self._grabbing = grab
             self._window.set_click_through(not grab)
             self._window.grab_cursor = grab
+            self._pin = None  # let go, it is back at its corner
             self._drawn = None  # draw or remove the grab marks now
             if self._timer is not None:
                 self._timer.Start(FAST_POLL_MS if grab else self._interval_ms)
@@ -487,21 +521,32 @@ class Overlay:
         if self._click_button(*offset):
             return
         self._drag_offset = offset
+        self._pin = None
         self._dragging = True
         self._drag_origin = (left, top)
 
     def _click_button(self, x, y) -> bool:
         """Do what the button under (x, y), in client pixels, says; False when
-        there is none there. One press does it once, whoever sees it first."""
+        there is none there. One press does it once, whoever sees it first. The
+        zoom's number is there too, and does nothing."""
         s = self._scale
-        for rect, change in ((view_button_rect, self._toggle_view), (mode_button_rect, self._toggle_compact)):
-            bx, by, bw, bh = rect(CW if self._compact else W, self._rows)
-            if hit((bx * s, by * s, bw * s, bh * s), x, y):
-                if not self._used:
-                    self._used = True
-                    change()
-                return True
+        for name, (bx, by, bw, bh) in self._buttons().items():
+            if not hit((bx * s, by * s, bw * s, bh * s), x, y):
+                continue
+            if not self._used:
+                self._used = True
+                left, top = self._window.rect()[:2]
+                self._pin = name, ((x / s - bx) / bw, (y / s - by) / bh), (left + x, top + y)
+                {"view": self._toggle_view, "layout": self._toggle_compact, "minus": lambda: self._step_zoom(False),
+                 "plus": lambda: self._step_zoom(True), "number": lambda: None}[name]()
+            return True
         return False
+
+    def _step_zoom(self, up: bool):
+        """One step from the zoom that it has, not from one that did not fit."""
+        zoom = step(self._zoom, up)
+        if zoom != self._zoom and self._fitting(zoom) == zoom:
+            self._config.set("overlay.zoom", zoom)
 
     def _toggle_view(self):
         self._config.set("overlay.mode", PVE if self._view() == PVP else PVP)
@@ -530,6 +575,7 @@ class Overlay:
             if self._used or self._click_button(x, y):
                 return
             self._drag_offset = (x, y)
+            self._pin = None
             self._window.capture(True)
             self._dragging = True  # only once the window holds the mouse
             self._drag_origin = self._window.rect()[:2]

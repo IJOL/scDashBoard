@@ -157,14 +157,15 @@ class MainWindow:
 
     def tick(self, _event=None):
         """250 ms: STATUS refreshes, CAPTURES its recording line, ACTIONS its
-        capture watch, the title dot follows STATUS; every 5 s the subtitle
-        reads the install again."""
+        capture watch, SETTINGS follows the overlay's buttons, the title dot
+        follows STATUS; every 5 s the subtitle reads the install again."""
         if self._quitted:
             return
         self.status.refresh()
         on_screen = self.frame.IsShown() and not self.frame.IsIconized()  # the tray or the taskbar: no polling
         self.groups.tick(visible=on_screen and self.tabs.index == GROUPS_TAB)
         self.actions.tick()  # always, shown or not: it notices a capture that starts
+        self.settings.tick(visible=on_screen and self.tabs.index == SETTINGS_TAB)
         self.captures_page.refresh()
         self.frame.chrome.set_status(self.status.chrome_state())
         self._ticks += 1

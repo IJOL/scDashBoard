@@ -20,8 +20,9 @@ each size, not stretched, so the letters stay sharp.
 ## How it is used
 
 - **Ctrl+Alt over the overlay** shows `−`, the zoom and `+` beside the other buttons. One
-  click is one step: 1× · 1.25× · 1.5× · 1.75× · 2× · 2.5× · 3× · 4×. The buttons move as
-  the overlay grows, but `+` can be clicked again and again without moving the mouse.
+  click is one step: 1× · 1.25× · 1.5× · 1.75× · 2× · 2.5× · 3× · 4×. While Ctrl+Alt is
+  down the button that was clicked stays under the mouse, so it can be clicked again and
+  again without moving it; let go, the overlay goes to its corner.
 - **SETTINGS › OVERLAY › Zoom** has the same steps.
 - It changes at once and nothing restarts: the mission, the pilots and the events stay.
 

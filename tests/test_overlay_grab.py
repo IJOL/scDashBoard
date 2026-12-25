@@ -551,7 +551,7 @@ else:
         draw(canvas, Tracker().update(frame, 1.0), grab=True)
         canvas.end()
         data = bytes(canvas.buffer)
-        return b"".join(data[(y * W + width - 140) * 4:(y * W + width - 4) * 4] for y in range(4, 28))
+        return b"".join(data[(y * W + width - 190) * 4:(y * W + width - 4) * 4] for y in range(4, 28))
 
     for name, draw, width in (("full", panel, W), ("compact", compact_panel, CW)):
         check(f"nothing of the speed is seen around the {name} layout's buttons", top_right(draw, width, 212.0) == top_right(draw, width, 8888.0))
@@ -590,8 +590,9 @@ else:
             data = bytes(canvas.buffer)
             blues = [data[((rows - 1) * W + x) * 4] for x in range(12, width - 12, 4)]
             check(f"... and the bright edge goes all along the bottom ({name})", min(blues) > 150, min(blues))
-    check("in a panel with room the buttons are where they were",
-          mode_button_rect(W, 107) == mode_button_rect(W) == (W - 46, 6, 34, 20) and view_button_rect(CW, 40) == view_button_rect(CW))
+    check("in a panel with room the layout's button is over the flight mode, wide enough for its word",
+          mode_button_rect(W, 107) == mode_button_rect(W) == (W - 78, 6, 66, 20) and mode_button_rect(CW) == (CW - 52, 6, 40, 20)
+          and view_button_rect(CW, 40) == view_button_rect(CW), (mode_button_rect(W), mode_button_rect(CW)))
     for where in ("at the menu, alone", "with no live data"):
         for end in ("top", "bottom"):
             alone, alone_cfg, alone_keys = grabbed({"overlay.mode": "pvp"})

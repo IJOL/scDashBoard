@@ -20,6 +20,7 @@ the overlay redraws at a fixed rate only when the drawn values changed.
 """
 
 import math
+from typing import NamedTuple
 
 from .state import ANNUNCIATORS, FACE_NAMES, PHASE_GAME, PHASE_LOADING, PHASE_MENU, mode_tag, short_shard
 
@@ -853,12 +854,20 @@ def _event_line(c, S, y, width):
         c.text(20, y + 14, fit(c, text, 11.5, width - 34, 600), 11.5, A(color, fade), "l", 600)
 
 
+class Grab(NamedTuple):
+    """What the grabbed overlay says of its zoom: the one it has, and the largest
+    that fits its screen."""
+
+    zoom: float = 1
+    largest: float = 4
+
+
 def mode_button_rect(width, height=HMAX):
     """(x, y, w, h) of the full/compact button in a panel of that size. It covers
     the mode badge (SCM/NAV/QT) while the overlay is grabbed, and it is lower in
     a panel of one line, to stay inside."""
-    h = min(20, height - 4)
-    return width - 46, min(6, (height - h) / 2), 34, h
+    h, w = min(20, height - 4), 40 if width < W else 66
+    return width - 12 - w, min(6, (height - h) / 2), w, h
 
 
 def view_button_rect(width, height=HMAX):
@@ -867,16 +876,28 @@ def view_button_rect(width, height=HMAX):
     return x - 42, y, 38, h
 
 
-def _grab_marks(c, panel_height, width, compact, view, cut=9):
-    """While Ctrl+Alt grabs the overlay: a bright edge, and its two buttons,
-    each with what it changes to: the other mode, and the other layout (½ the
-    compact one, 1× the full one)."""
-    c.rect(width - 116, 4, 108, 24, A(DARK))  # the speed is longer than the buttons
+def zoom_button_rects(width, height=HMAX):
+    """(minus, number, plus) of the zoom, each (x, y, w, h), at the left of those two."""
+    x, y, _w, h = view_button_rect(width, height)
+    return (x - 96, y, 22, h), (x - 74, y, 44, h), (x - 30, y, 22, h)
+
+
+def _grab_marks(c, panel_height, width, view, grab, cut=9):
+    """While Ctrl+Alt grabs the overlay: a bright edge and its buttons. The zoom's
+    two are at the sides of the one there is, dim when there is no further; the
+    others say what they change to: the other mode, and the other layout."""
+    grab = grab if isinstance(grab, Grab) else Grab()
+    minus, number, plus = zoom_button_rects(width, panel_height)
+    c.rect(minus[0] - 6, 4, width - 8 - minus[0] + 6, 24, A(DARK))  # what is under them does not show around
     c.poly(_outline(panel_height, width, cut), None, A(CYAN, 1.0), 2, True)
-    for (x, y, w, h), text in ((view_button_rect(width, panel_height), PVE.upper() if view == PVP else PVP.upper()),
-                               (mode_button_rect(width, panel_height), "1×" if compact else "½")):
-        c.rect(x, y, w, h, A(DARK, 0.92), A(CYAN, 1.0), 1, 3)
-        c.text(x + w / 2, y + h - 5, text, 12, A(CYAN), "c", 700)
+    x, y, w, h = number
+    c.rect(x, y, w, h, None, A(CYAN, 0.35), 1)
+    c.text(x + w / 2, y + h - 5, f"{grab.zoom:g}×", 12, A(TEXT), "c", 700)
+    for (x, y, w, h), text, size, works in ((minus, "−", 15, grab.zoom > 1), (plus, "+", 15, grab.zoom < grab.largest),
+                                            (view_button_rect(width, panel_height), PVE.upper() if view == PVP else PVP.upper(), 12, True),
+                                            (mode_button_rect(width, panel_height), "FULL" if width < W else "COMPACT", 12, True)):
+        c.rect(x, y, w, h, A(DARK, 0.92), A(CYAN, 1.0 if works else 0.3), 1, 3)
+        c.text(x + w / 2, y + h - 5, text, size, A(CYAN, 1.0 if works else 0.3), "c", 700)
 
 
 def status_panel(c, status, width=W, grab=False, view=PVE):
@@ -891,7 +912,7 @@ def status_panel(c, status, width=W, grab=False, view=PVE):
     for i, line in enumerate(hint_lines(c, hint, width)):
         c.text(25, 35 + i * STATUS_HINT_H, line, 11, A(DIM), "l", 400)
     if grab:
-        _grab_marks(c, panel_height, width, width < W, view, cut)
+        _grab_marks(c, panel_height, width, view, grab, cut)
 
 
 def _rows(c, S, y, width, compact):
@@ -926,7 +947,7 @@ def compact_panel(c, S, grab=False):
     y = _rows(c, S, own + LOCATION_H, CW, compact=True)
     _event_line(c, S, y, CW)
     if grab:
-        _grab_marks(c, panel_height, CW, True, _view(S))
+        _grab_marks(c, panel_height, CW, _view(S), grab)
 
 
 def panel(c, S, region=None, grab=False):
@@ -942,4 +963,4 @@ def panel(c, S, region=None, grab=False):
     y = _rows(c, S, own + LOCATION_H, W, compact=False)
     _event_line(c, S, y, W)
     if grab:
-        _grab_marks(c, panel_height, W, False, _view(S))
+        _grab_marks(c, panel_height, W, _view(S), grab)
