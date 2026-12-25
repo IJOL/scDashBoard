@@ -78,8 +78,9 @@ Rules these checks pin:
   no more.
 - The dialog's size is bounded (item 185): a 400-character message (wider
   than the first display) gives a dialog no wider than the first display's
-  client area, its message Label is drawn ending in "\u2026", and both
-  buttons lie inside the dialog.
+  client area, its message is drawn whole, cut in several lines (since
+  2026-12-25; before, one line ending in "\u2026"), and both buttons lie
+  inside the dialog.
 - The title row's padding is the mockup's 12 px inside the 1 px border
   (item 186): the status dot's leftmost strong ink is at x 13 +- 1.
 - set_status and set_subtitle repaint the title row only (item 187): after
@@ -679,9 +680,8 @@ def size_bound():
     with recording_text() as calls:
         window.render_to_bitmap()
     drawn = [c["s"] for c in calls if c["s"] and c["s"][:1] == "W"]
-    check("... its message Label is drawn ending in the ellipsis (item 185)",
-          len(drawn) == 1 and drawn[0].endswith(ELLIPSIS) and message.startswith(drawn[0][:-1]),
-          [s[:6] + "..." + s[-3:] for s in drawn])
+    check("... its message is drawn whole, cut in several lines (item 185; one line with an ellipsis until 2026-12-25)",
+          len(drawn) > 1 and "".join(drawn) == message, [s[:6] + "..." + s[-3:] for s in drawn])
     sw, sh = window.surface.size
     buttons = list(dialog_buttons(root).values())
     check("... and both buttons lie inside the dialog (item 185)",

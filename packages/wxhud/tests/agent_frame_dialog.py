@@ -437,11 +437,13 @@ def dialog_lines():
     try:
         window, root = _parts(dlg)
         window.scale = 1.0
+        from wxhud.painter import measuring_painter
         from wxhud.widgets import Label
         labels = [w for w in _descendants(root) if isinstance(w, Label)]
-        check("a very long line's Label gets the room to draw it whole",
-              len(labels) == 1 and labels[0].rect[2] >= 240,
-              (len(labels), labels[0].rect[2] if labels else None))
+        check("a very long line is cut in several, each Label with the room to draw its own whole",
+              len(labels) > 1 and "".join(w.text for w in labels) == long_line
+              and all(w.measure(measuring_painter(), 1e9)[0] <= w.rect[2] + 0.5 for w in labels),
+              [(len(w.text), w.rect[2]) for w in labels])
         bmp = window.render_to_bitmap()
         image = bmp.ConvertToImage()
         sw, sh = window.surface.size
