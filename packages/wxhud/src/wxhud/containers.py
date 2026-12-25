@@ -1,4 +1,4 @@
-"""The two containers of the main window: Tabs and Section.
+"""The containers of the main window: Tabs, Section and Group.
 
 Tabs hides every page but the current one (the surface then drops the
 hover, capture and focus they hold), draws its header of upper-case labels
@@ -7,11 +7,13 @@ header with the same label spans the paint uses. Section opens with a
 crisp 1 px separator in CYAN at 12 %, its upper-case title, and — when it
 has advanced children — an "ADVANCED ▸" link that expands them and makes
 the whole tree lay out again, because the section's natural height
-changes.
+changes. Group is a title row that opens and closes what is under it, with
+a chevron and a note (a count), for long lists.
 """
 
 import traceback
 
+from .layout import Column
 from .painter import measuring_painter
 from .theme import DEFAULT_THEME, with_alpha
 from .widget import Widget
@@ -24,6 +26,9 @@ FIRST_LABEL = 12.0
 ROW_GAP = 5.0     # the mockup's space between the section's rows
 BOTTOM_PAD = 6.0  # the mockup's room below the section's last row
 TITLE_LINK_GAP = 6.0  # the room kept between the section title and its link
+CHEVRON_X = 8.0   # a Group's chevron, from its left edge
+CHEVRON_SIZE = 8.0
+GROUP_TEXT_X = 20.0  # a Group's title, right of its chevron
 
 
 def _shade(colour, active):
@@ -331,4 +336,114 @@ class Section(Widget):
             # the mockup's link: CYAN and bold (`.adv`), not a DIM whisper
             painter.text(link_right, baseline, self._link_text(theme), size,
                          _shade(theme.cyan, active), 700, "r")
+        super().paint(painter)
+
+
+class Group(Widget):
+    """A title row that opens and closes the children under it, with a
+    chevron and a `note` at its right. The player toggles it with a click
+    anywhere on the title row, or Space or Enter while it has the focus;
+    `on_toggle(expanded)` then runs before the new layout, so a page can
+    fill the group when it is first opened. set_expanded calls nothing."""
+
+    focusable = True
+
+    def __init__(self, title, *children, note="", expanded=False, on_toggle=None):
+        super().__init__()
+        self.title = title
+        self.note = note
+        self.on_toggle = on_toggle
+        self._body = Column(*children, gap=ROW_GAP)
+        self._body.visible = bool(expanded)
+        super().add(self._body)
+
+    def add(self, *widgets):
+        self._body.add(*widgets)
+        return self
+
+    def remove(self, widget):
+        self._body.remove(widget)
+
+    @property
+    def expanded(self):
+        return self._body.visible
+
+    def set_expanded(self, on):
+        self._body.set_visible(on)  # lays the tree out again, and drops the focus of what it hides
+
+    def set_note(self, text):
+        if text != self.note:
+            self.note = text
+            self.invalidate()
+
+    def _theme_of(self):
+        return self.surface.theme if self.surface is not None else DEFAULT_THEME
+
+    def focus_rect(self):
+        """Its title row: the list under it may be taller than the page."""
+        x, y, w, _h = self.rect
+        return (x, y, w, self._theme_of().row_h)
+
+    def measure(self, painter, width):
+        theme = painter.theme
+        title = painter.text_width(self.title.upper(), theme.size_label, 700)
+        note = painter.text_width(self.note, theme.size_label, 400)
+        w, h = GROUP_TEXT_X + title + TITLE_LINK_GAP + note + PAD, theme.row_h
+        if self.expanded:
+            body_w, body_h = self._body.measure(painter, width)
+            w, h = max(w, body_w), h + body_h
+        return (w, h)
+
+    def layout(self, x, y, w, h):
+        self.rect = (float(x), float(y), float(w), float(h))
+        title_h = self._theme_of().row_h
+        self._body.layout(x, y + title_h, w, max(0.0, h - title_h))
+
+    def _toggle(self):
+        expanded = not self.expanded
+        try:
+            if self.on_toggle is not None:
+                self.on_toggle(expanded)
+        finally:
+            self.set_expanded(expanded)
+
+    def on_mouse(self, event):
+        # the hit widget is the group itself only on its title row: the body
+        # covers the rest
+        if event.kind in ("enter", "leave"):
+            self.surface.invalidate(self.focus_rect())
+        elif event.kind == "click":
+            self._toggle()
+            return True
+        return False
+
+    def on_key(self, event):
+        # a key a child leaves bubbles up to here: only the group's own count
+        if self.focused and event.key in ("space", "enter"):
+            self._toggle()
+            return True
+        return False
+
+    def on_focus(self, gained):
+        self.invalidate()
+
+    def paint(self, painter):
+        theme = painter.theme
+        x, y, w, h = self.focus_rect()
+        size = theme.size_label
+        active = self.is_active()
+        baseline = y + h / 2 + size * 0.35
+        if self.hovered and active:
+            painter.rect(x, y, w, h, fill=with_alpha(theme.cyan, 0.08))
+        painter.icon(x + CHEVRON_X, y + h / 2, "chevron-down" if self.expanded else "chevron-right",
+                     CHEVRON_SIZE, _shade(theme.cyan, active))
+        right = x + w - PAD
+        if self.note:
+            painter.text(right, baseline, self.note, size, _shade(theme.dim, active), 400, "r")
+            right -= painter.text_width(self.note, size, 400) + TITLE_LINK_GAP
+        left = x + GROUP_TEXT_X
+        painter.text(left, baseline, painter.fit(self.title.upper(), size, max(0.0, right - left), 700), size,
+                     _shade(theme.dim, active), 700, "l")
+        if self.focused:
+            painter.rect(x + 1, y + 1, w - 3, h - 3, stroke=theme.cyan, sw=1)
         super().paint(painter)

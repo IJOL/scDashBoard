@@ -91,7 +91,8 @@ check("... or none", grouped(ALL, "zzz") == [] and grouped([]) == [])
 got = favourites(ALL, ["pl_exit", "v_gone", "v_invoke_ping", "pl_exit"])
 check("favourites keep the order they were marked in, without the ones the game does not list now",
       got == [EXIT, PING], got)
-check("a saved list that is not a list gives none", favourites(ALL, None) == [] and favourites(ALL, "pl_exit") == [])
+check("a saved list that is not a list gives none", favourites(ALL, None) == [] and favourites(ALL, "pl_exit") == []
+      and favourites(ALL, 5) == [] and favourites(ALL, {"pl_exit": 1}) == [])
 
 # 5. Holding -------------------------------------------------------------------------------
 check("the lengths of a hold: 1 s to begin with, 10 s at most",

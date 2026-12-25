@@ -7,7 +7,7 @@ the path field, the slider, the table, the window chrome and the window
 adapter, and the tray icon.
 """
 
-from .containers import Section, Tabs
+from .containers import Group, Section, Tabs
 from .dialog import ConfirmDialog, confirm
 from .frame import HudFrame
 from .pathfield import PathField
@@ -19,5 +19,5 @@ from .widgets import Bar, Button, IconButton, Label, Note, Segmented, StatusDot,
 from .window import SurfaceWindow
 
 __all__ = ["Bar", "Button", "IconButton", "Label", "Note", "Segmented", "StatusDot", "Toggle",
-           "Section", "Tabs", "PathField", "Slider", "Table", "TableColumn", "TextField",
+           "Group", "Section", "Tabs", "PathField", "Slider", "Table", "TableColumn", "TextField",
            "SurfaceWindow", "HudFrame", "ConfirmDialog", "confirm", "TrayIcon", "MenuItem"]

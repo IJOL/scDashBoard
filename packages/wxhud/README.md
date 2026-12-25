@@ -27,7 +27,7 @@ packages/wxhud/
     layout.py           the stacks (Column, Row) and the Spacer
     scroll.py           the vertical scroll view
     widgets.py          the simple widgets (the list below)
-    containers.py       Tabs and Section
+    containers.py       Tabs, Section and Group
     icons.py            the icon glyphs as Segoe MDL2 Assets glyph characters, by name
     clipboard.py        the clipboard helpers (paste, copy)
     textfield.py        TextField: caret, selection, masked mode
@@ -68,6 +68,8 @@ packages/wxhud/
   flex, kind (text, bar, dot) and alignment.
 - `Tabs` — a header row of upper-case labels above the selected page.
 - `Section` — a titled separator with a collapsible ADVANCED part.
+- `Group` — a title row with a chevron and a note that opens and closes what is
+  under it.
 - `Column`, `Row` — the stacks; `Spacer` — fixed empty space between widgets.
 - `ScrollView` — a vertical scroll view: wheel, thumb drag, track click.
 - `SurfaceWindow` — the wx window that hosts and paints a widget tree (below).
