@@ -1,0 +1,128 @@
+r"""Tests for helpers.core.actions: the game's list of actions as words, groups and
+answers.
+
+Run from the project root:  .venv\Scripts\python.exe tests\test_actions.py
+
+Plain functions over plain data: no wx, no game. The names are made up, or the ones
+the SDK itself mentions; the real list comes from the game when the app runs.
+"""
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+failures = []
+
+
+def check(name, cond, detail=""):
+    print(("OK   " if cond else "FAIL ") + name + (f"  [{detail}]" if detail else ""))
+    if not cond:
+        failures.append(name)
+
+
+def finish():
+    print()
+    if failures:
+        print(f"FAILURES: {len(failures)}: " + ", ".join(failures))
+        sys.exit(1)
+    print("FAILURES: none")
+    sys.exit(0)
+
+
+try:
+    from helpers.core.actions import (
+        DEFAULT_HOLD_MS, HOLD_CHOICES_MS, Action, actions_from, answer, favourites, grouped, hold_text, matches, one_line,
+    )
+except ImportError as exc:
+    check("actions imports", False, f"{type(exc).__name__}: {exc}")
+    finish()
+
+
+def named(name, category="", holdable=False):
+    return {"name": name, "category": category, "holdable": holdable}
+
+
+# 1. Words ---------------------------------------------------------------------------------
+for name, label in (
+    ("v_toggle_landing_system", "Toggle landing system"),
+    ("pl_exit", "Exit"),
+    ("foip_pushtotalk", "Foip pushtotalk"),
+    ("v_attack1_group2", "Attack1 group2"),
+    ("MixedCase", "MixedCase"),
+    ("v_ATC_request", "ATC request"),
+    ("v_", "v_"),
+    ("__odd__name__", "Odd name"),
+):
+    got = Action(name, "", False).label
+    check(f"{name} reads {label}", got == label, got)
+for category, group in (("spaceship_movement", "SPACESHIP MOVEMENT"), ("", "OTHER"), ("  ", "OTHER"),
+                        ("Turret Movement", "TURRET MOVEMENT")):
+    got = Action("v_a", category, False).group
+    check(f"the category {category!r} reads {group}", got == group, got)
+
+# 2. The game's list -----------------------------------------------------------------------
+got = actions_from([named("v_b", "x", True), named("v_a"), named("v_b", "y"), named(""), named("  "), {"name": None},
+                    {"category": "x"}, {"name": "v_c"}, {"name": "v_d", "category": None, "holdable": 1}])
+check("a repeated name keeps the first, and nameless ones go",
+      got == [Action("v_b", "x", True), Action("v_a", "", False), Action("v_c", "", False), Action("v_d", "", True)], got)
+check("an empty list is an empty list", actions_from([]) == [])
+
+LANDING = Action("v_toggle_landing_system", "spaceship_movement", False)
+PING = Action("v_invoke_ping", "spaceship_scanning", True)
+AUTOLAND = Action("v_toggle_autoland", "spaceship_movement", False)
+EXIT = Action("pl_exit", "", False)
+ALL = [PING, LANDING, EXIT, AUTOLAND]
+
+# 3. The search ----------------------------------------------------------------------------
+check("the search takes any words of the label, the game's name or the group, in any case",
+      all(matches(LANDING, query) for query in ("land sys", "LANDING", "v_toggle", "spaceship", "system movement", "")))
+check("... and needs all of them", not matches(LANDING, "land x") and not matches(LANDING, "ping"))
+check("spaces around change nothing", matches(LANDING, "  landing  ") and matches(LANDING, "   "))
+
+# 4. Groups and favourites -----------------------------------------------------------------
+got = grouped(ALL)
+check("the groups and their actions go in alphabetical order", got == [
+    ("OTHER", [EXIT]), ("SPACESHIP MOVEMENT", [AUTOLAND, LANDING]), ("SPACESHIP SCANNING", [PING])], got)
+got = grouped(ALL, "land")
+check("a search leaves only the groups with a match", got == [("SPACESHIP MOVEMENT", [AUTOLAND, LANDING])], got)
+check("... or none", grouped(ALL, "zzz") == [] and grouped([]) == [])
+got = favourites(ALL, ["pl_exit", "v_gone", "v_invoke_ping", "pl_exit"])
+check("favourites keep the order they were marked in, without the ones the game does not list now",
+      got == [EXIT, PING], got)
+check("a saved list that is not a list gives none", favourites(ALL, None) == [] and favourites(ALL, "pl_exit") == [])
+
+# 5. Holding -------------------------------------------------------------------------------
+check("the lengths of a hold: 1 s to begin with, 10 s at most",
+      HOLD_CHOICES_MS == (500, 1000, 2000, 5000, 10000) and DEFAULT_HOLD_MS == 1000)
+check("they read in seconds", [hold_text(ms) for ms in HOLD_CHOICES_MS] == ["0.5", "1", "2", "5", "10"],
+      [hold_text(ms) for ms in HOLD_CHOICES_MS])
+
+# 6. Answers -------------------------------------------------------------------------------
+for status, expected in (
+    ("OK", ("sent", "good")),
+    ("FILTERED", ("blocked by the game", "wait")),
+    ("RATE_LIMITED", ("too soon", "wait")),
+    ("MAP_INACTIVE", ("not available now", "wait")),
+    ("UNKNOWN_ACTION", ("not allowed", "bad")),
+    ("HOLD_NOT_ALLOWED", ("cannot be held", "bad")),
+    ("FAILED", ("failed", "bad")),
+    ("NOT_CONNECTED", ("not connected", "bad")),
+    ("UNAVAILABLE", ("not connected", "bad")),
+    ("UNAUTHENTICATED", ("not connected", "bad")),
+    ("DEADLINE_EXCEEDED", ("no answer", "bad")),
+    ("UNSPECIFIED", ("failed (UNSPECIFIED)", "bad")),
+    ("99", ("failed (99)", "bad")),
+):
+    got = answer(status)
+    check(f"{status} reads {expected[0]!r}", got == expected, got)
+
+# 7. Texts of the game ---------------------------------------------------------------------
+got = one_line("  a\r\nb\tc\x00d\x1b[0m   e  ")
+check("a text of the game becomes one line", got == "a b c d [0m e", ascii(got))
+got = one_line("x" * 200)
+check("... of 120 characters at most", got == "x" * 119 + "\u2026" and one_line("y" * 120) == "y" * 120, len(got))
+check("... and nothing is nothing", one_line("") == "" and one_line(None) == "")
+
+finish()
