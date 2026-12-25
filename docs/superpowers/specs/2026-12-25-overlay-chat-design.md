@@ -3,8 +3,8 @@
 **Why:** the user's queue of 2026-12-22: "group chat reachable from the overlay". The
 group sees each other's ships but cannot say a word without leaving the game.
 
-**Waiting for the user's approval.** Nothing is built. Four things are the user's to
-decide; each has the choice I would make.
+**Approved by the user on 2026-12-25** with the four choices below as proposed. The key
+is tried with them, with the game open, before the box is built.
 
 ## What it looks like
 
@@ -27,7 +27,7 @@ The whole conversation of the session is in the window's GROUPS tab, with a line
 write from there too. With messages the overlay grows 23 px for the first and 19 for
 each other; with the box, 30 more.
 
-## The user's four decisions
+## The user's four decisions, all as proposed
 
 1. **How it opens.** The overlay never takes the keyboard from the game, so writing
    needs a moment in which it does: a key opens the box, Enter sends and gives the
@@ -54,6 +54,11 @@ each other; with the box, 30 more.
   group's messages go on its private channel, as the rest.
 - Yours shows at once in your overlay. With the group switched off or not connected
   the box says so and keeps what you wrote.
+- The library that sends does not tell when a message is lost, but the server returns
+  each app its own messages: one that has not come back in six seconds shows again, in
+  red, as `not sent`.
+- The overlay stays where it was put. If the messages do not fit under it on the
+  screen, it goes up while they show and comes back.
 - 200 characters at most, one line. What comes from others is cleaned as their other
   texts are: one line, no control characters, never a link to click. More than one
   message a second from the same pilot is dropped.
