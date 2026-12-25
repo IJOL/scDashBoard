@@ -57,11 +57,13 @@ wx.Log.SetActiveTarget(wx.LogStderr())  # a wx log error never becomes a message
 from wxhud import Button, Label, Note, PathField, Section, Segmented, TextField, Toggle  # noqa: E402
 from wxhud.scroll import ScrollView  # noqa: E402
 from wxhud.surface import Surface  # noqa: E402
-from wxhud.testing import click, press, shortcut, type_text  # noqa: E402
+from wxhud.testing import Painter, click, press, shortcut, type_text  # noqa: E402
 from wxhud.theme import DEFAULT_THEME  # noqa: E402
 
 from helpers.core.app_services import SWITCH_KEYS  # noqa: E402
 from helpers.core.shared_config import SHARED_KEYS  # noqa: E402
+from helpers.overlay.state import Tracker  # noqa: E402
+from helpers.realtime.payload import player_state_payload  # noqa: E402
 from helpers.ui.settings_schema import SCHEMA  # noqa: E402
 
 try:
@@ -247,6 +249,27 @@ def shown_error(row):
     return row.error.text if row.error.visible else ""
 
 
+# What goes to the group, and the word that says so in APPLICATION: a key added to the
+# payload fails here until the app says it too.
+TOLD = {"handle": "your name", "cls": "ship", "status": "status", "mission": "mission", "location": "location",
+        "shard": "shard", "crime_stat": "tags", "armistice": "tags", "game_mode": "tags", "faces": "shields",
+        "hull": "hull", "mode": "flight mode", "speed": "speed", "boost": "boost", "cm": "countermeasures",
+        "alarms": "damage", "hit": "damage", "health": "health", "air": "air", "eva": "EVA", "crew": "seat"}
+
+
+def sent_to_the_group():
+    """The keys of what a player in a ship and one on foot broadcast."""
+    game, vitals = {"state": "GAME_STATE_IN_GAME"}, {"health": {"current": 100.0}}
+    ship = {"game": game, "actor": {"vitals": vitals, "state": {"player_name": "Ana"}},
+            "vehicle": {"state": {"class_name": "AEGS_Gladius", "health": 1.0}}}
+    foot = {"game": game, "actor": {"vitals": vitals, "state": {"locomotion": "ACTOR_LOCOMOTION_STATE_ON_FOOT"}}}
+    keys = set()
+    for frame in (ship, foot):
+        state = player_state_payload(Tracker().update(frame, 1.0), "Ana")
+        keys |= set(state) | set(state["combat"])
+    return keys - {"type", "combat"}
+
+
 # 1. The tab is generated from the template -------------------------------------------
 
 def build_checks():
@@ -266,9 +289,18 @@ def build_checks():
           any("telemetry" in t.lower() and "Game.log" in t for t in application), application)
     check("... and what it sends to the game, the player's clicks",
           any("sends the game only the actions you click" in t for t in application), application)
-    check("APPLICATION says what it sends to the group, only while the group switch is on",
-          any(all(word in t for word in ("ship", "status", "hull", "mission", "location", "shard", "tags"))
-              and "group switch" in t for t in application), application)
+    told = " ".join(application)
+    sent = sent_to_the_group()
+    check("this test knows a word for everything that goes to the group", sent == set(TOLD), sent ^ set(TOLD))
+    untold = {key: word for key, word in TOLD.items() if word not in told}
+    check("APPLICATION says all that goes to the group, only while the group switch is on",
+          not untold and "only while the group switch is on" in told, untold or application)
+    painter = Painter(wx.GraphicsContext.Create(wx.MemoryDC(wx.Bitmap(8, 8))), DEFAULT_THEME)
+    env.surface.resize(818, 3200)  # the window's usual width, less its edges
+    cut = [node.text for node in walk(page.sections["APPLICATION"]) if isinstance(node, Label) and node.visible
+           and painter.text_width(node.text, node.size or DEFAULT_THEME.size_body, node.weight) > node.rect[2]]
+    check("... in lines that the window shows whole at its usual width", not cut, cut)
+    env.surface.resize(900, 3200)
     expected = {key for key in leaves(TEMPLATE) if not (key in SCHEMA and SCHEMA[key].hidden)}
     check("every template setting has a row, a hidden one none", set(page.rows) == expected,
           f"missing {sorted(expected - set(page.rows))}; extra {sorted(set(page.rows) - expected)}")

@@ -54,8 +54,9 @@ LOCKED_HELP = "Set for the whole group"
 SAVED = "\u2713 saved"
 COPIED = "\u2713 copied"
 READS = "Reads the game's telemetry on this PC and its Game.log; sends the game only the actions you click."
-SENDS = ("Sends to the group your ship, status, hull, mission, location, shard and tags, "
-         "only while the group switch is on.")
+# All of player_state_payload, in words; a label is one line, so these are two.
+SENDS = ("Sends to the group, only while the group switch is on, your name, ship, status, mission, location, shard and tags,",
+         "its shields, hull, flight mode, speed, boost, countermeasures and damage, and on foot your health, air, EVA and seat.")
 AUTOSTART_LABEL = "Start with Windows"
 AUTOSTART_HELP = "With your Windows session, in the tray next to the clock."
 AUTOSTART_SOURCE_HELP = "Only the packaged exe can start with Windows."
@@ -200,11 +201,11 @@ class SettingsPage:
 
     def _application_rows(self):
         return [Label(f"scDashBoard {version_label(self._version)}", weight=700),
-                Label(READS, color=T.dim), Label(SENDS, color=T.dim),
+                Label(READS, color=T.dim), *(Label(line, color=T.dim) for line in SENDS),
                 self._autostart_row()]
 
     def _autostart_row(self):
-        """The Start with Windows switch, after the two lines that say what
+        """The Start with Windows switch, after the lines that say what
         the app reads and sends. It is no key of the config — it lives in
         Windows' Run key through helpers.core.autostart — so it is no row of
         self.rows either; from source the switch is disabled and says why."""
