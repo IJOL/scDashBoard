@@ -7,6 +7,7 @@ Headless: the page is built on a wxhud Surface and never shown. The game is a fa
 that writes down every press it gets, the runner holds each call until the check
 lets it go, and the clock moves when the check says. The rule under test is §4 of
 the SDK's terms: nothing but a click of the player on PRESS or HOLD sends anything.
+The last part is the tab of who directs a group for orders: the desk is a fake too.
 """
 
 import copy
@@ -59,7 +60,7 @@ from wxhud.surface import Surface  # noqa: E402
 from wxhud.testing import click, double_click, press, shortcut, type_text, wheel  # noqa: E402
 from wxhud.theme import DEFAULT_THEME as T  # noqa: E402
 
-from helpers.core.channels import STATUS_CHANNEL  # noqa: E402
+from helpers.core.channels import ORDERS_CHANNEL, STATUS_CHANNEL  # noqa: E402
 from helpers.core.telemetry_client import ActionCallError  # noqa: E402
 
 try:
@@ -111,6 +112,28 @@ class FakeConfig:
         self.values[group][name] = copy.deepcopy(value)
 
 
+class FakeDesk:
+    """The desk of the orders as the page calls it; `says` is why it does not take one."""
+
+    def __init__(self):
+        self.given, self.says = [], ""
+
+    def press(self, action, hold_ms=0, step_ms=0):
+        self.given.append(("press", action, hold_ms or 0, step_ms))
+        return self.says
+
+    def lights(self, kind, step_ms, seconds):
+        self.given.append((kind, step_ms, seconds))
+        return self.says
+
+    def stop_lights(self):
+        self.given.append(("stop",))
+        return self.says
+
+    def renumber(self):
+        self.given.append(("renumber",))
+
+
 class FakeServices:
     """AppServices as the page sees it; `presses` is what reached the game."""
 
@@ -118,6 +141,7 @@ class FakeServices:
         self.listed = listed  # what list_actions gives, or the code it fails with
         self.reply = ("OK", "")
         self.lists, self.presses = 0, []
+        self.orders = FakeDesk()
 
     def list_actions(self):
         self.lists += 1
@@ -821,4 +845,250 @@ def close_checks():
 
 
 section("the end", close_checks)
+
+
+# 11. Who directs a group for orders (2026-12-25, user) ---------------------------------------------------------------------
+
+from helpers.realtime.orders import Order  # noqa: E402
+from helpers.services.orders_desk import DeskState, Sent  # noqa: E402
+
+FIVE = tuple((name, f"{n:08x}") for n, name in enumerate(("Bea", "Carl", "Dina", "Eve", "Fay")))
+TO_ALL = "One click sends one action to the game of everybody who follows you, and to yours."
+
+
+def given(number, kind="press", action="emote_salute", step_ms=0, hold_ms=0, seconds=0):
+    return Order(f"{number:08x}", "g", "Ana", 1_798_000_000_000, kind, (), action if kind == "press" else "", hold_ms, step_ms, seconds)
+
+
+class Director(Env):
+    """The tab of a creator with `followers`, of `others` in the group."""
+
+    def __init__(self, followers=FIVE, others=5, **how):
+        super().__init__(**how)
+        self.known = {"role": "creator", "group": "Night Ops", "following": True, "place": 0, "count": 6, "followers": followers, "others": others}
+        self.tell()
+
+    def tell(self, **what):
+        self.known.update(what)
+        self.bus.publish(ORDERS_CHANNEL, DeskState(**self.known))
+        hop()
+
+    def choose(self, segmented, index):
+        """A click on one of its options."""
+        edges = segmented._bounds(T)
+        x, y, w, h = segmented.rect
+        click(self.surface, (edges[index] + edges[index + 1]) / 2, y + h / 2)
+
+    @property
+    def desk(self):
+        return self.services.orders
+
+    @property
+    def director(self):
+        return self.page.director
+
+
+def who_checks():
+    env = Env()
+    check("nobody else has anything new here", not env.page.director.widget.is_shown() and env.state == ("4 actions", EXPLAINS))
+    env.bus.publish(ORDERS_CHANNEL, DeskState(role="member", group="Night Ops", following=True, place=2, count=6))
+    hop()
+    check("... nor does a member of a group for orders", not env.page.director.widget.is_shown() and env.state == ("4 actions", EXPLAINS))
+    env = Director()
+    texts = shown_texts(env.director.widget)
+    check("its creator has the group's section on top", env.director.widget.is_shown() and env.director.widget.title == "YOU DIRECT NIGHT OPS"
+          and env.director.widget.rect[1] < env.page.search.rect[1], (env.director.widget.title, texts))
+    check("... which says who follows", (env.director.who.text, env.director.who.color) == ("5 of 5 follow you", T.green), env.director.who.text)
+    check("... and the tab, what a click does now", env.state == ("4 actions", TO_ALL), env.state)
+    env.tell(followers=FIVE[:3])
+    check("not all of them follow", (env.director.who.text, env.director.who.color) == ("3 of 5 follow you", T.amber), env.director.who.text)
+    env.tell(followers=(), others=0)
+    check("nobody does", (env.director.who.text, env.director.who.color) == ("Nobody follows you yet", T.amber), env.director.who.text)
+    env.tell(role="", group="")
+    check("out of the group it all goes", not env.director.widget.is_shown() and env.state == ("4 actions", EXPLAINS), env.state)
+
+
+def everybody_checks():
+    env = Director()
+    env.open("SPACESHIP MOVEMENT", "SPACESHIP SCANNING")
+    row = env.row(LAND)
+    env.click(row.press)
+    check("PRESS goes to everybody by the desk, and not to the own game: it comes back for it too", env.desk.given == [("press", LAND, 0, 0)] and env.services.presses == [] and env.runner.calls == [], (env.desk.given, env.services.presses))
+    check("... and says that it is sent", (row.answer.text, row.answer.color) == ("sent", T.green), row.answer.text)
+    env.wait(3)
+    check("... for a moment", row.answer.text == "", row.answer.text)
+    env.choose(env.row(PING).length, 2)
+    env.click(env.row(PING).hold)
+    check("HOLD too, with its length", env.desk.given[-1] == ("press", PING, 2000, 0), env.desk.given)
+    env.choose(env.director.way, 1)
+    env.click(row.press)
+    env.choose(env.director.step, 0)
+    env.click(row.press)
+    check("ONE BY ONE: with the time that is chosen", [one[3] for one in env.desk.given[-2:]] == [500, 200], env.desk.given)
+    env.choose(env.director.way, 0)
+    env.click(row.press)
+    check("ALL AT ONCE again: with none", env.desk.given[-1] == ("press", LAND, 0, 0), env.desk.given[-1])
+    env.desk.says = "not connected to the group"
+    count = len(env.log)
+    env.click(row.press)
+    check("one that does not go says why, beside it and in LAST SENT", row.answer.text == "not connected to the group" and row.answer.color == T.amber
+          and env.log[0] == "12:31:05  Toggle landing system  not connected to the group" and len(env.log) >= count, (row.answer.text, env.log))
+    env.desk.says = ""
+    before = len(env.desk.given)
+    env.choose(env.director.to, 1)
+    check("ONLY ME: the tab says it", env.state == ("4 actions", EXPLAINS), env.state)
+    env.click(row.press)
+    env.runner.go()
+    check("... and PRESS is for the own game, as always", env.services.presses == [(LAND, None)] and len(env.desk.given) == before and env.log[0] == "12:31:05  Toggle landing system  sent", (env.services.presses, env.log))
+    env.choose(env.director.to, 0)
+    x, y = centre(row.press)
+    double_click(env.surface, x, y)
+    check("a double click is one order", len(env.desk.given) == before + 1, env.desk.given)
+    env.status("error", code="UNAVAILABLE")
+    env.click(row.press)
+    check("without the game there is nothing to press, as always", len(env.desk.given) == before + 1 and not row.press.enabled)
+
+
+def no_way_back_for_all_checks():
+    listed = [*LIST, {"name": "v_eject", "category": "seat_general", "holdable": False}, {"name": "v_jettison_volatile_cargo", "category": "seat_general", "holdable": False}]
+    env = Director(listed=listed, says=lambda: True)
+    env.open("SEAT GENERAL")
+    for name in ("v_eject", "v_jettison_volatile_cargo"):
+        env.click(env.row(name).press)
+    env.runner.go()
+    check("what cannot be undone is for the own ship alone, asked first, also with EVERYBODY", env.desk.given == [] and env.services.presses == [("v_eject", None), ("v_jettison_volatile_cargo", None)]
+          and [text for _title, text in env.asked] == ["Send it to your game alone? It never goes to the others, and it cannot be undone."] * 2, (env.desk.given, env.services.presses, env.asked))
+    check("... and LAST SENT does not say everybody", all("everybody" not in line for line in env.log) and len(env.log) == 2, env.log)
+    env.choose(env.director.to, 1)
+    env.click(env.row("v_eject").press)
+    check("with ONLY ME it is asked as always", env.asked[-1] == ("Eject", "Send it to the game? It cannot be undone."), env.asked[-1])
+
+
+def lights_checks():
+    env = Director()
+    names = {"BLINK": "blink", "ODD / EVEN": "turns", "RUN": "run"}
+    check("three rhythms", [button.text for button in env.director.rhythms] == list(names), [button.text for button in env.director.rhythms])
+    for button in env.director.rhythms:
+        env.click(button)
+    check("each is one order, every half a second for ten, to begin with", env.desk.given == [(kind, 500, 10) for kind in names.values()], env.desk.given)
+    env.choose(env.director.beat, 0)
+    env.choose(env.director.length, 2)
+    env.click(env.director.rhythms[0])
+    env.choose(env.director.beat, 2)
+    env.choose(env.director.length, 0)
+    env.click(env.director.rhythms[2])
+    check("... or as chosen", env.desk.given[-2:] == [("blink", 250, 30), ("run", 1000, 5)], env.desk.given)
+    env.click(env.director.stop)
+    env.click(env.director.renumber)
+    check("STOP and RENUMBER", env.desk.given[-2:] == [("stop",), ("renumber",)], env.desk.given)
+    env.choose(env.director.to, 1)
+    env.click(env.director.rhythms[0])
+    check("ONLY ME is for PRESS: a rhythm is always everybody's", env.desk.given[-1] == ("blink", 1000, 5), env.desk.given[-1])
+    before = len(env.desk.given)
+    x, y = centre(env.director.rhythms[1])
+    double_click(env.surface, x, y)
+    check("a double click is one", len(env.desk.given) == before + 1, env.desk.given[before:])
+    press(env.surface, "enter")
+    press(env.surface, "space")
+    check("... and a key held down sends none", len(env.desk.given) == before + 1, env.desk.given[before:])
+    env.desk.says = "the server's clock is not known yet"
+    env.click(env.director.rhythms[1])
+    check("one that does not go says why in LAST SENT", env.log[0] == "12:31:05  Lights: odd / even  the server's clock is not known yet", env.log)
+    env.desk.says = "not connected to the group"
+    env.click(env.director.stop)
+    check("... STOP too", env.log[0] == "12:31:05  Lights: stop  not connected to the group", env.log)
+    env.status("error", code="UNAVAILABLE")
+    env.desk.says = ""
+    env.click(env.director.stop)
+    check("STOP works without the own game", env.desk.given[-1] == ("stop",) and env.director.stop.enabled)
+
+
+def sent_checks():
+    env = Director()
+    env.open("SPACESHIP MOVEMENT")
+    names = tuple(name for name, _id in FIVE)
+    first = Sent(given(1), names)
+    env.click(env.row(LAND).press)
+    env.tell(sent=(first,))
+    check("LAST SENT: an order, and how many did it", env.log == ["12:31:05  Emote salute  to everybody: 0 of 5"], env.log)
+    first = Sent(given(1), names, (("Bea", "OK"), ("Carl", "OK"), ("Dina", "MAP_INACTIVE")), "OK")
+    env.tell(sent=(first,))
+    check("... which grows in its line, with who could not", env.log == ["12:31:05  Emote salute  to everybody: 2 of 5 \u00b7 Dina: not available now"], env.log)
+    second = Sent(given(2, "turns", step_ms=500, seconds=10), names[:4], tuple((name, "OK") for name in names[:4]), "OK")
+    third = Sent(given(3, step_ms=500), names[:1], (("Bea", "NOT_IN_GAME"),), "FILTERED")
+    env.tell(sent=(third, second, first))
+    check("three, the last one first: one by one, a rhythm and its length, and the own game when it could not", env.log == [
+        "12:31:05  Emote salute  to everybody, one by one: 0 of 1 \u00b7 Bea: not in the game \u00b7 you: blocked by the game",
+        "12:31:05  Lights: odd / even, 10 s  to everybody: 4 of 4",
+        "12:31:05  Emote salute  to everybody: 2 of 5 \u00b7 Dina: not available now"], env.log)
+    check("... on the page", shown_texts(env.page.log_section) == env.log, shown_texts(env.page.log_section))
+    env.choose(env.director.to, 1)
+    env.click(env.row(LAND).press)
+    env.runner.go()
+    check("the own presses are among them, in their order", env.log[0] == "12:31:05  Toggle landing system  sent" and env.log[1].startswith("12:31:05  Emote salute  to everybody, one by one"), env.log)
+    third = Sent(given(3, step_ms=500), names[:1], (("Bea", "OK"),), "OK")
+    env.tell(sent=(third, second, first))
+    check("... and one that is not the last still grows", env.log[1] == "12:31:05  Emote salute  to everybody, one by one: 1 of 1", env.log)
+    env.tell(role="", group="", sent=(), followers=(), others=0)
+    check("out of the group what was sent stays written", env.log[1] == "12:31:05  Emote salute  to everybody, one by one: 1 of 1", env.log)
+    env.tell(role="creator", group="Night Ops", sent=(Sent(given(9, hold_ms=2000), (), (), "LOST"), Sent(given(8), (), (), "OK")))
+    check("one that never came back, held, and one with nobody there", env.log[:2] == ["12:31:05  Emote salute, held 2 s  did not get to the group", "12:31:05  Emote salute  to everybody: nobody follows you yet"], env.log[:2])
+    long = Sent(given(10), names, tuple((name * 20, "SOMETHING_NEW" * 3) for name in names), "OK")
+    env.tell(sent=(long,))
+    check("a long one stays in its line", env.page._log_labels[0].rect[2] <= env.page.log_section.rect[2], env.page._log_labels[0].rect)
+
+
+def place_in_list_checks():
+    """The section comes and goes: the list stays where the player had it."""
+    env = Env(listed=sixty())
+    env.open(*(title for title, _count, _open in env.titles))
+    x, y, w, h = env.page.list.rect
+    wheel(env.surface, x + w / 2, y + h / 2, -20)
+    offset, rows = env.page.list.offset, dict(env.page.rows)
+    env.bus.publish(ORDERS_CHANNEL, DeskState(role="creator", group="Night Ops", following=True, place=0, count=1))
+    hop()
+    check("it comes: the same rows, at the same place of the list", offset > 0 and env.page.list.offset == offset and all(env.page.rows[name] is row for name, row in rows.items()), (offset, env.page.list.offset))
+    x, y = centre(env.page.rows["v_action_00"][0].press)
+    env.bus.publish(ORDERS_CHANNEL, DeskState())
+    hop()
+    check("... and goes", env.page.list.offset == offset, (offset, env.page.list.offset))
+
+
+def director_widths_checks():
+    from wxhud.painter import measuring_painter
+    from wxhud.testing import paint
+    painter = measuring_painter(T)
+    for size in ((818, 582), (558, 582), (558, 362)):  # as it opens, the narrowest, and the smallest: the frame and the tabs take the rest
+        env = Director(size=size)
+        env.open("SPACESHIP MOVEMENT")
+        env.tell(sent=(Sent(given(1), tuple(name for name, _id in FIVE), (("Bea", "OK"),), "OK"),))
+        env.surface.relayout()
+        inside, cut = [], []
+        px, _py, pw, _ph = env.page.widget.rect
+        stack = [env.director.widget]
+        while stack:
+            node = stack.pop()
+            stack.extend(node.children)
+            if not node.is_shown() or node.children:
+                continue
+            x, y, w, h = node.rect
+            inside.append((x, y, x + w, y + h))
+            natural = node.measure(painter, 10_000)[0]
+            if getattr(node, "text", None) is not None or hasattr(node, "options"):
+                if w + 1 < natural:
+                    cut.append((getattr(node, "text", None) or node.options, w, natural))
+        check(f"at {size[0]} x {size[1]} the director's section is whole", cut == [] and all(x1 <= px + pw - 12 for _x0, _y0, x1, _y1 in inside), cut)
+        over = [(a, b) for n, a in enumerate(inside) for b in inside[n + 1:] if a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]]
+        check("... with nothing over anything", over == [], over[:2])
+        check("... and the list keeps room for two rows at least", env.page.list.rect[3] >= 2 * T.row_h, env.page.list.rect)
+        paint(env.surface)
+
+
+section("directing: who", who_checks)
+section("directing: everybody", everybody_checks)
+section("directing: what cannot be undone", no_way_back_for_all_checks)
+section("directing: the lights", lights_checks)
+section("directing: LAST SENT", sent_checks)
+section("directing: the list's place", place_in_list_checks)
+section("directing: the widths", director_widths_checks)
 finish()

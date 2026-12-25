@@ -12,12 +12,18 @@ buttons take no focus: a key held down on them would send the action again and a
 They are deliberate Buttons: a double click counts as one, and what the list brings
 under a resting pointer takes no click. What cannot be undone asks first.
 
+Whoever directs a group made for orders (2026-12-25, user) has one section more on
+top (.director): there PRESS and HOLD are for everybody who follows, and go by the desk
+of the orders instead of straight to the game: the own one does it with the rest. What
+cannot be undone never goes to the others. LAST SENT follows the answers as they come.
+
 Both calls wait for the game, so they run off the wx thread through `runner(work,
 done)`, as in the GROUPS tab. The list is built whole and put in place at once, and
 only when it really changed: rows that moved under the pointer would make the player
 press another action.
 """
 
+import collections
 import datetime
 import logging
 import time
@@ -34,8 +40,9 @@ from ..core.actions import (
     BAD, DEFAULT_HOLD_MS, GOOD, HOLD_CHOICES_MS, WAIT, Action, actions_from, answer, favourites, grouped, hold_text,
     one_line,
 )
-from ..core.channels import STATUS_CHANNEL
+from ..core.channels import ORDERS_CHANNEL, STATUS_CHANNEL
 from ..core.telemetry_client import ActionCallError
+from .director import Director, sent_line
 from .hud_parts import FixedLabel, run_in_thread
 
 log = logging.getLogger(__name__)
@@ -46,6 +53,7 @@ HOLD_KEY = "actions.hold_ms"           # {the game's name: ms}
 ANSWER_S = 2.5   # how long an answer stays beside its action
 ANSWER_W = 118   # every row keeps this room for it, so nothing moves when it comes
 LOG_LINES = 3
+LEAST_ROWS = 3   # of the list on the page: in a window too short for that the whole page scrolls
 NOTHING_SENT = "Nothing sent yet"
 IN_GROUP, IN_SECTION = (0, 10, 0, 12), (0, 0, 0, 2)  # a Section brings 10 px of its own: both end up in line
 ON_ITS_WAY = "\u2026"
@@ -59,6 +67,8 @@ BY_HAND = "Switch them on in the game: Options > Comms, FOIP, VR & Head Tracking
 LOADING = "If it is loading, press REFRESH once you are in; if not, start the game again once."
 EXPLAINS = "One click sends one action to the game; nothing here fires by itself."
 ASKS = "Send it to the game? It cannot be undone."
+EXPLAINS_ALL = "One click sends one action to the game of everybody who follows you, and to yours."
+ASKS_ALONE = "Send it to your game alone? It never goes to the others, and it cannot be undone."
 
 
 @dataclass
@@ -97,6 +107,13 @@ class _Search(TextField):
         return super().on_key(event)
 
 
+class _List(ScrollView):
+    """The list of actions: it takes the room that the rest of the page leaves, LEAST_ROWS at least."""
+
+    def measure(self, painter, width):
+        return super().measure(painter, width)[0], float(LEAST_ROWS * painter.theme.row_h)
+
+
 class ActionsPage:
     """The ACTIONS tab. `widget` is its wxhud root; the window calls tick() on
     its 250 ms tick and close() at quit. `services` is AppServices;
@@ -120,12 +137,14 @@ class ActionsPage:
         self._error = None      # why the last list call failed
         self._open = set()      # the groups the player opened
         self._sending = set()   # the actions on their way
+        self._known = collections.deque(maxlen=64)  # the orders that LAST SENT has had, not to write one twice
         self._answers = {}      # action name -> (text, colour, when it goes)
-        self._log = []          # the lines of LAST SENT, newest first
+        self._log = []          # LAST SENT, newest first: [hour, the order's id or "", what it says]
         self.groups = {}        # group title -> its Group on the page
         self._unmade = {}       # group title -> its actions, while it has never been open
         self.rows = {}          # action name -> its ActionRows on the page, FAVOURITES first
 
+        self.director = Director(services, said=self._write, on_change=self._show_state)
         self.search = _Search("", placeholder="Search", on_change=lambda _text: self._show_list(from_top=True))
         self.search.flex = 1
         self.refresh_button = Button("REFRESH", on_click=self._refresh)
@@ -136,18 +155,20 @@ class ActionsPage:
         self.nothing = Label("No action matches", color=T.dim)
         self._content = Column()
         self._holder = Column(self._content)
-        self.list = ScrollView(self._holder)
+        self.list = _List(self._holder)
         self.list.flex = 1
         # Its room is there from the start: an answer must not take it from the list.
         self._log_labels = [Label("", size=T.size_small) for _ in range(LOG_LINES)]
         _say(self._log_labels[0], NOTHING_SENT, T.dim)
         self.log_section = Section("LAST SENT", Column(*self._log_labels))
-        self.widget = Column(Row(self.search, self.refresh_button, gap=10), self.state_line, self.hint_line,
-                             self.list, self.log_section, padding=12, gap=6)
+        self.widget = ScrollView(Column(
+            self.director.widget, Row(self.search, self.refresh_button, gap=10), self.state_line, self.hint_line,
+            self.list, self.log_section, padding=12, gap=6))
 
         self._show_list()
-        self._subscription = bus.subscribe(
-            STATUS_CHANNEL, lambda message: wx.CallAfter(self._on_status, message.content))
+        self._subscriptions = [
+            bus.subscribe(STATUS_CHANNEL, lambda message: wx.CallAfter(self._on_status, message.content)),
+            bus.subscribe(ORDERS_CHANNEL, lambda message: wx.CallAfter(self._on_orders, message.content))]
 
     # -- where things stand ----------------------------------------------------------------
 
@@ -157,6 +178,21 @@ class ActionsPage:
         before, self._connected = self._connected, status.get("state") == "connected"
         if self._connected and not before:
             self._ask()
+        self._show_state()
+
+    def _on_orders(self, state):
+        """The desk of the orders: whether one directs a group, and what became of what was sent."""
+        if self._closed:
+            return
+        self.director.show(state)
+        for sent in reversed(state.sent):
+            entry = next((entry for entry in self._log if entry[1] == sent.order.id), None)
+            if entry is not None:
+                entry[2] = sent_line(sent)
+            elif sent.order.id not in self._known:
+                self._known.append(sent.order.id)
+                self._enter(sent.order.id, sent_line(sent))
+        self._show_log()
         self._show_state()
 
     def _situation(self):
@@ -188,7 +224,8 @@ class ActionsPage:
             OFF: ("The game's actions are off",
                   BY_ITSELF if self._config.get("telemetry.auto_enable", True) else BY_HAND),
             FAILED: (f"Could not read the actions: {answer(self._error)[0]}", "REFRESH asks again."),
-            READY: (f"{count} action" if count == 1 else f"{count} actions", EXPLAINS),
+            READY: (f"{count} action" if count == 1 else f"{count} actions",
+                    EXPLAINS_ALL if self.director.for_everybody else EXPLAINS),
         }[situation]
         _say(self.state_line, text, T.text if situation in (READY, READING) else T.amber)
         self.hint_line.set_text(hint)
@@ -363,8 +400,17 @@ class ActionsPage:
     def _send(self, action, hold_ms=None):
         """One press for one click of PRESS or HOLD; nothing else comes here.
         What cannot be undone asks first, and all may change meanwhile."""
+        everybody = self.director.for_everybody
         if not self._can_send() or (action.no_way_back
-                                    and not (self._confirm(action.label, ASKS) and self._can_send())):
+                                    and not (self._confirm(action.label, ASKS_ALONE if everybody else ASKS) and self._can_send())):
+            return
+        if everybody and not action.no_way_back:
+            why = self.director.press(action, hold_ms)
+            text, tone = (why, WAIT) if why else answer("OK")
+            self._answers[action.name] = (text, COLOURS[tone], self._clock() + ANSWER_S)
+            self._show_answer(action.name)
+            if why:
+                self._write(action.label, why)
             return
         self._sending.add(action.name)
         self._show_answer(action.name)
@@ -389,16 +435,27 @@ class ActionsPage:
         self._show_buttons(action.name)
         what = action.label + (f", held {hold_text(hold_ms)} s" if hold_ms else "")
         reason = one_line(message) if status != "OK" else ""
-        self._log = [f"{self._now():%H:%M:%S}  {what}  {text}" + (f": {reason}" if reason else ""), *self._log][:LOG_LINES]
-        for label, line in zip(self._log_labels, self._log):
+        self._write(what, text + (f": {reason}" if reason else ""))
+
+    def _write(self, what, text):
+        """A line of LAST SENT that will not change."""
+        self._enter("", f"{what}  {text}")
+        self._show_log()
+
+    def _enter(self, order_id, text):
+        self._log = [[f"{self._now():%H:%M:%S}", order_id, text], *self._log][:LOG_LINES]
+
+    def _show_log(self):
+        for label, line in zip(self._log_labels, self.log_texts()):
             _say(label, line, T.text)
 
     def log_texts(self):
         """LAST SENT, newest first."""
-        return list(self._log)
+        return [f"{hour}  {text}" for hour, _order_id, text in self._log]
 
     def close(self):
         """Nothing lands after this; a second close() does nothing."""
         if not self._closed:
             self._closed = True
-            self._bus.unsubscribe(self._subscription)
+            for subscription in self._subscriptions:
+                self._bus.unsubscribe(subscription)

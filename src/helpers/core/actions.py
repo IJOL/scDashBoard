@@ -39,6 +39,11 @@ ANSWERS = {
     "UNAVAILABLE": ("not connected", BAD),
     "UNAUTHENTICATED": ("not connected", BAD),
     "DEADLINE_EXCEEDED": ("no answer", BAD),
+    # an order of the group's creator that did not get to the game: helpers.services.orders_desk
+    "NOT_IN_GAME": ("not in the game", WAIT),
+    "PLAYING": ("playing a capture", WAIT),
+    "LATE": ("too late", WAIT),
+    "LOST": ("did not get to the group", BAD),
 }
 
 

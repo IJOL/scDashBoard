@@ -157,6 +157,9 @@ for status, expected in (
 got = one_line("  a\r\nb\tc\x00d\x1b[0m   e  ")
 for code in ("PERMISSION_DENIED", "FAILED_PRECONDITION", "UNIMPLEMENTED"):
     check(f"a press refused with {code}: the actions are off in the game", answer(code) == ("off in the game", "bad"), answer(code))
+met = {code: answer(code) for code in ("NOT_IN_GAME", "PLAYING", "LATE", "LOST")}
+check("what an order may meet before it gets to the game", met == {"NOT_IN_GAME": ("not in the game", "wait"), "PLAYING": ("playing a capture", "wait"),
+                                                                  "LATE": ("too late", "wait"), "LOST": ("did not get to the group", "bad")}, met)
 check("a text of the game becomes one line", got == "a b c d [0m e", ascii(got))
 got = one_line("x" * 200)
 check("... of 120 characters at most", got == "x" * 119 + "\u2026" and one_line("y" * 120) == "y" * 120, len(got))
