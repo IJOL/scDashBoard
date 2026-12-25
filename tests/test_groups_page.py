@@ -120,6 +120,26 @@ class FakeServices:
         (self.on.add if on else self.on.discard)(part)
 
 
+class FakeBus:
+    """Remembers who listens to what; publish() calls them at once."""
+
+    def __init__(self):
+        self.listeners = []
+
+    def subscribe(self, channel, callback):
+        self.listeners.append((channel, callback))
+        return channel, callback
+
+    def unsubscribe(self, subscription):
+        self.listeners.remove(subscription)
+
+    def publish(self, channel, content):
+        import types
+        for name, callback in list(self.listeners):
+            if name == channel:
+                callback(types.SimpleNamespace(channel=channel, content=content))
+
+
 class FakeApi:
     """Scripted answers per call name; an exception in the script is raised."""
 
@@ -192,6 +212,7 @@ class Env:
         self.services = FakeServices(running)
         self.api = api if api is not None else FakeApi()
         self.runner = Runner()
+        self.bus = FakeBus()
         self.now = [100.0]
         self.factory_calls = 0
 
@@ -199,7 +220,7 @@ class Env:
             self.factory_calls += 1
             return None if no_api else self.api
 
-        self.page = GroupsPage(self.config, self.services, api_factory=factory, runner=self.runner,
+        self.page = GroupsPage(self.bus, self.config, self.services, api_factory=factory, runner=self.runner,
                                clock=lambda: self.now[0], handle=lambda: "Vexa")
         self.surface = Surface(self.page.widget)
         self.surface.resize(900, 1600)
@@ -241,6 +262,7 @@ def connection_checks():
     check("no connection: no API call, the sections hidden",
           env.api.calls == [] and not env.page.your_section.visible and not env.page.all_section.visible
           and not env.page.new_section.visible)
+    check("... nor the chat: there is nobody to talk to", not env.page.chat.widget.visible)
 
 
 def list_checks():
@@ -412,6 +434,7 @@ def refresh_checks():
     missing = Env(api=FakeApi(lists=[GroupsError("missing")]))
     missing.page.show()
     check("missing functions say so", shown(missing.page.notice) == ERROR_TEXT["missing"], shown(missing.page.notice))
+    check("... and the chat stays: everybody is on the shared channel", missing.page.chat.widget.visible)
 
 
 def secret_checks():
@@ -512,4 +535,31 @@ section("one at a time", busy_checks)
 section("refresh", refresh_checks)
 section("secrets", secret_checks)
 section("review fixes", review_checks)
+
+# The chat (2026-12-25, user): the conversation of the session, under YOUR GROUP -------------------
+
+def chat_checks():
+    env = Env()
+    env.page.show()
+    titles = [node.title for node in walk(env.page.widget) if hasattr(node, "title") and hasattr(node, "expanded")]
+    check("CHAT goes under YOUR GROUP", titles == ["YOUR GROUP", "CHAT", "ALL GROUPS", "NEW GROUP"], titles)
+    from helpers.core.channels import CHAT_CHANNEL
+    real, wx.CallAfter = wx.CallAfter, lambda call, *args: call(*args)
+    try:
+        env.bus.publish(CHAT_CHANNEL, {"handle": "Ana", "text": "hello", "own": False, "lost": False})
+    finally:
+        wx.CallAfter = real
+    check("what the group says is there", len(env.page.chat.lines) == 1, env.page.chat.lines)
+    env.page.close()
+    check("closing the page stops listening", env.bus.listeners == [], env.bus.listeners)
+
+
+def walk(widget):
+    yield widget
+    for child in widget.children:
+        yield from walk(child)
+
+
+section("the chat", chat_checks)
+
 finish()

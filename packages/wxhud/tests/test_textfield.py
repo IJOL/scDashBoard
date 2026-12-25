@@ -379,11 +379,11 @@ def interfaces():
     check("TextField is a Widget", issubclass(TextField, Widget))
     params = inspect.signature(TextField).parameters
     names = list(params)
-    check("TextField(text, on_commit, on_change, masked, placeholder, clipboard)",
-          names == ["text", "on_commit", "on_change", "masked", "placeholder", "clipboard"], names)
+    check("TextField(text, on_commit, on_change, masked, placeholder, clipboard, on_enter, on_escape)",
+          names == ["text", "on_commit", "on_change", "masked", "placeholder", "clipboard", "on_enter", "on_escape"], names)
     defaults = tuple(params[name].default for name in names)
-    check("... with the defaults \"\", None, None, False, \"\", None",
-          defaults == ("", None, None, False, "", None), defaults)
+    check("... with the defaults \"\", None, None, False, \"\", None, None, None",
+          defaults == ("", None, None, False, "", None, None, None), defaults)
     field = TextField("abc", clipboard=FakeClipboard())
     check("a TextField is focusable", field.focusable is True)
     check("text and an int caret, no selection and not revealed at first",
