@@ -705,6 +705,22 @@ compact_hint_lines = hint_lines(hint_canvas, unavailable_hint, CW)
 check("... and wraps to two readable lines at the compact one",
       len(compact_hint_lines) == 2 and all("…" not in line for line in compact_hint_lines)
       and " ".join(compact_hint_lines) == unavailable_hint)
+# Zero setup (2026-12-25): the app switches telemetry on and knows the passphrase by
+# itself, so no hint sends the player to a setting of the game.
+check("the hint with the game closed, or open since before telemetry was switched on", unavailable_hint == (
+    "scDashBoard connects by itself once the game is loaded. If telemetry was just switched on, restart the game."),
+    unavailable_hint)
+check("no hint asks for a setting the app takes care of",
+      not [code for code, hint in STATUS_HINTS.items() if "server.game" in hint or "Options" in hint or "Copy" in hint],
+      STATUS_HINTS)
+refused_hint = STATUS_HINTS["UNAUTHENTICATED"]
+check("the UNAUTHENTICATED hint is whole in both layouts",
+      hint_lines(hint_canvas, refused_hint, W) == [refused_hint]
+      and " ".join(hint_lines(hint_canvas, refused_hint, CW)) == refused_hint,
+      (hint_lines(hint_canvas, refused_hint, W), hint_lines(hint_canvas, refused_hint, CW)))
+check("... and says what the app does, and what is left to the player", refused_hint == (
+    "The game refused the passphrase. scDashBoard tries the others it knows; if this stays, restart the game."),
+    refused_hint)
 _unavailable = {"state": "error", "code": "UNAVAILABLE", "hint": unavailable_hint}
 check("the compact status panel is taller by exactly the hint line",
       status_height(_unavailable, CW) - status_height(_unavailable, W) == STATUS_HINT_H)

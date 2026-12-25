@@ -22,6 +22,7 @@ import json
 import re
 import sys
 import tempfile
+import threading
 import time
 import types
 from pathlib import Path
@@ -737,6 +738,58 @@ def version_v_checks():
 
 
 section("one v in the version", version_v_checks)
+
+
+def game_setup_checks():
+    # Zero setup (2026-12-25): what helpers.services.game_setup found or did, told by the
+    # window, which starts hidden: the balloons come from the tray.
+    from helpers.core.channels import GAME_SETUP_CHANNEL
+
+    def balloons(window):
+        return [args for name, icon, args in TRAY_CALLS if name == "ShowBalloon" and icon == id(window.tray)]
+
+    env = make(values={"game.installs.LIVE": "", "telemetry.passphrase": ""})
+    window = env.window
+    row = window.settings.rows["game.installs.LIVE"].control
+    secret = window.settings.rows["telemetry.passphrase"].control
+    threads, show = [], window.tray.balloon
+    window.tray.balloon = lambda *said: (threads.append(threading.current_thread()), show(*said))
+    check("before the game is found the subtitle says so", "no game install" in window.frame.chrome.subtitle,
+          window.frame.chrome.subtitle)
+    env.config.set("game.installs.LIVE", LIVE_FOLDER)
+    env.bus.publish(GAME_SETUP_CHANNEL, {"kind": "installs", "names": ["LIVE"]})
+    settle(env.bus)
+    check("an install found: the subtitle names it at once", window.frame.chrome.subtitle == "v1.2.3 \u00b7 LIVE",
+          window.frame.chrome.subtitle)
+    check("... SETTINGS shows its folder", row.field.text == LIVE_FOLDER, row.field.text)
+    check("... and there is no balloon for it", balloons(window) == [], balloons(window))
+    for kind, typed in (("passphrase", "one-two-three"), ("on", "four-five-six")):
+        env.config.set("telemetry.passphrase", typed)
+        env.bus.publish(GAME_SETUP_CHANNEL, {"kind": kind, "names": ["LIVE"]})
+        settle(env.bus)
+        check(f"after a notice '{kind}' SETTINGS shows the passphrase in use, hidden", secret.text == typed and secret.masked)
+    env.bus.publish(GAME_SETUP_CHANNEL, {"kind": "failed", "name": "LIVE", "reason": "its USER.cfg could not be read"})
+    settle(env.bus)
+    said = [args[0] for args in balloons(window)]
+    check("telemetry switched on, or not: a balloon each, the window hidden",
+          said == ["Game telemetry is on", "Game telemetry could not be switched on"]
+          and not native_visible(window.frame), said)
+    check("... from the main thread, the only one that may touch the window", set(threads) == {threading.main_thread()},
+          [thread.name for thread in threads])
+    delivered = threading.Event()
+    env.bus.subscribe(GAME_SETUP_CHANNEL, lambda _message: delivered.set())  # after the window's own
+    env.bus.publish(GAME_SETUP_CHANNEL, {"kind": "on", "names": ["LIVE"]})
+    delivered.wait(5)
+    window.quit()  # the notice is on its way to the main thread
+    settle(env.bus)
+    check("a notice on its way when the window quits shows nothing", len(threads) == 2, len(threads))
+    env.bus.publish(GAME_SETUP_CHANNEL, {"kind": "on", "names": ["LIVE"]})
+    settle(env.bus)
+    check("after quit() a notice reaches nothing", len(balloons(window)) == 2 and len(threads) == 2
+          and list(env.bus.live.values()).count(GAME_SETUP_CHANNEL) == 1, (len(balloons(window)), sorted(env.bus.live.values())))
+
+
+section("the game setup's notices", game_setup_checks)
 for _window in WINDOWS:
     try:
         _window.quit()

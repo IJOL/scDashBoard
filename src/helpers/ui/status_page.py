@@ -355,7 +355,7 @@ class StatusPage:
             self._gamelog_key = key
             self._gamelog_active = self._environment.active()
         if self._gamelog_active is None:
-            return "warn", "No game folder set (SETTINGS > GAME)"
+            return "warn", "Game not found yet: open it once, or set its folder (SETTINGS > GAME)"
         name, folder = self._gamelog_active
         if not (Path(folder) / GAME_LOG).is_file():
             return "warn", f"No Game.log in the {name} folder yet"

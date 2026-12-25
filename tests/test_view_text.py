@@ -163,4 +163,29 @@ else:
     check("the version with exactly one leading v, an empty one stays empty",
           labels == ["v0.1.2-a70692e-quartz", "v1.2.3", "v1.2.3", ""], labels)
 
+# Zero setup (2026-12-25): the app turns the game's telemetry on by itself and says so
+# in a tray balloon ("sola, avisando").
+try:
+    from helpers.core.game_cfg import NOT_TEXT, UNREADABLE, UNWRITABLE
+    from helpers.ui.view_text import setup_balloon
+except ImportError as exc:
+    check("setup_balloon imports", False, f"{type(exc).__name__}: {exc}")
+else:
+    got = setup_balloon({"kind": "on", "names": ["LIVE", "PTU"]})
+    check("balloon: switched on, with the installs", got == (
+        "Game telemetry is on", "LIVE, PTU: it works from your next game start (lines added to USER.cfg)."), got)
+    got = setup_balloon({"kind": "failed", "name": "LIVE", "reason": UNWRITABLE})
+    check("balloon: left as it was, why, and how to do it by hand", got == (
+        "Game telemetry could not be switched on",
+        "LIVE: its USER.cfg could not be written: read-only, or in use. Switch it on in the game: "
+        "Options > Comms, FOIP, VR & Head Tracking > Game Telemetry."), got)
+    got = [setup_balloon(notice) for notice in ({"kind": "installs", "names": ["LIVE"]}, {"kind": "passphrase"},
+                                                {"kind": "new"}, {})]
+    check("no balloon for a folder learned, another passphrase or a notice it does not know", got == [None] * 4, got)
+    longest = [setup_balloon({"kind": "on", "names": ["LIVE", "PTU", "EPTU", "TECH-PREVIEW", "HOTFIX"]})] + [
+        setup_balloon({"kind": "failed", "name": "TECH-PREVIEW", "reason": reason})
+        for reason in (UNREADABLE, NOT_TEXT, UNWRITABLE)]
+    check("every balloon fits what Windows shows: 63 characters of title and 255 of text",
+          all(len(title) <= 63 and len(text) <= 255 for title, text in longest), [len(text) for _title, text in longest])
+
 finish()

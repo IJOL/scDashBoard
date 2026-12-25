@@ -155,17 +155,17 @@ beyond `ConfigManager.get_instance()`.
 ### 6.1 The app
 
 ```powershell
-$env:SCDASH_PASSPHRASE = "<passphrase>"   # from the game, see §7
 .venv\Scripts\python.exe src\gui.py
 ```
 
-The app connects to `telemetry.target` (default `127.0.0.1:2942`). Without a
-passphrase it connects and reports `UNAUTHENTICATED` with a hint.
+The app connects to `telemetry.target` (default `127.0.0.1:2942`). Since
+2026-12-25 it finds the game, switches its telemetry on and knows its
+passphrase by itself (`docs/GUIDE.md`, "Run"); `SCDASH_PASSPHRASE` still goes
+before the one it knows.
 
 ### 6.2 Record (game running and loaded)
 
 ```powershell
-$env:SCDASH_PASSPHRASE = "<passphrase>"
 .venv\Scripts\python.exe tools\record_telemetry.py --out captures\session-XX.jsonl
 ```
 
@@ -199,8 +199,9 @@ Dependencies: `requirements.txt` (wxPython 4.4.0, grpcio 1.86.1, protobuf
   ("Bearer " is case-sensitive). Passphrase: **Options > Comms, FOIP, VR &
   Head Tracking > Game Telemetry Passphrase**; empty when telemetry is
   enabled → the game generates one and saves it in the profile; **Regenerate**
-  invalidates the old one and closes open streams. Environment variable:
-  `SCDASH_PASSPHRASE`.
+  invalidates the old one and closes open streams. One in the game's
+  `USER.cfg` wins over it at the next start, and the game does not copy it to
+  the profile (LIVE, 2026-12-25). Environment variable: `SCDASH_PASSPHRASE`.
 - **Error codes:** `UNAUTHENTICATED` (missing/wrong passphrase),
   `RESOURCE_EXHAUSTED` (~1 s lockout after a burst of wrong passphrases),
   `UNAVAILABLE` (game/service unreachable).
@@ -240,11 +241,13 @@ Dependencies: `requirements.txt` (wxPython 4.4.0, grpcio 1.86.1, protobuf
 - **Machine setup:** LIVE on `C:\Roberts Space Industries\StarCitizen\LIVE`
   (the install in use since 2026-12-19), PTU on
   `E:\Roberts Space Industries\StarCitizen\PTU`. These paths live only in
-  `game.installs` of the configuration; `game.environment: "auto"` follows
-  the install whose `Game.log` was written last. On a fresh install, Game Telemetry is off until it is switched on in
-  Options, and only then is a passphrase generated. Telemetry is configured in the game
-  (Options > Comms, FOIP, VR & Head Tracking) or, equivalently, with the
-  official console variables in `user.cfg` — verified against the SDK docs
+  `game.installs` of this machine's configuration, which the app fills by
+  itself; `game.environment: "auto"` follows the install whose `Game.log` was
+  written last. On a fresh install Game Telemetry is off, and the app switches
+  it on in `USER.cfg` (what was tried live is in
+  `docs/superpowers/specs/2026-12-25-zero-setup-design.md`). It can be done in the game too
+  (Options > Comms, FOIP, VR & Head Tracking). The official console
+  variables — verified against the SDK docs
   on 2026-12-18: `server.game.telemetry.enabled`,
   `server.game.telemetry.passphrase`, `server.game.telemetry.trigger.actions.enabled`,
   `server.game.telemetry.debug.displayinfo`, `grpc.client.server.port`,

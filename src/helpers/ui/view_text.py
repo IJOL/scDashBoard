@@ -1,5 +1,6 @@
 """The main window's pure view helpers: the mission box lines, the clock,
-the playback line, the time-bar maths and the version label.
+the playback line, the time-bar maths, the version label and the balloons of
+the game setup.
 
 Moved out of main_frame.py unchanged in behaviour (plan 4, Task 1): every
 helper here is a plain function over dicts and numbers — no wx, no bus, no
@@ -17,6 +18,23 @@ def version_label(version: str) -> str:
     if bare[:1] in ("v", "V"):
         bare = bare[1:]
     return f"v{bare}" if bare else ""
+
+
+# Where the player finds the switch when the app could not turn it on.
+BY_HAND = "Switch it on in the game: Options > Comms, FOIP, VR & Head Tracking > Game Telemetry."
+
+
+def setup_balloon(notice: dict):
+    """(title, text) of the balloon for a notice of helpers.services.game_setup,
+    or None for one that needs none. Windows shows 63 characters of the title
+    and 255 of the text."""
+    kind = notice.get("kind")
+    if kind == "on":
+        return ("Game telemetry is on",
+                f"{', '.join(notice['names'])}: it works from your next game start (lines added to USER.cfg).")
+    if kind == "failed":
+        return "Game telemetry could not be switched on", f"{notice['name']}: {notice['reason']}. {BY_HAND}"
+    return None
 
 
 def mission_lines(mission, detailed=False):

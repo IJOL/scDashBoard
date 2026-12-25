@@ -55,7 +55,7 @@ text with its done mark — when present, falling back to the telemetry
 contract, and mission end is detected by telemetry (the contract
 disappearing), since no verifiable mission-end line exists in the
 available 5.0 logs. Events reach the panel's event line over the bus; marker events are
-published for future UI. Off by default (`gamelog.enabled`,
+published for future UI. On by default (`gamelog.enabled`,
 `gamelog.poll_interval_s`); the file is the `Game.log` of the install in
 use (see "Game installs" below).
 
@@ -209,8 +209,8 @@ The game cannot run at the same time as a local AI session, so live
 verification happens in its own window and day-to-day development runs on
 recorded data:
 
-1. While the game is running and loaded, record a session:
-   `$env:SCDASH_PASSPHRASE = "<passphrase>"` then
+1. While the game is running and loaded, record a session (the recorder finds
+   the passphrase as the app does):
    `.venv\Scripts\python.exe tools\record_telemetry.py --out captures\session-01.jsonl`
 2. With the game closed, serve the capture as a fake game service:
    `.venv\Scripts\python.exe tools\replay_server.py --capture captures\session-01.jsonl`
@@ -294,21 +294,48 @@ _archive/                     archived research and spikes (never committed)
 
 ## Run
 
-1. Enable telemetry in the game (Options > Comms, FOIP, VR & Head Tracking,
-   or `user.cfg`) and copy the **Game Telemetry Passphrase**.
-2. `.venv\Scripts\pip install -r requirements.txt` (after `py -3 -m venv .venv`).
-3. `$env:SCDASH_PASSPHRASE = "<passphrase>"`
-4. `.venv\Scripts\python.exe src\gui.py`
+1. `.venv\Scripts\pip install -r requirements.txt` (after `py -3 -m venv .venv`).
+2. `.venv\Scripts\python.exe src\gui.py`
 
-The passphrase comes from `SCDASH_PASSPHRASE` (or `telemetry.passphrase_env`)
-first; when unset it is read from the profile of the install in use (the
-`GameTelemetryPassphrase` attribute), which is what the game stores when
-Options left the field empty. On a fresh install telemetry is off and there
-is no passphrase until Game Telemetry is switched on in Options. Regenerate,
-or switching between PTU and LIVE, changes it and the client re-reads it on
-`UNAUTHENTICATED`. The value is a secret: it is never logged and never
-broadcast. Without any passphrase the client connects and reports
-`UNAUTHENTICATED` with a hint; the game's service requires one on every call.
+Nothing has to be switched on in the game, nor typed in the app (zero setup,
+2026-12-25). `helpers/services/game_setup.py` looks for the running game every
+5 s, learns its folder (see "Game installs" below) and keeps these lines at the
+end of its `USER.cfg`:
+
+```ini
+; scDashBoard put these lines here for its overlay; its SETTINGS take them out. Do not share the passphrase.
+server.game.telemetry.enabled = 1
+server.game.telemetry.debug.displayinfo = 1
+server.game.telemetry.trigger.actions.enabled = 1
+server.game.telemetry.passphrase = <passphrase>
+```
+
+They are the console variables the official SDK documents for that file: the
+data, the shard, the actions and the passphrase. The game reads the file when
+it starts, so they work from its next start, and a tray balloon says so. Every
+known install that holds the game gets them, once per run, and again when the
+switch or the passphrase changes in SETTINGS. The rest of the file stays byte
+for byte, the file from before is kept as `USER.cfg.scdashboard-bak`, and one
+that is read-only or not plain text is left alone, with a balloon that says how
+to do it by hand. SETTINGS > TELEMETRY AND GAME.LOG > Turn the game's telemetry
+on, switched off, takes the lines out.
+
+The passphrase is in that same section (`telemetry.passphrase`, hidden until
+SHOW). At each start the app takes the one in the `USER.cfg` of the game in use;
+without one there, the one in SETTINGS; the first time, the one the game had
+made for itself; and if there is none, a new random one. One typed in SETTINGS
+goes to `USER.cfg` within seconds and works from the next game start.
+
+Every call to the game carries one: `SCDASH_PASSPHRASE` (or the variable named
+in `telemetry.passphrase_env`) when it is set, then the one in `USER.cfg`; after
+a refusal, the last one the game accepted and the one in its profile (the
+`GameTelemetryPassphrase` attribute), in turns. The profile counts for a game
+that was open before the lines were there: the game does not copy the passphrase
+of `USER.cfg` to it. Regenerate in the game's Options ends the running stream;
+once the game accepts the new one, the app puts it in SETTINGS and `USER.cfg`,
+or the old one would be back at the next start. The value is a secret: it is
+never logged and never broadcast. The client tries again every 5 s at most, and
+without any passphrase it reports `UNAUTHENTICATED` with a hint.
 
 Only one scDashBoard runs per Windows session, as in SCLogAnalyzer: a second
 copy (source or exe) says scDashBoard is already running in the tray, and
@@ -317,11 +344,15 @@ two telemetry clients and two overlays.
 
 ### Game installs
 
-Machine paths live only in the configuration, set in SETTINGS > GAME: one
-folder for each channel, LIVE, PTU, EPTU, TECH-PREVIEW and HOTFIX (empty
-means not installed; the template lists this machine's LIVE on `C:` and PTU
-on `E:`). The code only knows the layout inside an install:
-`Game.log` at its root and the profile under
+Machine paths live only in the configuration (`game.installs`, shown in
+SETTINGS > GAME): one folder for each channel, LIVE, PTU, EPTU, TECH-PREVIEW and
+HOTFIX, empty while it is not found. The template has them all empty and the app
+fills them (`helpers/core/game_finder.py`): with the packaged exe kept in an
+install, that folder and the sibling channels that hold the game; and whenever
+the game runs, the folder above its `Bin64`. A saved folder is replaced only when
+it no longer holds the game, so one set by hand stays. The code only knows the
+layout inside an install: `Game.log` and `USER.cfg` at its root,
+`Bin64\StarCitizen.exe`, and the profile under
 `user\client\0\Profiles\default\attributes.xml`.
 
 Game in use (`game.environment`) picks the install: AUTO (default) uses the one whose
@@ -415,8 +446,8 @@ any window.
 SDK (see `proto/README.md` for provenance and the regeneration command).
 Telemetry facts were verified live on 2026-11-22 and updated 2026-12-19:
 the official SDK (Alpha 5.0.0) documents the passphrase-authenticated
-service, and it works on LIVE 5.0 with Game Telemetry switched on in the
-game's options.
+service, and it works on LIVE 5.0 with Game Telemetry switched on, in the
+game's options or, as the app does since 2026-12-25, in `USER.cfg`.
 
 ## Rules
 

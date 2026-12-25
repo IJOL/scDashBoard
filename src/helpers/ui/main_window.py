@@ -10,6 +10,11 @@ again after the main loop returns, and so does the end of the Windows
 session. A log off or a shut down is never refused: wx would ask the window
 to close first, which the tray-hiding close would refuse.
 
+The window also tells what the game setup did (zero setup, 2026-12-25): the
+game's telemetry switched on, or not, in a tray balloon, since the window
+starts hidden; a folder it learned shows in SETTINGS and in the subtitle, and
+the telemetry passphrase in SETTINGS.
+
 One 250 ms timer drives the pages: STATUS refreshes, CAPTURES updates its
 recording line, and the title dot follows STATUS's chrome_state(). The
 window's place and size are kept in the hidden key ui.window, as a GetRect
@@ -23,6 +28,7 @@ from wxhud import HudFrame, MenuItem, Tabs, TrayIcon
 from wxhud import confirm as hud_confirm
 
 from ..core.app_services import SWITCH_KEYS
+from ..core.channels import GAME_SETUP_CHANNEL
 from ..core.game_env import GameEnvironment
 from ..overlay.state import mode_short
 from ..core.paths import resource_dir
@@ -30,7 +36,7 @@ from .captures_page import CapturesPage
 from .groups_page import GroupsPage
 from .settings_page import SettingsPage
 from .status_page import StatusPage
-from .view_text import version_label
+from .view_text import setup_balloon, version_label
 
 log = logging.getLogger(__name__)
 
@@ -58,6 +64,7 @@ class MainWindow:
     builds the tray icon (default: wxhud's TrayIcon)."""
 
     def __init__(self, bus, config, services, captures, version: str, tray_factory=None):
+        self._bus = bus
         self._config = config
         self._services = services
         self._captures = captures
@@ -95,6 +102,8 @@ class MainWindow:
         self.timer.Start(TICK_MS)
         self.tray = (tray_factory or TrayIcon)(TOOLTIP, self.menu_items, on_activate=self.Show)
         self.tray.show(icon)
+        self._setup_subscription = bus.subscribe(
+            GAME_SETUP_CHANNEL, lambda message: wx.CallAfter(self._on_game_setup, message.content))
 
     # -- showing and hiding -------------------------------------------------------------------
 
@@ -168,6 +177,17 @@ class MainWindow:
             parts.append(short)
         return " \u00b7 ".join(parts)
 
+    def _on_game_setup(self, notice):
+        """What helpers.services.game_setup found or did, on the wx main thread."""
+        if self._quitted:  # a hop queued before quit() lands after it
+            return
+        self._install = self._install_in_use()
+        self.frame.chrome.set_subtitle(self._subtitle())
+        self.settings.refresh()
+        balloon = setup_balloon(notice)
+        if balloon is not None:
+            self.tray.balloon(*balloon)
+
     def _tab_changed(self, index):
         if index == GROUPS_TAB:
             self.groups.show()
@@ -229,6 +249,7 @@ class MainWindow:
         self._quitted = True
         self.timer.Stop()
         for name, step in (
+            ("game setup", lambda: self._bus.unsubscribe(self._setup_subscription)),
             ("commit", lambda: self.frame.window.surface.focus(None)),
             ("geometry", self._save_final_geometry),
             ("status page", self.status.close),

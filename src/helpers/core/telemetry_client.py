@@ -4,8 +4,8 @@ Contract (official Star Citizen SDK, docs/telemetry-service.md):
 
 - the service listens on 127.0.0.1:2942 by default (grpc.client.server.port);
 - every call must send the metadata "authorization: Bearer <passphrase>".
-  The passphrase is copied in the game under Options > Comms, FOIP, VR &
-  Head Tracking > Game Telemetry Passphrase;
+  The game takes it from its USER.cfg, or makes one and keeps it in its
+  profile (Options > Comms, FOIP, VR & Head Tracking);
 - TelemetryStream pushes about 20 frames per second; sub-frames are present
   only while their data applies (proto3 omits default values);
 - known failure codes: UNAUTHENTICATED (missing/wrong passphrase),
@@ -36,18 +36,20 @@ FIRST_RETRY_S = 1.0
 MAX_BACKOFF_S = 5.0
 
 STATUS_HINTS = {
+    # Zero setup (2026-12-25): the app switches telemetry on in the game's USER.cfg, which
+    # counts from the game's next start (helpers.services.game_setup), and knows the
+    # passphrase (helpers.services.telemetry_service).
     "UNAUTHENTICATED": (
-        "The passphrase is missing or wrong. Copy it in the game under "
-        "Options > Comms, FOIP, VR & Head Tracking > Game Telemetry Passphrase; "
-        "Regenerate invalidates the old one and closes open streams."
+        "The game refused the passphrase. scDashBoard tries the others it knows; "
+        "if this stays, restart the game."
     ),
     "RESOURCE_EXHAUSTED": (
         "The game is rate-limiting after a burst of wrong passphrases: every "
         "call fails for up to one second, even the right one."
     ),
     "UNAVAILABLE": (
-        "The game is not reachable with telemetry on: is the game running and "
-        "loaded, with server.game.telemetry.enabled = 1?"
+        "scDashBoard connects by itself once the game is loaded. If telemetry was "
+        "just switched on, restart the game."
     ),
 }
 

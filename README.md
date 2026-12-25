@@ -123,15 +123,16 @@ drawn by the app's own code from made-up data.</sub>
 
 1. **Download** `scDashBoard-<version>.zip` from the
    [latest release](https://github.com/IJOL/scDashBoard/releases/latest) and
-   unzip it anywhere. No Python needed.
-2. **Switch telemetry on in the game:** *Options › Comms, FOIP, VR & Head
-   Tracking › Game Telemetry*. Leave the passphrase field empty: the game
-   then keeps one in your profile and scDashBoard reads it from there.
-3. **Run `scDashBoard.exe`.** Only the overlay shows, bottom-right on the
+   put the exe in the game's `LIVE` folder, beside `Game.log`. No Python
+   needed. Anywhere else works too: it then learns where the game is the
+   first time it sees it running.
+2. **Run `scDashBoard.exe`.** It switches the game's telemetry on by itself
+   and says so in a balloon: **it works from your next game start**, with
+   nothing to set in the game. Only the overlay shows, bottom-right on the
    primary display. The window waits in the tray: click its icon to open it
    (Windows may keep a new icon behind the ^ arrow until you pin it). ✕
    sends the window back to the tray, and the tray menu quits.
-4. **Fly with your group** (optional): copy the two lines your group's
+3. **Fly with your group** (optional): copy the two lines your group's
    owner posts on Discord (the URL, then the key) and press
    **PASTE CONNECTION** in *SETTINGS › GROUP (REALTIME)*: it saves both and
    switches the group on. No account, no login. **COPY CONNECTION**, beside
@@ -143,6 +144,18 @@ Every setting lives in SETTINGS, is saved at once and applies live:
 `config.json` is never edited by hand. LIVE, PTU, EPTU, TECH-PREVIEW and
 HOTFIX installs are all supported, and AUTO follows whichever one you played
 last.
+
+### What it writes in the game's folder
+
+Telemetry is switched on with four lines at the end of the game's `USER.cfg`,
+the way the official SDK documents: the data, the shard, the actions and the
+passphrase that protects them. A comment above them says whose they are, the
+rest of the file stays as it was, and a copy from before is kept beside it
+(`USER.cfg.scdashboard-bak`). To take them out, switch off *Turn the game's
+telemetry on* in *SETTINGS › TELEMETRY AND GAME.LOG*.
+
+The passphrase is in that same section, for any other telemetry program you
+use. Do not share it, nor a `USER.cfg` that has it.
 
 ### Controls
 
@@ -185,9 +198,10 @@ flowchart LR
 
 ### Fair play
 
-scDashBoard only reads: the telemetry the game offers once you switch it on,
-and the log the game writes. It never automates gameplay. Your state goes to
-your group only while the group switch is on.
+scDashBoard reads the telemetry the game offers and the log the game writes;
+all it changes there are the lines above, which switch that telemetry on. It
+never automates gameplay. Your state goes to your group only while the group
+switch is on.
 
 ## Run from source
 

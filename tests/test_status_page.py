@@ -650,8 +650,10 @@ def review_checks():
     none = Env(values={"gamelog.enabled": True, "game.installs": {"LIVE": "", "PTU": ""}},
                running={"telemetry": True, "gamelog": True})
     none.page.refresh()
-    check("Game.log on with no game folder warns and says where to set one",
-          none.dot("gamelog") == "warn" and "SETTINGS" in none.line("gamelog"), (none.line("gamelog"), none.dot("gamelog")))
+    check("Game.log on with no install known says how it is found, and where to set it by hand",
+          (none.dot("gamelog"), none.line("gamelog")) == (
+              "warn", "Game not found yet: open it once, or set its folder (SETTINGS > GAME)"),
+          (none.line("gamelog"), none.dot("gamelog")))
     folder = Path(tempfile.mkdtemp(prefix="scdash-nolog-"))
     empty = Env(values={"gamelog.enabled": True, "game.installs": {"LIVE": str(folder)}},
                 running={"telemetry": True, "gamelog": True})
