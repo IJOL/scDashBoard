@@ -473,6 +473,16 @@ def quitting():
             ana.bridge.say(f"message {number}")
         ana.bridge.stop()  # the switch, JOIN, LEAVE: the player is there, and is told
         check("switching the group off sends none of them, and says so", wait(lambda: sum(line[3] for line in lines(ana)) >= 2) and len(lines(bea)) <= 1, (lines(ana), lines(bea)))
+    server = Server()
+    ana = Pilot(server, "Ana")
+    ana.bridge._membership = Member("", "Everyone", None)
+    ana.bridge._membership.stop = lambda leave=False: time.sleep(0.6)  # the LEAVE takes its time
+    ana.join()
+    for number in range(8):
+        ana.bridge.say(f"line {number}")
+    ana.bridge.stop(leave_group=True)
+    sent, told = len(server.chats()), sum(line[3] for line in lines(ana))
+    check("three at most go when the app quits, for the others hear no more at once, however long it takes to leave the group", 3 <= sent <= 4 and sent + told == 8, (sent, told))
     with table("Ana") as (server, ana):
         server.broken = True
         ana.bridge.say("nobody there")

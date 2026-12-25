@@ -463,6 +463,25 @@ def before_the_click():
             check(f"{name} with the mouse on a button: it stays under it, the click does its thing, and let go the overlay is at its corner ({zoom:g}\u00d7)", wrong == {}, wrong)
 
 
+def held_still():
+    """Held with Ctrl+Alt it stays where it is, also through a click that moves nothing."""
+    for poll in (False, True):
+        made, config, mouse = held(overlay_zoom=1.25)
+        made.set_participants([pilot(0)])
+        made._on_frame(fresh())
+        made._on_tick()
+        mouse.at = (made._window.x + 60, made._window.y + 60)  # beside the buttons
+        made._on_tick()
+        before = made._window.rect()
+        press(made, mouse, poll)
+        check(f"a pilot has left, and a click beside the buttons does not take them from under the mouse ({'the poll alone' if poll else 'with the message'})",
+              made._window.rect() == before and config.saved == [], (before, made._window.rect(), config.saved))
+        mouse.held = False
+        made._on_tick()
+        x, y, w, _h = made._window.rect()
+        check("... and let go it goes to its corner", (x + w, y + made._size[1]) == (2500, 1400), (made._window.rect(), made._size))
+
+
 def to_the_last_pixel():
     """By rounding, after a click on the edge of a button the mouse could be one pixel
     outside it: the next click did nothing."""
@@ -576,6 +595,7 @@ section("shown", shown)
 section("clicks", clicks)
 section("again", again)
 section("before the click", before_the_click)
+section("held still", held_still)
 section("to the last pixel", to_the_last_pixel)
 section("beside", beside)
 section("ends", ends)

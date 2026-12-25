@@ -421,6 +421,18 @@ def two_screens():
     between._on_tick()
     check("... at once, also with Ctrl+Alt still held", edges(between)[:2] == (2560, 300), edges(between))
 
+    grown, config, mouse = overlay(pilots=2, at=(3000, 600), overlay_zoom=3)
+    small = grown._scale
+    grab(grown, mouse, 60, 60)
+    mouse.at = (1500, 1300)
+    grown._on_tick()
+    mouse.pressed = False
+    grown._on_mouse("up", 0, 0)
+    for _ in range(3):
+        grown._on_tick()
+    check("dropped on the large screen, where a larger size fits, with Ctrl+Alt still held: whole on it", (small, grown._scale) == (2, 3)
+          and 0 <= edges(grown)[0] and edges(grown)[2] <= 2560 and 0 <= edges(grown)[1] and edges(grown)[3] <= 1440, (small, grown._scale, edges(grown)))
+
     for position in ("2560,1440,br", "2560,900,br"):
         flush, config = born(overlay_position=position, overlay_zoom=3)
         later(flush, 2)
