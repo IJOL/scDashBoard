@@ -147,10 +147,14 @@ class Overlay:
         self._input = inputs or Win32Input()  # modifier keys, cursor, virtual screen
         self._compact = bool(self._config.get("overlay.compact", False))
         self._grabbing = False
+        self._stay = False           # held by Ctrl+Alt and not dropped: it stays where it is
         self._dragging = False
         self._drag_offset = (0, 0)    # cursor offset from the window's top-left at the click
         self._drag_from = (0, 0)      # where the mouse was pressed
         self._moved = False           # it has gone further than in a click: only then the overlay moves
+        self._press_shape = None      # the panel's shape (rows, size) when the press under way began: a
+                                      # press that sees it change under it no longer stays, it goes to its
+                                      # corner at the size that fits there (review item 313)
         self._hold = None             # the corner that stays, and where it is (helpers.overlay.place)
         self._screen = None           # the monitor it was last shown on
         self._size = (W, HMAX)        # what the corner holds, in real pixels
@@ -311,11 +315,14 @@ class Overlay:
 
     def _present(self, rows, settled, width):
         """Show `rows` of the bitmap where the corner says. From the moment Ctrl+Alt
-        grabs it until it lets go it stays where it is, whatever its panel, so a
-        button does not go from under the mouse before the click (review item 311);
-        during a drag the cursor does, and after a click on a button the button. Let
-        go, it goes to its corner: _poll_grab forgets _drawn, and the corner rules
-        again."""
+        grabs it (`_stay`) until it is dropped or let go it stays where it is,
+        whatever its panel, so a button does not go from under the mouse before the
+        click (review items 311 and 313); during a drag the cursor does, and after a
+        click on a button the button. A real drop clears `_stay` in `_end_drag`, so
+        the next tick puts it in its place, whole, at the size that fits there; a
+        press that moved nothing but saw the panel change size under it clears
+        `_stay` too, and goes to its corner; let go, `_poll_grab` clears it too,
+        and the corner rules again."""
         scale = self._scale
         self._rows = rows
         self._size = int(round(width * scale)), int(round(settled * scale))
@@ -324,8 +331,8 @@ class Overlay:
             at = None
         elif self._pin is not None:
             at = self._under_the_mouse()
-        elif self._grabbing:
-            at = None  # held by Ctrl+Alt: it stays where it is, whatever its panel
+        elif self._stay:
+            at = None  # held and not dropped yet: it stays where it is, whatever its panel
         else:
             at = top_left(self._hold, self._size, int(round(rows * scale)), monitor)
         self._screen = monitor
@@ -555,6 +562,7 @@ class Overlay:
         grab = wants_grab(ctrl, alt, self._input.cursor(), self._window.rect(), self._dragging)
         if grab != self._grabbing:
             self._grabbing = grab
+            self._stay = grab  # held: it stays where it is until dropped or let go
             self._window.set_click_through(not grab)
             self._window.grab_cursor = grab
             self._pin = None  # let go, it is back at its corner
@@ -578,6 +586,7 @@ class Overlay:
             return
         self._drag_offset, self._drag_from = offset, (cx, cy)
         self._dragging, self._moved = True, False
+        self._press_shape = (self._rows, self._size)
 
     def _click_button(self, x, y) -> bool:
         """Do what the button under (x, y), in client pixels, says; False when
@@ -639,16 +648,23 @@ class Overlay:
             self._drag_offset, self._drag_from = (x, y), (left + x, top + y)
             self._window.capture(True)
             self._dragging, self._moved = True, False  # only once the window holds the mouse
+            self._press_shape = (self._rows, self._size)
         elif kind == "move" and self._dragging:
             self._follow_cursor()
         elif kind in ("up", "lost") and self._dragging:
             self._end_drag(release=kind == "up")
 
     def _end_drag(self, release: bool):
-        """Drop: stop dragging, free the mouse when asked, and hold the overlay by its
-        nearest corner from there. Not dragging before releasing: ReleaseCapture
-        sends "lost" at once. A click that moved nothing has no place to save (review
-        item 45)."""
+        """Drop: stop dragging and free the mouse when asked. A real drop clears
+        `_stay`, so the next tick puts the overlay in its place, whole, at the size
+        that fits there, also with Ctrl+Alt still down (review items 311 and 313); a
+        click that moved nothing leaves it where it is, under the mouse, and has no
+        place to save (review item 45) - unless the panel changed size under the
+        press: the window is not at its corner for the panel it shows now then, so
+        the release does not stay and the next tick puts it there, whole, at the
+        size that fits (review item 313, "the button held still while the group
+        grows"). Not dragging before releasing: ReleaseCapture sends "lost" at
+        once."""
         self._dragging = False
         if release:
             self._window.capture(False)
@@ -657,13 +673,13 @@ class Overlay:
             width, tall = self._size
             self._hold = nearest((left, top, width, tall), self._input.monitor((left + width // 2, top + tall // 2)))
             self._config.set("overlay.position", self._hold.text())
-        if self._pin is None:
-            # A drop puts it in its place at once, also with Ctrl+Alt still down: from
-            # the grab on the window stays where it is (review item 311), so after a
-            # drag it cannot wait for the tick to go to its corner. With a button
-            # clicked the pin rules, as now.
-            self._window.move(*top_left(self._hold, self._size, int(round(self._rows * self._scale)), self._monitor()))
-        self._drawn = None  # the next tick puts it where it is held, whole
+            self._stay = False  # a real drop: the next tick puts it in its place, whole
+        elif self._stay and (self._rows, self._size) != self._press_shape:
+            # A press that moved nothing while the panel changed size under it: the
+            # window is not at its corner for the panel it shows now, so it does not
+            # stay; the next tick puts it in its place, whole, at the size that fits.
+            self._stay = False
+        self._drawn = None
 
     def _toggle_compact(self):
         self._change_layout(not self._compact)
