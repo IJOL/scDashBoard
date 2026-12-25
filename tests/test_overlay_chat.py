@@ -310,6 +310,38 @@ def replayed():
     check("... and when it stops they are still there", [line[2] for line in chat_lines(made._state)] == ["watching?"], chat_lines(made._state))
 
 
+def with_a_capture():
+    """Play, pause and Stop in the middle of a talk: nothing goes, and nothing waits."""
+    def said(made):
+        return [line[2] for line in chat_lines(made._state)]
+
+    def of_the_capture(made):
+        replay = fresh()
+        replay[REPLAY_KEY] = True
+        made._on_frame(replay)
+        made._on_tick()
+
+    made, _config, _mouse = put(Hold(100, 100, "tl"))
+    hear(made, "before Play")
+    made._on_playback({"state": "playing", "speed": 1.0})
+    of_the_capture(made)
+    check("what was said just before Play goes on showing", said(made) == ["before Play"], said(made))
+    made._on_playback({"state": "paused", "speed": 1.0})
+    made._on_tick()
+    shown = len(made._window.presented)
+    made.add_chat({"handle": "Bea", "text": "in the pause", "own": False, "lost": False})
+    made._on_tick()  # and no frame comes: the capture is paused
+    check("what is said while it is paused shows at the next tick", said(made) == ["before Play", "in the pause"] and len(made._window.presented) == shown + 1,
+          (said(made), len(made._window.presented) - shown))
+    made._started_at -= 16
+    made._on_tick()
+    check("... and goes after its fifteen seconds, paused or not", said(made) == [], said(made))
+    made.add_chat({"handle": "Ana", "text": "still there?", "own": False, "lost": False})
+    made._on_playback({"state": "stopped"})
+    later(made)
+    check("after Stop each is there once", said(made) == ["still there?"], said(made))
+
+
 def early():
     """A message that comes before the first frame of the game."""
     import helpers.overlay.overlay as module
@@ -370,6 +402,7 @@ section("redraws", redraws)
 section("on screen", on_screen)
 section("dragged", dragged)
 section("replayed", replayed)
+section("with a capture", with_a_capture)
 section("early", early)
 section("from the group", from_the_group)
 finish()

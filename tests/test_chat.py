@@ -457,6 +457,31 @@ def cut_off():
         bridge_module.ECHO_WAIT_S = patient
 
 
+def quitting():
+    """Two quick lines, and the app is closed: they waited for their second each, and
+    went with it. Nobody is there any more to be told that they were lost."""
+    with table("Ana", "Bea") as (server, ana, bea):
+        for text in ("good game", "same time tomorrow", "bye"):
+            ana.bridge.say(text)
+        began = time.monotonic()
+        ana.bridge.stop(leave_group=True)
+        took = time.monotonic() - began
+        check("the app quits: what waited for its turn goes first", wait(lambda: [line[1] for line in lines(bea)] == ["good game", "same time tomorrow", "bye"], 2.0), lines(bea))
+        check("... at once, and none is told lost", took < 1.5 and not any(line[3] for line in lines(ana)), (took, lines(ana)))
+    with table("Ana", "Bea") as (server, ana, bea):
+        for number in range(3):
+            ana.bridge.say(f"message {number}")
+        ana.bridge.stop()  # the switch, JOIN, LEAVE: the player is there, and is told
+        check("switching the group off sends none of them, and says so", wait(lambda: sum(line[3] for line in lines(ana)) >= 2) and len(lines(bea)) <= 1, (lines(ana), lines(bea)))
+    with table("Ana") as (server, ana):
+        server.broken = True
+        ana.bridge.say("nobody there")
+        ana.bridge.say("nor now")
+        began = time.monotonic()
+        ana.bridge.stop(leave_group=True)
+        check("with the connection dead, quitting does not wait for them", time.monotonic() - began < 1.5, time.monotonic() - began)
+
+
 def replaying():
     with table("Ana", "Bea") as (server, ana, bea):
         for pilot in (ana, bea):
@@ -494,6 +519,7 @@ section("another group", another_group)
 section("received", received)
 section("flooded", flooded)
 section("cut off", cut_off)
+section("quitting", quitting)
 section("replaying", replaying)
 section("services", services)
 finish()

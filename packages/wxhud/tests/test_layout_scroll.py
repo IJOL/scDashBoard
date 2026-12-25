@@ -365,6 +365,50 @@ themed.resize(200, 200)
 wheel(themed, 40, 40, -1)
 check("the wheel step follows the surface's theme (3 x its row_h)", view.offset == 30, view.offset)
 
+
+# 5. a list inside a page that scrolls too, as the conversation in GROUPS (2026-12-25): with the
+#    pointer over the list the wheel could never move the page -------------------------------------
+
+class Pinned(Widget):
+    """A scroll view with a height of its own, whatever its content."""
+
+    def __init__(self, view, tall):
+        super().__init__()
+        self.view, self.tall = view, tall
+        self.add(view)
+
+    def measure(self, painter, width):
+        return (0.0, self.tall)
+
+    def layout(self, x, y, w, h):
+        self.rect = (float(x), float(y), float(w), float(h))
+        self.view.layout(x, y, w, h)
+
+
+def notch(surface, count):
+    """One event of so many notches, negative downwards, with the pointer over the list."""
+    surface.dispatch_mouse(MouseEvent("wheel", 40, 40, wheel=count))
+
+
+inner = ScrollView(Column(*[Box(50, 20) for _ in range(20)]), step=60)  # 400 px in 100: its end is 300
+outer = ScrollView(Column(Pinned(inner, 100.0), *[Box(50, 40) for _ in range(20)]), step=30)
+outer.flex = 1
+surface = laid_out(Column(outer), (200, 300))
+notch(surface, -1)
+check("over a list half way, the wheel moves the list and not the page", (inner.offset, outer.offset) == (60, 0), (inner.offset, outer.offset))
+notch(surface, -9)
+check("a spin that takes it to its end ends there", (inner.offset, outer.offset) == (300, 0), (inner.offset, outer.offset))
+notch(surface, -1)
+check("with the list at its end, the next notch moves the page", (inner.offset, outer.offset) == (300, 30), (inner.offset, outer.offset))
+notch(surface, 1)
+check("up again, the list goes first", (inner.offset, outer.offset) == (240, 30), (inner.offset, outer.offset))
+notch(surface, 9)
+notch(surface, 1)
+check("... and then the page", (inner.offset, outer.offset) == (0, 0), (inner.offset, outer.offset))
+notch(surface, 1)
+notch(surface, 0)
+check("with nothing left to move, nothing moves", (inner.offset, outer.offset) == (0, 0), (inner.offset, outer.offset))
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

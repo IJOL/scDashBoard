@@ -429,6 +429,64 @@ def again():
             press(made, mouse, poll)
 
 
+def before_the_click():
+    """Held by its bottom, the overlay's top moves when a pilot comes or goes, or the data
+    stops: between reaching a button and clicking it, it went from under the mouse, and
+    the click was for the game."""
+    def group(count):
+        return lambda made: (made.set_participants([pilot(number) for number in range(count)]), made._on_frame(fresh()))
+
+    def silence(made):
+        made._last_frame_at -= 10
+
+    does = {"plus": "overlay.zoom", "minus": "overlay.zoom", "view": "overlay.mode", "layout": "overlay.compact"}
+    for zoom in (1.25, 2):
+        for name, change in (("a pilot leaves", group(1)), ("three pilots come", group(5)), ("the data stops", silence)):
+            wrong = {}
+            for button, key in does.items():
+                for poll in (False, True):
+                    made, config, mouse = held(overlay_zoom=zoom)
+                    corner = made._hold
+                    mouse.at = on(made, button)
+                    made._on_tick()
+                    change(made)
+                    made._on_tick()
+                    if not made._grabbing or under(made, mouse) != button:
+                        wrong[button, poll] = (made._grabbing, under(made, mouse))
+                        continue
+                    press(made, mouse, poll)
+                    mouse.held = False
+                    made._on_tick()
+                    x, y, w, _h = made._window.rect()
+                    if [saved[0] for saved in config.saved] != [key] or made._hold != corner or (x + w, y + made._size[1]) != (2500, 1400):
+                        wrong[button, poll] = (config.saved, made._hold, made._window.rect())
+            check(f"{name} with the mouse on a button: it stays under it, the click does its thing, and let go the overlay is at its corner ({zoom:g}\u00d7)", wrong == {}, wrong)
+
+
+def to_the_last_pixel():
+    """By rounding, after a click on the edge of a button the mouse could be one pixel
+    outside it: the next click did nothing."""
+    import math
+    wrong, tried = [], 0
+    for zoom in (1, 1.25, 1.5, 1.75, 2.5):
+        for how in ({}, {"overlay_compact": True}):
+            for button in ("minus", "plus", "view", "layout"):
+                made, _config, _mouse = held(overlay_zoom=zoom, **how)
+                (x, y, w, h), s = rects(made)[button], made._scale
+                across = math.ceil(x * s), math.ceil((x + w) * s) - 1
+                down = math.ceil(y * s), math.ceil((y + h) * s) - 1
+                for px in across:
+                    for py in down:
+                        made, _config, mouse = held(overlay_zoom=zoom, **how)
+                        mouse.at = made._window.x + px, made._window.y + py
+                        made._on_tick()
+                        press(made, mouse)
+                        tried += 1
+                        if under(made, mouse) != button:
+                            wrong.append((f"{zoom:g}\u00d7", "compact" if how else "full", button, (px, py), under(made, mouse)))
+    check("a click on any corner of a button leaves the mouse on that button", tried == 160 and wrong == [], (tried, len(wrong), wrong[:4]))
+
+
 def beside():
     """A click beside the buttons is no drag, though the hand moves a little in it: after
     `+` the overlay may be partly outside the screen, under the mouse, and a drag that the
@@ -517,6 +575,8 @@ section("real window", real_window)
 section("shown", shown)
 section("clicks", clicks)
 section("again", again)
+section("before the click", before_the_click)
+section("to the last pixel", to_the_last_pixel)
 section("beside", beside)
 section("ends", ends)
 finish()
