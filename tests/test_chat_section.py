@@ -173,6 +173,78 @@ def reading():
         check(f"... inside the list ({width} px)", left <= painter_width < left + wide, (left, wide, drawn))
 
 
+NAMES = ("Vexa_Nova", "Tamsin_Rook", "IronKestrel_The_Second_Of_His_Name", "Al")
+
+
+def drawn_spans(env):
+    """Every text of the list as it is drawn, and every line: ([(left, right, baseline, words, colour)], [(x1, y1, x2, y2)])."""
+    texts, lines, real_text, real_line = [], [], Painter.text, Painter.line
+
+    def text(painter, x, y, s, size, color, weight=400, align="l", face=None):
+        width = painter.text_width(s, size, weight)
+        left = x - (width if align == "r" else width / 2 if align == "c" else 0)
+        texts.append((left, left + width, round(y), s, tuple(color[:3])))
+        return real_text(painter, x, y, s, size, color, weight, align, face)
+
+    def line(painter, x1, y1, x2, y2, color, sw=1.0):
+        lines.append((x1, y1, x2, y2))
+        return real_line(painter, x1, y1, x2, y2, color, sw)
+
+    Painter.text, Painter.line = text, line
+    try:
+        paint(env.surface)
+    finally:
+        Painter.text, Painter.line = real_text, real_line
+    _x, top, _w, tall = env.section.list.rect
+    return [one for one in texts if top <= one[2] <= top + tall], [one for one in lines if top < one[1] < top + tall]
+
+
+def looking():
+    """As in the approved drawing (chat-groups.png), with names as players have them."""
+    for width in (790, 540):
+        env = Env(width=width)
+        for name in NAMES:
+            env.hear("on my way, 30 s", who=name)
+        env.hear("where exactly?", who="Tamsin_Rook", own=True, lost=True)
+        spans, _lines = drawn_spans(env)
+        rows = {}
+        for one in spans:
+            rows.setdefault(one[2], []).append(one)
+        clashes = [(a[3], b[3]) for row in rows.values() for a, b in zip(sorted(row), sorted(row)[1:]) if a[1] + 4 > b[0]]
+        check(f"the hour, the name and the words of each message do not touch ({width} px)", len(rows) == 5 and clashes == [], clashes or rows)
+        words = [one for one in spans if one[3] in ("on my way, 30 s", "not sent: where exactly?")]
+        check(f"the words are in a column of their own, however long the name is ({width} px)", len(words) == 5 and len({round(one[0]) for one in words}) == 1, words)
+        cut = [one[3] for one in spans if one[3].startswith("IronKestrel")]
+        check(f"a name that does not fit in its column ends in an ellipsis ({width} px)", len(cut) == 1 and cut[0].endswith("\u2026"), cut)
+        last = sorted(rows[max(rows)])
+        check(f"a lost one is written once, in red ({width} px)", [one[3] for one in last] == ["21:04", "Tamsin_Rook", "not sent: where exactly?"] and last[2][4] == T.red[:3], last)
+    env = Env(width=540)
+    env.hear(LONG, who="Tamsin_Rook", own=True, lost=True)
+    red = [one for one in drawn_spans(env)[0] if one[3] not in ("21:04", "Tamsin_Rook")]
+    check("a long lost one goes on in its column, in red to the end", " ".join(one[3] for one in red) == f"not sent: {LONG}" and len(red) > 1
+          and {one[4] for one in red} == {T.red[:3]} and len({round(one[0]) for one in red}) == 1, red)
+
+    env = Env()
+    env.connect("Everyone")
+    env.hear("hello", who="Tamsin_Rook")
+    env.connect("Bounty Crew")
+    spans, lines = drawn_spans(env)
+    name = next(one for one in spans if one[3] == "Bounty Crew")
+    left, _top, wide, _tall = env.section.list.rect
+    beside = sorted((min(a, c), max(a, c)) for a, b, c, d in lines if b == d and abs(b - name[2]) <= 10)
+    check("another group is a line with its name in the middle", abs((name[0] + name[1]) / 2 - (left + wide / 2)) < 12 and len(beside) == 2
+          and beside[0][1] < name[0] and beside[1][0] > name[1] and beside[0][1] - beside[0][0] > 40 and beside[1][1] - beside[1][0] > 40, (name, beside))
+
+    from wxhud import Button
+    for width in (790, 540):
+        env = Env(width=width)
+        paint(env.surface)
+        field, button, box = env.section.field.rect, env.section.send_button.rect, env.section.list.rect
+        check(f"the field takes all the room there is, and SEND goes at its right end ({width} px)", field[0] <= box[0] + 1 and button[0] - (field[0] + field[2]) <= 12
+              and abs((button[0] + button[2]) - (box[0] + box[2])) <= 1, (field, button, box))
+    check("SEND is a plain button: CREATE is the page's main one", env.section.send_button.kind == Button("x").kind, env.section.send_button.kind)
+
+
 def scrolling():
     env = Env()
     for number in range(30):
@@ -280,6 +352,7 @@ def walk(widget):
 
 with contextlib.suppress(KeyboardInterrupt):
     section("reading", reading)
+    section("looking", looking)
     section("scrolling", scrolling)
     section("groups", groups)
     section("writing", writing)

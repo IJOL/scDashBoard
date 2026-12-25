@@ -98,6 +98,7 @@ class Server:
         self.channels = {}
         self.sent = []       # (channel name, sender, event_data)
         self.deaf = False    # what is sent goes nowhere, as on a dead connection
+        self.broken = False  # sending fails, and the session ends
 
     def deliver(self, name, event, data):
         self.sent.append((name, data["username"], data["event_data"]))
@@ -135,6 +136,8 @@ class Channel:
             self.server.channels.get(self.name, []).remove(self)
 
     async def send_broadcast(self, event, data):
+        if self.server.broken:
+            raise ConnectionError("the connection is gone")
         self.server.deliver(self.name, event, data)
 
     def _handle_message(self, message):
@@ -192,7 +195,11 @@ class Pilot:
                 channel=lambda name, _config: Channel(self.server, name))
             return client
 
-        self.thread = threading.Thread(target=lambda: asyncio.run(self.bridge._session(connect=connect)), daemon=True)
+        def session():
+            with contextlib.suppress(ConnectionError):
+                asyncio.run(self.bridge._session(connect=connect))
+
+        self.thread = threading.Thread(target=session, daemon=True)
         self.thread.start()
         wait(lambda: any(state.get("state") == "connected" for state in self.bus.states))
         return self
@@ -316,6 +323,50 @@ def received():
         check("and the bridge goes on", ana.bridge.say("still here") == "" and wait(lambda: any("still here" in str(chat) for chat in server.chats())))
 
 
+def flooded():
+    with table("Ana") as (server, ana):
+        def says(handle, text):
+            server.deliver("scdashboard", "scdashboard-event", {"username": handle, "event_data": {"type": CHAT_TYPE, "id": "00000000", "text": text}})
+
+        for number in range(60):
+            says("Mallory", f"spam {number}")
+        says("Bea", "help")
+        check("a pilot that floods is not heard, and does not silence the others", [line[:2] for line in lines(ana)]
+              == [("Mallory", "spam 0"), ("Mallory", "spam 1"), ("Mallory", "spam 2"), ("Bea", "help")], lines(ana))
+        began = time.perf_counter()
+        for number in range(20):
+            says(f"Zoe_{number}", "w" * 250_000)
+        check("twenty messages of a quarter of a megabyte cost a blink", time.perf_counter() - began < 0.2, time.perf_counter() - began)
+
+
+def cut_off():
+    """The connection dies, or the group is switched off, with words on their way: the
+    player is told at once, not when it comes back."""
+    patient, bridge_module.ECHO_WAIT_S = bridge_module.ECHO_WAIT_S, 30.0
+    try:
+        with table("Ana") as (server, ana):
+            server.deaf = True
+            ana.bridge.say("help")
+            ana.bridge.say("and quickly")
+            wait(lambda: server.chats() != [])
+            server.broken = True
+            told = [("Ana", "help", True, True), ("Ana", "and quickly", True, True)]
+            check("the connection dies with one on its way and one waiting: both are told as lost, once", wait(lambda: lines(ana)[2:] == told, 2.0)
+                  and not wait(lambda: len(ana.bus.said) > 4, 0.3), lines(ana))
+        with table("Ana") as (server, ana):
+            server.deaf = True
+            ana.bridge.say("bye")
+            ana.bridge.stop()
+            check("so is what had not come back when the group is switched off", lines(ana)[1:] == [("Ana", "bye", True, True)], lines(ana))
+        with table("Ana", "Bea") as (server, ana, bea):
+            ana.bridge.say("bye")
+            wait(lambda: bea.bus.said != [])
+            ana.bridge.stop()
+            check("... and what had come back is not", len(ana.bus.said) == 1, lines(ana))
+    finally:
+        bridge_module.ECHO_WAIT_S = patient
+
+
 def replaying():
     with table("Ana", "Bea") as (server, ana, bea):
         for pilot in (ana, bea):
@@ -348,6 +399,8 @@ section("offline", offline)
 section("lost", lost)
 section("another group", another_group)
 section("received", received)
+section("flooded", flooded)
+section("cut off", cut_off)
 section("replaying", replaying)
 section("services", services)
 finish()
