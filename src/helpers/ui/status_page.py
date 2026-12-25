@@ -152,10 +152,10 @@ class StatusPage:
 
     def _build_group(self):
         self.group_label = Label(NO_GROUP_YET, weight=700)
-        self.group = Table(
-            [TableColumn("Pilot", flex=2), TableColumn("Ship", flex=2), TableColumn("Status", flex=1),
-             TableColumn("Hull", width=70, kind="bar"), TableColumn("Mission", flex=3),
-             TableColumn("Location", flex=3), TableColumn("Shard", flex=1), TableColumn("Tags", flex=1)],
+        self.group = Table(  # what has a known length is as wide as its longest; names and places share the rest
+            [TableColumn("Pilot", flex=6), TableColumn("Ship", flex=5), TableColumn("Status", width=70),
+             TableColumn("Hull", width=52, kind="bar"), TableColumn("Mission", flex=7),
+             TableColumn("Location", flex=7), TableColumn("Shard", width=68), TableColumn("Tags", width=62)],
             rows=[], max_rows=8, empty=GROUP_EMPTY)
         self.group_section = Section("GROUP", self.group_label, self.group)
         return self.group_section

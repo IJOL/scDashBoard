@@ -574,6 +574,52 @@ def group_table_checks():
 
 # 8. refresh() is the only writer, and does nothing when nothing changed ----------------------
 
+def group_columns_checks():
+    """The words the group table lives on are read whole in the window the app opens, and in its smallest."""
+    from wxhud import Tabs
+    from wxhud.chrome import Chrome
+    from wxhud.painter import Painter
+    from wxhud.testing import paint
+    from helpers.overlay.panel import STATUS_COLORS
+    from helpers.ui.main_window import MIN_SIZE, SIZE
+
+    def drawn(size, peers):
+        """Every text the window paints at that width."""
+        env = Env(values={"realtime.enabled": True}, running={"telemetry": True, "realtime": True})
+        env.send(PARTICIPANTS_CHANNEL, peers)
+        env.page.refresh()
+        surface = Surface(Chrome("SCDASHBOARD", Tabs([("Status", env.page.widget)])))
+        surface.resize(size[0], 2400)  # as wide as the window, tall enough to see every row
+        out, real = [], Painter.text
+
+        def recording(self, x, y, text, *args, **kwargs):
+            out.append(text)
+            return real(self, x, y, text, *args, **kwargs)
+
+        Painter.text = recording
+        try:
+            paint(surface)
+        finally:
+            Painter.text = real
+        check(f"(precondition) the table and its {len(peers)} pilots are drawn at {size[0]} px",
+              "PILOT" in out and len(env.page.group._rows) == len(peers), out[-12:])
+        return out
+
+    statuses = list(STATUS_COLORS)
+    for size in (SIZE, MIN_SIZE):
+        for part in (statuses[:8], statuses[8:]):
+            out = drawn(size, [participant(f"P{i}", "pub_apse2b_13459838_120", status=status) for i, status in enumerate(part)])
+            cut = [status for status in part if status not in out]
+            check(f"at {size[0]} px every status is read whole: {', '.join(part)}", cut == [], (cut, out[-16:]))
+        check(f"at {size[0]} px the shard is read whole", "apse2b-120" in out, out[-16:])
+        out = drawn(size, [dict(participant("Vexa_Nova", "s"), armistice=True, crime_stat=5)])
+        check(f"at {size[0]} px the tags are read whole", "ARM  CS 5" in out, out[-10:])
+        check(f"at {size[0]} px a pilot's name of nine letters is read whole", "Vexa_Nova" in out, out[-10:])
+    out = drawn(SIZE, [participant("A_twenty_char_handle", "s", ship="STARLANCER MAX")])
+    check("in the window the app opens, a name of twenty letters is read whole", "A_twenty_char_handle" in out, out[-10:])
+    check("... and so is a long ship name", "STARLANCER MAX" in out, out[-10:])
+
+
 def refresh_checks():
     env = Env()
     env.send(STATUS_CHANNEL, {"state": "connected", "target": "127.0.0.1:2942"})
@@ -723,6 +769,7 @@ section("switches", switch_checks)
 section("mission", mission_checks)
 section("events", events_checks)
 section("group table", group_table_checks)
+section("group columns", group_columns_checks)
 section("refresh", refresh_checks)
 section("playback", playback_checks)
 section("close", close_checks)
