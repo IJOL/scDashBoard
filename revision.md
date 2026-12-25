@@ -13,8 +13,26 @@ edited; they are the floor — own checks in `tests/agent_startup.py`). Only
 `review-inbox.md` is touched in the main checkout; `revision.md` is edited
 here. One commit per item.
 
-- [ ] **293. (task)** A switch in SETTINGS > APPLICATION that starts scDashBoard with Windows. New `src/helpers/core/autostart.py`: `Autostart(exe, registry=winreg)` with `available`, `on() -> bool` (never raises), `set(on)` (raises OSError when Windows refuses); `this_app() -> Autostart`. The value `scDashBoard` under `HKCU\...\Run`, the exe path in double quotes. `SettingsPage(..., autostart=None)` (default `this_app()`), `page.autostart_row` (a SettingRow not in `page.rows`), after the two lines that say what the app reads and sends; label `Start with Windows`, help `With your Windows session, in the tray next to the clock.` (or, from source with the switch disabled, `Only the packaged exe can start with Windows.`); a refusal puts the switch back and shows `Not saved: Windows did not allow it.`; `refresh()` reads Windows again. README: a Controls row. GUIDE: a sentence where it speaks of the tray. No test may open the real registry.
-- [ ] **294. (task)** Bring `config.json` up to date when the version changes. `ConfigManager.renew(version) -> list[str]` in `src/helpers/core/config_utils.py`: when `config_version` is another one or missing, drop what the template no longer has, keep every other value, stamp the version, save once, return the dropped keys (dotted); log each by name with `log.info`, never its value. Same version: do nothing, write nothing. Kept whole: `shared_cache`, lists, anything whose template value is `null`. Also dropped: a value where the template has a group, and a group where it has a value (not null). A config.json that exists but cannot be read is never written. Everything under the manager's lock, and the running values follow at once. `src/gui.py` calls `config.renew(VERSION)` right after `ConfigManager.get_instance()`. GUIDE: a sentence where it speaks of `config.json`.
+- [x] **293. (task)** A switch in SETTINGS > APPLICATION that starts scDashBoard with Windows. New `src/helpers/core/autostart.py`: `Autostart(exe, registry=winreg)` with `available`, `on() -> bool` (never raises), `set(on)` (raises OSError when Windows refuses); `this_app() -> Autostart`. The value `scDashBoard` under `HKCU\...\Run`, the exe path in double quotes. `SettingsPage(..., autostart=None)` (default `this_app()`), `page.autostart_row` (a SettingRow not in `page.rows`), after the two lines that say what the app reads and sends; label `Start with Windows`, help `With your Windows session, in the tray next to the clock.` (or, from source with the switch disabled, `Only the packaged exe can start with Windows.`); a refusal puts the switch back and shows `Not saved: Windows did not allow it.`; `refresh()` reads Windows again. README: a Controls row. GUIDE: a sentence where it speaks of the tray. No test may open the real registry. — fixed in 75d29f7.
+- [x] **294. (task)** Bring `config.json` up to date when the version changes. `ConfigManager.renew(version) -> list[str]` in `src/helpers/core/config_utils.py`: when `config_version` is another one or missing, drop what the template no longer has, keep every other value, stamp the version, save once, return the dropped keys (dotted); log each by name with `log.info`, never its value. Same version: do nothing, write nothing. Kept whole: `shared_cache`, lists, anything whose template value is `null`. Also dropped: a value where the template has a group, and a group where it has a value (not null). A config.json that exists but cannot be read is never written. Everything under the manager's lock, and the running values follow at once. `src/gui.py` calls `config.renew(VERSION)` right after `ConfigManager.get_instance()`. GUIDE: a sentence where it speaks of `config.json`. — fixed in 700d905.
+  Implemented on two branches and merged on `startup` (the merge f7df639), not merged into main
+  (the reviewer's instruction: the user has not seen these pieces yet). 293 (75d29f7):
+  src/helpers/core/autostart.py (Autostart with available/on/set/this_app over an injected
+  registry — the real one is never opened; on() never raises, set() raises OSError on refusal,
+  switching off removes the value only when it is this copy's), the SettingsPage autostart_row
+  (a SettingRow that is no key of the config, after the two read/send lines, disabled from source
+  with its own help, a refusal puts the switch back and says so, refresh() reads Windows again),
+  the README Controls row and the GUIDE tray sentence. 294 (700d905): ConfigManager.renew(version)
+  under the lock (drops what the template no longer has — a value where the template has a group and
+  vice versa — keeps shared_cache, lists and null template values whole, stamps the version, saves
+  once, logs each dropped key by name and never its value, and never writes an unreadable file; the
+  running values follow at once), gui.py calls config.renew(VERSION) right after get_instance, and
+  the GUIDE config.json sentence. The reviewer's arbiters test_autostart.py and test_config_renewal.py
+  print FAILURES: none; every file in tests\ and packages\wxhud\tests\ ends with FAILURES: none. The
+  lead's own tests/agent_startup.py pins what the tests leave out: a refresh() never trips a registry
+  that refuses writes (reading the switch needs read access only), and a config_version that is a
+  number or null is no version, so the file is renewed. Nothing was shown, started, read from the real
+  config or the real registry, or connected to port 2942.
 
 ## 2026-12-20 — Plan 4, the scDashBoard main window: Task 1 (item 291)
 
