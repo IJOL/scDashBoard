@@ -1007,6 +1007,46 @@ def group_checks():
 
 
 group_checks()
+
+
+def stop_checks():
+    """The window's thread stops the group on every switch, JOIN and LEAVE: a session slow to close must not freeze it."""
+    def slow_bridge(closes_in):
+        env = group_bridge(api=None)
+
+        def run():  # a session that takes its time to say goodbye, and still has things to tell
+            env.bridge._stop.wait(5)
+            time.sleep(closes_in)
+            env.bridge._status("connected", channel="old", group="Old")
+            env.bridge._publish_participants(time.monotonic())
+
+        env.bridge._run = run
+        env.bridge.start()
+        return env
+
+    env = slow_bridge(1.0)
+    thread, before = env.bridge._thread, len(env.statuses)
+    began = time.monotonic()
+    env.bridge.stop()
+    took = time.monotonic() - began
+    check("switching the group off, or changing it, does not wait for the old session to close",
+          took < 0.5 and thread.is_alive(), (round(took, 2), thread.is_alive()))
+    thread.join(5)
+    check("... which closes on its own, and says nothing more: the next one may be on already",
+          not thread.is_alive() and len(env.statuses) == before, env.statuses[before:])
+
+    env = slow_bridge(1.0)
+    thread = env.bridge._thread
+    env.bridge.stop(leave_group=True)
+    check("quitting does wait: the process ends right after", not thread.is_alive())
+
+    env = slow_bridge(0.0)
+    thread = env.bridge._thread
+    env.bridge.stop()
+    check("a session that closes at once is gone when stop returns", not thread.is_alive())
+
+
+stop_checks()
 logging.getLogger().removeHandler(group_log_handler)
 check("no group password or owner token in any log line",
       not any(GROUP_PASSWORD in m or GROUP_TOKEN in m for m in group_logs), group_logs[-5:])

@@ -93,6 +93,10 @@ MAX_BACKOFF_S = 30.0
 # A broken or foreign client may send a malformed broadcast every second:
 # the drops are counted and logged at most this often, not one per message.
 DROP_LOG_INTERVAL_S = 60.0
+# How long stop() waits for the session to close: a blink on the window's thread
+# (the switch, JOIN, LEAVE), long enough to say goodbye when the app quits.
+SWITCH_OFF_WAIT_S = 0.2
+QUIT_WAIT_S = 5.0
 
 
 class RealtimeBridge:
@@ -173,16 +177,19 @@ class RealtimeBridge:
         latest frame's, else the configured fallback."""
         return self._handle or self._handle_from_frame() or self._fallback_handle
 
-    def stop(self, timeout: float = 5.0, leave_group: bool = False):
-        """Stop the session and the membership. leave_group (the app quits)
-        also leaves the group, waiting a moment for the LEAVE; switching the
-        group off does not, so a quick off and on keeps the group."""
+    def stop(self, leave_group: bool = False):
+        """Stop the session and the membership, for good: a stopped bridge is
+        not started again. leave_group (the app quits) also leaves the group,
+        waiting a moment for the LEAVE and for the session to close; switching
+        the group off does not, so a quick off and on keeps the group, and a
+        session slow to close ends on its own without telling anybody more:
+        the next bridge may be running already."""
         if self._membership is not None:
             self._membership.stop(leave=leave_group)  # a call still out is let finish unused
         self._stop.set()
         thread = self._thread
         if thread is not None:
-            thread.join(timeout)
+            thread.join(QUIT_WAIT_S if leave_group else SWITCH_OFF_WAIT_S)
         self._thread = None
         if self._subscription is not None:
             self._bus.unsubscribe(self._subscription)
@@ -563,10 +570,14 @@ class RealtimeBridge:
         rows = merge_participants(
             self._states, self._online, now, self._stale_after, self._handle
         )
-        self._bus.publish(PARTICIPANTS_CHANNEL, rows)
+        self._publish(PARTICIPANTS_CHANNEL, rows)
 
     # -- helpers -----------------------------------------------------------------
 
     def _status(self, state, **details):
-        self._bus.publish(REALTIME_STATUS_CHANNEL, {"state": state, **details})
+        self._publish(REALTIME_STATUS_CHANNEL, {"state": state, **details})
+
+    def _publish(self, channel, content):
+        if not self._stop.is_set():  # a stopped session still closing has nothing to say
+            self._bus.publish(channel, content)
 
