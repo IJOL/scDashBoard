@@ -46,8 +46,7 @@ drink, and a `NO AIR` chip where the helmet is needed.
 <td width="50%" valign="top">
 
 **Your crew, one line each**<br>
-Create groups at will, public or private with a password, and switch
-between them. Every pilot of yours shows ship, shields and hull, status
+Every pilot of yours shows ship, shields and hull, status
 (`UNDER FIRE`, `QUANTUM`, `LANDED`, `MENU`…), mission, location, CrimeStat
 and armistice tags, and their shard, in amber when it is not yours.
 
@@ -56,9 +55,25 @@ and armistice tags, and their shard, in amber when it is not yours.
 <tr>
 <td valign="top">
 
+**Your group, in real time**<br>
+Create groups at will, public or private with a password, and switch
+between them; no account, no login, just the two lines the group's owner
+posts on Discord.
+
+</td>
+<td valign="top">
+
 **Missions and events**<br>
 The tracked contract with every objective and its done mark, plus kills,
 lost ships, hangar requests and contract notices read from `Game.log`.
+
+</td>
+<td valign="top">
+
+**The game's own actions**<br>
+The actions the game itself offers, grouped by category, with a search and
+favourites on top. PRESS sends one, HOLD holds the ones that can be held:
+one click sends one action, nothing fires by itself.
 
 </td>
 <td valign="top">
@@ -74,8 +89,9 @@ compact layout.
 <td valign="top">
 
 **A proper desktop app**<br>
-STATUS, GROUPS, SETTINGS and CAPTURES tabs, lives in the tray, one copy per
-Windows session, and updates itself from the GitHub releases (it asks first).
+STATUS, GROUPS, ACTIONS, SETTINGS and CAPTURES tabs, lives in the tray, one
+copy per Windows session, and updates itself from the GitHub releases (it
+asks first).
 
 </td>
 <td valign="top">
@@ -165,6 +181,7 @@ use. Do not share it, nor a `USER.cfg` that has it.
 | Switch full / compact | Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click the button over the flight mode |
 | Turn a part on or off | STATUS › POWER: telemetry, group, Game.log and overlay each have a switch |
 | Join or create a group | GROUPS: JOIN beside a group (with its password if it is private), or NEW GROUP › CREATE |
+| Send a game action | ACTIONS: PRESS sends it once; HOLD holds the ones that can be held |
 | Start it with Windows | SETTINGS › APPLICATION › Start with Windows (the packaged exe only) |
 | Show the window | Click the tray icon |
 | Quit | Tray icon menu › Quit |
@@ -176,7 +193,7 @@ flowchart LR
     game["Star Citizen<br/>telemetry · gRPC 127.0.0.1:2942"] --> bus(("message<br/>bus"))
     log["Game.log"] --> bus
     bus --> overlay["In-game overlay<br/>GDI+ layered window"]
-    bus --> window["Main window<br/>STATUS · GROUPS · SETTINGS · CAPTURES"]
+    bus --> window["Main window<br/>STATUS · GROUPS · ACTIONS · SETTINGS · CAPTURES"]
     bus <--> realtime["Supabase Realtime<br/>broadcast + presence"]
     realtime <--> peers["The rest of<br/>your group"]
 ```
@@ -201,8 +218,9 @@ flowchart LR
 
 scDashBoard reads the telemetry the game offers and the log the game writes;
 all it changes there are the lines above, which switch that telemetry on. It
-never automates gameplay. Your state goes to your group only while the group
-switch is on.
+never automates gameplay: on the ACTIONS tab nothing is sent to the game
+without a click. Your state goes to your group only while the group switch
+is on.
 
 ## Run from source
 
@@ -232,7 +250,7 @@ src/helpers/services/   telemetry, Game.log and capture services on the bus
 src/helpers/overlay/    the in-game overlay: layered window, GDI+ canvas, panel
 src/helpers/realtime/   Supabase realtime bridge (broadcast + presence)
 src/helpers/gamelog/    Game.log patterns and tailing
-src/helpers/ui/         the main window: STATUS, GROUPS, SETTINGS and CAPTURES
+src/helpers/ui/         the main window: STATUS, GROUPS, ACTIONS, SETTINGS and CAPTURES
 packages/wxhud/         wxhud, the project's own drawn toolkit on wxPython
 proto/                  official telemetry schemas from the Star Citizen SDK
 tools/                  record, replay, realtime tester, Supabase setup, build
@@ -258,7 +276,7 @@ GDI+ through `ctypes` ·
 - [x] Record and replay inside the app
 - [x] Groups: public or private with a password, created by anyone
 - [ ] Group chat on the overlay
-- [ ] ACTIONS tab: game actions you trigger yourself, one deliberate press each
+- [x] ACTIONS tab: game actions you trigger yourself, one deliberate press each
 - [ ] Voice commands
 - [ ] The rest of SCLogAnalyzer's tools
 

@@ -124,7 +124,7 @@ shard) and the event line.
 ### The main window
 
 One dark window in the overlay's look (cut corners, cyan accents), drawn
-with wxhud, with four tabs:
+with wxhud, with five tabs:
 
 - **STATUS** — POWER: one switch per part (telemetry, group, Game.log,
   overlay) with its live state, e.g. `Connected to 127.0.0.1:2942 · 19 fps`,
@@ -138,6 +138,8 @@ with wxhud, with four tabs:
   the group you are in.
 - **GROUPS** — the group you are in, every other group and a new one; see
   "Groups" below.
+- **ACTIONS** — the actions the game itself offers, one deliberate press
+  each; see "Actions" below.
 - **SETTINGS** — every setting of the template, generated: switches,
   choices, install folders, the Supabase key (masked) and numbers, the rare
   ones under ADVANCED, the group's shared values shown locked. A change is
@@ -209,6 +211,35 @@ on the shared channel and GROUPS says groups are not installed yet.
 Roadmap: the rest of SCLogAnalyzer's functionality will be imported into
 the new UI later.
 
+### Actions
+
+The ACTIONS tab shows the actions the game itself offers. The list comes
+from the game's own action API (`ListTriggerableActions`), asked when
+telemetry connects and on REFRESH, never from anything the app keeps: the
+actions show as words (`v_toggle_landing_system` → `Toggle landing system`)
+in the game's categories, which open and close, with a search that finds
+the game's own name too, and the favourites the player marks pinned on
+top.
+
+**PRESS** sends the action once. **HOLD**, for the actions the game lets a
+client hold, holds it for the length chosen beside it (0.5, 1, 2, 5 or
+10 s, 1 s to begin with, remembered per action). The game's answer to the
+action shows beside it for a moment and in LAST SENT, the last four: sent,
+blocked by the game, too soon, not available now, not allowed, cannot be
+held or failed. When there are no actions the tab says what is missing:
+telemetry not connected, a capture playing, or the game giving none (the
+app switches them on in `USER.cfg`, and they work from the next game
+start).
+
+The SDK's Developer Terms, §4: "The player controls each action… Send only
+documented commands that the player deliberately initiates", and no
+automation nor macros. So only a click on PRESS or HOLD sends anything,
+once, and nothing repeats it: telemetry, a refresh, the group or a timer
+never do. Those two buttons take the mouse only, no keyboard, and the
+keyboard belongs to the game: a key held down repeats, and Enter on a
+focused button would send the action again and again. An action is one
+click each, never a key held by the app.
+
 ## Developing without the game
 
 The game cannot run at the same time as a local AI session, so live
@@ -225,6 +256,9 @@ recorded data:
    ADVANCED > Telemetry address to it. The replay loops by default
    (`--no-loop` to stop, `--speed` to
    fast-forward).
+   To try the ACTIONS tab, serve the made-up list of
+   `tools\actions-example.json` beside the capture:
+   `.venv\Scripts\python.exe tools\replay_server.py --capture captures\session-01.jsonl --actions tools\actions-example.json`
 3. Run the app as usual: it connects to the replay and shows the recorded
    frames. Actions the app sends are answered OK and logged to
    `<capture>.sent.jsonl`, so you can see exactly what it sends.
@@ -287,7 +321,7 @@ src/helpers/overlay/          in-game overlay: layered window, GDI+ canvas,
 src/helpers/realtime/         Supabase realtime bridge: payload shaping and
                               the broadcast/presence session thread
 src/helpers/gamelog/          Game.log residual patterns and tailing service
-src/helpers/ui/               main window: STATUS, SETTINGS and CAPTURES
+src/helpers/ui/               main window: STATUS, GROUPS, ACTIONS, SETTINGS and CAPTURES
                               pages, the settings model and schema
 packages/wxhud/               the drawn toolkit (put on the path, never installed)
 src/sc/                       generated protobuf stubs (committed; see proto/)
