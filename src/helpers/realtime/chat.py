@@ -37,10 +37,17 @@ _FORBIDDEN = frozenset(("Cc", "Cf", "Co", "Cs", "Cn"))
 def clean(value) -> str:
     """One bounded line of `value`: "" unless it is text, every run of white
     space (line breaks included) one space, nothing of a forbidden category
-    that is not white space, at most TEXT_MAX characters. Accents stay."""
+    that is not white space, at most TEXT_MAX characters. Accents stay.
+
+    Only the first TEXT_MAX * 20 characters are looked at (review 304):
+    nobody types that much into a chat line, and a huge one must not cost
+    the thread the group and the window share, per message, before any
+    limit.
+    """
     if not isinstance(value, str):
         return ""
-    kept = [ch for ch in value if ch.isspace() or unicodedata.category(ch) not in _FORBIDDEN]
+    prefix = value[:TEXT_MAX * 20]
+    kept = [ch for ch in prefix if ch.isspace() or unicodedata.category(ch) not in _FORBIDDEN]
     return " ".join("".join(kept).split())[:TEXT_MAX]
 
 

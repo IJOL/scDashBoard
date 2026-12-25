@@ -34,9 +34,11 @@ _archive/research/sclog-code-map.md §3) in this project's style:
   sends it one a second at most, and the server's echo of it (broadcast:
   self) is the only proof that it left — without the echo in ECHO_WAIT_S
   the line is published again, lost. A line whose channel is not the
-  bridge's any more is lost and never sent. Received lines are cleaned
-  and throttled (helpers.realtime.chat). What is said never goes to the
-  log.
+  bridge's any more is lost and never sent. The lines that had not come
+  back when the session ends, or the group is switched off, are told lost
+  at once (review 305), not when the next session happens to connect.
+  Received lines are cleaned and throttled (helpers.realtime.chat). What
+  is said never goes to the log.
 
 Configuration (src/config.json.template, section ``realtime``):
 
@@ -163,7 +165,7 @@ class RealtimeBridge:
         self._chat_outbox = deque()
         self._chat_connected = False  # between the connected status and the end of the session
         self._chat_last = 0.0         # worker: when the last chat line left
-        self._chat_echoes = {}        # worker: id -> (deadline, handle, text)
+        self._chat_echoes = {}        # id -> (deadline, handle, text); under _chat_lock (review 305)
         self._chat_one = Throttle(1.0, 3)
         self._chat_crowd = Throttle(5.0, 10)
 
@@ -217,9 +219,12 @@ class RealtimeBridge:
         waiting a moment for the LEAVE and for the session to close; switching
         the group off does not, so a quick off and on keeps the group, and a
         session slow to close ends on its own without telling anybody more:
-        the next bridge may be running already."""
+        the next bridge may be running already. The lines that had not come
+        back are told lost here, at once, before _stop is set: a stopped
+        session publishes nothing (review 305)."""
         if self._membership is not None:
             self._membership.stop(leave=leave_group)  # a call still out is let finish unused
+        self._tell_lost_pending()
         self._stop.set()
         thread = self._thread
         if thread is not None:
@@ -456,6 +461,10 @@ class RealtimeBridge:
         finally:
             with self._chat_lock:
                 self._chat_connected = False  # the session is over: say() says so
+            # Review 305: the connection died (or the group moved): the lines
+            # that had not come back are told lost at once, not when the next
+            # session happens to connect — which may be minutes later or never.
+            self._tell_lost_pending()
             if channel is not None:
                 try:
                     await channel.unsubscribe()
@@ -480,20 +489,25 @@ class RealtimeBridge:
             with self._chat_lock:
                 item = (self._chat_outbox.popleft()
                         if self._chat_outbox and self._chat_outbox[0][1] != self._channel_name else None)
+                if item is not None:
+                    text, _gone, _msg_id, handle = item
+                    self._publish(CHAT_CHANNEL, {"handle": handle, "text": text, "own": True, "lost": True})
             if item is None:
                 break
-            text, _gone, _msg_id, handle = item
-            self._publish(CHAT_CHANNEL, {"handle": handle, "text": text, "own": True, "lost": True})
         if self._chat_outbox and now - self._chat_last >= CHAT_EVERY_S:
             with self._chat_lock:
                 item = self._chat_outbox.popleft() if self._chat_outbox else None
+                if item is not None:
+                    text, _want, msg_id, handle = item
+                    self._chat_last = now
+                    # The echo is the only proof the line left: the library
+                    # swallows a send on a closed connection, so a send that
+                    # fails or goes nowhere simply never comes back. It is
+                    # registered under the same lock as the pop (review 305),
+                    # so a line is never untracked between the pop and the
+                    # send, however stop() and the session's end interleave.
+                    self._chat_echoes[msg_id] = (now + ECHO_WAIT_S, handle, text)
             if item is not None:
-                text, _want, msg_id, handle = item
-                self._chat_last = now
-                # The echo is the only proof the line left: the library
-                # swallows a send on a closed connection, so a send that
-                # fails or goes nowhere simply never comes back.
-                self._chat_echoes[msg_id] = (now + ECHO_WAIT_S, handle, text)
                 try:
                     await channel.send_broadcast(self._event, {
                         "username": self._handle,
@@ -502,10 +516,32 @@ class RealtimeBridge:
                     })
                 except Exception:
                     pass  # the echo will not come, and the line is told lost
-        expired = [msg_id for msg_id, (deadline, _h, _t) in self._chat_echoes.items() if now >= deadline]
-        for msg_id in expired:
-            _deadline, handle, text = self._chat_echoes.pop(msg_id)
-            self._publish(CHAT_CHANNEL, {"handle": handle, "text": text, "own": True, "lost": True})
+        with self._chat_lock:  # _chat_echoes is shared with stop()'s tell (review 305)
+            expired = [(msg_id, self._chat_echoes.pop(msg_id))
+                       for msg_id, (deadline, _h, _t) in list(self._chat_echoes.items())
+                       if now >= deadline]
+            for _msg_id, (_deadline, handle, text) in expired:
+                self._publish(CHAT_CHANNEL, {"handle": handle, "text": text, "own": True, "lost": True})
+
+    def _tell_lost_pending(self):
+        """Tell lost, at once, the lines that had not come back when the
+        session ended or the group is switched off (review 305): the ones on
+        their way first — sent, their echo not back — and then the ones
+        waiting in the outbox. Each one once: both tables are emptied under
+        the lock, so a line the session's end or a stop() has taken cannot be
+        told twice, and the publishing is under the same lock — a stopped
+        session publishes nothing, so the tell must run before _stop is set
+        (stop()) and cannot be cut off by it mid-tell. What had come back is
+        not told: its echo left it in _chat_echoes."""
+        with self._chat_lock:
+            on_their_way = list(self._chat_echoes.values())
+            self._chat_echoes.clear()
+            waiting = list(self._chat_outbox)
+            self._chat_outbox.clear()
+            for _deadline, handle, text in on_their_way:
+                self._publish(CHAT_CHANNEL, {"handle": handle, "text": text, "own": True, "lost": True})
+            for text, _channel, _msg_id, handle in waiting:
+                self._publish(CHAT_CHANNEL, {"handle": handle, "text": text, "own": True, "lost": True})
 
     def _wire_channel(self, channel):
         """Register this bridge's presence and broadcast callbacks on `channel`
@@ -645,7 +681,8 @@ class RealtimeBridge:
             if kind == CHAT_TYPE:
                 msg_id = event_data.get("id")
                 if isinstance(msg_id, str):
-                    self._chat_echoes.pop(msg_id, None)
+                    with self._chat_lock:  # shared with stop()'s tell (review 305)
+                        self._chat_echoes.pop(msg_id, None)
             return
         now = time.monotonic()
         if kind == PING_TYPE:
@@ -660,16 +697,18 @@ class RealtimeBridge:
     def _receive_chat(self, handle, event_data, now):
         """One chat line from a peer (worker thread): its text and its name
         cleaned like every text of theirs, and heard only as the design
-        allows — ten at once from anyone together, one a second from the
-        same pilot (three at once, the network delivers in bunches). A line
-        that says nothing is dropped without a sound; what is said never
-        goes to the log."""
+        allows — one a second from the same pilot (three at once, the
+        network delivers in bunches) first, and the ten at once from anyone
+        together only for what passed it (review 303): a pilot that floods
+        spends its own bucket, not everybody's turn. A line that says
+        nothing is dropped without a sound; what is said never goes to the
+        log."""
         text = clean(event_data.get("text"))
         if not text:
             return
-        if not self._chat_crowd.allows("", now):  # one bucket for everyone together
+        if not self._chat_one.allows(handle, now):  # one bucket per pilot, first
             return
-        if not self._chat_one.allows(handle, now):  # one bucket per pilot
+        if not self._chat_crowd.allows("", now):  # one bucket for everyone together
             return
         self._publish(CHAT_CHANNEL, {"handle": peer_handle(clean(handle)), "text": text, "own": False, "lost": False})
 
