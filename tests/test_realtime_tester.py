@@ -3,6 +3,7 @@ r"""Regression tests for the realtime tester and the app's test-channel switch.
 Run from the project root:  .venv\Scripts\python.exe tests\test_realtime_tester.py
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -59,7 +60,7 @@ import realtime_tester  # noqa: E402
 from helpers.realtime.payload import participant_from_envelope  # noqa: E402
 
 APP_SHARD = "ptu_use1b_13459838_010"
-VOCABULARY = {"FLYING", "QUANTUM", "UNDER FIRE", "MISSILE", "LANDED", "ON FOOT", "DISABLED", "DOWN"}
+VOCABULARY = {"FLYING", "QUANTUM", "UNDER FIRE", "MISSILE", "LANDED", "ON FOOT", "SEATED", "DISABLED", "DOWN"}
 five = realtime_tester.pilot_states(5, t=0.0, shard_mode="mixed", app_shard=APP_SHARD)
 check("any number of pilots, each with a handle of its own",
       len(five) == 5 and len({handle for handle, _ in five}) == 5)
@@ -98,10 +99,100 @@ heard = realtime_tester.parse_broadcast({"payload": {"username": "Nachito", "eve
     "type": "player_state", "status": "FLYING", "location": "Nyx", "shard": APP_SHARD, "hull": 0.9}}})
 check("a broadcast from the app is read",
       heard == {"sender": "Nachito", "type": "player_state", "status": "FLYING", "location": "Nyx",
-                "shard": APP_SHARD, "hull": 0.9})
+                "shard": APP_SHARD, "hull": 0.9, "combat": None}, heard)
+fight = {"mode": "SCM", "speed": 214, "boost": 0.31, "cm": [6, 2], "alarms": [["shld", "major"]], "hit": 0}
+heard = realtime_tester.parse_broadcast({"payload": {"username": "Nachito", "event_data": {
+    "type": "player_state", "status": "UNDER FIRE", "combat": fight}}})
+check("and so is how its ship is holding up", heard is not None and heard.get("combat") == fight, heard)
 check("odd messages read as None, never raise",
       all(realtime_tester.parse_broadcast(odd) is None
           for odd in ("x", {"payload": "x"}, {"payload": {"event_data": []}}, {"payload": {"username": ["x"]}})))
+
+# 5. the pilots go through all the PVP overlay can show ------------------------------
+# 2026-12-25: nobody can order a fight, so the invented pilots have one. With five of
+# them each shows one case: a ship under fire, a ship in NAV, somebody on foot without
+# air, a gunner in somebody else's turret, and an app older than the PVP mode.
+TWO_MINUTES = [t / 2 for t in range(240)]
+sent = {}  # handle -> everything it sent in two minutes
+for t in TWO_MINUTES:
+    for handle, state in realtime_tester.pilot_states(5, t=t, shard_mode="same", app_shard=APP_SHARD):
+        sent.setdefault(handle, []).append(state)
+
+
+def pilots_with(case):
+    """The pilots that show this at some moment of the two minutes."""
+    return {handle for handle, states in sent.items() if any(case(state, state.get("combat") or {}) for state in states)}
+
+
+cases = {
+    "a ship under fire, with the side hit and damaged systems":
+        pilots_with(lambda state, combat: state["cls"] and state["status"] == "UNDER FIRE"
+                    and combat.get("hit") in (0, 1, 2, 3) and combat.get("alarms")),
+    "a ship in NAV, on the move":
+        pilots_with(lambda state, combat: state["cls"] and combat.get("mode") == "NAV" and combat.get("speed", 0) > 0),
+    "somebody on foot without air":
+        pilots_with(lambda state, combat: state["status"] == "ON FOOT" and combat.get("air") is False),
+    "a gunner, seated, without a ship of their own":
+        pilots_with(lambda state, combat: not state["cls"] and state["status"] == "SEATED"
+                    and combat.get("crew") == "Gunner"),
+    "an older app, that never says how its pilot is holding up":
+        {handle for handle, states in sent.items() if not any("combat" in state for state in states)},
+}
+for case, pilots in cases.items():
+    check(f"among five pilots there is {case}", bool(pilots))
+check("each case has a pilot of its own",
+      len(set().union(*cases.values())) == 5 and all(len(pilots) == 1 for pilots in cases.values()),
+      {case[:24]: sorted(pilots) for case, pilots in cases.items()})
+
+everything = [(handle, state) for handle, states in sent.items() for state in states]
+check("what they send is plain JSON", all(json.loads(json.dumps(state)) == state for _, state in everything))
+fights = [(handle, state) for handle, state in everything if "combat" in state]
+
+
+def as_taken(combat):
+    """What the app must make of it: the same, with its pairs as tuples."""
+    pairs = {"cm": tuple(combat["cm"]), "alarms": [tuple(alarm) for alarm in combat["alarms"]]} if "cm" in combat else {}
+    return {**combat, **pairs}
+
+
+try:
+    odd = [(handle, state["combat"]) for handle, state in fights
+           if participant_from_envelope(handle, state)["combat"] != as_taken(state["combat"])]
+    check("the app takes all of it as it was sent", bool(fights) and not odd, odd[:2])
+except Exception as exc:  # reported, never a traceback
+    check("the app takes all of it as it was sent", False, f"{type(exc).__name__}: {exc}")
+
+ships = [(state["status"], state["combat"]) for _, state in fights if state["cls"]]
+people = [state["combat"] for _, state in fights if not state["cls"]]
+check("quantum is quantum in the status and in the mode",
+      any(status == "QUANTUM" for status, _ in ships)
+      and all((status == "QUANTUM") == (combat.get("mode") == "QT") for status, combat in ships))
+check("a landed ship does not move",
+      any(status == "LANDED" for status, _ in ships)
+      and all(combat.get("speed") == 0 for status, combat in ships if status == "LANDED"))
+check("only a ship under fire, or with a missile coming, is hit",
+      all(status in ("UNDER FIRE", "MISSILE") for status, combat in ships if combat.get("hit") is not None))
+levels = {level for _, combat in ships for _, level in combat.get("alarms", [])}
+check("systems fail a little and fail badly, and there are ships with none failing",
+      levels == {"minor", "major"} and any(combat.get("alarms") == [] for _, combat in ships), levels)
+decoys = [combat["cm"][0] for _, combat in ships if combat.get("cm")]
+boosts = [combat["boost"] for _, combat in ships if "boost" in combat]
+check("countermeasures and boost run low, and there are ships with plenty",
+      bool(decoys) and min(decoys) <= 8 < max(decoys) and bool(boosts) and min(boosts) < 0.35 < max(boosts),
+      (decoys and (min(decoys), max(decoys)), boosts and (min(boosts), max(boosts))))
+check("people breathe or not, and float in space at times",
+      {combat.get("air") for combat in people} == {True, False} and {combat.get("eva") for combat in people} == {True, False})
+
+broken = [bad["event_data"] for bad in realtime_tester.malformed_payloads("TestPilot_1")
+          if isinstance(bad["event_data"], dict) and isinstance(bad["event_data"].get("combat"), dict)]
+try:
+    taken = [participant_from_envelope("TestPilot_1", bad) for bad in broken]
+    check("the broken broadcasts bring a broken fight too, in a ship, and the app cleans it",
+          bool(taken) and all(row["ship"] and row["combat"] == {"mode": "", "speed": 0, "boost": 0.0, "cm": (0, 0),
+                                                                "alarms": [], "hit": None} for row in taken), taken)
+except Exception as exc:  # reported, never a traceback
+    check("the broken broadcasts bring a broken fight too, in a ship, and the app cleans it", False,
+          f"{type(exc).__name__}: {exc}")
 
 print()
 if failures:
