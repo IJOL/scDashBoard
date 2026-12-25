@@ -524,7 +524,9 @@ check("a drag that could not take the mouse never starts, not even on the next p
 # con valores pve o pvp"). Both buttons answer to the poll as well: with the game in
 # front the window's own click may never come, as with the drag.
 try:
-    from helpers.overlay.panel import compact_panel, height, panel, status_panel, view_button_rect  # noqa: E402
+    from helpers.overlay.panel import (  # noqa: E402
+        compact_panel, height, panel, status_height, status_panel, view_button_rect,
+    )
 except ImportError as exc:
     check("view_button_rect imports", False, f"{type(exc).__name__}: {exc}")
 else:
@@ -587,6 +589,50 @@ else:
         waiting._on_tick()
         check(f"with no live data the overlay's own button offers {other} too", other in waiting._canvas.said and view.upper() not in waiting._canvas.said,
               sorted(waiting._canvas.said))
+
+    # The lowest panels: one line at the main menu in PVP without a group, and the
+    # telemetry's state without a hint. The buttons shrink to fit and the edge is whole.
+    AT_MENU = {"header": {"sequence": "1"}, "game": {"state": "GAME_STATE_FRONT_END"}}
+    CONNECTING = {"state": "connecting", "target": "127.0.0.1:2942"}
+
+    def lowest(kind, compact):
+        """(height, draw) of one of those two panels."""
+        width = CW if compact else W
+        if kind == "status":
+            return status_height(CONNECTING, width), lambda c, grab: status_panel(c, CONNECTING, width, grab=grab)
+        S = Tracker().update(AT_MENU, 1.0)
+        S.view = "pvp"
+        return height(S, compact), lambda c, grab: (compact_panel if compact else panel)(c, S, grab=grab)
+
+    for kind in ("menu", "status"):
+        for compact in (False, True):
+            name, width = f"{kind}, {'compact' if compact else 'full'}", CW if compact else W
+            rows, draw = lowest(kind, compact)
+            rects = [view_button_rect(width, rows), mode_button_rect(width, rows)]
+            check(f"in the lowest panel both buttons are inside, with room for their word ({name})",
+                  rows < 32 and all(y >= 2 and y + h <= rows - 2 and h >= 16 for _x, y, _w, h in rects), (rows, rects))
+            canvas = GdipCanvas(W, HMAX)
+            canvas.begin()
+            draw(canvas, True)
+            canvas.end()
+            data = bytes(canvas.buffer)
+            blues = [data[((rows - 1) * W + x) * 4] for x in range(12, width - 12, 4)]
+            check(f"... and the bright edge goes all along the bottom ({name})", min(blues) > 150, min(blues))
+    check("in a panel with room the buttons are where they were",
+          mode_button_rect(W, 107) == mode_button_rect(W) == (W - 46, 6, 34, 20) and view_button_rect(CW, 40) == view_button_rect(CW))
+    for where in ("at the menu, alone", "with no live data"):
+        for end in ("top", "bottom"):
+            alone, alone_cfg, alone_keys = grabbed({"overlay.mode": "pvp"})
+            if where == "with no live data":
+                alone._status = CONNECTING
+            else:
+                alone._on_frame(dict(AT_MENU))
+            alone._on_tick()
+            rows = height(alone._state) if where != "with no live data" else status_height(CONNECTING)
+            x, y, w, h = view_button_rect(W, rows)
+            alone._on_mouse("down", x + w // 2, y + 1 if end == "top" else y + h - 1)
+            check(f"{where}, a click on the {end} of that button changes the mode",
+                  rows < 32 and alone_cfg.saved == [("overlay.mode", "pve")], (rows, alone_cfg.saved))
 
     def on_button(overlay, compact=False):
         x, y, w, h = view_button_rect(CW if compact else W)

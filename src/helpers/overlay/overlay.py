@@ -130,6 +130,7 @@ class Overlay:
         self._pressed = False         # the primary mouse button at the last poll
         self._used = False            # the press under way has clicked a button already
         self._drawn = None            # what the bitmap holds: ("live"|"status", ...), None = redraw
+        self._rows = HMAX             # the height of what is drawn, in logical pixels
         self._tracker = Tracker()
         # A capture played in the app gets its own tracker, so a replay never
         # leaves its mission, shard or location in the live caches.
@@ -353,6 +354,7 @@ class Overlay:
             panel(self._canvas, state, grab=self._grabbing)
             rows, width = height(state), W
         self._canvas.end()
+        self._rows = rows
         # Present only the part of the bitmap in use (the panel grows with
         # participants and event lines; the compact layout is narrower).
         self._window.present(int(rows * self._scale) + 1, int(round(width * self._scale)))
@@ -385,8 +387,8 @@ class Overlay:
         if not self._window_shown:
             self._window.show()
             self._window_shown = True
-        self._window.present(int(status_height(self._status, width) * self._scale) + 1,
-                             int(round(width * self._scale)))
+        self._rows = status_height(self._status, width)
+        self._window.present(int(self._rows * self._scale) + 1, int(round(width * self._scale)))
 
     # -- grab, drag and the layout switch (wx main thread) ----------------------
 
@@ -438,7 +440,7 @@ class Overlay:
         there is none there. One press does it once, whoever sees it first."""
         s = self._scale
         for rect, change in ((view_button_rect, self._toggle_view), (mode_button_rect, self._toggle_compact)):
-            bx, by, bw, bh = rect(CW if self._compact else W)
+            bx, by, bw, bh = rect(CW if self._compact else W, self._rows)
             if hit((bx * s, by * s, bw * s, bh * s), x, y):
                 if not self._used:
                     self._used = True

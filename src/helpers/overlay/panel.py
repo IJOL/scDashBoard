@@ -845,15 +845,17 @@ def _event_line(c, S, y, width):
         c.text(20, y + 14, fit(c, text, 11.5, width - 34, 600), 11.5, A(color, fade), "l", 600)
 
 
-def mode_button_rect(width):
-    """(x, y, w, h) of the full/compact button in a layout `width` wide. It
-    covers the mode badge (SCM/NAV/QT) while the overlay is grabbed."""
-    return width - 46, 6, 34, 20
+def mode_button_rect(width, height=HMAX):
+    """(x, y, w, h) of the full/compact button in a panel of that size. It covers
+    the mode badge (SCM/NAV/QT) while the overlay is grabbed, and it is lower in
+    a panel of one line, to stay inside."""
+    h = min(20, height - 4)
+    return width - 46, min(6, (height - h) / 2), 34, h
 
 
-def view_button_rect(width):
+def view_button_rect(width, height=HMAX):
     """(x, y, w, h) of the PVE / PVP button, at the left of the layout's."""
-    x, y, _w, h = mode_button_rect(width)
+    x, y, _w, h = mode_button_rect(width, height)
     return x - 42, y, 38, h
 
 
@@ -861,10 +863,10 @@ def _grab_marks(c, panel_height, width, compact, view, cut=9):
     """While Ctrl+Alt grabs the overlay: a bright edge, and its two buttons,
     each with what it changes to: the other mode, and the other layout (½ the
     compact one, 1× the full one)."""
-    c.poly(_outline(panel_height, width, cut), None, A(CYAN, 1.0), 2, True)
     c.rect(width - 116, 4, 108, 24, A(DARK))  # the speed is longer than the buttons
-    for (x, y, w, h), text in ((view_button_rect(width), PVE.upper() if view == PVP else PVP.upper()),
-                               (mode_button_rect(width), "1×" if compact else "½")):
+    c.poly(_outline(panel_height, width, cut), None, A(CYAN, 1.0), 2, True)
+    for (x, y, w, h), text in ((view_button_rect(width, panel_height), PVE.upper() if view == PVP else PVP.upper()),
+                               (mode_button_rect(width, panel_height), "1×" if compact else "½")):
         c.rect(x, y, w, h, A(DARK, 0.92), A(CYAN, 1.0), 1, 3)
         c.text(x + w / 2, y + h - 5, text, 12, A(CYAN), "c", 700)
 
