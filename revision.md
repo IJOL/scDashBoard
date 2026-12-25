@@ -2,6 +2,53 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-25, night: the relay, reviewed — findings 324
+
+Moved from `review-inbox.md` (gitignored) when taken. The reviewer read all of
+the relay and tried things on a copy; what follows stands between it and being
+used. In the branch `relay`, own worktree, for each one first a failing check in
+`relay/tests/check_relay.py` then the fix. Same limits as 323 (no account, no
+deploy, no hosted Supabase, no window, not the user's app), do not merge.
+Commit: "Leave no ghosts in the relay, whatever a client does", and another for
+the documents if liked.
+
+- [ ] **324. (task)** No ghosts, and no client that spoils the others': (1) joining the same topic twice on one socket leaves a ghost — the old join gets its `phx_close` and, if it had tracked, the others are told it leaves; (2) `phx_close` goes with the `join_ref` of the join that ends, not null; (3) a presence key `__proto__` leaves later comers without presence — topic state and socket topics must be prototype-less objects, Maps, or asked with `Object.hasOwn` (try `constructor`, `toString`, `__proto__` as key and topic); (4) a topic called `constructor`, nobody joined, delivers to everybody (same cause); (5) one that floods and does not answer the close stays a ghost until its connection dies — its going is told when the relay decides it, and after that nothing of it is listened to nor sent; (6) a PC that dies without closing stays as long as Cloudflare keeps the connection — one with no sign of life in 75 s is gone, no timers (look when something wakes the object, with `getWebSocketAutoResponseTimestamp` for the beats that did not wake it), and a Worker variable shortens it for the check; (7) the design promises at most 64 metas in one topic and the code has no such bound — put it in or take it out and say why; (8) the design says the checks/code came from the user (they were given to me to do) and it needs a short `relay/README.md` for the user.
+
+## 2026-12-25, night: a relay of our own, on Cloudflare (item 323)
+
+Moved from `review-inbox.md` (gitignored) when taken. A functional clone of
+Supabase Realtime as a Cloudflare Worker with one Durable Object — the user
+gave the design, the checks and the code; the reviewer only reviews. Work in
+`relay` (cut from main), only new files under `relay/` plus the design and the
+`.gitignore` lines; nothing under `src/`, `tests/` nor `tools/`. The app changes
+nothing but an address. NOT merged into main. Commits with no item numbers:
+"Design a relay of our own for the groups", "Relay the groups' channels from one
+Durable Object", and any others needed. Known materials (do not find again):
+`_archive/work/relay/probe.txt` (the recording; `probe.py` is how it was recorded,
+do not run it — it talks to the hosted project), the client `realtime` 2.34.3,
+`src/helpers/realtime/bridge.py`, and `_archive/work/relay/try` (wrangler 4.177.0,
+runs with no Docker/WSL/account).
+
+- [x] **323. (task)** A functional clone of Supabase Realtime, as a Cloudflare Worker with one Durable Object. First a short design `docs/superpowers/specs/2026-12-25-relay-design.md` (a page, English: what it is for, does/does not, how, cost, how it is put on Cloudflare), committed on its own. Answer as in the recording (same events, shapes; reply/presence-diff order may be the other way). Refuse a wrong/none key with 401 before opening the socket; the key is the Worker secret `RELAY_KEY`, never logged, nor private topics (`grp-`+64 digits), nor what is said. Survive its own sleep (after it: a newcomer gets the presence of all, a broadcast reaches all, a leaver told to the rest). Bound whatever comes (message size, messages/second/socket, topics/socket, presence size) — say each number in the design and why. Plain JS modules, no build step, nothing to install but wrangler. Checks in `relay/tests/check_relay.py` (plain script: starts the local server on a free port, stops it by its id, last line `FAILURES: none`), using the app's own library and bridge unchanged with `realtime.supabase_url` at the local address: two pilots seeing each other, a chat line back, a leaver + a comer, the same name from two PCs; ten pilots at once with nothing lost; 15 s of silence then all again (making sure it slept); the bad clients. Write the checks first and see them fail. Never: `wrangler login`/`deploy`/an account/anything leaving this PC but npm downloads; the hosted Supabase; `src/config.json`; a window; the running app. Do not merge into main. — done in "Design a relay of our own for the groups", "Relay the groups' channels from one Durable Object" and "Check the relay against the app's own bridge and library", on the branch `relay`, not merged.
+  The relay is a Cloudflare Worker with one SQLite Durable Object (`relay/src/index.js`):
+  the key (`RELAY_KEY`) gates every request with the recording's 401 bodies before any
+  socket opens; one object for every group, hibernating when nobody speaks (the
+  library's heartbeat answered by `setWebSocketAutoResponse`, no wake, no billing);
+  join/track/untrack/leave answered as in the recording (`phx_reply`, `presence_state`,
+  `presence_diff`, `broadcast` with `self`/`ack`, `phx_close`), presence kept in the
+  sockets' attachments so it survives hibernation, the wake counter in SQLite, and
+  whatever comes bounded (message size, messages per second per socket, topics per
+  socket, presence size — each number and its reason in the design). The checks
+  (`relay/tests/check_relay.py`) start the local wrangler server themselves and drive
+  the app's own bridge and library unchanged: two pilots seeing each other, a chat
+  line back, a leaver and a comer, the same name from two PCs, ten pilots at once
+  with nothing lost, 15 s of silence then all again (the wake counter rising proves
+  it slept), and the bad clients. The lead ran the checks: `FAILURES: none`. The
+  reviewer reviewed it (well thought out) and the findings that stand between it and
+  being used are item 324. No account, no deploy, nothing left this PC but npm's
+  downloads, the hosted Supabase and `src/config.json` untouched, no window, the
+  running app untouched.
+
 ## 2026-12-25, night: orders groups, two parts at once (321, 322)
 
 Moved from `review-inbox.md` (gitignored) when taken (320, the chore of removing
