@@ -6,6 +6,12 @@ Run from the project root:  .venv\Scripts\python.exe tests\test_autostart.py
 Design of 2026-12-19 ("Tray, startup and single instance"): the switch writes the
 packaged exe's path under HKCU\...\Run; from source it is off and says why. The
 registry here is a dict: the real one is never opened, not even to read it.
+
+Windows' own Startup page (Settings > Apps, or the Task Manager) does not take the
+value out when somebody switches an app off there: it writes a mark for it in
+HKCU\...\Explorer\StartupApproved\Run, bytes whose first one is odd (3) for off and
+even (2) for on. A switch that only looks at Run would say on for an app that does
+not start, and switching it on again would change nothing.
 """
 
 import copy
@@ -72,53 +78,64 @@ except ImportError as exc:
 from helpers.ui.settings_page import SettingsPage  # noqa: E402
 
 RUN = r"Software\Microsoft\Windows\CurrentVersion\Run"
+APPROVED = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+OFF_THERE, ON_THERE = b"\x03\x00\x00\x00" + b"\x11" * 8, b"\x02" + b"\x00" * 11
 EXE = r"C:\Games\Star Citizen\LIVE\scDashBoard.exe"
 
 
 class FakeRegistry:
-    """The few calls of winreg the module needs, over one dict: the Run key."""
+    """The few calls of winreg the module needs, over a dict for each of the two keys.
+    `values` is the Run key, `marks` what the Startup page keeps (None: no such key)."""
 
-    HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE, REG_SZ = "HKCU", 1, 2, 1
+    HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE, REG_SZ, REG_BINARY = "HKCU", 1, 2, 1, 3
+    KEY_QUERY_VALUE, KEY_WRITE, KEY_ALL_ACCESS = 1, 2, 3
 
-    def __init__(self, values=None, refuses=False, missing=False):
-        self.values, self.refuses, self.missing, self.open = dict(values or {}), refuses, missing, 0
+    def __init__(self, values=None, refuses=False, missing=False, marks=None):
+        self.values, self.marks = dict(values or {}), None if marks is None else dict(marks)
+        self.refuses, self.missing, self.open = refuses, missing, 0
+        self.refuses_marks = False
 
     def OpenKey(self, root, path, reserved=0, access=1):
-        assert (root, path) == ("HKCU", RUN), (root, path)
-        if self.missing:
+        assert root == "HKCU" and path in (RUN, APPROVED), (root, path)
+        if self.missing if path == RUN else self.marks is None:
             raise FileNotFoundError(2, "no such key")
-        if self.refuses and access != self.KEY_READ:
+        if (self.refuses if path == RUN else self.refuses_marks) and access != self.KEY_READ:
             raise PermissionError(5, "access denied")
         registry = self
 
         class Key:
             def __enter__(self):
                 registry.open += 1
-                return "the Run key"
+                return path
 
             def __exit__(self, *_exc):
                 registry.open -= 1
         return Key()
 
     def CreateKeyEx(self, root, path, reserved=0, access=2):
+        assert path == RUN, "the Startup page's key is Windows' own: never made here"
         self.missing = False
         return self.OpenKey(root, path, reserved, access)
 
+    def _held(self, key):
+        assert self.open >= 1, "a key used after it was closed"
+        return self.values if key == RUN else self.marks
+
     def QueryValueEx(self, key, name):
-        assert key == "the Run key" and self.open == 1
-        if name not in self.values:
+        held = self._held(key)
+        if name not in held:
             raise FileNotFoundError(2, "no such value")
-        return self.values[name], self.REG_SZ
+        return held[name], self.REG_SZ if key == RUN else self.REG_BINARY
 
     def SetValueEx(self, key, name, reserved, kind, value):
-        assert key == "the Run key" and self.open == 1 and kind == self.REG_SZ
-        self.values[name] = value
+        assert key == RUN and kind == self.REG_SZ, "only the Run key gets a value"
+        self._held(key)[name] = value
 
     def DeleteValue(self, key, name):
-        assert key == "the Run key" and self.open == 1
-        if name not in self.values:
+        held = self._held(key)
+        if name not in held:
             raise FileNotFoundError(2, "no such value")
-        del self.values[name]
+        del held[name]
 
 
 # 1. The registry --------------------------------------------------------------------------------
@@ -170,6 +187,43 @@ def registry_checks():
 
 
 section("the registry", registry_checks)
+
+
+def startup_page_checks():
+    """What Windows' own Startup page says about us counts, and never about the others."""
+    mine = f'"{EXE}"'
+    registry = FakeRegistry({"scDashBoard": mine, "Discord": "x"}, marks={"scDashBoard": OFF_THERE, "Discord": OFF_THERE})
+    start = Autostart(EXE, registry=registry)
+    check("switched off in Windows' own Startup page it is off here: Windows will not start it", not start.on())
+    start.set(True)
+    check("switched on here, Windows starts it again", start.on() and registry.values["scDashBoard"] == mine
+          and "scDashBoard" not in registry.marks, registry.marks)
+    check("... and what the page says of the others stays", registry.marks.get("Discord") == OFF_THERE and registry.open == 0)
+    registry.marks["scDashBoard"] = OFF_THERE
+    start.set(False)
+    check("switched off here while it is off there: our value goes", "scDashBoard" not in registry.values, registry.values)
+    for mark in (ON_THERE, b"\x06" + b"\x00" * 11, b"", "text", 3, None):
+        registry = FakeRegistry({"scDashBoard": mine}, marks={"scDashBoard": mark})
+        check(f"a mark that does not say off ({str(mark)[:14]!r}) leaves it on", Autostart(EXE, registry=registry).on())
+    registry = FakeRegistry({"scDashBoard": mine}, marks={"scDashBoard": ON_THERE})
+    Autostart(EXE, registry=registry).set(True)
+    check("switching on what is on touches no mark", registry.marks == {"scDashBoard": ON_THERE}, registry.marks)
+    registry = FakeRegistry(marks=None)
+    start = Autostart(EXE, registry=registry)
+    start.set(True)
+    check("a Windows whose page never marked anything", start.on() and registry.marks is None)
+    registry = FakeRegistry({"scDashBoard": mine}, marks={"scDashBoard": OFF_THERE})
+    registry.refuses_marks = True
+    start = Autostart(EXE, registry=registry)
+    try:
+        start.set(True)
+        raised = None
+    except OSError as exc:
+        raised = exc
+    check("a Windows that keeps its mark is an OSError for the page to tell", raised is not None and not start.on(), raised)
+
+
+section("Windows' own Startup page", startup_page_checks)
 
 
 # 2. The switch ------------------------------------------------------------------------------------
@@ -239,7 +293,13 @@ def switch_checks():
     check("another click switches it off", registry.values == {} and row.control.value is False)
     registry.values["scDashBoard"] = f'"{EXE}"'
     page.refresh()
-    check("changed outside (Windows' own Startup page), it shows when SETTINGS is shown", row.control.value is True)
+    check("changed outside, it shows when SETTINGS is shown", row.control.value is True)
+    registry.marks = {"scDashBoard": OFF_THERE}
+    page.refresh()
+    check("... also when it was switched off in Windows' own Startup page", row.control.value is False)
+    flip(page, surface)
+    check("... and one click here brings it back", row.control.value is True and registry.marks == {} and not row.error.visible,
+          (row.control.value, registry.marks))
     check("it is no row of the config", "autostart" not in page.rows and set(page.rows) == {
         key for key in page.rows if "." in key})
 
