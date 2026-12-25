@@ -212,14 +212,18 @@ def api_from_config(config, opener=urllib.request.urlopen):
     return GroupsApi(url, key, opener=opener)
 
 
+_MEMBER_LOCK = threading.Lock()  # the tab and the heartbeat may both ask for the first one
+
+
 def member_id(config) -> str:
     """This install's member id: the stored one, or a new one stored first."""
-    stored = config.get(MEMBER_KEY, "") or ""
-    if isinstance(stored, str) and MEMBER_ID.fullmatch(stored):
-        return stored
-    made = uuid.uuid4().hex
-    config.set(MEMBER_KEY, made)
-    return made
+    with _MEMBER_LOCK:
+        stored = config.get(MEMBER_KEY, "") or ""
+        if isinstance(stored, str) and MEMBER_ID.fullmatch(stored):
+            return stored
+        made = uuid.uuid4().hex
+        config.set(MEMBER_KEY, made)
+        return made
 
 
 def current_group(config):

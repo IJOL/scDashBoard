@@ -32,9 +32,12 @@ class GameEnvironment:
         self._warned_choice = None
 
     def installs(self) -> dict:
-        """Configured installs in configuration order, skipping empty paths."""
-        raw = self._config.get("game.installs", {}) or {}
-        return {name: Path(path) for name, path in raw.items() if path}
+        """Configured installs in configuration order, skipping empty paths and
+        anything that is not one: this is read on the overlay's own tick."""
+        raw = self._config.get("game.installs", {})
+        if not isinstance(raw, dict):
+            return {}
+        return {name: Path(path) for name, path in raw.items() if path and isinstance(path, str)}
 
     def active(self):
         """``(name, install dir)`` in use, or None when no install is configured."""

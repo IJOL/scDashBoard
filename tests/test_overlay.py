@@ -844,7 +844,7 @@ check("after a replay the live mission comes back, not the replayed one",
 # Game mode (2026-12-21, user): game.game_mode from the API, kept like the shard.
 try:
     from helpers.overlay.panel import participant_tags  # noqa: E402
-    from helpers.overlay.state import mode_name, mode_short, mode_tag  # noqa: E402
+    from helpers.overlay.state import mode_short, mode_tag  # noqa: E402
 except ImportError as exc:
     check("the game mode helpers import", False, f"{type(exc).__name__}: {exc}")
 else:
@@ -857,10 +857,6 @@ else:
     menu = frame(game={"state": "GAME_STATE_FRONT_END", "game_mode": "SC_Frontend"})
     check("the main menu's mode replaces it", gm.update(menu, 1.2).game_mode == "SC_Frontend")
     check("no game mode heard yet: empty", Tracker().update(loading, 1.0).game_mode == "")
-    names = (mode_name("SC_Default"), mode_name("SC_Frontend"), mode_name("EA_SquadronBattle"),
-             mode_name("EA_Duel"), mode_name(""), mode_name("SC_Other"))
-    check("mode names", names == ("Persistent Universe", "Main menu", "Arena Commander \u00b7 Squadron Battle",
-                                  "Arena Commander \u00b7 Duel", "", "SC_Other"), names)
     tags_of = (mode_tag("EA_Duel"), mode_tag("SC_Frontend"), mode_tag("SC_Default"), mode_tag(""), mode_tag("SC_Other"))
     check("mode tags: AC for Electronic Access, MENU for the main menu, none in the PU or unknown",
           tags_of == ("AC", "MENU", "", "", ""), tags_of)

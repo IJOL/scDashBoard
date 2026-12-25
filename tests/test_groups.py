@@ -244,6 +244,21 @@ def local_checks():
     config = FakeConfig()
     first = member_id(config)
     second = member_id(config)
+    slow, made = FakeConfig(), []
+    real_get = slow.get
+
+    def slow_get(key, default=None):
+        value = real_get(key, default)
+        time.sleep(0.05)  # both threads read it empty, unless one waits for the other
+        return value
+
+    slow.get = slow_get
+    threads = [threading.Thread(target=lambda: made.append(member_id(slow))) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    check("asked for by the GROUPS tab and the heartbeat at once, it is still one id", len(set(made)) == 1 and len(made) == 2, made)
     check("member_id is made once and kept",
           re.fullmatch(r"[0-9a-f]{32}", first or "") is not None and first == second
           and config.sets == [("realtime.member_id", first)], (first, config.sets))

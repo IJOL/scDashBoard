@@ -116,28 +116,12 @@ _SHARD_ID = re.compile(r"^[a-z]+_([a-z0-9]+)_\d+_(\d+)$")
 # The game mode (GameFrame.game_mode, e.g. "SC_Default"), as the app names it.
 # Seen live: SC_Default in game and SC_Frontend at the main menu; Electronic
 # Access (Arena Commander, Star Marine) ids start with "EA_", e.g.
-# EA_SquadronBattle. (name, short name for the window, tag for a participant)
+# EA_SquadronBattle. (short name for the window, tag for a participant)
 GAME_MODES = {
-    "SC_Default": ("Persistent Universe", "PU", ""),
-    "SC_Frontend": ("Main menu", "MENU", "MENU"),
+    "SC_Default": ("PU", ""),
+    "SC_Frontend": ("MENU", "MENU"),
 }
 ELECTRONIC_ACCESS = "EA_"
-
-
-def _spaced(name):
-    """SquadronBattle -> Squadron Battle."""
-    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", name.replace("_", " ")).strip()
-
-
-def mode_name(game_mode: str) -> str:
-    """Where the player is: Persistent Universe, Main menu, Arena Commander ·
-    Squadron Battle; an unknown id as it comes; "" when unknown."""
-    game_mode = (game_mode or "").strip()
-    if game_mode in GAME_MODES:
-        return GAME_MODES[game_mode][0]
-    if game_mode.startswith(ELECTRONIC_ACCESS):
-        return f"Arena Commander \u00b7 {_spaced(game_mode[len(ELECTRONIC_ACCESS):])}"
-    return game_mode
 
 
 def mode_tag(game_mode: str) -> str:
@@ -146,14 +130,14 @@ def mode_tag(game_mode: str) -> str:
     game_mode = (game_mode or "").strip()
     if game_mode.startswith(ELECTRONIC_ACCESS):
         return "AC"
-    return GAME_MODES.get(game_mode, ("", "", ""))[2]
+    return GAME_MODES.get(game_mode, ("", ""))[1]
 
 
 def mode_short(game_mode: str) -> str:
     """The window subtitle's short form: PU, AC, MENU, or ""."""
     game_mode = (game_mode or "").strip()
     if game_mode in GAME_MODES:
-        return GAME_MODES[game_mode][1]
+        return GAME_MODES[game_mode][0]
     return mode_tag(game_mode)
 
 

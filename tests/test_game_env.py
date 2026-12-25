@@ -71,6 +71,12 @@ with tempfile.TemporaryDirectory() as tmp:
 
     blank = GameEnvironment(FakeConfig({"game.installs": {"LIVE": str(live), "PTU": ""}}))
     check("an empty install path is ignored", list(blank.installs()) == ["LIVE"])
+    odd = GameEnvironment(FakeConfig({"game.installs": {"LIVE": 5, "PTU": str(ptu), "EPTU": ["x"], "HOTFIX": None}}))
+    check("... and so is a folder that is not a text: it would stop the overlay on every tick",
+          list(odd.installs()) == ["PTU"] and odd.active() == ("PTU", ptu), odd.installs())
+    for value in ([str(live)], str(live), 5):
+        broken = GameEnvironment(FakeConfig({"game.installs": value}))
+        check(f"installs saved as a {type(value).__name__} are no installs", broken.installs() == {} and broken.active() is None)
 
     nothing = GameEnvironment(FakeConfig({}))
     check("no installs: nothing resolved",
