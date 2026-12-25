@@ -59,14 +59,15 @@ FIGHTER_STATUSES = ("FLYING", "QUANTUM", "FLYING", "UNDER FIRE", "MISSILE", "FLY
 def _fighter(u: float) -> dict:
     """A fighter in a fight: it moves, jumps to quantum and lands, and while it
     is under fire or a missile is coming one side is hit — a different one in
-    each fight — with a major and a minor alarm; its boost and its countermeasures
-    run low as it flies and come back full."""
+    each fight — with a major and a minor alarm. Its boost comes and goes; its
+    countermeasures are spent for a minute and come back all at once, restocked."""
     step = int(u // STEP_S)
     wave = 0.5 + 0.5 * math.sin(u / 3.0)
     status = FIGHTER_STATUSES[step % len(FIGHTER_STATUSES)]
     hit = status in ("UNDER FIRE", "MISSILE")
     quantum = status == "QUANTUM"
     speed = 0 if (quantum or status == "LANDED") else int(150 + 100 * wave)
+    spent = int(u % 60) // 4
     if hit:
         alarms = [["shld", "major"], ["thr", "minor"]]
         side = (step // len(FIGHTER_STATUSES)) % 4  # another side in each fight
@@ -85,9 +86,7 @@ def _fighter(u: float) -> dict:
         "armistice": False,
         "combat": {"mode": "QT" if quantum else "SCM", "speed": speed,
                    "boost": round(0.5 + 0.5 * math.sin(u / 5.0), 2),
-                   "cm": [int(20 * (0.5 + 0.5 * math.sin(u / 8.0))),
-                          int(12 * (0.5 + 0.5 * math.sin(u / 6.0)))],
-                   "alarms": alarms, "hit": side},
+                   "cm": [18 - spent, 10 - spent // 2], "alarms": alarms, "hit": side},
     }
 
 
@@ -129,7 +128,7 @@ def _hauler(u: float) -> dict:
         "crime_stat": 0,
         "armistice": step % 3 == 0,
         "combat": {"mode": "QT" if quantum else "NAV", "speed": speed,
-                   "boost": round(0.5 + 0.5 * math.sin(u / 9.0), 2), "cm": [0, 0],
+                   "boost": round(0.5 + 0.5 * math.sin(u / 9.0), 2), "cm": [24, 8],
                    "alarms": [["qdrv", "minor"]] if step % 4 == 0 else [], "hit": None},
     }
 

@@ -180,6 +180,13 @@ boosts = [combat["boost"] for _, combat in ships if "boost" in combat]
 check("countermeasures and boost run low, and there are ships with plenty",
       bool(decoys) and min(decoys) <= 8 < max(decoys) and bool(boosts) and min(boosts) < 0.35 < max(boosts),
       (decoys and (min(decoys), max(decoys)), boosts and (min(boosts), max(boosts))))
+stocks = {handle: [state["combat"]["cm"] for state in states if state.get("combat") and state["cls"]]
+          for handle, states in sent.items()}
+stocks = {handle: cms for handle, cms in stocks.items() if cms}
+check("countermeasures are spent, never found one by one: they only come back all at once",
+      len(stocks) == 2 and all(now[kind] <= before[kind] or now == cms[0] for cms in stocks.values()
+                               for before, now in zip(cms, cms[1:]) for kind in (0, 1)))
+check("a ship that nobody shoots at keeps some", all(min(cms)[0] > 0 for cms in stocks.values()), {h: min(c) for h, c in stocks.items()})
 check("people breathe or not, and float in space at times",
       {combat.get("air") for combat in people} == {True, False} and {combat.get("eva") for combat in people} == {True, False})
 
