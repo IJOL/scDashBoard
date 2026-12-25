@@ -79,7 +79,7 @@ SCHEMA = {
         "Compact layout", "The half-width panel; holding Ctrl+Alt over the overlay shows a button for it.",
         kind="bool"),
     "overlay.position": Field(
-        "Position", "auto (bottom right), or x,y in screen pixels; hold Ctrl+Alt and drag the overlay to move it.",
+        "Position", "auto (bottom right), or the place of the corner that holds it; hold Ctrl+Alt and drag the overlay to move it.",
         kind="text"),
     "overlay.mode": Field(
         "Mode", "PVE shows everybody's missions; PVP how their ships and people are holding up. "

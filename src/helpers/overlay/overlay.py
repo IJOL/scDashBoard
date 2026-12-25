@@ -35,7 +35,8 @@ Threading and rates, after review items 10-12:
   window's message sees it first.
 - 2026-12-25 (user): a zoom for the whole overlay, by steps (helpers.overlay.place).
   Each tick reads it too: it multiplies Windows' own scale as far as it fits the
-  monitor, and the window changes its bitmap and nothing else.
+  monitor, and the window changes its bitmap and nothing else. The overlay is held
+  by its corner nearest to one of the screen, and grows away from it.
 - 2026-12-21 (user): the move arrows showed but the overlay did not move.
   While grabbed the poll runs every 15 ms and drives the drag itself (press,
   follow the cursor, release), so it no longer needs the window's mouse
@@ -51,8 +52,10 @@ Threading and rates, after review items 10-12:
 Configuration (src/config.json.template):
 
     overlay.enabled     create the overlay at startup (default true)
-    overlay.position    "auto" (bottom-right of the primary display) or
-                        "x,y" in physical pixels; a drag writes it
+    overlay.position    "auto" (bottom right of the primary display), or where one
+                        of its corners is, in physical pixels: "x,y,br" (tl, tr,
+                        bl); a drag writes it. "x,y" is the top left one, as saved
+                        before the zoom
     overlay.compact     the compact layout (default false); the button writes it
     overlay.mode        "pve" (default) or "pvp"; the button writes it
     overlay.zoom        1 (default) to 4, by the steps of helpers.overlay.place
@@ -69,7 +72,7 @@ from ..core.config_utils import ConfigManager
 from ..core.game_env import GameEnvironment
 from ..services.capture import REPLAY_KEY
 from .canvas import GdipCanvas
-from .grab import Win32Input, clamp_position, drag_position, hit, wants_grab
+from .grab import Win32Input, drag_position, hit, wants_grab
 from .layered_window import LayeredWindow
 from .panel import (
     CHMAX,
@@ -84,12 +87,13 @@ from .panel import (
     height,
     mode_button_rect,
     panel,
+    settled_height,
     status_height,
     status_panel,
     telemetry_status_lines,
     view_button_rect,
 )
-from .place import fitting, zoom_of
+from .place import Hold, fitting, nearest, parse, top_left, zoom_of
 from .state import Tracker
 
 log = logging.getLogger(__name__)
@@ -138,6 +142,8 @@ class Overlay:
         self._dragging = False
         self._drag_offset = (0, 0)    # cursor offset from the window's top-left at the click
         self._drag_origin = None      # top-left at "down"; saved only if it changed
+        self._hold = None             # the corner that stays, and where it is (helpers.overlay.place)
+        self._size = (W, HMAX)        # what the corner holds, in real pixels
         self._pressed = False         # the primary mouse button at the last poll
         self._used = False            # the press under way has clicked a button already
         self._drawn = None            # what the bitmap holds: ("live"|"status", ...), None = redraw
@@ -176,8 +182,9 @@ class Overlay:
         """Create and show the window. Safe to call once per instance."""
         if self._window is not None:
             return
-        x, y, self._dpi = self._placement()
-        self._scale = scale = self._dpi * self._zoom_at((x, y))
+        self._hold, self._dpi = self._placement()
+        self._scale = scale = self._dpi * self._zoom()
+        x, y = self._hold.x, self._hold.y  # until the first tick, which knows its size
         self._window = LayeredWindow(
             x, y, int(round(W * scale)), int(round(HMAX * scale))
         )
@@ -224,8 +231,8 @@ class Overlay:
     # -- placement -----------------------------------------------------------
 
     def _placement(self):
-        """Return (x, y, scale) in physical pixels for the configured position."""
-        position = str(self._config.get("overlay.position", "auto")).strip()
+        """(hold, Windows' own scale): the corner of `overlay.position`, or the
+        bottom right of the primary display's work area."""
         display = None
         for index in range(wx.Display.GetCount()):
             candidate = wx.Display(index)
@@ -242,40 +249,52 @@ class Overlay:
                 scale = float(factor)
         except Exception:
             pass
-        # The auto corner hugs the work area with the layout's own size: the
-        # compact panel sits at the right edge with the compact width, not
-        # the full one (review item 43).
-        largest = scale * self._zoom_at((client.GetLeft(), client.GetTop()), scale)
-        width, window_height = self._max_size(largest)
-        auto_x = client.GetRight() - width - DEFAULT_MARGIN_PX
-        auto_y = client.GetBottom() - window_height - DEFAULT_MARGIN_PX
-        if position == "auto" or not position:
-            return max(0, auto_x), max(0, auto_y), scale
-        try:
-            x_text, y_text = position.split(",")
-            x, y = int(x_text), int(y_text)
-        except ValueError:
-            log.warning("invalid overlay.position %r, using auto", position)
-            return max(0, auto_x), max(0, auto_y), scale
-        # A saved top-left (a drag wrote it) may come from another monitor
-        # layout: keep the layout's tallest panel on the virtual screen.
-        # Monitors left of or above the primary one have negative coordinates.
-        largest = scale * self._zoom_at((x, y), scale)
-        x, y = clamp_position(x, y, self._max_size(largest), self._input.bounds())
-        return x, y, scale
+        position = str(self._config.get("overlay.position", "auto")).strip()
+        hold = parse(position)
+        if hold is None:
+            if position not in ("auto", ""):
+                log.warning("invalid overlay.position %r, using auto", position)
+            hold = Hold(client.GetRight() - DEFAULT_MARGIN_PX, client.GetBottom() - DEFAULT_MARGIN_PX, "br")
+        return hold, scale
 
-    def _zoom_at(self, point, dpi=None) -> float:
+    def _monitor(self):
+        """The monitor where the overlay is held; the nearest one when that is gone."""
+        if self._hold is None:  # placed by nobody: where its window is
+            self._hold = Hold(*self._window.rect()[:2])
+        return self._input.monitor(self._hold.inside())
+
+    def _zoom(self) -> float:
         """The zoom that the config says, as far as the layout's tallest panel fits
-        the monitor of `point`."""
+        the monitor."""
         width, rows = (CW, CHMAX) if self._compact else (W, HMAX)
-        dpi = dpi or self._dpi
-        return fitting(zoom_of(self._config.get("overlay.zoom", 1)), (width * dpi, rows * dpi), self._input.monitor(point))
+        return fitting(zoom_of(self._config.get("overlay.zoom", 1)), (width * self._dpi, rows * self._dpi), self._monitor())
+
+    def _held_rect(self):
+        """What the corner holds, where it is on the screen now."""
+        return (*self._window.rect()[:2], *self._size)
+
+    def _hold_corner(self):
+        """A place saved as `x,y` is held by its nearest corner from the first zoom or
+        change of layout, and saved so: it does not move now, and grows from there."""
+        if self._hold is not None and not self._hold.corner:
+            self._hold = nearest(self._held_rect(), self._monitor())
+            self._config.set("overlay.position", self._hold.text())
+
+    def _present(self, rows, settled, width):
+        """Show `rows` of the bitmap where the corner says. During a drag the cursor
+        does."""
+        scale = self._scale
+        self._rows = rows
+        self._size = int(round(width * scale)), int(round(settled * scale))
+        monitor = self._monitor()
+        at = None if self._dragging else top_left(self._hold, self._size, int(round(rows * scale)), monitor)
+        self._window.present(int(rows * scale) + 1, self._size[0], at=at)
 
     def _refit(self):
         """Take the zoom of the config, which SETTINGS and the overlay's buttons only
         save. The window stays, with all that the overlay knows: only its bitmap
         is another one. If Windows does not give it, the size does not change."""
-        scale = self._dpi * self._zoom_at(self._window.rect()[:2])
+        scale = self._dpi * self._zoom()
         if scale == self._scale:
             self._refused = None
             return
@@ -287,17 +306,10 @@ class Overlay:
             self._refused = scale
             log.warning("overlay: no zoom of %g: %s", scale / self._dpi, exc)
             return
+        self._hold_corner()
         self._canvas.resize(scale, self._window.bits, self._window.stride)
         self._scale, self._refused = scale, None
         self._drawn = None  # the new bitmap is empty
-
-    def _max_size(self, scale: float):
-        """The largest window the current layout presents, in physical pixels.
-        Positions are clamped with it, not with the size shown right now, so a
-        panel placed while small (the status panel, no participants) stays
-        whole on screen as it grows."""
-        width, rows = (CW, CHMAX) if self._compact else (W, HMAX)
-        return int(round(width * scale)), int(rows * scale) + 1
 
     # -- bus callback (worker thread -> wx main thread) ------------------------
 
@@ -398,10 +410,9 @@ class Overlay:
             panel(self._canvas, state, grab=self._grabbing)
             rows, width = height(state), W
         self._canvas.end()
-        self._rows = rows
         # Present only the part of the bitmap in use (the panel grows with
         # participants and event lines; the compact layout is narrower).
-        self._window.present(int(rows * self._scale) + 1, int(round(width * self._scale)))
+        self._present(rows, settled_height(state, self._compact), width)
 
     def _install_name(self, now: float) -> str:
         """The install in use, looked up at the first call and then at most
@@ -431,8 +442,8 @@ class Overlay:
         if not self._window_shown:
             self._window.show()
             self._window_shown = True
-        self._rows = status_height(self._status, width)
-        self._window.present(int(self._rows * self._scale) + 1, int(round(width * self._scale)))
+        rows = status_height(self._status, width)
+        self._present(rows, rows, width)
 
     # -- grab, drag and the layout switch (wx main thread) ----------------------
 
@@ -497,8 +508,7 @@ class Overlay:
 
     def _follow_cursor(self):
         """Move the window under the cursor, keeping the grab offset, on screen."""
-        self._window.move(*drag_position(self._input.cursor(), self._drag_offset,
-                                         self._max_size(self._scale), self._input.bounds()))
+        self._window.move(*drag_position(self._input.cursor(), self._drag_offset, self._size, self._input.bounds()))
 
     def _on_mouse(self, kind: str, x: int, y: int):
         """Mouse on the grabbed window, in client pixels: a click on a button
@@ -529,8 +539,9 @@ class Overlay:
             self._end_drag(release=kind == "up")
 
     def _end_drag(self, release: bool):
-        """Drop: stop dragging, free the mouse when asked, save the top-left.
-        Not dragging before releasing: ReleaseCapture sends "lost" at once."""
+        """Drop: stop dragging, free the mouse when asked, and hold the overlay by its
+        nearest corner from there. Not dragging before releasing: ReleaseCapture
+        sends "lost" at once."""
         self._dragging = False
         if release:
             self._window.capture(False)
@@ -538,17 +549,15 @@ class Overlay:
         # A click without moving rewrites config.json for nothing (review
         # item 45): save only when the drop actually moved the window.
         if self._drag_origin is not None and (left, top) != self._drag_origin:
-            self._config.set("overlay.position", f"{left},{top}")
+            width, tall = self._size
+            self._hold = nearest(self._held_rect(), self._input.monitor((left + width // 2, top + tall // 2)))
+            self._config.set("overlay.position", self._hold.text())
+            self._drawn = None  # the next tick puts it on that monitor, whole
         self._drag_origin = None
 
     def _toggle_compact(self):
-        """Switch the layout. The other layout may be wider or taller: move the
-        window back on screen when it no longer fits, and save where it went."""
+        """Switch the layout: another size, held by the same corner."""
+        self._hold_corner()
         self._compact = not self._compact
         self._config.set("overlay.compact", self._compact)
         self._drawn = None  # redraw now, in the other layout
-        left, top, _w, _h = self._window.rect()
-        x, y = clamp_position(left, top, self._max_size(self._scale), self._input.bounds())
-        if (x, y) != (left, top):
-            self._window.move(x, y)
-            self._config.set("overlay.position", f"{x},{y}")

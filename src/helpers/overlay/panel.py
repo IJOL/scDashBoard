@@ -31,6 +31,7 @@ LOCATION_H = 18  # own location, combat tags and shard
 MISSION_H = 19   # own mission line
 ROW_H = 21       # one participant row, a single line
 EVENT_H = 18     # event line
+NO_EVENT_H = 3   # the panel's end without one
 MAX_PARTICIPANTS = 8
 HMAX = OWN_H + LOCATION_H + MISSION_H + ROW_H * MAX_PARTICIPANTS + EVENT_H
 
@@ -214,8 +215,14 @@ def height(S, compact: bool = False):
     """Panel height in logical pixels for the current state."""
     return (
         own_block_height(S, compact) + LOCATION_H + _above_rows(S) + ROW_H * len(S.participants)
-        + (EVENT_H if event_line(S) else 3)
+        + (EVENT_H if event_line(S) else NO_EVENT_H)
     )
+
+
+def settled_height(S, compact: bool = False) -> int:
+    """The height that the overlay's corner holds: with the event's line, there or
+    not, so that an event moves nothing."""
+    return height(S, compact) + (0 if event_line(S) else EVENT_H - NO_EVENT_H)
 
 
 ALERT_STATUSES = ("UNDER FIRE", "MISSILE")

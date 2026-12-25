@@ -105,6 +105,7 @@ from helpers.core.message_bus import MessageBus  # noqa: E402
 from helpers.overlay.canvas import GdipCanvas  # noqa: E402
 from helpers.overlay.overlay import Overlay  # noqa: E402
 from helpers.overlay.panel import CW, HMAX, W, mode_button_rect  # noqa: E402
+from helpers.overlay.place import Hold  # noqa: E402
 
 
 class FakeConfig:
@@ -162,8 +163,10 @@ class FakeWindow:
     def hide(self):
         self.shown = False
 
-    def present(self, height=None, width=None):
+    def present(self, height=None, width=None, at=None):
         self.size = (width or W, height or HMAX)
+        if at is not None:
+            self.x, self.y = at
         self.presented.append(self.size)
 
     def move(self, x, y):
@@ -188,6 +191,7 @@ def windowed(values=None, screen=(0, 0, 2560, 1440)):
     config, keys = FakeConfig(values), FakeInput(screen)
     overlay = Overlay(MessageBus(), config, inputs=keys)
     overlay._window = FakeWindow()
+    overlay._hold = Hold(overlay._window.x, overlay._window.y, "tl")
     overlay._canvas = GdipCanvas(W, HMAX)
     overlay._window.on_mouse = overlay._on_mouse
     return overlay, config, keys
@@ -213,8 +217,8 @@ ov._on_tick()
 check("a drag keeps the grab when the keys are let go", ov._grabbing is True)
 keys.pressed = False
 ov._on_mouse("up", 0, 0)
-check("dropping saves the position and frees the mouse",
-      ("overlay.position", "1450,870") in cfg.saved and not ov._window.captured, cfg.saved)
+check("dropping saves the place of its nearest corner and frees the mouse",
+      ("overlay.position", "2290,914,br") in cfg.saved and not ov._window.captured, cfg.saved)
 ov._on_tick()
 check("dropped and let go, the mouse passes through again", ov._window.click_through is True and not ov._grabbing)
 
@@ -226,11 +230,11 @@ ov._on_mouse("down", 10, 10)
 keys.at = (9000, 9000)
 ov._on_mouse("move", 0, 0)
 x, y, w, h = ov._window.rect()
-check("a drag past the screen's edge keeps the overlay on screen", x + w <= 2560 and y + h <= 1440, (x, y, w, h))
+check("a drag past the screen's edge keeps the overlay on screen", x + w <= 2560 and y + h - 1 <= 1440, (x, y, w, h))  # its last pixel is blank
 ov._on_mouse("lost", 0, 0)  # e.g. Alt-Tab took the mouse
 keys.pressed = False
 check("losing the mouse mid-drag ends the drag and saves the position",
-      not ov._dragging and cfg.saved[-1] == ("overlay.position", f"{x},{y}"), cfg.saved[-1:])
+      not ov._dragging and cfg.saved[-1] == ("overlay.position", "2560,1440,br"), cfg.saved[-1:])
 
 bx, by, bw, bh = mode_button_rect(W)
 ov._on_mouse("down", bx + 5, by + 5)
@@ -250,28 +254,13 @@ live._on_tick()
 check("live data in the compact layout presents 420 px wide", live._window.presented[-1][0] == CW,
       live._window.presented[-1:])
 
-wx_app = wx.App(False)  # _placement asks wx for the primary display
-far = Overlay(MessageBus(), FakeConfig({"overlay.position": "9000,-500", "overlay.compact": True}), inputs=FakeInput())
-fx, fy, _scale = far._placement()
-check("a saved position off the screen comes back on it", 0 <= fx <= 2560 - CW and fy == 0, (fx, fy))
-left = Overlay(MessageBus(), FakeConfig({"overlay.position": "-1500,200"}), inputs=FakeInput((-1920, 0, 4480, 1440)))
-check("a saved position on a monitor at negative coordinates stays", left._placement()[:2] == (-1500, 200),
-      left._placement()[:2])
+# Where it goes, held by a corner of the screen, is in tests/test_overlay_place.py.
 
 # 5. final review: the panel stays whole on screen as it grows or switches layout,
 #    and a drag always ends ----------------------------------------------------------
 from helpers.overlay.grab import Win32Input  # noqa: E402
-from helpers.overlay.panel import (  # noqa: E402
-    COMPACT_OWN_H,
-    EVENT_H,
-    LOCATION_H,
-    MAX_PARTICIPANTS,
-    MISSION_H,
-    ROW_H,
-)
+from helpers.overlay.panel import MISSION_H  # noqa: E402
 
-FULL_MAX_H = HMAX + 1  # the tallest presented window (rows + 1 px)
-COMPACT_MAX_H = COMPACT_OWN_H + LOCATION_H + MISSION_H + ROW_H * MAX_PARTICIPANTS + EVENT_H + 1
 UNREACHABLE = {"state": "error", "code": "UNAVAILABLE", "hint": "The game is not reachable."}
 
 
@@ -289,56 +278,36 @@ def grabbed(values=None):
 # Important 1: compact at the right edge, switched to full.
 edge, edge_cfg, edge_keys = grabbed({"overlay.compact": True})
 edge._window.move(2560 - CW, 600)
+edge._hold = Hold(2560 - CW, 600)  # as a version before the zoom saved it
 bx, by, bw, bh = mode_button_rect(CW)
 edge._on_mouse("down", bx + 5, by + 5)
-check("switching to the full layout at the right edge keeps the whole panel on screen",
-      edge._compact is False and edge._window.x + W <= 2560, (edge._window.x, edge._window.y))
-check("the position the switch moved it to is saved",
-      ("overlay.position", f"{2560 - W},600") in edge_cfg.saved, edge_cfg.saved)
+edge._on_tick()
+check("switching to the full layout at the right edge keeps the whole panel on screen, against the same edge",
+      edge._compact is False and (edge._window.x, edge._window.y) == (2560 - W, 600), (edge._window.x, edge._window.y))
+check("... and saves the corner that holds it from now on", ("overlay.position", "2560,600,tr") in edge_cfg.saved, edge_cfg.saved)
 still, still_cfg, _still_keys = grabbed()
 still._on_mouse("down", mode_button_rect(W)[0] + 5, mode_button_rect(W)[1] + 5)
-check("a switch that needs no move saves no position",
+check("a switch of an overlay that has its corner saves no position",
       not any(path == "overlay.position" for path, _value in still_cfg.saved), still_cfg.saved)
 
 # Important 2: dropped at the bottom while small (the 45 px status panel), then grown.
-low, low_cfg, low_keys = grabbed()
-low_keys.pressed = True
-low._on_mouse("down", 50, 10)
-low_keys.at = (1100, 1439)
-low._on_mouse("move", 0, 0)
-check("a panel dragged to the bottom while small leaves room for its full height",
-      low._window.y == 1440 - FULL_MAX_H, low._window.y)
-low_compact, _lc_cfg, lc_keys = grabbed({"overlay.compact": True})
-lc_keys.pressed = True
-low_compact._on_mouse("down", 50, 10)
-lc_keys.at = (1100, 1439)
-low_compact._on_mouse("move", 0, 0)
-check("the compact layout leaves room for its own full height",
-      low_compact._window.y == 1440 - COMPACT_MAX_H, low_compact._window.y)
-bottom = Overlay(MessageBus(), FakeConfig({"overlay.position": "100,1400"}), inputs=FakeInput())
-check("a saved position near the bottom leaves room for the full panel at startup",
-      bottom._placement()[:2] == (100, 1440 - FULL_MAX_H), bottom._placement()[:2])
-bottom_compact = Overlay(MessageBus(), FakeConfig({"overlay.position": "100,1400", "overlay.compact": True}),
-                         inputs=FakeInput())
-check("... and for the compact panel's full height",
-      bottom_compact._placement()[:2] == (100, 1440 - COMPACT_MAX_H), bottom_compact._placement()[:2])
-
-# Review item 43: the auto corner hugs the work area with the layout's size.
-from helpers.overlay.overlay import DEFAULT_MARGIN_PX  # noqa: E402
-from helpers.overlay.panel import CHMAX  # noqa: E402
-
-auto_compact = Overlay(MessageBus(), FakeConfig({"overlay.position": "auto", "overlay.compact": True}),
-                       inputs=FakeInput())
-auto_x, auto_y, auto_scale = auto_compact._placement()
-_primary = next((wx.Display(i) for i in range(wx.Display.GetCount()) if wx.Display(i).IsPrimary()),
-                wx.Display(0))
-_client = _primary.GetClientArea()
-check("auto placement in compact mode hugs the work area with the compact width",
-      auto_x == _client.GetRight() - int(round(CW * auto_scale)) - DEFAULT_MARGIN_PX,
-      (auto_x, _client.GetRight()))
-check("... and the bottom with the compact tallest height",
-      auto_y == _client.GetBottom() - (int(round(CHMAX * auto_scale)) + 1) - DEFAULT_MARGIN_PX,
-      (auto_y, _client.GetBottom()))
+for compact in (False, True):
+    low, _low_cfg, low_keys = grabbed({"overlay.compact": compact})
+    low_keys.pressed = True
+    low._on_mouse("down", 50, 10)
+    low_keys.at = (1100, 1439)
+    low._on_mouse("move", 0, 0)
+    layout = "compact" if compact else "full"
+    check(f"a small panel goes down to the edge of the screen ({layout})", low._window.y == 1440 - 44, low._window.y)
+    low_keys.pressed = low_keys.ctrl = low_keys.alt = False
+    low._on_mouse("up", 0, 0)
+    low.set_participants([{"handle": f"P{n}", "ship": "", "status": "FLYING", "faces": [], "hull": 1.0, "health": 100.0, "mission": None,
+                           "location": "", "shard": "", "crime_stat": 0, "armistice": False} for n in range(8)])
+    low._on_frame({"header": {"sequence": "1"}, "game": {"state": "GAME_STATE_IN_GAME"},
+                   "actor": {"vitals": {"health": {"current": 100.0}}, "state": {"player_name": "N"}}})
+    low._on_tick()
+    x, y, w, h = low._window.rect()
+    check(f"... and when it grows it grows upwards, whole on the screen ({layout})", h > 250 and y >= 0 and y + h - 1 <= 1440, (x, y, w, h))
 
 # Important 3: the button release never reaches the window (another process took
 # the mouse, a desktop switch): no "up", no "lost".
@@ -355,7 +324,7 @@ check("a drag whose button release never arrives ends on the next tick",
       not stuck._dragging and not stuck._grabbing and stuck._window.click_through is True,
       (stuck._dragging, stuck._grabbing, stuck._window.click_through))
 check("... saving where it was dropped and freeing the mouse",
-      stuck_cfg.saved[-1:] == [("overlay.position", "1250,690")] and not stuck._window.captured,
+      stuck_cfg.saved[-1:] == [("overlay.position", "2090,690,tr")] and not stuck._window.captured,
       (stuck_cfg.saved[-1:], stuck._window.captured))
 held, _held_cfg, held_keys = grabbed()
 held_keys.pressed = True
@@ -443,7 +412,7 @@ check("... the window follows the cursor on the poll, keeping the grab offset",
 polled_keys.pressed = False
 polled._on_tick()
 check("... until the button goes up: the drop ends the drag and is saved",
-      not polled._dragging and polled_cfg.saved[-1:] == [("overlay.position", f"{x0 + 300},{y0 + 100}")],
+      not polled._dragging and polled_cfg.saved[-1:] == [("overlay.position", f"{x0 + 300 + W},{y0 + 100 + 44},br")],
       (polled._dragging, polled_cfg.saved[-1:]))
 
 followed, _followed_cfg, followed_keys = grabbed()

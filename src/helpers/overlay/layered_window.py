@@ -250,9 +250,13 @@ class LayeredWindow:
     def hide(self):
         user32.ShowWindow(self.hwnd, SW_HIDE)
 
-    def present(self, height: int | None = None, width: int | None = None):
+    def present(self, height: int | None = None, width: int | None = None, at=None):
         """Show the current pixels; `height` and `width` limit the window to the
-        part of the bitmap in use (its top-left corner)."""
+        part of the bitmap in use (its top-left corner). `at` (x, y) moves it in the
+        same step, so a panel held by its bottom never shows where it is not."""
+        if at is not None:
+            self.x, self.y = at
+            self._screen_point.x, self._screen_point.y = at
         self._size.cy = min(self.height, height) if height else self.height
         self._size.cx = min(self.width, width) if width else self.width
         return self._update()

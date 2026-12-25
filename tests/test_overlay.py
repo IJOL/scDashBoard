@@ -536,7 +536,7 @@ class FakeWindow:
     def hide(self):
         self.shown = False
 
-    def present(self, height=None, width=None):
+    def present(self, height=None, width=None, at=None):
         self.presented.append(height)
 
     def rect(self):
