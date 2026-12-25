@@ -162,6 +162,7 @@ class RealtimeBridge:
         # Shared between the bus thread and the worker thread.
         self._frame = None          # latest telemetry frame dict
         self._tracker = Tracker()   # own-state derivation (worker thread only)
+        self._seen = None           # the last frame that the tracker saw
 
         # Worker-thread only.
         self._channel = None
@@ -291,6 +292,15 @@ class RealtimeBridge:
     def _on_frame_message(self, message):
         """Bus thread: store the frame; never touch the network here."""
         self._frame = message.content
+
+    def _look(self, now: float):
+        """The tracker sees each new frame that the loop finds, some ten a second. What
+        takes several of them to know (the tunnel of a gate, the side being hit) it never
+        knew with one a second, which is how often a state goes out."""
+        frame = self._frame
+        if frame is not self._seen and broadcastable(frame):
+            self._seen = frame
+            self._tracker.update(frame, now)
 
     def _own_envelope(self, now: float):
         """The own player_state envelope from the latest frame, or None when
@@ -449,6 +459,7 @@ class RealtimeBridge:
                     log.info("realtime: the game says the player's name; joining again with it")
                     return True, True
 
+                self._look(now)
                 if now - last_broadcast >= self._broadcast_interval:
                     envelope = self._own_envelope(now)
                     if envelope is not None:

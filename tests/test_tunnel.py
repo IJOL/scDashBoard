@@ -9,8 +9,12 @@ drive idle it did nowhere else, neither in that recording nor in the one of 2026
 Run from the project root:  .venv\Scripts\python.exe tests\test_tunnel.py
 """
 
+import asyncio
 import copy
 import sys
+import threading
+import time
+import types
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -181,9 +185,78 @@ def told():
     check("out of it, the usual", participant_status(S) == "FLYING" and combat_payload(S)["mode"] == "NAV", (participant_status(S), combat_payload(S)["mode"]))
 
 
+class Channel:
+    """The group's channel, that writes down each state that goes out."""
+
+    def __init__(self, sent):
+        self.sent, self.presence, self._handle_message = sent, types.SimpleNamespace(state={}), lambda _message: None
+
+    on_presence_sync = on_presence_join = on_presence_leave = lambda self, _callback: None
+
+    def on_broadcast(self, event, callback):
+        pass
+
+    async def subscribe(self, done):
+        done("SUBSCRIBED")
+
+    async def track(self, _payload):
+        pass
+
+    unsubscribe = lambda self: asyncio.sleep(0)  # noqa: E731
+
+    async def send_broadcast(self, _event, data):
+        if data["event_data"].get("type") == "player_state":
+            self.sent.append(data["event_data"])
+
+
+def sent_by_the_bridge():
+    """What takes several frames to know has to reach the group too: the bridge sends a
+    state a second, and until 2026-12-25 it looked at the game only then."""
+    from helpers.realtime import bridge as module
+
+    class Bus:
+        subscribe = lambda self, channel, call: "id"
+        unsubscribe = lambda self, sub: None
+        publish = lambda self, channel, content: None
+
+    class Config(dict):
+        def get(self, key, default=None):
+            return dict.get(self, key, default)
+
+    sent, flight = [], Flight()
+    bridge = module.RealtimeBridge(Bus(), Config({"realtime.supabase_key": "x", "realtime.supabase_url": "https://abc.supabase.co"}), channel_override="a test")
+
+    async def connect(_url, _key):
+        return types.SimpleNamespace(realtime=types.SimpleNamespace(
+            connect=lambda: asyncio.sleep(0), close=lambda: asyncio.sleep(0), _listen_task=asyncio.get_running_loop().create_future(),
+            channel=lambda _name, _config: Channel(sent)))
+
+    def play():
+        """The game: twenty frames a second, in the tunnel."""
+        until = time.monotonic() + 3.6
+        while time.monotonic() < until:
+            flight.fuel -= BURN / 4
+            bridge._frame = ship(flight.fuel)
+            time.sleep(0.05)
+        bridge._stop.set()
+
+    bridge._frame = ship(flight.fuel)
+    real, module.refresh_shared = module.refresh_shared, lambda _config: "defaults"  # no network
+    try:
+        game = threading.Thread(target=play)
+        game.start()
+        asyncio.run(bridge._session(connect=connect))
+        game.join()
+    finally:
+        module.refresh_shared = real
+    said = [state["status"] for state in sent]
+    check("the group is told of it by the app itself", said[:1] == ["FLYING"] and said[-1:] == ["TUNNEL"], said)
+
+
 section("knowing it", known)
 section("what one sees", seen)
 section("what the group sees", told)
+section("what goes out", sent_by_the_bridge)
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))
