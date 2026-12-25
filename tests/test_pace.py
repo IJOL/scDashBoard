@@ -227,6 +227,34 @@ def the_bridge():
         ana.leave()
 
 
+def pings():
+    """Each app says every half a minute that it is there: who starts together must not go on
+    together, ten of them in the same second."""
+    kept, asked = bridge_module.random.uniform, []
+
+    def half(low, high):
+        asked.append((low, high))
+        return low + (high - low) / 2
+
+    bridge_module.random.uniform = half
+    server = Server()
+    ana = Pilot(server, "Ana", interval=10)
+    ana.config["realtime.heartbeat_interval_s"] = 1.0
+    try:
+        began = time.monotonic()
+        ana.join()
+        joined = time.monotonic() - began
+        time.sleep(0.3)
+        check("one is seen in the group at once, and the first ping waits", server.channels["scdashboard"][0].tracked is not None and server.of_kind("ping") == [] and (0, 1.0) in asked, (server.of_kind("ping"), asked))
+        check("... for a time at random within its interval", wait(lambda: len(server.of_kind("ping")) == 1, 0.6), (len(server.of_kind("ping")), joined))
+        first = time.monotonic()
+        wait(lambda: len(server.of_kind("ping")) == 2, 1.5)
+        check("... and from then on, one in each", 0.8 <= time.monotonic() - first <= 1.3, time.monotonic() - first)
+    finally:
+        bridge_module.random.uniform = kept
+        ana.leave()
+
+
 def quiet_game():
     kept, bridge_module.GAME_QUIET_S = bridge_module.GAME_QUIET_S, 0.6
     server = Server()
@@ -284,6 +312,7 @@ section("what cannot wait", hurries)
 section("the pace", pacing)
 section("ten pilots", ten_pilots)
 section("the bridge", the_bridge)
+section("the pings", pings)
 section("a quiet game", quiet_game)
 section("somebody comes", somebody_comes)
 finish()

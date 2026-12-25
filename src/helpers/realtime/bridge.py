@@ -508,6 +508,9 @@ class RealtimeBridge:
             log.info("realtime: connected to %s as %s", group_name, handle)
 
             last_heartbeat = 0.0
+            # who starts together, or comes back together from a cut, must not
+            # ping together for ever: ten pings are 110 messages in one second
+            next_ping = time.monotonic() + random.uniform(0, self._heartbeat_interval)
             last_check = 0.0
             while not self._stop.is_set():
                 now = time.monotonic()
@@ -547,11 +550,10 @@ class RealtimeBridge:
                         await channel.track(presence_payload(self._handle))
                     except Exception:
                         log.exception("realtime: presence track failed")
-                    await channel.send_broadcast(self._event, {
-                        "username": self._handle,
-                        "timestamp": datetime.datetime.now().isoformat(),
-                        "event_data": {"type": PING_TYPE},
-                    })
+
+                if now >= next_ping:
+                    next_ping = now + self._heartbeat_interval
+                    await channel.send_broadcast(self._event, self._envelope({"type": PING_TYPE}))
                     self._last_ping[self._handle] = now
 
                 if now - last_check >= 5.0:
