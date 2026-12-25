@@ -92,7 +92,7 @@ shard: it is never shown, kept or sent to the group, and dropped when an
 older version still sends it. Nothing turns red or blinks there;
 `PILOT DOWN` and the red edge are for a death in game.
 
-The panel is 840 px wide and up to 307 px tall (eight participants and an
+At 1× the panel is 840 px wide and up to 307 px tall (eight participants and an
 event line). Own data comes from telemetry, participants from the realtime
 layer, events from the Game.log analyzer. The overlay ran against the live
 game on 2026-12-19; the location, shard and combat tags are checked against
@@ -105,22 +105,50 @@ the client's hint, e.g. `GAME NOT REACHABLE (UNAVAILABLE)` or
 `WRONG OR MISSING PASSPHRASE (UNAUTHENTICATED)`. A retry keeps the error on
 screen; the first frame brings the live panel back.
 
-Hold Ctrl+Alt with the cursor over the overlay to grab it: it takes the
-mouse (it still never takes focus from the game), shows a bright edge and two
-buttons over the speed and the flight mode, and lets clicks through again when
-you let go.
-On keyboards where AltGr counts as Ctrl+Alt (the Spanish one among them),
-typing `@` or `#` with the cursor over the overlay grabs it for an instant;
-nothing moves without a click.
-Drag it to move it; where you drop it is saved (`overlay.position`). While
-it is grabbed the overlay reads the mouse button and the cursor itself every
-15 ms, so the drag does not depend on the window receiving the mouse
-messages (the game in front may keep them); the same goes for a click on the
-buttons. Each one shows what it changes to. `½` or `1×` switches between the
-full panel and a compact one, 420 px wide with the same font sizes
-(`overlay.compact`): the own line and status, location, mission, one short line
-per participant (handle, status, location, tags, shard) and the event line.
-`PVP` or `PVE` changes the mode.
+Hold Ctrl+Alt with the cursor over the overlay to grab it: it takes the mouse
+(it still never takes focus from the game), shows a bright edge and its buttons
+at the top right, and lets clicks through again when you let go. On keyboards
+where AltGr counts as Ctrl+Alt (the Spanish one among them), typing `@` or `#`
+with the cursor over the overlay grabs it for an instant; nothing moves without
+a click. While it is grabbed the overlay reads the mouse button and the cursor
+itself every 15 ms, so neither a drag nor a click on a button depends on the
+window receiving the mouse messages (the game in front may keep them).
+
+- **Drag it** to move it.
+- **`−` and `+`**, with the zoom between them, make it smaller or larger.
+- **`PVP`** or **`PVE`** changes the mode, see below.
+- **`COMPACT`** or **`FULL`** switches between the full panel and a compact one,
+  half as wide with the same font sizes (`overlay.compact`): the own line and
+  status, location, mission, one short line per participant (handle, status,
+  location, tags, shard) and the event line.
+
+The button you click stays under the mouse while Ctrl+Alt is down, whatever size
+the overlay takes, so it can be clicked again without aiming. Let go, and the
+overlay goes to its place. SETTINGS › OVERLAY has the same three, and follows the
+buttons while it is on the screen.
+
+### Size and place
+
+The zoom (`overlay.zoom`) goes by steps: 1×, 1.25×, 1.5×, 1.75×, 2×, 2.5×, 3× and
+4×, over Windows' own scale. Everything grows together and is drawn again at each
+size, so the letters stay sharp. It changes at once, in both layouts, and nothing
+restarts. A zoom that does not fit the screen where the overlay is shows as the
+largest one that does, and comes back on a larger screen: at Windows' 100 %, a
+2560 × 1440 screen takes the full layout up to 3× and the compact one up to 4×;
+a 1920 × 1080 one, up to 2× and 3×. It costs more as it grows: redrawing ten
+times a second, the most it does, the full layout took about 2 % of one core at
+1×, 4 to 5 % at 2× and 7 to 9 % at 3× on the PC where it was measured, and the
+compact one about half.
+
+The overlay is held by one of its corners, the one nearest to a corner of the
+screen, and grows away from it: at the bottom it grows upwards as pilots join, at
+the right it grows to the left. The same corner holds it when the zoom or the
+layout change, so going to 3× and back leaves it where it was. An event does not
+move it: the line it shows in is always counted. `overlay.position` says which
+corner and where it is, in screen pixels (`2536,1368,br`: `tl`, `tr`, `bl` or
+`br`), or `auto`, the bottom right of the primary display. A place saved as `x,y`
+by an older version is its top left corner, and stays so until you drag it, zoom
+or change the layout.
 
 ### PVE and PVP
 

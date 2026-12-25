@@ -86,8 +86,8 @@ destruct or eject ask first.
 
 **Out of your way**<br>
 A native layered window: per-pixel alpha, click-through, never steals focus.
-Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> over it to drag it, to switch to the
-compact layout, or to go from PVE to PVP and back.
+Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> over it to drag it, to draw it up to four
+times larger, to switch to the compact layout, or to go from PVE to PVP.
 
 </td>
 </tr>
@@ -199,9 +199,10 @@ use. Do not share it, nor a `USER.cfg` that has it.
 
 | To | Do |
 | --- | --- |
-| Move the overlay | Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> with the cursor over it and drag; where you drop it is kept |
-| Switch full / compact | Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click the button over the flight mode |
-| Switch PVE / PVP | Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click the button beside that one, or SETTINGS › OVERLAY › Mode |
+| Move the overlay | Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> with the cursor over it and drag; it stays where you drop it, held by the nearest corner of the screen |
+| Make the overlay larger or smaller | Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click `+` or `−`, or SETTINGS › OVERLAY › Zoom |
+| Switch full / compact | Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click `COMPACT` or `FULL`, or SETTINGS › OVERLAY › Compact layout |
+| Switch PVE / PVP | Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click `PVP` or `PVE`, or SETTINGS › OVERLAY › Mode |
 | Turn a part on or off | STATUS › POWER: telemetry, group, Game.log and overlay each have a switch |
 | Join or create a group | GROUPS: JOIN beside a group (with its password if it is private), or NEW GROUP › CREATE |
 | Send a game action | ACTIONS: PRESS sends it once; HOLD holds the ones that can be held |
