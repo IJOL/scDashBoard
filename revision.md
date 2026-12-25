@@ -2,6 +2,53 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-25 — The group's chat: two tasks (items 301, 302)
+
+Moved from `review-inbox.md` (gitignored) when taken. NOT merged: the branch
+stays (no merge into main, no push); the reviewer brings it in. Work in
+`chat-parts` (cut from `overlay-chat-tests`, itself from `overlay-chat` on top
+of main — no rebase while working). The reviewer changes the overlay
+(`src/helpers/overlay/`) at the same time — touch nothing there. Design
+`docs/superpowers/specs/2026-12-25-overlay-chat-design.md`, plan
+`docs/superpowers/plans/2026-12-25-overlay-chat.md` Tasks 1 and 3 (Interfaces
+binding). The tasks share no file but `src/helpers/core/channels.py` (Task 1
+writes it); one subagent each, run at the same time, one commit each, named by
+title here. The reviewer's checks are never edited; own checks in
+`tests/agent_chat.py` and `tests/agent_chat_section.py`.
+
+- [x] **301. (task)** Carry the group's chat on its channel (plan, Task 1). New `src/helpers/realtime/chat.py` (`CHAT_TYPE`, `TEXT_MAX = 200`, `clean`, `Throttle` which also has `__len__`), `CHAT_CHANNEL = "realtime.chat"`, `RealtimeBridge.say`, `AppServices.say`. `say` runs on the window's thread, the rest on the bridge's (shared state needs a lock); the player's line publishes at once from `say`, the message waits for the session loop (one a second at most, `CHAT_EVERY_S = 1.0`); every message carries its channel name, one whose channel is not the bridge's any more publishes as lost and is never sent; the server echo (own handle, kind `chat`, known id) is the only proof it left, without it in `ECHO_WAIT_S = 6.0` it republishes with `lost`; an own echo is never shown; "connected" only between the `connected` status and the end of the session (`say` answers "not connected to the group" before/after). What is said never goes to the log. `Throttle(1.0, 3)` per handle, `Throttle(5.0, 10)` together. SETTINGS (`SENDS`), README and GUIDE are the reviewer's. — fixed in "Carry the group's chat on its channel".
+- [x] **302. (task)** The conversation in the GROUPS tab (plan, Task 3). `Painter.wrap(text, size, width, weight=400) -> list[str]`; `TextField(…, on_enter=None, on_escape=None)` (called with the text after the field's own part, never on focus loss); new `src/helpers/ui/chat_section.py` (`KEPT = 200`, `LIST_H = 132`, `ChatSection(bus, services, now=datetime.now)` with `.widget`, `.list`, `.lines`, `.field`, `.send_button`, `.error`, `.close()`); `GroupsPage(...)` with `.chat` under YOUR GROUP, hidden only with no connection at all, closed with the page; `main_window.py` passes the bus. A message is one widget: hour (dim, small), name (bold; cyan/amber if yours), words in a column wrapped with `Painter.wrap` on 18 px lines; a lost one `not sent: ` + words in red; another group a centred-name line, two changes with nobody speaking leave only the last. Bus messages reach the page via `wx.CallAfter`. At the end of the list a new message scrolls to it; further up nothing moves, not even when the 201st drops the first (the offset goes down by its height). Never show a window. — fixed in "Show the group's conversation in GROUPS".
+  Implemented on the branch, not merged (the reviewer brings it in); the two tasks
+  ran as two subagents at the same time on disjoint files (they share only
+  channels.py, which Task 1 writes — CHAT_CHANNEL was seeded by the lead so the
+  two could run in parallel), one commit each, named by title above. 301:
+  src/helpers/realtime/chat.py (CHAT_TYPE, TEXT_MAX = 200, clean — one line, white
+  space collapsed, no non-white Cc/Cf/Co/Cs/Cn character, accents and emoji stay;
+  Throttle(rate, burst) with __len__, 256 keys least-recently-used out, lock
+  protected), CHAT_CHANNEL in channels.py, RealtimeBridge.say (from any thread
+  under a lock; the own line publishes at once, the worker sends one a second at
+  most as {type chat, id 8 hex, text}; the server echo is the only proof it left,
+  without it in ECHO_WAIT_S = 6.0 the line republishes with lost; a message whose
+  channel moved is lost at once and never sent; an own echo is never shown;
+  nothing chat-related is ever logged) and AppServices.say. Throttle(1.0, 3) per
+  handle and Throttle(5.0, 10) for all together. 302: Painter.wrap (greedy at
+  words, a too-long word cut chunk-by-chunk, "" -> [""]), TextField on_enter /
+  on_escape (after the field's own part, never on focus loss), chat_section.py
+  (ChatSection with KEPT = 200, LIST_H = 132; a message is one widget — hour,
+  name cyan/amber, words wrapped on 18 px rows; a lost one "not sent: " in red;
+  group-change dividers; the scroll contract captured before the structural
+  change; bus messages through wx.CallAfter; close() leaves no subscription),
+  GroupsPage with .chat under YOUR GROUP and main_window passing the bus. The
+  reviewer's tests test_chat.py, test_realtime.py, test_app_services.py,
+  test_chat_section.py, test_groups_page.py, test_wrap.py, test_textfield.py and
+  test_main_window.py all print FAILURES: none; every file in tests\ and
+  packages\wxhud\tests\ ends with FAILURES: none. The lead's own agent_chat.py
+  and agent_chat_section.py pin what the tests leave out (floods, 100000-character
+  messages, line breaks, bidi and turning characters, the throttle and scroll
+  boundaries, log silence, paste, close-after-queue). SETTINGS (SENDS), the
+  README and the GUIDE are the reviewer's; the overlay was not touched. No window
+  was shown and the real channel was never connected.
+
 ## 2026-12-25 — One task: invented pilots that have a fight (item 299)
 
 Moved from `review-inbox.md` (gitignored) when taken. NOT merged: the branch
