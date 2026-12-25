@@ -8,21 +8,24 @@ decide; each has the choice I would make.
 
 ## What it looks like
 
-Under the pilots, while there is something new:
+Drawn with the overlay's own code; every pilot and message is invented. Under the
+pilots, while there is something new, the last three messages; the oldest is already
+going out:
 
-```
- ● Vexa_Nova    GLADIUS   ▂▂▂▂  UNDER FIRE  …              euw1b-230
- ● IronKestrel  VANGUARD  ▂▂▂▂  FLYING      …              euw1b-230
- ─────────────────────────────────────────────────────────────────────
-   Vexa_Nova    two on me at Ruin Station, need help
-   IronKestrel  on my way, 30 s
- ┌───────────────────────────────────────────────────────────────────┐
- │ > I am coming from the south_                                     │
- └───────────────────────────────────────────────────────────────────┘
-```
+![The last three messages under the pilots](assets/2026-12-25-overlay-chat/chat-reading.png)
 
-The box is there only while you type. The whole conversation of the session is in the
-window's GROUPS tab, with a line to write from there too.
+The box is there only while you type:
+
+![Writing a message](assets/2026-12-25-overlay-chat/chat-writing.png)
+
+The compact layout does the same with half the width, so a long message is cut
+sooner:
+
+![Writing in the compact layout](assets/2026-12-25-overlay-chat/chat-compact.png)
+
+The whole conversation of the session is in the window's GROUPS tab, with a line to
+write from there too. With messages the overlay grows 23 px for the first and 19 for
+each other; with the box, 30 more.
 
 ## The user's four decisions
 
