@@ -419,6 +419,11 @@ class Overlay:
             if self._replay_tracker is None:
                 self._replay_tracker = Tracker()
                 self._replay_tracker.set_participants(self._participants)
+                # Play makes a new tracker, which knows nothing of what was said a
+                # second before: give it the messages there are, so the talk goes on
+                # showing through the capture (review item 309).
+                for at, handle, text, own, lost in self._tracker.chat():
+                    self._replay_tracker.add_chat(handle, text, at, own, lost)
             tracker = self._replay_tracker
         self._state = tracker.update(frame, now - self._started_at)
         if self._window is not None and not self._window_shown:
@@ -453,6 +458,11 @@ class Overlay:
         state.t = now - self._started_at
         state.replay_speed = float(self._playback.get("speed") or 1.0) if replaying else 1.0
         state.replay_paused = replaying and self._playback.get("state") == "paused"
+        # The messages ride on the state at each tick too, as the time, the speed and
+        # the pause do: while the capture is paused no frame comes, and a message
+        # that arrives would not show until Play goes on (review item 309). Each
+        # shows once after Stop: the state is the one tracker's, never both.
+        state.chat = (self._replay_tracker if state.replay else self._tracker).chat()
         state.install = self._install_name(now)  # LIVE in `LIVE · MENU`
         state.view = self._view()
         marks = self._marks()

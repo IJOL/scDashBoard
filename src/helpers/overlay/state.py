@@ -269,6 +269,12 @@ class Tracker:
         long it shows, with the time it is drawn at."""
         self._chat.append((t, handle, text, own, lost))
 
+    def chat(self):
+        """The messages it keeps, oldest first: (at, handle, text, own, lost). What a
+        new tracker is given when a capture starts, so the talk does not end with the
+        frame that made it (review item 309)."""
+        return tuple(self._chat)
+
     # -- frame ---------------------------------------------------------------
 
     def update(self, frame: dict, t: float) -> PanelState:
