@@ -271,6 +271,20 @@ meeting everyone who stays there. The app joins with the game closed too, under
 the *Name in the group* of SETTINGS, or as `Unknown` without one; when the game
 says your name, it joins again with it.
 
+What each app sends of itself is its own state — handle, shard, ship, shield
+faces, hull, health, status, mission, location, CrimeStat, armistice, game mode
+and the combat part — and it goes out only when others would see something new
+in it: never quicker than the *Broadcast interval (s)* of SETTINGS, and the
+more pilots there are the slower (about a second up to five, some four with
+ten); the status and a lock go at once, one state still goes every ten seconds
+when nothing has changed, and none goes while the game is closed. When
+somebody joins, every pilot sends one more within three seconds — at a random
+time, so they are seen without speaking all at once. The reason is the bill:
+Supabase counts one message for every state that leaves and one more for every
+app that gets it, so ten pilots at one state a second would be 110 messages a
+second — over the free plan's 100, and its two million a month would last 18
+hours of play with five.
+
 A group lives while somebody is in it: the last one out deletes it at once.
 Quitting the app leaves your group, so the last one to quit deletes it.
 Switching the group off only stops the 10 s heartbeat: after about 30 s you

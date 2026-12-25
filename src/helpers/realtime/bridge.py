@@ -45,6 +45,13 @@ _archive/research/sclog-code-map.md §3) in this project's style:
   stop() waits a second for them (review 310). Received lines are cleaned
   and throttled (helpers.realtime.chat). What is said never goes to the log.
 
+- The own state (review 321, plan 2026-12-25-orders-group Task 1): a state
+  goes out when others would see something new in it, and the more pilots
+  the slower (helpers.realtime.pace); what cannot wait — the status, the
+  lock — goes at once. Nothing goes out while the game has been quiet (no
+  new frame for GAME_QUIET_S), and when somebody enters presence the pace
+  hurries, so they see everybody within HELLO_S and not all at once.
+
 Configuration (src/config.json.template, section ``realtime``):
 
     enabled                start the bridge at startup (default false)
@@ -53,7 +60,8 @@ Configuration (src/config.json.template, section ``realtime``):
     channel / event        channel and broadcast event names
     username               presence-key fallback until the game says a
                            player_name; then the session joins again with it
-    broadcast_interval_s   own state broadcast rate (default 1.0)
+    broadcast_interval_s   the least time between two states of yours
+                           (default 1.0); with more pilots it grows
     heartbeat_interval_s   presence track + ping rate (default 30)
     stale_after_s          peer silence before reconnecting (default 120)
 """
@@ -61,6 +69,7 @@ Configuration (src/config.json.template, section ``realtime``):
 import asyncio
 import datetime
 import logging
+import random
 import threading
 import time
 import uuid
@@ -73,6 +82,7 @@ from ..overlay.state import Tracker
 from ..services.capture import REPLAY_KEY
 from .chat import CHAT_TYPE, Throttle, clean
 from .groups import DEFAULT_GROUP_NAME, GroupMembership, api_from_config
+from .pace import Pace
 from .payload import (
     is_publishable_key,
     merge_participants,
@@ -107,6 +117,14 @@ MINE_KEPT = 64
 # of review 305.
 CHAT_QUIT_BURST = 3
 QUIT_CHAT_WAIT_S = 1.0
+# Review 321: the game is closed when _look has seen no new frame for
+# GAME_QUIET_S — nothing goes out then, not even the ten seconds' one (today
+# the last state is repeated for ever), and it goes on when the game says
+# another frame. When somebody enters presence the pace hurries by a random
+# time of at most HELLO_S: they see everybody within that, and not all of
+# them speak at once.
+GAME_QUIET_S = 5.0
+HELLO_S = 3.0
 
 
 def _username_of(payload):
@@ -170,6 +188,8 @@ class RealtimeBridge:
         self._states = {}           # handle -> (monotonic arrival, row)
         self._online = set()
         self._last_ping = {}        # handle -> monotonic
+        self._pace = None           # the session's own-state pace (review 321)
+        self._frame_seen_at = None  # when _look last saw a new frame (review 321)
         self._dirty = False
         self._dropped = 0                 # malformed broadcasts since the last log
         self._drop_logged_at = -DROP_LOG_INTERVAL_S
@@ -300,6 +320,7 @@ class RealtimeBridge:
         frame = self._frame
         if frame is not self._seen and broadcastable(frame):
             self._seen = frame
+            self._frame_seen_at = now  # the game is talking (review 321)
             self._tracker.update(frame, now)
 
     def _own_envelope(self, now: float):
@@ -435,13 +456,13 @@ class RealtimeBridge:
             # of the previous one must not leak into the new one.
             self._last_ping.clear()
             self._online.clear()
+            self._pace = Pace(self._broadcast_interval)  # review 321
             with self._chat_lock:
                 self._chat_group = group_id
                 self._chat_connected = True  # from here on say() takes lines
             self._status("connected", channel=self._channel_name, handle=handle, group=group_name)
             log.info("realtime: connected to %s as %s", group_name, handle)
 
-            last_broadcast = 0.0
             last_heartbeat = 0.0
             last_check = 0.0
             while not self._stop.is_set():
@@ -460,11 +481,18 @@ class RealtimeBridge:
                     return True, True
 
                 self._look(now)
-                if now - last_broadcast >= self._broadcast_interval:
+                # Review 321: the own envelope is built each pass and sent
+                # only when the pace says that it is due — for as many
+                # pilots as are in _online, one at least — and never while
+                # the game has been quiet: the last new frame more than
+                # GAME_QUIET_S old is the game closed.
+                if self._frame_seen_at is None or now - self._frame_seen_at <= GAME_QUIET_S:
                     envelope = self._own_envelope(now)
                     if envelope is not None:
-                        last_broadcast = now
-                        await channel.send_broadcast(self._event, envelope)
+                        state = envelope["event_data"]
+                        if self._pace.due(state, max(1, len(self._online)), now):
+                            self._pace.sent(state, now)
+                            await channel.send_broadcast(self._event, envelope)
 
                 if now - last_heartbeat >= self._heartbeat_interval:
                     last_heartbeat = now
@@ -825,10 +853,18 @@ class RealtimeBridge:
         if channel is None:
             return
         try:
-            self._online = set(channel.presence.state.keys())
+            online = set(channel.presence.state.keys())
         except Exception:
             log.exception("realtime: presence state read failed")
             return
+        # Review 321: somebody new hurries the pace — they see everybody's
+        # state within HELLO_S, and not all at once (the time is at random).
+        # Not for oneself (the session's first track), and not for one that
+        # leaves: going says nothing.
+        came = online - self._online
+        self._online = online
+        if self._pace is not None and any(h != self._handle for h in came):
+            self._pace.hurry(time.monotonic() + random.uniform(0, HELLO_S))
         # Pings of handles that left presence are dropped: a peer that is
         # gone must never trigger the stale reconnect (review item 14).
         for handle in list(self._last_ping):
