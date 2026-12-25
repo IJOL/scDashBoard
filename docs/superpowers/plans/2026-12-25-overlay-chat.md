@@ -17,10 +17,10 @@ Supabase Realtime broadcast; plain-script tests.
 
 ## Global Constraints
 
-- Worktree `C:\Users\nacho\git\scDashBoard-worktrees\overlay-chat`, branch `overlay-chat`; absolute paths, `git -C`. It starts after the overlay's zoom is in `main` (`2026-12-25-overlay-zoom.md`), whose corner it uses; rebase onto `main` before starting and after every commit.
+- Worktree `C:\Users\nacho\git\scDashBoard-worktrees\overlay-chat`, branch `overlay-chat`; absolute paths, `git -C`. Task 2 starts after the overlay's zoom is in `main` (`2026-12-25-overlay-zoom.md`), whose corner it uses; Tasks 1 and 3 do not touch the overlay and can go before; rebase onto `main` before starting and after every commit.
 - Tests: `PYTHONDONTWRITEBYTECODE=1 C:\Users\nacho\git\scDashBoard\.venv\Scripts\python.exe -B tests\<file>.py`; a file passes when its last line is `FAILURES: none`. Suite: `bash C:/Users/nacho/git/scDashBoard/_archive/work/scripts/run-suite-parallel.sh <worktree> <out dir>`.
 - Tests never show a window, never take the focus or the keyboard, never register a real key, never connect to the group's real channel and never read `src/config.json`.
-- **Task 5 waits for the user**: `_archive/work/chat/keyboard_probe.py` is run with them and the game open, and says which key the game leaves alone and whether the keyboard goes back to it.
+- The user approved this plan on 2026-12-25: Tasks 1 to 4 now. **Task 5 waits for them**: `_archive/work/chat/keyboard_probe.py` is run with them and the game open, and says which key the game leaves alone and whether the keyboard goes back to it.
 - The app never presses a key in the game. It takes the keyboard only when the player asks, and gives it back to the window that had it.
 - 200 characters, one line; the last three messages, 15 s each; nothing stored, neither on the server nor on disk; the log never holds what was said.
 - Without messages nothing changes: the drawings and heights the tests pin today stay as they are, in PVE and in PVP.
