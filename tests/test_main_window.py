@@ -279,6 +279,12 @@ class FakeServices:
     def last_error(self, part):
         return ""
 
+    def list_actions(self):
+        return [{"name": "v_lights", "category": "lights_controller", "holdable": False}]
+
+    def trigger_action(self, name, hold_ms=None):
+        raise AssertionError("nobody clicked: no action may be sent")
+
     def start(self, part):
         self.calls.append(("start", part))
         self.on.add(part)
@@ -388,7 +394,7 @@ def item(items, label):
 def edit_position(env, text):
     """Type into the SETTINGS position field, focused, without committing."""
     window = env.window
-    window.tabs.select(2)
+    window.tabs.select(3)
     field = window.settings.rows["overlay.position"].control
     surface = window.frame.window.surface
     surface.focus(field)
@@ -429,11 +435,12 @@ def build_checks():
     check("the subtitle is the version and the install in use", frame.chrome.subtitle == "v1.2.3 \u00b7 LIVE",
           frame.chrome.subtitle)
     check("the chrome's body is a wxhud Tabs", isinstance(window.tabs, Tabs) and frame.chrome.children[0] is window.tabs)
-    check("the tabs are Status, Groups, Settings and Captures",
-          [label for label, _page in window.tabs.pages] == ["Status", "Groups", "Settings", "Captures"],
+    check("the tabs are Status, Groups, Actions, Settings and Captures",
+          [label for label, _page in window.tabs.pages] == ["Status", "Groups", "Actions", "Settings", "Captures"],
           [label for label, _page in window.tabs.pages])
     check("each tab holds its page", [page for _label, page in window.tabs.pages]
-          == [window.status.widget, window.groups.widget, window.settings.widget, window.captures_page.widget])
+          == [window.status.widget, window.groups.widget, window.actions.widget, window.settings.widget,
+              window.captures_page.widget])
     scale = frame.window.scale
     size = tuple(frame.GetSize())
     check("820 x 640 when no geometry is saved", size == (round(820 * scale), round(640 * scale)), (size, scale))
@@ -449,12 +456,13 @@ def build_checks():
 def tick_checks():
     env = make(running=("overlay",))
     window = env.window
-    counts = {"status": 0, "captures": 0}
-    real_status, real_captures = window.status.refresh, window.captures_page.refresh
+    counts = {"status": 0, "captures": 0, "actions": 0}
+    real_status, real_captures, real_actions = window.status.refresh, window.captures_page.refresh, window.actions.tick
+    window.actions.tick = lambda: counts.__setitem__("actions", counts["actions"] + 1) or real_actions()
     window.status.refresh = lambda: counts.__setitem__("status", counts["status"] + 1) or real_status()
     window.captures_page.refresh = lambda: counts.__setitem__("captures", counts["captures"] + 1) or real_captures()
     window.tick()
-    check("a tick refreshes STATUS and CAPTURES once each", counts == {"status": 1, "captures": 1}, counts)
+    check("a tick refreshes STATUS, CAPTURES and ACTIONS once each", counts == {"status": 1, "captures": 1, "actions": 1}, counts)
     check("telemetry stopped: the title dot is off", window.frame.chrome._status == "off", window.frame.chrome._status)
     env.services.on.add("telemetry")
     window.tick()
@@ -464,6 +472,9 @@ def tick_checks():
     settle(env.bus)
     window.tick()
     check("telemetry connected: the title dot is ok", window.frame.chrome._status == "ok", window.frame.chrome._status)
+    pump_until(lambda: window.actions.groups)
+    check("... and ACTIONS has the game's list, with its tab closed", list(window.actions.groups) == ["LIGHTS CONTROLLER"],
+          list(window.actions.groups))
 
 
 def tab_checks():
@@ -478,8 +489,10 @@ def tab_checks():
     window.tabs.select(1)
     check("showing GROUPS reads the groups again", calls == ["groups"], calls)
     window.tabs.select(2)
-    check("showing SETTINGS reads the values again", calls == ["groups", "settings"], calls)
+    check("showing ACTIONS reads nothing: its list comes with telemetry", calls == ["groups"], calls)
     window.tabs.select(3)
+    check("showing SETTINGS reads the values again", calls == ["groups", "settings"], calls)
+    window.tabs.select(4)
     check("showing CAPTURES reads the folder again", calls == ["groups", "settings", "captures"], calls)
     ticks = []
     window.groups.tick = lambda visible: ticks.append(visible)
@@ -591,8 +604,8 @@ def quit_checks():
     env = make()
     window = env.window
     closed = []
-    for name, page in (("status", window.status), ("groups", window.groups), ("settings", window.settings),
-                       ("captures", window.captures_page)):
+    for name, page in (("status", window.status), ("groups", window.groups), ("actions", window.actions),
+                       ("settings", window.settings), ("captures", window.captures_page)):
         real = page.close
         page.close = (lambda name, real: lambda: (EVENTS.append(("page", name)), real())[1])(name, real)
         closed.append(name)
@@ -647,8 +660,12 @@ def app_checks():
     env = make()
     check("the SETTINGS page has no row for it", "ui.window" not in env.window.settings.rows)
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    check("the README describes the three tabs", all(re.search(rf"\b{tab}\b", readme) for tab in
-                                                     ("STATUS", "SETTINGS", "CAPTURES")))
+    check("the README describes the five tabs", all(re.search(rf"\b{tab}\b", readme) for tab in
+                                                    ("STATUS", "GROUPS", "ACTIONS", "SETTINGS", "CAPTURES")))
+    check("the README says that one click sends one action",
+          re.search(r"one click[^.]*one action", " ".join(readme.split()), re.IGNORECASE) is not None)
+    guide = (ROOT / "docs" / "GUIDE.md").read_text(encoding="utf-8")
+    check("the guide says how to try ACTIONS without the game", "--actions" in guide and "actions-example.json" in guide)
     check("the README describes the tray", "tray" in readme.lower())
     check("the README says the settings are never edited by hand",
           re.search(r"never edit\w*[^.]*by hand|never[^.]*edited by hand", readme, re.IGNORECASE) is not None)
