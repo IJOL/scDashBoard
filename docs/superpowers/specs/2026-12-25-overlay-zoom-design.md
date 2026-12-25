@@ -91,3 +91,18 @@ to be looked at with the user.
 Tests cover every step in both layouts and modes, that a click lands on its button at every
 zoom, that the overlay stays in its corner, and what does not fit. Then the user sees it over
 the game at 1.5× and 2×.
+
+## Changed while building
+
+Seen in the final review:
+
+- **Windows' own scale.** This page says that the overlay already followed it, and it never
+  had: the code asked wx for a name that it does not have, and said nothing. Now it does. On
+  a screen at 100 % nothing changes; for a player with Windows at 125 % or 150 % the overlay
+  at 1× is that much larger than in earlier versions.
+- **An overlay placed by hand before this change** takes the corner of the panel that it has
+  in the game, also when it is zoomed with the game closed, when what shows is lower.
+- **The layout changed in SETTINGS** no longer starts the overlay again.
+- **A screen that is unplugged, or changes**, takes the overlay with it at once, and gives it
+  back; before, it waited out of sight until there was something new to draw.
+- **A click that moves the mouse less than 4 px** is no drag, as in Windows.

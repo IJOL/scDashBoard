@@ -92,11 +92,11 @@ shard: it is never shown, kept or sent to the group, and dropped when an
 older version still sends it. Nothing turns red or blinks there;
 `PILOT DOWN` and the red edge are for a death in game.
 
-At 1× the panel is 840 px wide and up to 307 px tall (eight participants and an
-event line). Own data comes from telemetry, participants from the realtime
-layer, events from the Game.log analyzer. The overlay ran against the live
-game on 2026-12-19; the location, shard and combat tags are checked against
-the PTU capture so far.
+At 1×, with Windows at 100 %, the panel is 840 px wide and up to 307 px tall
+(eight participants and an event line). Own data comes from telemetry,
+participants from the realtime layer, events from the Game.log analyzer. The
+overlay ran against the live game on 2026-12-19; the location, shard and combat
+tags are checked against the PTU capture so far.
 
 Without live data (before the first frame, or 4 s after the last one) the
 overlay shows the telemetry status instead, never the last frame as if it
@@ -125,30 +125,32 @@ window receiving the mouse messages (the game in front may keep them).
 The button you click stays under the mouse while Ctrl+Alt is down, whatever size
 the overlay takes, so it can be clicked again without aiming. Let go, and the
 overlay goes to its place. SETTINGS › OVERLAY has the same three, and follows the
-buttons while it is on the screen.
+buttons while it is on the screen. None of them restarts the overlay: the mission,
+the pilots and the events stay.
 
 ### Size and place
 
-The zoom (`overlay.zoom`) goes by steps: 1×, 1.25×, 1.5×, 1.75×, 2×, 2.5×, 3× and
-4×, over Windows' own scale. Everything grows together and is drawn again at each
-size, so the letters stay sharp. It changes at once, in both layouts, and nothing
-restarts. A zoom that does not fit the screen where the overlay is shows as the
-largest one that does, and comes back on a larger screen: at Windows' 100 %, a
-2560 × 1440 screen takes the full layout up to 3× and the compact one up to 4×;
-a 1920 × 1080 one, up to 2× and 3×. It costs more as it grows: redrawing ten
-times a second, the most it does, the full layout took about 2 % of one core at
-1×, 4 to 5 % at 2× and 7 to 9 % at 3× on the PC where it was measured, and the
-compact one about half.
+The zoom (`overlay.zoom`) goes by steps: 1×, 1.25×, 1.5×, 1.75×, 2×, 2.5×, 3×
+and 4×, over the scale that Windows has for the primary display: at 150 %, 1× is
+1260 px wide. Everything grows together and is drawn again at each size, so the
+letters stay sharp. It changes at once, in both layouts. A zoom that does not
+fit the screen where the overlay is shows as the largest one that does, and
+comes back on a larger screen: at Windows' 100 %, a 2560 × 1440 screen takes the
+full layout up to 3× and the compact one up to 4×; a 1920 × 1080 one, up to 2×
+and 3×. It costs more as it grows: redrawing ten times a second, the most it
+does, the full layout took about 2 % of one core at 1×, 4 to 5 % at 2× and 7 to
+9 % at 3× on the PC where it was measured, and the compact one about half.
 
 The overlay is held by one of its corners, the one nearest to a corner of the
-screen, and grows away from it: at the bottom it grows upwards as pilots join, at
-the right it grows to the left. The same corner holds it when the zoom or the
+screen, and grows away from it: at the bottom it grows upwards as pilots join,
+at the right it grows to the left. The same corner holds it when the zoom or the
 layout change, so going to 3× and back leaves it where it was. An event does not
 move it: the line it shows in is always counted. `overlay.position` says which
 corner and where it is, in screen pixels (`2536,1368,br`: `tl`, `tr`, `bl` or
-`br`), or `auto`, the bottom right of the primary display. A place saved as `x,y`
-by an older version is its top left corner, and stays so until you drag it, zoom
-or change the layout.
+`br`), or `auto`, the bottom right of the primary display. A place saved as
+`x,y` by an older version is its top left corner at 1×, and stays so until you
+drag it, zoom or change the layout. When its screen is unplugged the overlay
+shows on the nearest one, and goes back to its place when the screen does.
 
 ### PVE and PVP
 
