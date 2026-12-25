@@ -192,10 +192,10 @@ section("the panel", panel_checks)
 
 def header_checks():
     full, compact = Drawn(panel, state(SHIP)), Drawn(compact_panel, state(SHIP))
-    names = ["PILOT", "SHIP", "SHIELDS \u00b7 HULL", "STATUS", "MODE", "M/S", "BOOST", "CM", "DAMAGED", "WHERE"]
+    names = ["PILOT", "SHIP", "SHIELDS \u00b7 HULL", "STATUS", "MODE", "M/S", "BOOST", "CM", "ALARMS", "WHERE"]
     head = lambda drawn: [t[3] for t in drawn.texts if t[5] < 10]  # noqa: E731 - nothing else is so small
     check("the columns have their names", head(full) == names, head(full))
-    small = ["PILOT", "SH \u00b7 HULL", "STATUS", "MODE", "CM", "DAMAGED"]
+    small = ["PILOT", "SH \u00b7 HULL", "STATUS", "MODE", "CM", "ALARMS"]
     check("... fewer of them in the compact layout", head(compact) == small, head(compact))
     for name, drawn, words, pairs in (("full", full, names, (("PILOT", "Vexa"), ("SHIP", "GLADIUS"), ("STATUS", "FLYING"), ("CM", "6/2"))),
                                       ("compact", compact, small, (("PILOT", "Vexa"), ("STATUS", "FLYING"), ("CM", "6/2")))):
@@ -223,7 +223,7 @@ def ship_checks():
         check(f"{name}: ... over what it can be", tracks == {0: CYAN, 180: RED, 270: CYAN, 90: CYAN}, tracks)
         check(f"{name}: the hull as a number, amber at 58", said.get("58") == AMBER, said)
         check(f"{name}: the mode, countermeasures and status", (said.get("SCM"), said.get("6/2"), said.get("FLYING")) == (CYAN, AMBER, CYAN), said)
-        check(f"{name}: the damaged systems", (said.get("THR"), said.get("WPN")) == (DARK, DARK)
+        check(f"{name}: its alarms", (said.get("THR"), said.get("WPN")) == (DARK, DARK)
               and [tuple(c[4][:3]) for c in chips(rects)[-2:]] == [RED, RED], (said, chips(rects)))
         if not compact:
             check("full: the speed and what is left of the boost, amber when it is little", said.get("214") == TEXT
@@ -252,7 +252,7 @@ def variety_checks():
     said, rects, _arcs = row(pilot(combat=fight(mode="", alarms=())))
     check("no mode said: no chip", chips(rects) == [], chips(rects))
     said, rects, _arcs = row(pilot(combat=fight(alarms=[("pwr", "major"), ("shld", "major"), ("cool", "minor")])))
-    check("two damaged systems at most, the red ones", "PWR" in said and "SHLD" in said and "COOL" not in said, said)
+    check("two alarms at most, the red ones", "PWR" in said and "SHLD" in said and "COOL" not in said, said)
     said, rects, _arcs = row(pilot(combat=fight(alarms=[("cool", "minor")])))
     check("a minor one is amber", [tuple(c[4][:3]) for c in chips(rects)[-1:]] == [AMBER], chips(rects))
     check("the boost from 35 % up is cyan", [tuple(r[4][:3]) for r in row(pilot(combat=fight(boost=0.35)))[1] if r[3] == 4] == [CYAN, CYAN])
@@ -268,6 +268,31 @@ def variety_checks():
     check("a ship without shields has a dim ring", [(round(a[4]), a[5]) for a in arcs] == [(360, DIM)], arcs)
     arcs = row(pilot(faces=(0.0, 0.0, 0.0, 0.0), combat=fight(mode="NAV")))[2]
     check("shields that are down are four empty sides", len(arcs) == 4 and all(a[6] < 1.0 for a in arcs), arcs)
+    check("... in the colour of what is not there, never red", {a[5] for a in arcs} == {CYAN}, arcs)
+
+    def sides(arcs):
+        """What is drawn of each side: {angle: [(span, colour, alpha)]}, the front at 0."""
+        found = {}
+        for a in arcs:
+            found.setdefault(round((a[3] + a[4] / 2) % 360 / 90) % 4 * 90, []).append((round(a[4], 1), a[5], a[6]))
+        return found
+
+    def in_pieces(drawn, count):
+        """Bright red and broken, as one's own compass draws a side that is gone."""
+        return len(drawn) == count and all(color == RED and alpha == 1.0 and span < 30 for span, color, alpha in drawn)
+
+    for compact in (False, True):
+        layout = "compact" if compact else "full"
+        for status in ("UNDER FIRE", "MISSILE", "DISABLED"):
+            got = sides(row(pilot(status=status, faces=(0.0, 1.0, 1.0, 1.0), combat=fight(hit=None)), compact)[2])
+            check(f"{status}: a side that is gone is what one sees first, red and in pieces ({layout})", in_pieces(got[0], 3)
+                  and all(color == CYAN for angle in (90, 180, 270) for _span, color, _alpha in got[angle]), got)
+        arcs = row(pilot(status="UNDER FIRE", faces=(0.0,), combat=fight(hit=None)), compact)[2]
+        check(f"the only shield, gone: a red ring in pieces ({layout})", in_pieces([(round(a[4], 1), a[5], a[6]) for a in arcs], 9), arcs)
+        got = sides(row(pilot(status="UNDER FIRE", faces=(1.0, 0.0, 1.0, 1.0), combat=fight(hit=0)), compact)[2])
+        check(f"a whole side that is hit does not look like one that is gone ({layout})", (72.0, RED, 1.0) in got[0] and in_pieces(got[180], 3), got)
+        arcs = row(pilot(status="UNDER FIRE", faces=(0.0, 1.0, 1.0, 1.0), combat=None), compact)[2]
+        check(f"an older app under fire has its lost side in red too ({layout})", in_pieces(sides(arcs)[0], 3), arcs)
     for odd in ((0.5, 0.5), (0.5,) * 8):
         check(f"{len(odd)} sides, from who knows what, do not break it", row(pilot(faces=odd, combat=fight(hit=3)))[2] is not None)
 
@@ -335,8 +360,8 @@ section("everything in its place", place_checks)
 def changes_checks():
     base = fight(alarms=[("thr", "major")])
 
-    def redraws(before, after, view="pvp", **second):
-        changes = Changes()
+    def redraws(before, after, view="pvp", compact=False, **second):
+        changes = Changes(compact)
         both = {key: second.pop(key) for key in ("ship",) if key in second}
         one, two = state(pilot(combat=before, **both), view=view), state(pilot(combat=after, **both, **second), view=view)
         changes.visible(one)
@@ -350,8 +375,23 @@ def changes_checks():
     check("... also of a person", all(got.values()), got)
     check("the first news of a pilot draws it", redraws(None, base))
     check("a boost that moves less than the eye sees does not", not redraws(base, {**base, "boost": 0.312}))
-    check("a third damaged system, which does not show, does not", not redraws({**base, "alarms": [("thr", "major"), ("wpn", "major")]},
+    check("a third alarm, which does not show, does not", not redraws({**base, "alarms": [("thr", "major"), ("wpn", "major")]},
                                                                              {**base, "alarms": [("thr", "major"), ("wpn", "major"), ("cool", "minor")]}))
+    got = {key: redraws(base, {**base, key: value}, compact=True) for key, value in others.items()}
+    check("the compact layout has neither speed nor boost: they do not draw it", got == {key: key not in ("speed", "boost") for key in others}, got)
+
+    def hull(before, after, view="pvp"):
+        changes = Changes()
+        changes.visible(state(pilot(hull=before, combat=base), view=view))
+        return changes.visible(state(pilot(hull=after, combat=base), view=view))
+
+    check("the hull is a number here: one that changes draws it", hull(0.75, 0.77) and not hull(0.7501, 0.7503))
+    check("... and so does its colour", hull(0.8996, 0.9004))
+    check("... while in PVE it is a bar, as before", not hull(0.75, 0.77, view=None))
+    changes = Changes()
+    changes.visible(state(pilot(status="MENU", hull=0.75, combat=base)))
+    check("at the main menu nothing of it shows: nothing of it draws",
+          not changes.visible(state(pilot(status="MENU", hull=0.77, combat={**base, "speed": 999, "hit": 3}))))
     check("a mission does not: it is not there", not redraws(base, base, mission=("ANOTHER", "ONE")))
     got = {key: redraws(base, {**base, key: value}, view=None) for key, value in others.items()}
     check("in PVE none of it draws anything", not any(got.values()), got)

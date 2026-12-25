@@ -190,6 +190,22 @@ with tempfile.TemporaryDirectory() as tmp:
 
     # 8. the self-test checks the bundle without any window ---------------------------
     out = Path(tmp) / "self-test.txt"
+    # A module that the app loads only when it needs it is the one a build can miss
+    # without anybody noticing: the self-test has to load them all, in a new process.
+    left_out = subprocess.run([sys.executable, "-B", "-c", """
+import sys
+from pathlib import Path
+root = Path(sys.argv[1])
+folders = [root / "src", root / "packages" / "wxhud" / "src"]
+sys.path[:0] = [str(folder) for folder in folders]
+import gui
+gui.self_test(sys.argv[2])
+names = {".".join(path.relative_to(folder).with_suffix("").parts).removesuffix(".__init__")
+         for folder, part in zip(folders, ("helpers", "wxhud")) for path in (folder / part).rglob("*.py")}
+print(sorted(names - set(sys.modules) - {"wxhud.testing"}))
+""", str(ROOT), str(Path(tmp) / "all.txt")], capture_output=True, text=True, encoding="utf-8")
+    check("the self-test loads every module of the app and of wxhud", left_out.stdout.strip().splitlines()[-1:] == ["[]"],
+          left_out.stdout[-300:] + left_out.stderr[-300:])
     code = gui.self_test(out)
     check("self-test writes ok and the version", code == 0
           and out.read_text(encoding="utf-8").strip() == f"ok {read_fields((ROOT / 'src' / 'version.py').read_text(encoding='utf-8')) and __import__('version').VERSION}",

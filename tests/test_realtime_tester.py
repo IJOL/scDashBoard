@@ -125,7 +125,7 @@ def pilots_with(case):
 
 
 cases = {
-    "a ship under fire, with the side hit and damaged systems":
+    "a ship under fire, with the side hit and its alarms":
         pilots_with(lambda state, combat: state["cls"] and state["status"] == "UNDER FIRE"
                     and combat.get("hit") in (0, 1, 2, 3) and combat.get("alarms")),
     "a ship in NAV, on the move":
@@ -167,6 +167,10 @@ people = [state["combat"] for _, state in fights if not state["cls"]]
 check("quantum is quantum in the status and in the mode",
       any(status == "QUANTUM" for status, _ in ships)
       and all((status == "QUANTUM") == (combat.get("mode") == "QT") for status, combat in ships))
+down = [state["faces"] for _, state in everything if state["cls"]
+        and (state["status"] == "QUANTUM" or (state.get("combat") or {}).get("mode") in ("NAV", "QT"))]
+check("in NAV and in quantum the shields are down, as in the game", bool(down) and not any(map(any, down)), [faces for faces in down if any(faces)][:3])
+check("and in SCM they are up, more or less", all(any(state["faces"]) for _, state in fights if state["combat"].get("mode") == "SCM"))
 check("a landed ship does not move",
       any(status == "LANDED" for status, _ in ships)
       and all(combat.get("speed") == 0 for status, combat in ships if status == "LANDED"))

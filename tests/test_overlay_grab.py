@@ -674,11 +674,26 @@ else:
         alone._on_mouse("down", 50, 20)
         check(f"... nor stop the next press ({saves[0]})", alone._dragging)
 
-    for saved, shows in (("pvp", False), ("pve", True), ("", True), (None, True), ("PVP", True), ("war", True), (5, True)):
+    for saved, shows in (("pvp", False), ("pve", True), ("", True), (None, True), ("PVP", False), ("Pvp", False), ("war", True), (5, True)):
         live, _cfg, _keys = windowed({"overlay.mode": saved})
         live._on_frame(dict(IN_GAME))
         live._on_tick()
         check(f"overlay.mode {saved!r} is {'PVE' if shows else 'PVP'}", (live._state.view == "pve") is shows, live._state.view)
+    from helpers.realtime.payload import participant_from_envelope  # noqa: E402
+
+    def flying(speed):
+        return [participant_from_envelope("Ana", {"cls": "A_B", "faces": [1.0] * 4, "hull": 1.0, "status": "FLYING",
+                                                  "combat": {"mode": "SCM", "speed": speed, "boost": 1.0, "cm": [9, 9], "alarms": [], "hit": None}})]
+
+    for compact, more in ((True, 0), (False, 1)):
+        calm, _cfg, _keys = windowed({"overlay.mode": "pvp", "overlay.compact": compact})
+        for number, speed in enumerate((200, 300)):
+            calm.set_participants(flying(speed))
+            calm._on_frame(dict(IN_GAME, header={"sequence": str(number)}))
+            calm._on_tick()
+            shown = len(calm._window.presented) if number == 0 else shown
+        check(f"another pilot's speed draws the {'compact' if compact else 'full'} layout {'again' if more else 'no more: it is not there'}",
+              len(calm._window.presented) == shown + more, (shown, len(calm._window.presented)))
     live, live_cfg, _keys = windowed()
     live._on_frame(dict(IN_GAME))
     live._on_tick()

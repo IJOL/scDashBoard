@@ -28,6 +28,11 @@ Threading and rates, after review items 10-12:
   it (polled on the tick, nothing hooked): it takes the mouse without ever
   taking focus, a drag moves it and saves its top-left, and a button on it
   switches between the full panel and the 420 px compact layout.
+- 2026-12-25 (user): a second mode, PVP, leaves the missions out and shows how
+  the group's ships and people are holding up (helpers.overlay.pvp). Another
+  button on the grabbed overlay changes it, and so does SETTINGS: both only save
+  it, and each tick reads it. One press does one thing, whether the poll or the
+  window's message sees it first.
 - 2026-12-21 (user): the move arrows showed but the overlay did not move.
   While grabbed the poll runs every 15 ms and drives the drag itself (press,
   follow the cursor, release), so it no longer needs the window's mouse
@@ -46,6 +51,7 @@ Configuration (src/config.json.template):
     overlay.position    "auto" (bottom-right of the primary display) or
                         "x,y" in physical pixels; a drag writes it
     overlay.compact     the compact layout (default false); the button writes it
+    overlay.mode        "pve" (default) or "pvp"; the button writes it
     overlay.refresh_hz  redraw rate cap, 1..30 (default 10)
 """
 
@@ -136,7 +142,7 @@ class Overlay:
         # leaves its mission, shard or location in the live caches.
         self._replay_tracker = None
         self._participants = []
-        self._changes = Changes()
+        self._changes = Changes(self._compact)
         self._state = None            # latest PanelState, main thread only
         self._last_sequence = None    # duplicate-delivery key (header.sequence)
         self._started_at = None       # perf_counter of the first frame
@@ -343,7 +349,7 @@ class Overlay:
             # the bitmap does not hold this panel, so draw it even when its
             # values did not change.
             self._drawn = drawn
-            self._changes = Changes()
+            self._changes = Changes(self._compact)
         if not self._changes.visible(state):
             return
         self._canvas.begin()
@@ -369,9 +375,9 @@ class Overlay:
         return self._install
 
     def _view(self) -> str:
-        """PVE or PVP, as the config says now: SETTINGS and the overlay's own
-        button only save it."""
-        return PVP if self._config.get("overlay.mode") == PVP else PVE
+        """PVE or PVP, as the config says now, in any letter case, as SETTINGS
+        reads it: SETTINGS and the overlay's own button only save it."""
+        return PVP if str(self._config.get("overlay.mode")).lower() == PVP else PVE
 
     def _draw_status(self):
         """Draw the telemetry status panel, only when what it shows changed."""

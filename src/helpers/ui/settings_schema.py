@@ -111,8 +111,8 @@ SCHEMA = {
 
     # GROUP (REALTIME)
     "realtime.enabled": Field(
-        "Share with the group", "Sends your ship and how it is holding up, your status, mission, location, shard "
-                                "and tags to the group, and shows theirs.", kind="bool"),
+        "Share with the group", "Sends how you and your ship are holding up, your mission, location, shard and "
+                                "tags to the group, and shows theirs.", kind="bool"),
     "realtime.supabase_key": Field(
         "Supabase key", "The group's publishable key (sb_publishable_...).", kind="secret"),
     "realtime.supabase_url": Field(

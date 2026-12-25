@@ -131,11 +131,14 @@ for each pilot, under a line with the names of the columns.
 
 - **In a ship**: the four sides of the shield around a small compass, front up
   (one ring for a ship with a single shield, a dim one for a ship with none),
-  red on the side that is being hit; the hull; the status; `SCM`, `NAV` in
-  amber or `QT`; the speed (`--` in quantum travel, where the game reads 0);
-  the boost, amber under 35 %; decoys and noises, amber at 8 decoys or fewer;
-  and up to two damaged systems, the red ones first (`PWR`, `WPN`, `THR`,
-  `SHLD`, `COOL`, `QDRV`, `RADR`).
+  red on the side that is being hit, and red and in pieces, as on your own
+  compass, on a side that is gone while they are under fire; the hull; the
+  status; `SCM`, `NAV` in amber, for its shields are down, or `QT`; the speed
+  (`--` in quantum travel, where the game reads 0); the boost, amber under
+  35 %; decoys and noises, amber at 8 decoys or fewer; and up to two of the
+  ship's warning lights, the red ones first (`PWR`, `WPN`, `THR`, `SHLD`,
+  `COOL`, `QDRV`). `RADR` and `PROX` are left out: they light up on ships that
+  nobody has hit.
 - **On foot or in somebody else's ship**: the health, `NO AIR` where the air
   cannot be breathed, `EVA`, and what they do in the seat they have taken
   (`Gunner`, `Crew` or `Pilot`), with the status `SEATED`.
@@ -149,8 +152,8 @@ Mode; nothing restarts.
 Each app sends this in the `combat` part of its `player_state`, whichever mode
 its own overlay is in: `mode`, `speed`, `boost`, `cm`, `alarms` and `hit` in a
 ship; `eva`, `air` and `crew` without one; nothing at the main menu, while
-loading or when down. What arrives is checked like the rest: the seven systems
-by name, four alarms at most, every number in the range its column draws.
+loading or when down. What arrives is checked like the rest: only those six
+lights, four at most, and every number in the range its column draws.
 
 ### The main window
 

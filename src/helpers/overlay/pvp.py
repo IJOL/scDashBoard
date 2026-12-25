@@ -4,7 +4,7 @@ Design decision of 2026-12-25 (user): "un modo al overlay con valores pve o pvp.
 pvp quita lo de las misiones y añade más información sobre el estado de las naves o
 los personajes del grupo". Everything about missions goes; in its place each pilot's
 row says which side of the shield is failing, the hull, SCM or NAV, speed, boost,
-countermeasures and damaged systems, or, for a person, health, air and what they do.
+countermeasures and the ship's alarms, or, for a person, health, air and what they do.
 One line for each pilot (the user's choice), under a thin line of column names: a
 bare "6/2" says little.
 
@@ -24,28 +24,29 @@ MODE_W = 29    # the SCM / NAV / QT chip
 BOOST_W = 34
 LOW_BOOST = 0.35
 FEW_DECOYS = 8  # as in one's own block
-DAMAGED_MAX = 2
+ALARMS_MAX = 2
 RING, RING_W = 7.5, 3  # the compass: its radius and stroke
 FULL_SPAN = 72         # degrees of a side that is whole
+GONE = 0.02            # a side with so little left is gone
 
 
 class Columns:
     """Where things go in one layout: x, or (x, width)."""
 
-    def __init__(self, names, compass, number, status, mode, right, cm, damaged, speed=None, boost=None):
+    def __init__(self, names, compass, number, status, mode, right, cm, alarms, speed=None, boost=None):
         self.names, self.compass, self.number, self.status = names, compass, number, status
-        self.mode, self.right, self.cm, self.damaged, self.speed, self.boost = mode, right, cm, damaged, speed, boost
+        self.mode, self.right, self.cm, self.alarms, self.speed, self.boost = mode, right, cm, alarms, speed, boost
 
 
 FULL = Columns(
     names=((COL_HANDLE[0], "PILOT", "l"), (COL_SHIP[0], "SHIP", "l"), (200, "SHIELDS \u00b7 HULL", "l"), (268, "STATUS", "l"),
-           (336, "MODE", "l"), (412, "M/S", "r"), (420, "BOOST", "l"), (464, "CM", "l"), (508, "DAMAGED", "l"),
+           (336, "MODE", "l"), (412, "M/S", "r"), (420, "BOOST", "l"), (464, "CM", "l"), (508, "ALARMS", "l"),
            (COL_LOCATION[0], "WHERE", "l")),
-    compass=211, number=224, status=(268, 64), mode=336, right=578, cm=464, damaged=508, speed=412, boost=420)
+    compass=211, number=224, status=(268, 64), mode=336, right=578, cm=464, alarms=508, speed=412, boost=420)
 COMPACT = Columns(
     names=((CCOL_HANDLE[0], "PILOT", "l"), (122, "SH \u00b7 HULL", "l"), (172, "STATUS", "l"), (250, "MODE", "l"), (287, "CM", "l"),
-           (330, "DAMAGED", "l")),
-    compass=131, number=143, status=(172, 72), mode=250, right=CW - 12, cm=287, damaged=330)
+           (330, "ALARMS", "l")),
+    compass=131, number=143, status=(172, 72), mode=250, right=CW - 12, cm=287, alarms=330)
 
 
 def head(c, y, width):
@@ -69,62 +70,77 @@ def compact_row(c, S, p, y):
     _pilot(c, S, p, y, CW, CCOL_HANDLE, COMPACT)
 
 
-def signature(p) -> tuple:
-    """What a row draws of `combat`, rounded to what the eye can see."""
-    fight = p.get("combat")
-    if not fight:
+def signature(p, compact=False) -> tuple:
+    """What a row of this mode draws and one of PVE does not, as the eye sees it."""
+    if p["status"] in PHASE_STATUSES:
         return ()
+    fight, seen = p.get("combat"), _condition(p)[1:]
+    if not fight:
+        return seen
     if "mode" not in fight:  # a person's
-        return fight["eva"], fight["air"], fight["crew"]
-    return (fight["mode"], fight["speed"], round(fight["boost"] * BOOST_W), fight["boost"] < LOW_BOOST, tuple(fight["cm"]),
-            tuple(fight["alarms"][:DAMAGED_MAX]), fight["hit"])
+        return *seen, fight["eva"], fight["air"], fight["crew"]
+    moving = () if compact else (fight["speed"], round(fight["boost"] * BOOST_W), fight["boost"] < LOW_BOOST)
+    return *seen, fight["mode"], *moving, tuple(fight["cm"]), tuple(fight["alarms"][:ALARMS_MAX]), fight["hit"]
+
+
+def _condition(p):
+    """How a ship's hull or a person is: (0..1, the number, its colour)."""
+    value = p["hull"] if p["ship"] else p["health"] / 100
+    return value, f"{value * 100:.0f}", TEXT if value > 0.9 else hull_color(value)
 
 
 def _pilot(c, S, p, y, width, handle, columns):
     """The part both layouts share: dot, handle, compass, number, status, and
     in the mission's place how the ship or the person is."""
     base = y + 14.5
-    color, _alert, _gone = _row_start(c, S, p, y, width, handle)
+    color, alert, down = _row_start(c, S, p, y, width, handle)
     x, room = columns.status
     c.text(x, base, fit(c, p["status"], 10.5, room, 700), 10.5, A(color), "l", 700)
     if p["status"] in PHASE_STATUSES:
         return  # at the main menu or loading: nothing to show
-    _compass(c, p, columns.compass, y + 10.5, columns.number, base)
+    _compass(c, p, columns.compass, y + 10.5, columns.number, base, alert or down)
     fight = p.get("combat")
     if fight:
         (_ship if "mode" in fight else _person)(c, fight, y, columns)
 
 
-def _compass(c, p, cx, cy, number_x, base):
+def _compass(c, p, cx, cy, number_x, base, trouble):
     """One's own compass, small: an arc for each side of the shield, front up,
-    or a ring of health on foot; and the hull or the health as a number."""
+    or a ring of health on foot; and the hull or the health as a number. In
+    `trouble` (under fire, disabled) a side that is gone is what one sees first."""
+    value, number, color = _condition(p)
     if p["ship"]:
         hit, faces = (p.get("combat") or {}).get("hit"), p["faces"]
         if len(faces) == 1:
-            _side(c, cx, cy, 0, 359.9, faces[0], hit == 0)
+            _side(c, cx, cy, 0, 359.9, faces[0], hit == 0, trouble)
         elif not faces:
             c.arc(cx, cy, RING, 0, 359.9, A(DIM, 0.4), RING_W)  # a ship without shields
         for side, level in enumerate(faces[:4] if len(faces) > 1 else ()):
-            _side(c, cx, cy, FACE_ANGLE[side], FULL_SPAN, level, hit == side)
-        value = p["hull"]
+            _side(c, cx, cy, FACE_ANGLE[side], FULL_SPAN, level, hit == side, trouble)
     else:
-        value = p["health"] / 100
         c.arc(cx, cy, RING, 0, 359.9, A(GREEN, 0.18), RING_W)
         if value > 0:
             c.arc(cx, cy, RING, 0, min(359.9, 360 * value), A(hull_color(value)), RING_W)
-    c.text(number_x, base, f"{value * 100:.0f}", 12, A(TEXT if value > 0.9 else hull_color(value)), "l", 700)
+    c.text(number_x, base, number, 12, A(color), "l", 700)
 
 
-def _side(c, cx, cy, angle, span, level, hit):
+def _side(c, cx, cy, angle, span, level, hit, trouble):
     """One side of the shield: what it can be, and over it what is left; all
-    red while it is being hit."""
+    red while it is being hit. Gone in `trouble`, it is red and in pieces, as in
+    one's own compass: it can not be taken for a whole side being hit."""
+    if trouble and level <= GONE:
+        pieces = 3 if span == FULL_SPAN else 9
+        step = span / pieces
+        for number in range(pieces):
+            c.arc(cx, cy, RING, angle - span / 2 + (number + 0.22) * step, step * 0.56, A(RED), RING_W)
+        return
     c.arc(cx, cy, RING, angle - span / 2, span, A(RED, 0.5) if hit else A(CYAN, 0.18), RING_W)
-    if level > 0.02:
+    if level > GONE:
         c.arc(cx, cy, RING, angle - span * level / 2, span * level, A(RED if hit else level_color(level)), RING_W)
 
 
 def _ship(c, fight, y, columns):
-    """Mode, speed, boost, countermeasures and the damaged systems."""
+    """Mode, speed, boost, countermeasures and the ship's alarms."""
     base, mode = y + 14.5, fight["mode"]
     if mode:
         color = AMBER if mode == "NAV" else CYAN  # in NAV the shields are down
@@ -138,8 +154,8 @@ def _ship(c, fight, y, columns):
             c.rect(columns.boost, y + 9, BOOST_W * fight["boost"], 4, A(AMBER if fight["boost"] < LOW_BOOST else CYAN))
     decoys, noises = fight["cm"]
     c.text(columns.cm, base, f"{decoys}/{noises}", 11, A(DIM if decoys > FEW_DECOYS else AMBER), "l", 600)
-    x = columns.damaged
-    for name, level in fight["alarms"][:DAMAGED_MAX]:
+    x = columns.alarms
+    for name, level in fight["alarms"][:ALARMS_MAX]:
         x = _chip(c, x, y, name.upper(), RED if level == "major" else AMBER, 29 if len(name) < 4 else 33)
 
 

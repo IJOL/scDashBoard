@@ -31,7 +31,7 @@ The compact layout:
   - the hull as a number;
   - SCM or NAV: in NAV the shields are down;
   - speed, boost left, and countermeasures (decoys/noise), amber when they run low;
-  - the systems in trouble, up to two: THR, WPN, PWR, SHLD, COOL, QDRV, RADR, with
+  - the systems in trouble, up to two: THR, WPN, PWR, SHLD, COOL, QDRV, with
     the same rule as your own alarms.
 - **In, for a person:** health as a ring and a number; NO AIR; EVA; and, for who
   sits without flying, SEATED with what they do there (Gunner, Crew), where today it
@@ -94,3 +94,14 @@ between pilots: it gives no positions. Weapons and ammunition on foot.
 Tests cover what is sent and what is accepted, both modes in both layouts, the switch
 from SETTINGS and from the overlay, and a group with an older version. Then the user
 sees it in a real fight, or with the realtime tester's invented pilots.
+
+## Changed while building
+
+Seen in the one real fight there is on record (2026-12-18) and in the final review:
+
+- The column the drawings call DAMAGED is **ALARMS**: the game's lights are warnings,
+  and SHLD is on whenever the shield is down.
+- RADR is left out, as PROX: it was red on a ship that nobody had hit, and all through
+  the fight it would have hidden the thrusters, which were damaged.
+- A side of the shield that is gone while its pilot is under fire is red and in pieces,
+  as in one's own compass. Drawn faint, it was what one saw last.

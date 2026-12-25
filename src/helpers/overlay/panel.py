@@ -425,10 +425,12 @@ class Changes:
     Values are rounded to what the eye can see; noisy numbers (speed, g)
     refresh five times per second instead of every frame. This is the
     coalescing the overlay requires: redraw from the latest frame at a
-    fixed rate, and only when the drawn values change.
+    fixed rate, and only when the drawn values change. One serves one layout:
+    the compact one shows less.
     """
 
-    def __init__(self):
+    def __init__(self, compact=False):
+        self.compact = compact
         self.last = None
         self.held = None
         self.held_at = -1e9
@@ -483,12 +485,11 @@ class Changes:
         self.last = signature
         return True
 
-    @staticmethod
-    def _of_the_mode(S):
+    def _of_the_mode(self, S):
         """What only one of the two modes shows."""
         if in_pvp(S):
             from .pvp import signature
-            return PVP, tuple(signature(p) for p in S.participants)
+            return PVP, tuple(signature(p, self.compact) for p in S.participants)
         return PVE, str(S.mission), tuple(p["mission"] for p in S.participants)
 
 

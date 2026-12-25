@@ -76,7 +76,8 @@ def _fighter(u: float) -> dict:
         side = None
     return {
         "cls": "AEGS_Gladius",
-        "faces": [round(wave * (0.3 if hit else 1.0), 4), round(1.0 - wave / 2, 4), 1.0, round(0.4 + wave / 2, 4)],
+        "faces": [0.0] * 4 if quantum else [round(wave * (0.3 if hit else 1.0), 4), round(1.0 - wave / 2, 4), 1.0,
+                                            round(0.4 + wave / 2, 4)],
         "hull": round(max(0.2, 1.0 - (u % 180) / 300), 4),
         "health": 100.0,
         "status": status,
@@ -110,15 +111,16 @@ def _on_foot(u: float) -> dict:
 
 
 def _hauler(u: float) -> dict:
-    """A cargo hauler: NAV at speed when it flies, quantum when it jumps, still
-    when it lands, and an occasional minor alarm in its quantum drive."""
+    """A cargo hauler: NAV at speed when it flies, quantum when it jumps, with the
+    shields down in both, as the game has them; SCM and still when it lands; and an
+    occasional minor alarm in its quantum drive."""
     step = int(u // STEP_S)
     status = ("LANDED", "QUANTUM", "FLYING")[step % 3]
     quantum = status == "QUANTUM"
     speed = 0 if (quantum or status == "LANDED") else int(800 + 300 * (0.5 + 0.5 * math.sin(u / 7.0)))
     return {
         "cls": "RSI_Constellation_Taurus",
-        "faces": [round(0.6 + 0.4 * math.sin(u / 4.0), 4)],  # one bubble face
+        "faces": [round(0.6 + 0.4 * math.sin(u / 4.0), 4) if status == "LANDED" else 0.0],  # one bubble face
         "hull": 0.92,
         "health": 100.0,
         "status": status,
@@ -127,7 +129,7 @@ def _hauler(u: float) -> dict:
         "location": "Nyx › People's Service Station Alpha",
         "crime_stat": 0,
         "armistice": step % 3 == 0,
-        "combat": {"mode": "QT" if quantum else "NAV", "speed": speed,
+        "combat": {"mode": {"LANDED": "SCM", "QUANTUM": "QT", "FLYING": "NAV"}[status], "speed": speed,
                    "boost": round(0.5 + 0.5 * math.sin(u / 9.0), 2), "cm": [24, 8],
                    "alarms": [["qdrv", "minor"]] if step % 4 == 0 else [], "hit": None},
     }
@@ -158,7 +160,7 @@ def _escort(u: float) -> dict:
     level = round(0.35 if status == "UNDER FIRE" else 0.85, 4)
     return {
         "cls": "DRAK_Cutlass_Black",
-        "faces": [level, 0.9, level, 0.9],
+        "faces": [0.0] * 4 if status == "QUANTUM" else [level, 0.9, level, 0.9],
         "hull": round(0.7 + 0.25 * math.cos(u / 7.0), 4),
         "health": 100.0,
         "status": status,

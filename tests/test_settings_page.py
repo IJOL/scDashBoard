@@ -254,20 +254,18 @@ def shown_error(row):
 TOLD = {"handle": "your name", "cls": "ship", "status": "status", "mission": "mission", "location": "location",
         "shard": "shard", "crime_stat": "tags", "armistice": "tags", "game_mode": "tags", "faces": "shields",
         "hull": "hull", "mode": "flight mode", "speed": "speed", "boost": "boost", "cm": "countermeasures",
-        "alarms": "damage", "hit": "damage", "health": "health", "air": "air", "eva": "EVA", "crew": "seat"}
+        "alarms": "alarms", "hit": "shields", "health": "health", "air": "air", "eva": "EVA", "crew": "seat"}
+ON_FOOT = "without a ship of your own"  # what comes after it goes only then
 
 
 def sent_to_the_group():
-    """The keys of what a player in a ship and one on foot broadcast."""
+    """The keys of what a player in a ship broadcasts, and of one on foot."""
     game, vitals = {"state": "GAME_STATE_IN_GAME"}, {"health": {"current": 100.0}}
     ship = {"game": game, "actor": {"vitals": vitals, "state": {"player_name": "Ana"}},
             "vehicle": {"state": {"class_name": "AEGS_Gladius", "health": 1.0}}}
     foot = {"game": game, "actor": {"vitals": vitals, "state": {"locomotion": "ACTOR_LOCOMOTION_STATE_ON_FOOT"}}}
-    keys = set()
-    for frame in (ship, foot):
-        state = player_state_payload(Tracker().update(frame, 1.0), "Ana")
-        keys |= set(state) | set(state["combat"])
-    return keys - {"type", "combat"}
+    states = [player_state_payload(Tracker().update(frame, 1.0), "Ana") for frame in (ship, foot)]
+    return [(set(state) | set(state["combat"])) - {"type", "combat"} for state in states]
 
 
 # 1. The tab is generated from the template -------------------------------------------
@@ -290,16 +288,24 @@ def build_checks():
     check("... and what it sends to the game, the player's clicks",
           any("sends the game only the actions you click" in t for t in application), application)
     told = " ".join(application)
-    sent = sent_to_the_group()
-    check("this test knows a word for everything that goes to the group", sent == set(TOLD), sent ^ set(TOLD))
+    in_a_ship, on_foot = sent_to_the_group()
+    check("this test knows a word for everything that goes to the group", in_a_ship | on_foot == set(TOLD), (in_a_ship | on_foot) ^ set(TOLD))
     untold = {key: word for key, word in TOLD.items() if word not in told}
     check("APPLICATION says all that goes to the group, only while the group switch is on",
           not untold and "only while the group switch is on" in told, untold or application)
+    always, _on_foot, then = told.partition(ON_FOOT)
+    misplaced = {key: word for key, word in TOLD.items() if word not in (then if key not in in_a_ship else always)}
+    check("... and what goes only without a ship apart from what always goes", then and not misplaced, misplaced)
     painter = Painter(wx.GraphicsContext.Create(wx.MemoryDC(wx.Bitmap(8, 8))), DEFAULT_THEME)
-    env.surface.resize(818, 3200)  # the window's usual width, less its edges
-    cut = [node.text for node in walk(page.sections["APPLICATION"]) if isinstance(node, Label) and node.visible
-           and painter.text_width(node.text, node.size or DEFAULT_THEME.size_body, node.weight) > node.rect[2]]
-    check("... in lines that the window shows whole at its usual width", not cut, cut)
+    first = next(t for t in application if t.startswith("Sends to the group"))
+    lines = application[application.index(first):application.index("Start with Windows")]
+    for width, which in ((818, "usual"), (558, "smallest")):  # the window's, less its edges
+        env.surface.resize(width, 3200)
+        cut = [node.text for node in walk(page.sections["APPLICATION"]) if isinstance(node, Label) and node.text in lines
+               and painter.text_width(node.text, node.size or DEFAULT_THEME.size_body, node.weight) > node.rect[2]]
+        check(f"... in lines that the window shows whole at its {which} width", len(lines) > 1 and not cut, cut or lines)
+    tops = [node.rect[1] for node in walk(page.sections["APPLICATION"]) if isinstance(node, Label) and node.text in lines]
+    check("... that read as one text, closer than two rows", tops == sorted(tops) and tops[-1] - tops[0] <= 18 * (len(tops) - 1), tops)
     env.surface.resize(900, 3200)
     expected = {key for key in leaves(TEMPLATE) if not (key in SCHEMA and SCHEMA[key].hidden)}
     check("every template setting has a row, a hidden one none", set(page.rows) == expected,

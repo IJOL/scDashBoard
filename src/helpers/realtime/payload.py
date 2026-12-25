@@ -213,12 +213,14 @@ def _crime_stat(value) -> int:
 # ship and its pilot are holding up. Whatever a peer sends is checked here with
 # this module's own _text and _number, so it can neither raise nor draw outside
 # its column; cm and each alarm come back as tuples.
-SYSTEMS = ("pwr", "wpn", "thr", "shld", "cool", "qdrv", "radr")  # the seven alarm systems
+# The warning lights that tell of the ship itself. Not RADR: in a recorded fight it was
+# red on a ship that nobody had hit, went out by itself, and stayed red until the end.
+SYSTEMS = ("pwr", "wpn", "thr", "shld", "cool", "qdrv")
 COMBAT_MODES = ("SCM", "NAV", "QT")
 LEVELS = ("minor", "major")
 SPEED_MAX = 9999    # a speed of at most four figures
 CM_MAX = 999        # countermeasures: decoys and noises
-ALARMS_READ = 32    # of a peer's list, which has seven at most when it is honest
+ALARMS_READ = 32    # of a peer's list, which has four at most when it is honest
 CREW_TEXT_MAX = 40  # a crew role is one short line
 HIT_FACES = 4       # the sides a ship can be hit on
 
@@ -228,8 +230,8 @@ def combat_payload(S):
 
     None outside the game or dead. In a ship: the mode (QT in quantum travel),
     the speed as an int, the boost to two decimals, the countermeasures, the
-    alarms of the seven systems (the red ones first, four at most) and the side
-    hit in the last second. On foot: the EVA, the air and the crew role. The
+    alarms of SYSTEMS (the red ones first, four at most) and the side hit in
+    the last second. On foot: the EVA, the air and the crew role. The
     alarms come from panel.alarms, a local import: this module stays light.
     """
     if getattr(S, "phase", "") in ("menu", "loading") or S.dead:
@@ -244,9 +246,19 @@ def combat_payload(S):
             "boost": round(S.boost, 2),
             "cm": [S.decoy, S.noise],
             "alarms": [[name, level] for name, level in found[:4]],
-            "hit": S.hit_face if S.hit_age <= 1.0 else None,
+            "hit": _side_hit(S),
         }
     return {"eva": S.loco == 2, "air": S.breathable, "crew": S.crew}
+
+
+def _side_hit(S):
+    """The side that lost shield in the last second. Not one with nothing left to
+    lose: the tracker can only guess which of those is being hit, and the row shows
+    that it is gone. Nor one of the ship the player was in before."""
+    side = S.hit_face
+    if side is None or S.hit_age > 1.0 or side >= len(S.faces) or S.faces[side] <= 0.001:
+        return None
+    return side
 
 
 def _mode(value):

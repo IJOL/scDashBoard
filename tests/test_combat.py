@@ -135,7 +135,7 @@ def sent_checks():
             "shld": MINOR}
     S = seen(ship(), ship(faces=(0.9, 0.4, 1.0, 0.7), ann=fire))
     got = combat_payload(S)
-    check("a ship under fire: its mode, speed, boost, countermeasures, damaged systems and the side being hit", got == {
+    check("a ship under fire: its mode, speed, boost, countermeasures, alarms and the side being hit", got == {
         "mode": "SCM", "speed": 214, "boost": 0.31, "cm": [6, 2], "alarms": [["wpn", "major"], ["cool", "major"], ["thr", "minor"]],
         "hit": 1}, got)
     check("it is in what each app broadcasts", player_state_payload(S, "Ana")["combat"] == got)
@@ -143,7 +143,28 @@ def sent_checks():
     S = seen(ship(), ship(faces=(0.9, 0.4, 1.0, 0.7), ann=fire), *[ship(faces=(0.9, 0.4, 1.0, 0.7), ann=fire)] * 12)
     check("a side hit more than a second ago is not being hit", combat_payload(S)["hit"] is None, combat_payload(S))
     every = {name: MAJOR for name in ("pwr", "wpn", "thr", "shld", "cool", "qdrv", "radr")}
-    check("four damaged systems at most", len(combat_payload(seen(ship(ann=every)))["alarms"]) == 4)
+    check("four alarms at most", len(combat_payload(seen(ship(ann=every)))["alarms"]) == 4)
+    # The lights of a real fight (a session of 2026-12-18): RADR went red on a whole ship
+    # that nobody had hit, went out by itself seven seconds later, and was red all through
+    # the fight; THR went amber as the shield fell and never went out. With room for two,
+    # the first would have hidden the second, the one that was damage.
+    got = combat_payload(seen(ship(ann={"shld": MAJOR, "thr": MINOR, "radr": MAJOR})))["alarms"]
+    check("the radar's light goes out in every fight: it is not told, and hides nothing", got == [["shld", "major"], ["thr", "minor"]], got)
+
+    def told(*frames):
+        """The side said to be hit after each frame, a tenth of a second apart."""
+        tracker = Tracker()
+        return [combat_payload(tracker.update(frame, 1.0 + i / 10))["hit"] for i, frame in enumerate(frames)]
+
+    def under_fire(*faces):
+        return ship(faces=faces, ann={"hit": MAJOR})
+
+    gone = told(*[under_fire(0.0, 1.0, 1.0, 1.0)] * 60)
+    check("a side that is gone is not said to be hit: it is only a guess, and its level tells it", set(gone) == {None}, gone)
+    left = told(*[under_fire(0.0, 1.0, max(0.0, 1.0 - n / 20), 1.0) for n in range(60)])
+    check("with the front gone, the left is the one hit while it goes down, and the front never is", left[10] == 2 and set(left) == {2, None}, left)
+    other = told(*[under_fire(1.0, 1.0, 1.0 - n / 20, 1.0) for n in range(5)], *[under_fire(0.9)] * 3)
+    check("a side of the ship one has left is not told of the new one", 2 in other and other[-1] is None, other)
     S = seen(ship(mode="NAV", speed=1012.0, boost=1.0, cm=()))
     check("in NAV, without countermeasures", combat_payload(S) == {"mode": "NAV", "speed": 1012, "boost": 1.0, "cm": [0, 0], "alarms": [],
                                                                     "hit": None}, combat_payload(S))
@@ -182,6 +203,8 @@ def received_checks():
     check("... also of a person", arrived["combat"] == {"eva": False, "air": False, "crew": "Gunner"} and arrived["ship"] == "", arrived["combat"])
     for odd in (None, [], "SCM", 5, True):
         check(f"no combat part, or something else ({odd!r}): nothing is known", received(odd) is None, received(odd))
+    got = received({**GOOD, "alarms": [["radr", "major"], ["thr", "minor"]]})["alarms"]
+    check("the radar's light is not listened to either", got == [("thr", "minor")], got)
     old = participant_from_envelope("Old", {"type": "player_state", "cls": "AEGS_Gladius"})
     check("an older version sends none", old["combat"] is None)
 
