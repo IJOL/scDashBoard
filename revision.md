@@ -4,16 +4,16 @@ The reviewer reads the repository and never edits it. New findings are added at 
 
 ## 2026-12-25 — Review of starting with Windows and the config renewal (293, 294): 295, 296
 
-Moved from `review-inbox.md` (gitignored) when taken. The reviewer reviewed 75d29f7
-and 700d905; the config renewal is right. Two findings in autostart.py, pinned by
+Moved from `review-inbox.md` (gitignored) when taken. The reviewer reviewed "Add a switch that starts scDashBoard with Windows"
+and "Bring config.json up to date when the version changes"; the config renewal is right. Two findings in autostart.py, pinned by
 failing checks on `startup-tests-2` (cut from `startup`, brought in with
 `merge --ff-only`). Same rules: own worktree only, no merge into main, no push,
 never open the real registry in a test, commit in English with the usual author.
 
-- [x] **295. (minor)** The module's docstring in `src/helpers/core/autostart.py:4` is not raw and has backslashes (`HKCU\Software\Microsoft\…`): Python 3.12 warns `invalid escape sequence '\S'`. Fix: `r"""`. Test: `tests/test_sources.py` (new, compiles every source with warnings as errors). — fixed in e0eb3bf.
-- [x] **296. (minor)** The switch says on for an app that Windows does not start: Windows' own Startup page writes a mark in `HKCU\...\Explorer\StartupApproved\Run` (bytes under the same name, first byte odd=off, even=on) and does not take the Run value out. Fix: `on()` is our path under Run **and** no mark that says off; `set(True)` writes our value then deletes our mark only when it says off (never another app's, never creates that key); `set(False)` deletes our Run value also when it was off there. A mark missing, empty, or not bytes says nothing: on. `on()` still never raises; `set()` raises OSError when Windows refuses either step. Test: "Windows' own Startup page" in `tests/test_autostart.py`. — fixed in e0eb3bf.
+- [x] **295. (minor)** The module's docstring in `src/helpers/core/autostart.py:4` is not raw and has backslashes (`HKCU\Software\Microsoft\…`): Python 3.12 warns `invalid escape sequence '\S'`. Fix: `r"""`. Test: `tests/test_sources.py` (new, compiles every source with warnings as errors). — fixed in "Make the autostart switch honor Windows' Startup page and fix its docstring".
+- [x] **296. (minor)** The switch says on for an app that Windows does not start: Windows' own Startup page writes a mark in `HKCU\...\Explorer\StartupApproved\Run` (bytes under the same name, first byte odd=off, even=on) and does not take the Run value out. Fix: `on()` is our path under Run **and** no mark that says off; `set(True)` writes our value then deletes our mark only when it says off (never another app's, never creates that key); `set(False)` deletes our Run value also when it was off there. A mark missing, empty, or not bytes says nothing: on. `on()` still never raises; `set()` raises OSError when Windows refuses either step. Test: "Windows' own Startup page" in `tests/test_autostart.py`. — fixed in "Make the autostart switch honor Windows' Startup page and fix its docstring".
   Also: `git add` `tests/agent_startup.py` (uncommitted); GUIDE says switching off in Windows' own Startup page counts here too; the README Controls row becomes `| Start it with Windows | SETTINGS › APPLICATION › Start with Windows (the packaged exe only) |`.
-  Fixed on the branch in e0eb3bf (autostart.py + the two words) and 9a20c5a (the checks), not
+  Fixed on the branch in "Make the autostart switch honor Windows' Startup page and fix its docstring" (autostart.py + the two words) and "Add the startup tasks' own edge-case checks" (the checks), not
   merged into main (the user has not seen these pieces yet). 295: the module docstring is raw
   (`r"""`), so `tests/test_sources.py` — which compiles every source under src, packages, tools
   and tests with warnings as errors — passes. 296: `on()` is our path under Run (`_run_is_ours`)
@@ -24,7 +24,7 @@ never open the real registry in a test, commit in English with the usual author.
   not the page marked it — and leaves another copy's alone; `on()` still never raises and `set()`
   raises OSError when Windows refuses either step. The reviewer's `tests/test_autostart.py`
   ("Windows' own Startup page" and the registry) prints FAILURES: none; `tests/test_sources.py`
-  and the lead's `tests/agent_startup.py` (committed in 9a20c5a: a refresh() never trips a
+  and the lead's `tests/agent_startup.py` (committed in "Add the startup tasks' own edge-case checks": a refresh() never trips a
   registry that refuses writes, and a config_version that is a number or null is no version) print
   FAILURES: none; every file in tests\ and packages\wxhud\tests\ ends with FAILURES: none. The
   GUIDE now says switching it off in Windows' own Startup page counts here too, and the README
@@ -42,16 +42,16 @@ edited; they are the floor — own checks in `tests/agent_startup.py`). Only
 `review-inbox.md` is touched in the main checkout; `revision.md` is edited
 here. One commit per item.
 
-- [x] **293. (task)** A switch in SETTINGS > APPLICATION that starts scDashBoard with Windows. New `src/helpers/core/autostart.py`: `Autostart(exe, registry=winreg)` with `available`, `on() -> bool` (never raises), `set(on)` (raises OSError when Windows refuses); `this_app() -> Autostart`. The value `scDashBoard` under `HKCU\...\Run`, the exe path in double quotes. `SettingsPage(..., autostart=None)` (default `this_app()`), `page.autostart_row` (a SettingRow not in `page.rows`), after the two lines that say what the app reads and sends; label `Start with Windows`, help `With your Windows session, in the tray next to the clock.` (or, from source with the switch disabled, `Only the packaged exe can start with Windows.`); a refusal puts the switch back and shows `Not saved: Windows did not allow it.`; `refresh()` reads Windows again. README: a Controls row. GUIDE: a sentence where it speaks of the tray. No test may open the real registry. — fixed in 75d29f7.
-- [x] **294. (task)** Bring `config.json` up to date when the version changes. `ConfigManager.renew(version) -> list[str]` in `src/helpers/core/config_utils.py`: when `config_version` is another one or missing, drop what the template no longer has, keep every other value, stamp the version, save once, return the dropped keys (dotted); log each by name with `log.info`, never its value. Same version: do nothing, write nothing. Kept whole: `shared_cache`, lists, anything whose template value is `null`. Also dropped: a value where the template has a group, and a group where it has a value (not null). A config.json that exists but cannot be read is never written. Everything under the manager's lock, and the running values follow at once. `src/gui.py` calls `config.renew(VERSION)` right after `ConfigManager.get_instance()`. GUIDE: a sentence where it speaks of `config.json`. — fixed in 700d905.
-  Implemented on two branches and merged on `startup` (the merge f7df639), not merged into main
-  (the reviewer's instruction: the user has not seen these pieces yet). 293 (75d29f7):
+- [x] **293. (task)** A switch in SETTINGS > APPLICATION that starts scDashBoard with Windows. New `src/helpers/core/autostart.py`: `Autostart(exe, registry=winreg)` with `available`, `on() -> bool` (never raises), `set(on)` (raises OSError when Windows refuses); `this_app() -> Autostart`. The value `scDashBoard` under `HKCU\...\Run`, the exe path in double quotes. `SettingsPage(..., autostart=None)` (default `this_app()`), `page.autostart_row` (a SettingRow not in `page.rows`), after the two lines that say what the app reads and sends; label `Start with Windows`, help `With your Windows session, in the tray next to the clock.` (or, from source with the switch disabled, `Only the packaged exe can start with Windows.`); a refusal puts the switch back and shows `Not saved: Windows did not allow it.`; `refresh()` reads Windows again. README: a Controls row. GUIDE: a sentence where it speaks of the tray. No test may open the real registry. — fixed in "Add a switch that starts scDashBoard with Windows".
+- [x] **294. (task)** Bring `config.json` up to date when the version changes. `ConfigManager.renew(version) -> list[str]` in `src/helpers/core/config_utils.py`: when `config_version` is another one or missing, drop what the template no longer has, keep every other value, stamp the version, save once, return the dropped keys (dotted); log each by name with `log.info`, never its value. Same version: do nothing, write nothing. Kept whole: `shared_cache`, lists, anything whose template value is `null`. Also dropped: a value where the template has a group, and a group where it has a value (not null). A config.json that exists but cannot be read is never written. Everything under the manager's lock, and the running values follow at once. `src/gui.py` calls `config.renew(VERSION)` right after `ConfigManager.get_instance()`. GUIDE: a sentence where it speaks of `config.json`. — fixed in "Bring config.json up to date when the version changes".
+  Implemented on two branches put together on `startup`, not merged into main
+  (the reviewer's instruction: the user has not seen these pieces yet). 293 ("Add a switch that starts scDashBoard with Windows"):
   src/helpers/core/autostart.py (Autostart with available/on/set/this_app over an injected
   registry — the real one is never opened; on() never raises, set() raises OSError on refusal,
   switching off removes the value only when it is this copy's), the SettingsPage autostart_row
   (a SettingRow that is no key of the config, after the two read/send lines, disabled from source
   with its own help, a refusal puts the switch back and says so, refresh() reads Windows again),
-  the README Controls row and the GUIDE tray sentence. 294 (700d905): ConfigManager.renew(version)
+  the README Controls row and the GUIDE tray sentence. 294 ("Bring config.json up to date when the version changes"): ConfigManager.renew(version)
   under the lock (drops what the template no longer has — a value where the template has a group and
   vice versa — keeps shared_cache, lists and null template values whole, stamps the version, saves
   once, logs each dropped key by name and never its value, and never writes an unreadable file; the
