@@ -294,8 +294,8 @@ def odd_calls(server, api):
     for group in api.list()[1:]:
         api.leave(group.id, ana)
     check("a group that is no id is one that there is not", refusal(api.join, "not-an-id", "", ana, "Ana") == "no_group" and api.heartbeat("not-an-id", ana, "Ana") is False)
-    status, said = ask(server, "/rest/v1/rpc/groups_list", raw=json.dumps({"x": "y" * 1_000_000}).encode("utf-8"))
-    check("a body of a million characters is not even read", status == 413, (status, said))
+    got = [ask(server, "/rest/v1/rpc/groups_list", raw=json.dumps({"x": "y" * size}).encode("utf-8"))[0] for size in (4000, 4200, 60_000)]
+    check("a body over four thousand and some bytes is not even read", got == [200, 413, 413], got)
     check("... and all goes on as before", [group.name for group in api.list()] == ["Everyone"], api.list())
 
 
@@ -314,8 +314,11 @@ def at_once(server, api):
 
 
 def many(server, api):
-    codes = [refusal(api.create, f"Group {number:03d}", False, "", someone(), "P") for number in range(199)]
-    check("two hundred groups at most, Everyone among them", set(codes) == {""} and len(api.list()) == 200, (set(codes), len(api.list())))
+    codes = [refusal(api.create, f"Group {number:03d}", False, "", someone(), "P") for number in range(195)]
+    check("a hundred and ninety-five groups, and Everyone", set(codes) == {""} and len(api.list()) == 196, (set(codes), len(api.list())))
+    with concurrent.futures.ThreadPoolExecutor(12) as pool:
+        codes = list(pool.map(lambda number: refusal(api.create, f"Late {number}", True, "the password", someone(), "P"), range(12)))
+    check("two hundred at most, also when twelve come at once for the last four places", sorted(codes) == [""] * 4 + ["too_many_groups"] * 8 and len(api.list()) == 200, (sorted(codes), len(api.list())))
     check("... and not one more", refusal(api.create, "One too many", False, "", someone(), "P") == "too_many_groups")
 
 
