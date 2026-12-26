@@ -33,7 +33,9 @@ open meanwhile. The commands, one after another:
    in the app's SETTINGS. A new address takes a couple of minutes to answer.
 
 Whoever has the key gets in: to shut somebody out, make a new key (step 4),
-put it (step 5) and give the two lines again.
+put it (step 5) and give the two lines again. For half a minute some of
+Cloudflare's machines go on with the key of before and refuse the new one
+(seen on 2026-12-26); an app that is refused asks again by itself.
 
 A smoke test without the app: ask the address for a socket without a key —
 `https://<address>/realtime/v1/websocket?vsn=1.0.0` must answer HTTP 401
