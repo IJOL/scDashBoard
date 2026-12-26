@@ -51,7 +51,7 @@ config_utils.CONFIG_PATH = Path(_OWN.name) / "config.json"  # never the settings
 
 from helpers.realtime import bridge as bridge_module  # noqa: E402
 from helpers.realtime.bridge import RealtimeBridge  # noqa: E402
-from helpers.realtime.pace import Pace, differs, gap, urgent  # noqa: E402
+from helpers.realtime.pace import Pace, differs, urgent  # noqa: E402
 from helpers.services.capture import REPLAY_KEY  # noqa: E402
 from realtime_fakes import Bus, Config, frame  # noqa: E402
 
@@ -70,16 +70,6 @@ def combat_of(state=SHIP, **changes):
 
 def without(state, *keys):
     return {k: v for k, v in state.items() if k not in keys}
-
-
-# 1. the gap's edges, beside the arbiter's numbers -------------------------------------------------------
-
-def gap_edges():
-    got = [gap(-3), gap(0), gap(1), gap(5), gap(6), gap(100)]
-    check("zero or broken pilot counts never go under the setting, and more pilots are slower",
-          got == [1.0, 1.0, 1.0, 1.0, 6 * 7 / 30, 100 * 101 / 30], got)
-    check("a setting of its own is never beaten, however many the pilots",
-          gap(100, 400.0) == 400.0 and gap(1, 0.0) == 2 / 30, (gap(100, 400.0), gap(1, 0.0)))
 
 
 # 2. what a state is not ----------------------------------------------------------------------------------
@@ -112,13 +102,13 @@ def odd_states():
 def pace_edges():
     changed = with_(hull=0.5)
 
-    # Each wait is the gap times its own random factor: 0.85 to 1.15 of it.
+    # Each wait is the setting times its own random factor: 0.85 to 1.15 of it.
     # The times start at 0 so the boundary is the exact number.
     for luck, wait in ((0.0, 0.85), (1.0, 1.15)):
         pace = Pace(1.0, rnd=lambda luck=luck: luck)
         pace.sent(SHIP, 0.0)
-        got = (pace.due(changed, 1, wait - 0.02), pace.due(changed, 1, wait))
-        check(f"the wait of a changed state is the gap times its own luck ({wait} s), to the number",
+        got = (pace.due(changed, wait - 0.02), pace.due(changed, wait))
+        check(f"the wait of a changed state is the setting times its own luck ({wait} s), to the number",
               got == (False, True), got)
 
     # What cannot wait goes a second after the last state, and not sooner.
@@ -126,31 +116,19 @@ def pace_edges():
     pace.sent(SHIP, 100.0)
     fire = with_(status="UNDER FIRE")
     check("the urgent state goes at a second from the last one, and not before",
-          (pace.due(fire, 10, 100.99), pace.due(fire, 10, 101.0)) == (False, True), None)
+          (pace.due(fire, 100.99), pace.due(fire, 101.0)) == (False, True), None)
 
     # With nothing new, one state every ten seconds, and not before.
     pace = Pace(1.0, rnd=lambda: 0.5)
     pace.sent(SHIP, 100.0)
     check("the still state goes at ten seconds from the last one, and not before",
-          (pace.due(SHIP, 1, 109.99), pace.due(SHIP, 1, 110.0)) == (False, True), None)
+          (pace.due(SHIP, 109.99), pace.due(SHIP, 110.0)) == (False, True), None)
 
-    # The setting is never beaten, however the pilots multiply.
+    # The setting is never beaten.
     pace = Pace(2.0, rnd=lambda: 0.5)
     pace.sent(SHIP, 0.0)
     check("with a setting of two seconds a changed state waits two, not one",
-          (pace.due(changed, 1, 1.99), pace.due(changed, 1, 2.0)) == (False, True), None)
-
-    # Zero pilots: the gap of none is the setting.
-    pace = Pace(1.0, rnd=lambda: 0.5)
-    pace.sent(SHIP, 0.0)
-    check("with nobody in the group the setting alone paces",
-          (pace.due(changed, 0, 0.99), pace.due(changed, 0, 1.0)) == (False, True), None)
-
-    # The count is the one of the moment, not of the last state.
-    pace = Pace(1.0, rnd=lambda: 0.5)
-    pace.sent(SHIP, 0.0)
-    check("ten pilots now wait their gap, though one was there when it last went",
-          (pace.due(changed, 10, 2.0), pace.due(changed, 10, 3.7)) == (False, True), None)
+          (pace.due(changed, 1.99), pace.due(changed, 2.0)) == (False, True), None)
 
     # Each wait draws its own luck: 0.85, then 1.15, then 0.85 of one second.
     import itertools
@@ -159,7 +137,7 @@ def pace_edges():
     while tick < 60:
         t = round(tick * 0.1, 3)
         state = with_(hull=0.1 + tick * 0.03)  # something new every tick
-        if pace.due(state, 1, 100 + t + 0.001):
+        if pace.due(state, 100 + t + 0.001):
             pace.sent(state, 100 + t)
             out.append(t)
         tick += 1
@@ -171,7 +149,7 @@ def pace_edges():
     pace.sent(SHIP, 100.0)
     pace.hurry(102.0)
     pace.sent(SHIP, 101.0)  # a state of its own went before the hurry came
-    got = [pace.due(SHIP, 1, 101.9), pace.due(SHIP, 1, 102.0), pace.due(SHIP, 1, 103.0)]
+    got = [pace.due(SHIP, 101.9), pace.due(SHIP, 102.0), pace.due(SHIP, 103.0)]
     check("a hurry is over when a state goes meanwhile", got == [False] * 3, got)
 
     # Who was there already when one joined gets the first state: nothing more is owed.
@@ -179,13 +157,13 @@ def pace_edges():
     pace.hurry(45.0)
     pace.sent(SHIP, 40.0)  # the first one, at once
     check("... also when that is the first one",
-          not pace.due(SHIP, 1, 45.0) and not pace.due(SHIP, 1, 49.9), None)
+          not pace.due(SHIP, 45.0) and not pace.due(SHIP, 49.9), None)
 
     # States that are not states raise nothing.
     pace = Pace(1.0, rnd=lambda: 0.5)
     pace.sent(None, 100.0)
     check("a state that is not a dict paces as nothing new, and raises nothing",
-          not pace.due(None, 1, 105.0) and pace.due(None, 1, 110.1), None)
+          not pace.due(None, 105.0) and pace.due(None, 110.1), None)
 
 
 # 4. the bridge: presence and quiet, without a session ----------------------------------------------------
@@ -269,7 +247,6 @@ def look_edges():
           (quiet_from_the_start, first, same, again, kept))
 
 
-section("the gap's edges", gap_edges)
 section("what a state is not", odd_states)
 section("the pace's edges", pace_edges)
 section("the bridge's presence", presence_edges)

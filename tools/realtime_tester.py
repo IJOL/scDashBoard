@@ -577,7 +577,7 @@ async def run(args, settings, stats):
             states = dict(pilot_states(args.pilots, t, args.shards, app_shard["value"]))
             for handle, _client, channel in clients:
                 state = {**states[handle], **(joined.followers[handle].told() if joined is not None else {})}
-                if paces[handle].due(state, max(args.pilots, len(stats["online"])), time.monotonic()):
+                if paces[handle].due(state, time.monotonic()):
                     paces[handle].sent(state, time.monotonic())
                     await channel.send_broadcast(settings["event"], envelope(handle, state))
                     stats["sent"] += 1

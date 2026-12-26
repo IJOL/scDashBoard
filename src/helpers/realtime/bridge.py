@@ -45,8 +45,8 @@ _archive/research/sclog-code-map.md §3) in this project's style:
   and throttled (helpers.realtime.chat). What is said never goes to the log.
 
 - The own state (review 321, plan 2026-12-25-orders-group Task 1): a state
-  goes out when others would see something new in it, and the more pilots
-  the slower (helpers.realtime.pace); what cannot wait — the status, the
+  goes out when others would see something new in it, one a second at most
+  (helpers.realtime.pace); what cannot wait — the status, the
   lock — goes at once. Nothing goes out while the game has been quiet (no
   new frame for GAME_QUIET_S), and when somebody enters presence the pace
   hurries, so they see everybody within HELLO_S and not all at once.
@@ -68,7 +68,7 @@ Configuration (src/config.json.template, section ``realtime``):
     username               presence-key fallback until the game says a
                            player_name; then the session joins again with it
     broadcast_interval_s   the least time between two states of yours
-                           (default 1.0); with more pilots it grows
+                           (default 1.0)
     heartbeat_interval_s   presence track + ping rate (default 30)
     stale_after_s          peer silence before reconnecting (default 120)
 """
@@ -515,15 +515,14 @@ class RealtimeBridge:
 
                 self._look(now)
                 # Review 321: the own envelope is built each pass and sent
-                # only when the pace says that it is due — for as many
-                # pilots as are in _online, one at least — and never while
+                # only when the pace says that it is due, and never while
                 # the game has been quiet: the last new frame more than
                 # GAME_QUIET_S old is the game closed.
                 if self._frame_seen_at is None or now - self._frame_seen_at <= GAME_QUIET_S:
                     envelope = self._own_envelope(now)
                     if envelope is not None:
                         state = envelope["event_data"]
-                        if self._pace.due(state, max(1, len(self._online)), now):
+                        if self._pace.due(state, now):
                             self._pace.sent(state, now)
                             await channel.send_broadcast(self._event, envelope)
 

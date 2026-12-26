@@ -1,12 +1,10 @@
 r"""How often one's own state goes to the group (plan 2026-12-25-orders-group,
 Task 1; review item 321).
 
-Supabase counts one message for sending a state and one more for each app
-that gets it. A state each second is 110 messages a second with ten pilots:
-the free plan cuts the connections over 100, and its two million a month
-last 18 hours of play with five. So a state goes out when others would see
-something new in it, slower the more pilots there are, and what cannot wait
-(the status, the lock) goes at once.
+A state goes out when others would see something new in it, once a second at
+most (the setting), and what cannot wait (the status, the lock) goes at once.
+How many pilots there are makes no difference: our server counts what comes to
+it, twenty for one, and nothing of what it gives out.
 
 Plain functions and one class: no thread, no bus, no clock of its own — the
 time comes as `now`. The bridge (helpers.realtime.bridge) owns the loop that
@@ -31,7 +29,7 @@ SPEED_TOL_PCT = 0.05
 
 # What cannot wait: trouble, each worse than the one before. That it is over can:
 # in a fight one is hit for a second and not the next, and telling both at once
-# doubled what ten pilots send (a recorded fight, 2026-12-26).
+# doubles what one sends (a recorded fight, 2026-12-26).
 TROUBLE = {"UNDER FIRE": 1, "MISSILE": 2, "DISABLED": 3, "DOWN": 4}
 
 # The waits of the Pace: what cannot wait goes at once, but not quicker than
@@ -41,13 +39,6 @@ TROUBLE = {"UNDER FIRE": 1, "MISSILE": 2, "DISABLED": 3, "DOWN": 4}
 URGENT_EVERY_S = 1.0
 STILL_EVERY_S = 10.0
 JITTER = 0.15
-
-
-def gap(pilots: int, base: float = 1.0) -> float:
-    """Seconds between two states of one pilot: never under `base` (the
-    setting), and the more pilots the slower — one a second up to five, some
-    four with ten: `max(base, pilots * (pilots + 1) / 30)`."""
-    return max(base, pilots * (pilots + 1) / 30)
 
 
 def _number(value) -> bool:
@@ -136,9 +127,8 @@ class Pace:
     """When one's own state goes out. Due when: nothing has been sent yet (the
     first one at once); a `hurry` is due (somebody has come, whatever has
     changed); it is urgent and URGENT_EVERY_S have passed since the last
-    state; it differs and the `gap` for the pilots has passed (each wait this
-    one's own JITTER shorter or longer); or STILL_EVERY_S have passed with
-    nothing new. Plain: the loop brings the state and the `now`, and says
+    state; it differs and `base` has passed (each wait this one's own JITTER
+    shorter or longer); or STILL_EVERY_S have passed with nothing new. Plain: the loop brings the state and the `now`, and says
     what went with `sent`."""
 
     def __init__(self, base: float, rnd=random.random):
@@ -149,7 +139,7 @@ class Pace:
         self._factor = 1.0      # this wait's random shortening or lengthening
         self._hurry_at = None   # one more state at that time, whatever has changed
 
-    def due(self, state, pilots: int, now: float) -> bool:
+    def due(self, state, now: float) -> bool:
         if self._sent_at is None:
             return True  # the first one at once
         if self._hurry_at is not None and now >= self._hurry_at:
@@ -158,7 +148,7 @@ class Pace:
         if self._last is not None:
             if urgent(self._last, state) and waited >= URGENT_EVERY_S:
                 return True
-            if differs(self._last, state) and waited >= gap(pilots, self._base) * self._factor:
+            if differs(self._last, state) and waited >= self._base * self._factor:
                 return True
         return waited >= STILL_EVERY_S
 

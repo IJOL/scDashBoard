@@ -1,10 +1,8 @@
 r"""Tests for how often one's own state goes to the group.
 
-Supabase counts one message for sending a state and one more for each app that gets it. A
-state each second is 110 messages a second with ten pilots: the free plan cuts the
-connections over 100, and its two million a month last 18 hours with five. So a state goes
-out when others would see something new in it, slower with more pilots, and what cannot wait
-goes at once.
+A state goes out when others would see something new in it, once a second at most, with any
+number of pilots: our server is not paid by each one that gets it. What cannot wait goes at
+once, and with nothing new one still goes every ten seconds.
 
 Run from the project root:  .venv\Scripts\python.exe tests\test_pace.py
 """
@@ -56,7 +54,7 @@ from helpers.realtime import bridge as bridge_module  # noqa: E402
 from realtime_fakes import Pilot, Server, frame, table, wait  # noqa: E402
 
 try:
-    from helpers.realtime.pace import Pace, differs, gap, urgent  # noqa: E402
+    from helpers.realtime.pace import Pace, differs, urgent  # noqa: E402
 except ImportError as exc:
     check("the pace has a module of its own", False, f"{type(exc).__name__}: {exc}")
     finish()
@@ -76,12 +74,6 @@ def with_(state=SHIP, combat=None, **changes):
 
 
 # 1. how often, and what is something new ------------------------------------------------------------
-
-def gaps():
-    got = {pilots: round(gap(pilots), 2) for pilots in (0, 1, 5, 7, 10, 20)}
-    check("once a second up to five pilots, and slower from there", got == {0: 1.0, 1: 1.0, 5: 1.0, 7: 1.87, 10: 3.67, 20: 14.0}, got)
-    check("never quicker than the setting", gap(1, 2.0) == 2.0 and gap(5, 0.2) == 1.0 and round(gap(1, 0.2), 2) == 0.2, (gap(1, 2.0), gap(5, 0.2), gap(1, 0.2)))
-
 
 def news():
     small = {"hull": with_(hull=0.79), "a face": with_(faces=[0.9, 0.81, 1.0, 0.7]), "health": with_(health=99.5), "boost": with_(combat={"boost": 0.45}),
@@ -123,16 +115,16 @@ def hurries():
 # 2. when a state goes out, on a made-up clock ------------------------------------------------------------
 
 def even():
-    """No chance: each wait is what `gap` says."""
+    """No chance: each wait is what the setting says."""
     return 0.5
 
 
-def times(states, pilots=1, base=1.0, until=30.0, step=0.1, rnd=even):
+def times(states, base=1.0, until=30.0, step=0.1, rnd=even):
     """When each state went out; `states(t)` is what one would send at that time."""
     pace, out = Pace(base, rnd=rnd), []
     for tick in range(round(until / step)):
         t = round(tick * step, 3)
-        if pace.due(states(t), pilots, 100 + t + 0.001):  # a hair late, as every loop is
+        if pace.due(states(t), 100 + t + 0.001):  # a hair late, as every loop is
             pace.sent(states(t), 100 + t)
             out.append(t)
     return out
@@ -141,38 +133,40 @@ def times(states, pilots=1, base=1.0, until=30.0, step=0.1, rnd=even):
 def pacing():
     check("the first one at once, and with nothing new one each ten seconds", times(lambda _t: SHIP, until=35) == [0.0, 10.0, 20.0, 30.0], times(lambda _t: SHIP, until=35))
     falling = lambda t: with_(hull=max(0.0, 0.9 - t / 40))  # noqa: E731
-    got = times(falling, pilots=5, until=10)
+    got = times(falling, until=10)
     check("with news all the time, one a second", len(got) == 10 and all(0.95 <= b - a <= 1.15 for a, b in zip(got, got[1:])), got)
-    got = times(falling, pilots=10, until=20)
-    check("... and each 3.7 s when we are ten", len(got) == 6 and all(3.6 <= b - a <= 3.85 for a, b in zip(got, got[1:])), got)
+    racing = lambda t: with_(combat={"speed": int(t * 200)})  # noqa: E731 - something new at each look
+    got = [times(racing, base=base, until=10) for base in (2.0, 0.5)]
+    check("... or what the setting says, slower or quicker", all(1.95 <= b - a <= 2.15 for a, b in zip(got[0], got[0][1:]))
+          and all(0.45 <= b - a <= 0.65 for a, b in zip(got[1], got[1][1:])) and len(got[1]) > 15, got)
     got = times(lambda t: with_(hull=0.5) if t >= 4.0 else SHIP, until=9)
     check("one thing changes: it goes at once, for nobody spoke for a while", got == [0.0, 4.0], got)
     fire = lambda t: with_(status="UNDER FIRE" if 5.0 <= t < 5.2 else "FLYING", hull=max(0.0, 0.9 - t / 40))  # noqa: E731
-    got = [t for t in times(fire, pilots=10, until=9) if t > 4]
-    check("under fire it goes at once, and that it is over with the next one", got[0] == 5.0 and 3.6 <= got[1] - got[0] <= 3.85, got)
+    got = [t for t in times(fire, base=4.0, until=10) if t > 4]
+    check("under fire it goes at once, and that it is over with the next one", got[0] == 5.0 and 3.95 <= got[1] - got[0] <= 4.15, got)
     flicker = lambda t: with_(status="UNDER FIRE" if int(t) % 2 else "FLYING")  # noqa: E731
-    got = times(flicker, pilots=10, until=30)
-    check("a fight, where it comes and goes each second, is a state each two seconds at most", 8 <= len(got) <= 16 and all(b - a >= 0.95 for a, b in zip(got, got[1:])), got)
+    got = times(flicker, until=30)
+    check("a fight, where it comes and goes each second, is a state a second at most", 25 <= len(got) <= 31 and all(b - a >= 0.95 for a, b in zip(got, got[1:])), got)
 
     pace = Pace(1.0, rnd=even)
     pace.sent(SHIP, 100.0)
     pace.hurry(102.0)
-    got = [pace.due(SHIP, 5, 101.9), pace.due(SHIP, 5, 102.0)]
+    got = [pace.due(SHIP, 101.9), pace.due(SHIP, 102.0)]
     pace.sent(SHIP, 102.0)
-    check("somebody has come: one more, with nothing new, and only one", got == [False, True] and not pace.due(SHIP, 5, 103.0) and not pace.due(SHIP, 5, 111.9), got)
+    check("somebody has come: one more, with nothing new, and only one", got == [False, True] and not pace.due(SHIP, 103.0) and not pace.due(SHIP, 111.9), got)
     pace.hurry(108.0)
     pace.hurry(105.0)
     pace.hurry(107.0)
-    check("... several have: the soonest is enough", (pace.due(SHIP, 5, 104.9), pace.due(SHIP, 5, 105.0)) == (False, True))
+    check("... several have: the soonest is enough", (pace.due(SHIP, 104.9), pace.due(SHIP, 105.0)) == (False, True))
     pace.sent(with_(hull=0.5), 104.95)  # by itself, and they were there already
-    check("... and one that goes by itself meanwhile will do", not pace.due(with_(hull=0.5), 5, 105.0) and not pace.due(with_(hull=0.5), 5, 114.0))
-    for luck, wanted in ((0.0, 3.12), (1.0, 4.22)):
-        got = times(falling, pilots=10, until=20, rnd=lambda luck=luck: luck)
+    check("... and one that goes by itself meanwhile will do", not pace.due(with_(hull=0.5), 105.0) and not pace.due(with_(hull=0.5), 114.0))
+    for luck, wanted in ((0.0, 0.85), (1.0, 1.15)):
+        got = times(falling, until=20, rnd=lambda luck=luck: luck)
         check(f"each wait is up to 15 % shorter or longer ({wanted} s): who starts together does not go on together", all(wanted - 0.05 <= b - a <= wanted + 0.15 for a, b in zip(got, got[1:])), got)
 
 
 def ten_pilots():
-    """The messages of ten pilots, as Supabase counts them, second by second."""
+    """The states of ten pilots, second by second, as they get to the server."""
     chance = random.Random(7)
 
     def play(states, until=60.0, together=False):
@@ -182,27 +176,21 @@ def ten_pilots():
             t = tick * step
             for number, (pace, since) in enumerate(clocks):
                 state = states(number, t)
-                if t >= since and pace.due(state, 10, t):
+                if t >= since and pace.due(state, t):
                     pace.sent(state, t)
                     out.append(t)
-        second = [11 * sum(a <= t < a + 1 for t in out) for a in range(round(until))]
-        return second, 11 * sum(t >= 10 for t in out) / (until - 10)
+        second = [sum(a <= t < a + 1 for t in out) for a in range(round(until))]
+        return second, sum(t >= 10 for t in out) / (until - 10)
 
     fighting = lambda number, t: with_(hull=(t * 7 + number) % 10 / 10, combat={"speed": int(t * 90) % 900})  # noqa: E731
     second, average = play(fighting)
-    check("ten pilots fighting: some thirty messages a second, never a hundred", 25 <= average <= 34 and max(second) < 100, (average, max(second)))
+    check("ten pilots fighting: some ten states a second between all", 8 <= average <= 10.5 and max(second) <= 14, (average, max(second)))
     second, average = play(fighting, together=True)
-    check("... also when all of them start in the same instant, but for that one", 25 <= average <= 34 and second[0] == 110 and max(second[15:]) < 100, (average, second[:20]))
+    check("... also when all of them start in the same instant, and they do not go on together", 8 <= average <= 10.5 and 10 <= second[0] <= 14 and max(second[15:]) <= 14, (average, second[:20]))
     second, average = play(lambda number, t: with_(status="UNDER FIRE" if t >= 30 else "FLYING", hull=(t * 7 + number) % 10 / 10))
-    check("all of them hit at once: one state each in that second, and the ten seconds around it stay under forty", second[30] <= 132 and sum(second[25:35]) / 10 < 40,
-          (second[30], sum(second[25:35]) / 10))
-    # as in a recorded fight: one is hit each second or two, for a second, and all the rest changes too
-    hits = [[chance.random() < 0.5 for _ in range(60)] for _ in range(10)]
-    second, average = play(lambda number, t: with_(status="UNDER FIRE" if hits[number][int(t)] else "FLYING", hull=(t * 7 + number) % 10 / 10))
-    worst = max(sum(second[a:a + 10]) / 10 for a in range(5, 51))
-    check("ten in a real fight, hit again and again: any ten seconds stay about forty", worst <= 45 and average < 40, (worst, average))
+    check("all of them hit at once: two states each in that second at most", second[30] <= 20 and max(second[15:]) <= 20, (second[30], max(second[15:])))
     second, average = play(lambda number, t: SHIP)
-    check("all of them still: a dozen a second at most", average < 13, average)
+    check("all of them still: one a second between the ten", average <= 1.2, average)
 
 
 # 3. the bridge ---------------------------------------------------------------------------------------------
@@ -336,7 +324,6 @@ def somebody_comes():
         bridge_module.HELLO_S = kept
 
 
-section("how often", gaps)
 section("what is new", news)
 section("what cannot wait", hurries)
 section("the pace", pacing)

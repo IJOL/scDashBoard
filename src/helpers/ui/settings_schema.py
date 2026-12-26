@@ -134,7 +134,7 @@ SCHEMA = {
     "realtime.channel": Field("Channel", "The group's realtime channel.", kind="text"),
     "realtime.event": Field("Event", "The broadcast event the group sends and listens to.", kind="text"),
     "realtime.broadcast_interval_s": Field(
-        "Broadcast interval (s)", "The least time between two states of yours; with more pilots it grows.",
+        "Broadcast interval (s)", "The least time between two states of yours.",
         kind="float", minimum=0.2, maximum=10),
     "realtime.heartbeat_interval_s": Field(
         "Heartbeat interval (s)", "How often your presence is renewed.", kind="int", minimum=5, maximum=300),

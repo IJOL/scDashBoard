@@ -47,7 +47,7 @@ from .connection import WHO, server
 log = logging.getLogger(__name__)
 
 DEFAULT_GROUP_NAME = "Everyone"
-HEARTBEAT_S = 10.0
+HEARTBEAT_S = 20.0  # the server puts out who is silent for 60
 LEAVE_WAIT_S = 2.0  # how long quitting waits for the LEAVE: the app must not hang
 NAME_MAX = 32
 PASSWORD_MIN = 6
@@ -558,7 +558,7 @@ class GroupMembership:
         out deletes it at once. The LEAVE goes from the membership's own
         thread after its last call is back, so nothing it sent can land
         after it; stop waits up to LEAVE_WAIT_S for that. A call stuck on
-        the network gets no LEAVE: the 30 s rule and the JOIN's pruning
+        the network gets no LEAVE: the 60 s rule and the JOIN's pruning
         take over. A plain stop (the group switched off) leaves nothing, so
         a quick off and on keeps the group."""
         if leave:

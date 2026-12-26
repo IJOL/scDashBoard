@@ -4,7 +4,7 @@ the player is told when a message does not leave.
 Run from the project root:  .venv\Scripts\python.exe tests\test_chat.py
 
 A made-up server joins several bridges in memory: what one sends on a channel reaches
-everybody on it, the sender included, as Supabase does with `broadcast: self`. No
+everybody on it, the sender included, as the real one does with `broadcast: self`. No
 network, no window, and settings of its own.
 """
 

@@ -1,5 +1,5 @@
 r"""What the realtime tests share: a made-up server that joins several apps in memory. What
-one sends on a channel reaches everybody on it, the sender included, as Supabase does with
+one sends on a channel reaches everybody on it, the sender included, as the real one does with
 `broadcast: self`; who is there is known by presence. No network, no window.
 
 Not a test file: tests/test_chat.py, tests/test_pace.py and others import it.
@@ -23,7 +23,6 @@ class Server:
     def __init__(self):
         self.channels = {}
         self.sent = []       # (channel name, sender, event_data)
-        self.counted = []    # (when, how many messages it is for Supabase: one sent and one for each that gets it)
         self.deaf = False    # what is sent goes nowhere, as on a dead connection
         self.broken = False  # sending fails, and the session ends
 
@@ -31,9 +30,7 @@ class Server:
         self.sent.append((name, data["username"], data["event_data"]))
         if self.deaf:
             return
-        there = list(self.channels.get(name, []))
-        self.counted.append((time.monotonic(), 1 + len(there)))
-        for channel in there:
+        for channel in list(self.channels.get(name, [])):
             channel._handle_message(types.SimpleNamespace(event=event, payload={"type": "broadcast", "event": event, "payload": data}))
 
     def of_kind(self, kind, sender=None):

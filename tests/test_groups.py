@@ -348,7 +348,7 @@ def local_checks():
 
 
 def rule_checks():
-    check("the pinned values", (DEFAULT_GROUP_NAME, HEARTBEAT_S, NAME_MAX, PASSWORD_MIN) == ("Everyone", 10.0, 32, 6))
+    check("the pinned values", (DEFAULT_GROUP_NAME, HEARTBEAT_S, NAME_MAX, PASSWORD_MIN) == ("Everyone", 20.0, 32, 6))
     cases = {("", False, ""): "bad_name", ("x" * 33, False, ""): "bad_name",
              ("  Bounty  ", True, "12345"): "short_password", ("Bounty", True, "123456"): None,
              ("Bounty", False, ""): None, ("a\nb", False, ""): "bad_name"}
