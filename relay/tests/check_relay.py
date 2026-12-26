@@ -4,10 +4,10 @@ Run from the repository root with the app's own environment:
 
     .venv\Scripts\python.exe relay\tests\check_relay.py
 
-The script starts the local wrangler server on a free port by itself (no
-Docker, no WSL, no account), stops it at the end by its own process id, and
-drives it with THE APP'S OWN library (realtime 2.34.3) AND THE APP'S OWN
-bridge (src/helpers/realtime/bridge.py), unchanged, with
+The script starts the local server with relay/tests/local_server.py (wrangler
+on a free port, no Docker, no WSL, no account), stops it at the end by its
+own process id, and drives it with THE APP'S OWN library (realtime 2.34.3)
+AND THE APP'S OWN bridge (src/helpers/realtime/bridge.py), unchanged, with
 realtime.supabase_url at the local address. Cases: two pilots that see each
 other's state; a chat line that comes back; one that goes and one that comes
 back; the same name from two PCs; ten pilots at once with nothing lost; 15 s
@@ -24,9 +24,6 @@ Its last line is `FAILURES: none`.
 
 import json
 import asyncio
-import shutil
-import socket
-import subprocess
 import sys
 import tempfile
 import threading
@@ -36,15 +33,16 @@ import urllib.request
 from pathlib import Path
 
 CHECK = Path(__file__).resolve()
-RELAY_DIR = CHECK.parents[1]          # <repo>/relay  (wrangler.jsonc, src/, node_modules/)
 ROOT = CHECK.parents[2]               # <repo>          (src/, tests/, ...)
-sys.path.insert(0, str(ROOT / "src"))
+sys.path[:0] = [str(CHECK.parent), str(ROOT / "src")]
 
 # Never touch the real config.json of whoever runs this.
 _TMP = tempfile.TemporaryDirectory(prefix="relay-check-")
 from helpers.core import config_utils  # noqa: E402
 
 config_utils.CONFIG_PATH = Path(_TMP.name) / "config.json"
+
+from local_server import Server  # noqa: E402
 
 import websockets.sync.client as ws_sync  # noqa: E402
 from websockets.exceptions import WebSocketException  # noqa: E402
@@ -58,9 +56,8 @@ from helpers.core.channels import (  # noqa: E402
 from helpers.core.message_bus import MessageBus  # noqa: E402
 from helpers.realtime.bridge import RealtimeBridge  # noqa: E402
 
-RELAY_KEY = "test-key"
+RELAY_KEY = "test-key"  # the one local_server.py starts the server with
 EVENT = "scdashboard-event"
-WRANGLER_JS = RELAY_DIR / "node_modules" / "wrangler" / "bin" / "wrangler.js"
 
 failures = []
 
@@ -78,58 +75,6 @@ def wait_until(predicate, timeout=20.0, interval=0.1):
             return True
         time.sleep(interval)
     return False
-
-
-def free_port():
-    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
-
-
-# -- the server ---------------------------------------------------------------
-
-def start_server(port, extra_vars=None):
-    import os
-    node = shutil.which("node") or "node"
-    env = dict(os.environ)
-    env["WRANGLER_SEND_METRICS"] = "false"
-    env["CI"] = "1"
-    log = open(Path(_TMP.name) / f"wrangler-{port}.log", "w", encoding="utf-8")
-    cmd = [node, str(WRANGLER_JS), "dev", "--port", str(port), "--ip", "127.0.0.1",
-           "--var", f"RELAY_KEY:{RELAY_KEY}", "--show-interactive-dev-session=false"]
-    for v in extra_vars or []:
-        cmd += ["--var", v]
-    proc = subprocess.Popen(cmd, cwd=str(RELAY_DIR),
-                            stdout=log, stderr=subprocess.STDOUT, env=env)
-    return proc
-
-
-def wait_server(port, timeout=60):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        try:
-            with socket.create_connection(("127.0.0.1", port), timeout=1):
-                time.sleep(1.5)  # let the worker finish booting
-                return True
-        except OSError:
-            time.sleep(0.5)
-    return False
-
-
-def stop_server(proc):
-    if proc is None or proc.poll() is not None:
-        return
-    if shutil.which("taskkill"):  # Windows: wrangler spawns workerd children
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
-                       capture_output=True)
-    else:
-        proc.terminate()
-    try:
-        proc.wait(timeout=10)
-    except subprocess.TimeoutExpired:
-        proc.kill()
 
 
 def http_get(port, path):
@@ -972,13 +917,13 @@ def case_flood_no_answer(port):
 
 def case_dead_pc():
     print("== a PC that dies without closing")
-    port = free_port()
     # A variable of the Worker shortens the stale bound for the check; the
     # production configuration does not have it.
-    proc = start_server(port, extra_vars=["RELAY_STALE_MS:2000"])
+    server = Server(RELAY_STALE_MS=2000)
+    port = server.port
     try:
-        if not wait_server(port):
-            check("the short-stale server starts", False, "wrangler dev never listened")
+        if not server.ready():
+            check("the short-stale server starts", False, server.said())
             return
         check("the short-stale server starts", True)
         topic = unique_topic("deadpc")
@@ -1048,16 +993,16 @@ def case_dead_pc():
                 except Exception:
                     pass
     finally:
-        stop_server(proc)
+        server.stop()
 
 
 def main():
-    port = free_port()
+    server = Server()
+    port = server.port
     print(f"starting the local relay server on 127.0.0.1:{port}")
-    proc = start_server(port)
     try:
-        if not wait_server(port):
-            check("the local server starts", False, "wrangler dev never listened")
+        if not server.ready():
+            check("the local server starts", False, server.said())
         else:
             check("the local server starts", True)
             case_two_pilots(port)
@@ -1074,7 +1019,7 @@ def main():
             case_flood_no_answer(port)
             case_dead_pc()
     finally:
-        stop_server(proc)
+        server.stop()
     print()
     if failures:
         print(f"FAILURES: {len(failures)}: " + ", ".join(failures))
