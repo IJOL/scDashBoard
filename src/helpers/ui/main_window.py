@@ -1,14 +1,18 @@
 """The app's window: STATUS, GROUPS, ACTIONS, SETTINGS and CAPTURES in a
 wxhud HudFrame, and the tray icon.
 
-MainWindow is a plain object around the HudFrame, so gui.py and the updater
-call it the way they called the old frame: Show() and Close(). Close() only
-hides the window to the tray, and the first time a balloon says the app is
-still running. That covers the ✕, Alt+F4 and the updater's frame.Close().
-quit() closes everything, once: the tray's Quit calls it, gui.py calls it
-again after the main loop returns, and so does the end of the Windows
-session. A log off or a shut down is never refused: wx would ask the window
-to close first, which the tray-hiding close would refuse.
+MainWindow is a plain object around the HudFrame, so it is called the way
+the old frame was: Show() and Close(). Close() only hides the window to
+the tray, and the first time a balloon says the app is still running; the
+✕ and Alt+F4 reach it. An update is no hide (2026-12-26, review 329): the
+app must end, whole, for the updater copy to swap the exe, so the updater
+calls quit() instead of Close(): a hide would go to the tray and say, in a
+balloon, that the app is still running while it closed to be updated.
+quit() closes everything, once: the tray's Quit calls it, the updater
+calls it before the exe is swapped, gui.py calls it again after the main
+loop returns, and so does the end of the Windows session. A log off or a
+shut down is never refused: wx would ask the window to close first, which
+the tray-hiding close would refuse.
 
 The window also tells what the game setup did (zero setup, 2026-12-25): the
 game's telemetry switched on, or not, in a tray balloon, since the window
@@ -123,7 +127,7 @@ class MainWindow:
         frame.Show(True)
         frame.Raise()
 
-    def Close(self):  # noqa: N802 - the updater calls frame.Close()
+    def Close(self):  # noqa: N802 - the ✕ and Alt+F4 reach it; an update calls quit() instead (329)
         """Hide to the tray; the app keeps running. An edited field commits
         first, and the first close of the run says so in a balloon."""
         if self._quitted:

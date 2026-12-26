@@ -202,9 +202,16 @@ def _offer_update(update, app, frame):
 
 
 def _quit_for_update(app, frame):
-    """The updater copy is running: quit so it can swap the exe."""
+    """The updater copy is running: quit so it can swap the exe.
+
+    The window's quit() closes everything once and ends the main loop, so
+    the quit() that gui.py runs after the loop finds nothing to do. Not
+    Close(): that hides the window to the tray and says, in a balloon, that
+    the app is still running while it closes for the update (329). Without
+    a window, the main loop ends here.
+    """
     if frame is not None:
-        frame.Close()
+        frame.quit()
     if app is not None:
         app.ExitMainLoop()
 
@@ -317,9 +324,9 @@ def main():
 
     app.MainLoop()
 
-    # Whatever ended the loop (Quit in the tray, or the updater's Close and
-    # ExitMainLoop), the cleanup runs once: pages, services, captures, the
-    # tray and the frame. quit() does nothing the second time.
+    # Whatever ended the loop (Quit in the tray, or the updater's quit()),
+    # the cleanup runs once: pages, services, captures, the tray and the
+    # frame. quit() does nothing the second time.
     window.quit()
     setup.stop()
     bus.stop()
