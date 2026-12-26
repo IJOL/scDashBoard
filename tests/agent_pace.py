@@ -97,11 +97,12 @@ def odd_states():
           not differs(combat_of(speed=0), combat_of(speed=9)) and differs(combat_of(speed=0), combat_of(speed=11)), None)
     check("a face that is not a number is something new, and nothing raises",
           differs(SHIP, with_(faces=["x", 0.8, 1.0, 0.7])) and differs(SHIP, with_(faces=[None, 0.8, 1.0, 0.7])), None)
-    check("a status gone is something new, and cannot wait",
-          differs(SHIP, without(SHIP, "status")) and urgent(SHIP, without(SHIP, "status")), None)
-    check("the lock of a combat that is gone is not the lock of one that has it",
-          urgent(SHIP, without(SHIP, "combat")) and urgent(without(SHIP, "combat"), SHIP)
-          and not urgent(without(SHIP, "combat"), without(SHIP, "combat")), None)
+    check("a status gone is something new, and can wait",
+          differs(SHIP, without(SHIP, "status")) and not urgent(SHIP, without(SHIP, "status")), None)
+    locked = with_(combat={**SHIP["combat"], "lock": True})
+    check("a lock that comes cannot wait, also when there was no combat; with none there is no lock",
+          urgent(without(SHIP, "combat"), locked) and not urgent(locked, without(SHIP, "combat"))
+          and not urgent(SHIP, without(SHIP, "combat")) and not urgent(without(SHIP, "combat"), SHIP), None)
     check("urgent of a state that is not a dict is no, and nothing raises",
           not urgent(None, SHIP) and not urgent(SHIP, None) and not urgent(None, None), None)
 
@@ -120,12 +121,12 @@ def pace_edges():
         check(f"the wait of a changed state is the gap times its own luck ({wait} s), to the number",
               got == (False, True), got)
 
-    # What cannot wait goes half a second after the last state, and not sooner.
+    # What cannot wait goes a second after the last state, and not sooner.
     pace = Pace(1.0, rnd=lambda: 0.5)
     pace.sent(SHIP, 100.0)
     fire = with_(status="UNDER FIRE")
-    check("the urgent state goes at half a second from the last one, and not before",
-          (pace.due(fire, 1, 100.49), pace.due(fire, 1, 100.5)) == (False, True), None)
+    check("the urgent state goes at a second from the last one, and not before",
+          (pace.due(fire, 10, 100.99), pace.due(fire, 10, 101.0)) == (False, True), None)
 
     # With nothing new, one state every ten seconds, and not before.
     pace = Pace(1.0, rnd=lambda: 0.5)

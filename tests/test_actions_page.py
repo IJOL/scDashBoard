@@ -1033,6 +1033,8 @@ def sent_checks():
     check("out of the group what was sent stays written", env.log[1] == "12:31:05  Emote salute  to everybody, one by one: 1 of 1", env.log)
     env.tell(role="creator", group="Night Ops", sent=(Sent(given(9, hold_ms=2000), (), (), "LOST"), Sent(given(8), (), (), "OK")))
     check("one that never came back, held, and one with nobody there", env.log[:2] == ["12:31:05  Emote salute, held 2 s  did not get to the group", "12:31:05  Emote salute  to everybody: nobody follows you yet"], env.log[:2])
+    env.tell(sent=(Sent(given(11), names[:2], (("Bea", "OK"),), "LOST"),))
+    check("one that did not come back, and somebody did: it says both", env.log[0] == "12:31:05  Emote salute  to everybody: 1 of 2 \u00b7 you: it did not come back", env.log[0])
     long = Sent(given(10), names, tuple((name * 20, "SOMETHING_NEW" * 3) for name in names), "OK")
     env.tell(sent=(long,))
     check("a long one stays in its line", env.page._log_labels[0].rect[2] <= env.page.log_section.rect[2], env.page._log_labels[0].rect)

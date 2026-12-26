@@ -109,6 +109,9 @@ def refused():
     check("the same one twice is one", (reader.read(good, NOW) == order(), answer(good, reader=reader)) == (True, (None, ["seen"])), reader.refused)
     got = [answer(signed(order(at=NOW + shift), PRIVATE), now) for shift, now in ((-900, NOW), (9900, NOW), (-3_600_000, None), (3_600_000, None))]
     check("a little late, or a little early, is in time; and with no clock yet nothing is", all(what is not None for what, _why in got), got)
+    stop = lambda late: answer(signed(order(kind="stop", action="", at=NOW - late), PRIVATE))  # noqa: E731
+    got = [stop(late)[0] is not None for late in (0, 1200, 60_000, 90_000)]
+    check("a STOP is good for as long as there may be something to stop", got == [True, True, True, False], got)
     got = {name: answer(signed(order(action=name), PRIVATE)) for name in FORBIDDEN}
     check("what has no way back never goes by order, however well signed", got == {name: (None, ["forbidden"]) for name in FORBIDDEN}, got)
     names = {**dict.fromkeys(FORBIDDEN, True), "V_EJECT": True, "v_lights_on": False, "emote_salute": False, "v_ejection_help": False, "": False}
@@ -254,6 +257,20 @@ def clock():
         mine.measure(world.ask, tries=len(trips))
         wrong = abs(mine.now_ms() - world.true_ms())
         check(f"quicker one way than the other {trips}: wrong by less than it says", wrong <= mine.error_ms <= 60, (wrong, mine.error_ms))
+    world = World((20, 20), (1400, 50), (900, 900), (25, 25), (60, 60), (60, 60))
+    mine = ServerClock(timer=world.timer)
+    wrong = lambda: abs(mine.now_ms() - world.true_ms())  # noqa: E731
+    got = [(mine.measure(world.ask, tries=1), round(wrong(), 1)), (mine.measure(world.ask, tries=1), round(wrong(), 1)), (mine.measure(world.ask, tries=1), round(wrong(), 1))]
+    check("a poor measure does not take the place of a good one", got == [(True, 0.0), (False, 0.0), (False, 0.0)] and mine.error_ms < 21, (got, mine.error_ms))
+    world.seconds += 300
+    check("one that is nearly as good does, five minutes later: two counters drift apart", mine.measure(world.ask, tries=1) and 24.9 <= mine.error_ms < 26, mine.error_ms)
+    world.seconds += 5
+    check("... and seconds later a worse one does not", mine.measure(world.ask, tries=1) is False and mine.error_ms < 27, mine.error_ms)
+    world.seconds += 3600
+    check("but no measure is good for ever", mine.error_ms > 60 and mine.measure(world.ask, tries=1) and 59.9 <= mine.error_ms < 61, mine.error_ms)
+    world = World(*trips)
+    mine = ServerClock(timer=world.timer)
+    mine.measure(world.ask, tries=len(trips))
     kept, clock_module.time.time = clock_module.time.time, lambda: 0.0
     try:
         check("the clock of the PC does not matter: put back to 1970 it changes nothing", abs(mine.now_ms() - world.true_ms()) <= mine.error_ms)

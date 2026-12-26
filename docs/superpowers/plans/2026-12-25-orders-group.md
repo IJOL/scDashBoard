@@ -50,8 +50,8 @@ bundle), Supabase Realtime broadcast and Postgres functions; plain-script tests.
 **Interfaces — produces:**
 - `pace.gap(pilots: int, base: float = 1.0) -> float`: `max(base, pilots * (pilots + 1) / 30)` seconds between two states of one pilot.
 - `pace.differs(before: dict, after: dict) -> bool`: whether others would see it. Tolerances: `hull`, each of `faces` 0.02; `health` 1; in `combat`, `boost` 0.1 and `speed` the larger of 10 and 5 % of `before`; anything else, any difference.
-- `pace.urgent(before, after) -> bool`: `status` or `combat["lock"]` differ.
-- `Pace(base, rnd=random.random)`, each wait of its own 15 % shorter or longer at random, so that who starts together does not go on together: `due(state, pilots, now) -> bool`, `sent(state, now)`, `hurry(at)` (one more state at that time, whatever has changed). Due when: nothing has been sent yet; or it is urgent and 0.5 s have passed; or it differs and `gap` has passed; or 10 s have passed; or a `hurry` is due.
+- `pace.urgent(before, after) -> bool`: worse trouble than before (`UNDER FIRE`, `MISSILE`, `DISABLED`, `DOWN`, in that order), or `combat["lock"]` comes. That it is over is no hurry (final review).
+- `Pace(base, rnd=random.random)`, each wait of its own 15 % shorter or longer at random, so that who starts together does not go on together: `due(state, pilots, now) -> bool`, `sent(state, now)`, `hurry(at)` (one more state at that time, whatever has changed). Due when: nothing has been sent yet; or it is urgent and 1 s has passed; or it differs and `gap` has passed; or 10 s have passed; or a `hurry` is due.
 - The bridge, with its pace in `_pace`: nothing goes out when the last **new** frame is more than `GAME_QUIET_S = 5.0` old (the game is closed): today the last state is repeated for ever. When somebody enters presence, `hurry(now + random.uniform(0, HELLO_S))`, `HELLO_S = 3.0`: they see everybody within 3 s and not all at once.
 
 - [ ] **Step 1: failing tests**

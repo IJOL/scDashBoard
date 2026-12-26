@@ -9,18 +9,23 @@ own state.
 Who directs a group is who has the key that signs its orders, and that is the PC that
 created it (helpers.realtime.groups). Anybody else is a member, and follows from when they
 say so: in the question that JOIN asks (accept), with the button of GROUPS (follow), or
-with Ctrl+Alt and `overlay.orders_key`. Each start of the app begins without following.
+with Ctrl+Alt and `overlay.orders_key`. Each start of the app begins without following;
+in the same run, whoever comes back to the group goes on as they were.
 
 An order says the moment and who has each number; what one does with it is worked out by
 helpers.realtime.orders. The creator's own PC does it when the order comes back from the
 server, as everybody: that is the proof that it left. What is to be done waits in a list for
-the desk's own thread, that lives only while one is in a group of these: it looks at the key
-each LOOK_S, and sleeps until the next moment. Before each press it looks again: the player
-must be in the game, with no capture playing. Of the lights it keeps how they should be and
-not what to press, for on foot there is only a switch: a beat that the game missed does not
-turn the rest upside down. Whatever cuts a rhythm short (the key, STOP, leaving the group,
-closing the app) leaves them as the rhythm would have: nobody stays in the dark. Another
-thread asks for the server's time, which may take long to come.
+the desk's own thread, that sleeps until the next moment. Before each press it looks again:
+the player must be in the game, with no capture playing. The game may take seconds to
+answer, so the key is looked at by another thread, each LOOK_S: one can always stop. A third
+one asks for the server's time. The three live only while one is in a group of these.
+
+Of the lights it keeps how they are and not what to press, for on foot there is only a
+switch: a beat that the game missed does not turn the rest upside down. Whatever cuts a rhythm
+short (the key, STOP, leaving the group, closing the app) leaves them as the rhythm would
+have, and asks for it for a while when the game does not take it: nobody stays in the dark. A
+STOP ends the rhythms that were given before it, so it may come late, and an old one said
+again touches nothing.
 
 Nothing here touches wx, and no key, password nor member id is logged, told or published.
 """
@@ -38,7 +43,7 @@ from typing import NamedTuple
 
 from ..core.actions import Action
 from ..core.channels import FRAME_CHANNEL, ORDERS_CHANNEL, PARTICIPANTS_CHANNEL
-from ..core.telemetry_client import ActionCallError
+from ..core.telemetry_client import CALL_TIMEOUT_S, ActionCallError
 from ..overlay.grab import CHAT_KEYS, Win32Input, orders_key
 from ..overlay.state import GAME_PHASES, PHASE_GAME
 from ..realtime.clock import ServerClock
@@ -52,11 +57,15 @@ LEAD_MS = 1500  # from the click to the moment: enough for a slow connection
 LATE_MS = 1000  # what is later than this is not pressed any more: the PC slept, the game was stuck
 LOOK_S = 0.05   # how often the key is looked at
 NEAR_S = 0.02   # the last stretch before a moment is slept by a finer clock than a lock's
-AGAIN_MS, TRIES = 250, 4  # the game refuses the same action twice in 0.2 s: the lights are asked for again
+IDLE_S = 0.25   # the most that the desk's thread sleeps without looking at the clock
+AGAIN_MS = (250, 250, 500, 500, 1000, 1000, 1000, 1000, 2000, 2000)  # when the game does not put the lights back: a menu, too soon
+REFUSED = ("FILTERED", "RATE_LIMITED", "MAP_INACTIVE", "UNKNOWN_ACTION", "HOLD_NOT_ALLOWED", "PERMISSION_DENIED", "FAILED_PRECONDITION",
+           "UNIMPLEMENTED", "UNAUTHENTICATED", "NOT_IN_GAME", "PLAYING")  # answers that say it was not done; with any other, it may have been
 NUMBERS_EVERY_MS, NUMBERS_GAP_MS = 30_000, 1000  # they are said again for who did not hear, and when they change
 CLICKS, CLICKS_MS = 4, 3000  # the creator's: a second more than the members count, for the network brings them in bunches
 CLOCK_EVERY_S, CLOCK_AGAIN_S = 300.0, 10.0  # how often the server's time is asked for, and when it did not come
-CLOSE_WAIT_S = 1.5  # how long closing the app waits for the lights
+POOR_MS, POOR_TRIES = 100, 6  # or came with a doubt of so much, that many times: a connection may be always so
+CLOSE_WAIT_S = 1.5  # how long closing the app waits, and CALL_TIMEOUT_S more with the lights still to be seen to
 PLACES = 64         # numbers in a line
 SENT_KEPT, DID_KEPT = 6, 4  # orders of the creator that are remembered, and answers of one's own that are told
 
@@ -120,8 +129,25 @@ class DeskState:
         return (self.now() - self.ends_ms) / 1000
 
 
+@dataclasses.dataclass(frozen=True)
+class _Lights:
+    """The lights as a rhythm has them. `sure` is whether the game said so."""
+
+    on: bool
+    in_ship: bool
+    sure: bool
+    order: str
+    since: float  # when that rhythm began
+
+    @property
+    def at_rest(self) -> bool:
+        """As a rhythm leaves them: a ship's on, without a doubt; the flashlight off."""
+        return self.on and self.sure if self.in_ship else not self.on
+
+
 class _Job(NamedTuple):
-    """Something to do at a moment. `n` tells apart the ones of the same moment."""
+    """Something to do at a moment. `n` tells apart the ones of the same moment, and
+    `since` is when the rhythm that a light, or an end, belongs to begins."""
 
     at: float
     n: int
@@ -131,6 +157,7 @@ class _Job(NamedTuple):
     hold_ms: int = 0
     lit: bool = False
     in_ship: bool = False
+    since: float = 0.0
     tries: int = 0
 
 
@@ -147,7 +174,8 @@ class OrdersDesk:
         self.send = lambda event: False  # the bridge's: True when it takes the order
         self._cond = threading.Condition()
         self._frame = self._phase = None
-        self._group = self._public = self._private = self._me = self._accepted = ""
+        self._group = self._public = self._private = self._me = ""
+        self._yes = set()  # the groups that one follows, or did when they were left
         self._reader = None
         self._line = []
         self._numbers_due = self._numbers_said = 0.0
@@ -155,9 +183,10 @@ class OrdersDesk:
         self._jobs, self._n = [], 0
         self._last = None          # the last order that is one's own to do
         self._did = OrderedDict()  # order id -> what one's own game said
-        self._lit, self._lit_ship = None, False  # the lights as a rhythm has them now, None: untouched; a ship's or the flashlight
+        self._lights, self._switching = None, False  # None: untouched; whether the game is being asked for one now
+        self._rhythm_at = self._stopped = 0.0  # when the newest rhythm begins; the ones of before this are over
         self._key_was = False
-        self._thread = self._time_over = None
+        self._thread = self._over = None  # `_over` ends the other two
         self._closed = False
         self._subscriptions = []
         self._state = DeskState(now=self._now)
@@ -186,9 +215,7 @@ class OrdersDesk:
         self._me = follower_id(member_id(self._config), group_id)
         self._reader = Reader(group_id, public_key)
         kept = orders_kept(self._config, group_id)
-        creator, accepted = self._signs(kept.get("key")), self._accepted == group_id
-        if accepted:
-            self._accepted = ""
+        creator, accepted = self._signs(kept.get("key")), group_id in self._yes
         if creator:
             line = kept.get("line") if isinstance(kept.get("line"), list) else []
             self._private, self._numbers_due = kept["key"], 0.0
@@ -222,9 +249,9 @@ class OrdersDesk:
         self._group = self._public = self._private = self._me = ""
         self._reader, self._last, self._line, self._clicks = None, None, [], []
         self._did.clear()
-        if self._time_over is not None:
-            self._time_over.set()
-            self._time_over = None
+        if self._over is not None:
+            self._over.set()
+            self._over = None
         self._show(DeskState(now=self._now))
 
     def close(self):
@@ -235,20 +262,26 @@ class OrdersDesk:
             self._leave()
             self._closed = True
             thread = self._thread
-        if thread is not None:
-            thread.join(CLOSE_WAIT_S)
-        else:
+        if thread is None:
             self.step()
+            return
+        until = time.monotonic() + CLOSE_WAIT_S
+        while thread.is_alive() and time.monotonic() < until + (CALL_TIMEOUT_S if self._unsettled() else 0.0):
+            thread.join(0.02)
+
+    def _unsettled(self) -> bool:
+        """Whether the lights are still to be put as they should be."""
+        lights = self._lights
+        return self._switching or lights is not None and not lights.at_rest
 
     # -- following -------------------------------------------------------------------------
 
     def accept(self, group_id):
         """Said yes to JOIN's question: on entering that group one follows."""
         with self._cond:
-            if group_id and group_id == self._group:
+            self._yes.add(group_id)
+            if group_id == self._group:
                 self.follow(True)
-            else:
-                self._accepted = group_id
 
     def follow(self, on):
         """A member stops, and what was to come with it, or follows from now on. The creator
@@ -256,7 +289,10 @@ class OrdersDesk:
         with self._cond:
             if self._state.role != "member" or bool(on) == self._state.following:
                 return
-            if not on:
+            if on:
+                self._yes.add(self._group)
+            else:
+                self._yes.discard(self._group)
                 self._cut()
             self._tell(following=bool(on))
 
@@ -285,7 +321,7 @@ class OrdersDesk:
             if not self._private:
                 self._tell(place=self._place_in(order.line), count=len(order.line))
             if order.kind == "stop":
-                self._cut(presses=False)
+                self._cut(before=order.at + LEAD_MS)
             elif order.kind != "line" and self._state.following:
                 self._take(order)
 
@@ -327,7 +363,7 @@ class OrdersDesk:
         with self._cond:
             if not self._private:
                 return NOT_YOURS
-            self._cut(presses=False)
+            self._cut(before=int(self._now()) + LEAD_MS)
             now = self._clock.now_ms()
             return "" if now is not None and self._send("stop", now) else NOT_CONNECTED
 
@@ -403,26 +439,34 @@ class OrdersDesk:
             self._add(at, "press", order=order.id, action=action, hold_ms=hold_ms)
             self._is_next(order, at, at)
             return
+        if order.at < self._stopped:  # its STOP came first
+            return
         # It takes the place of the rhythm that there was, which goes on until just before.
         self._jobs = [job for job in self._jobs if job.what not in ("light", "end") or job.at <= order.at - BEAT_MIN_MS]
+        self._rhythm_at = max(self._rhythm_at, order.at)
         lights_on, ends = rest(True, False), order.at + order.seconds * 1000
         for n, (at, action, _hold) in enumerate(plan):
             lit = action == lights_on if in_ship else n % 2 == 0  # a switch, from off
-            self._add(at, "light", order=order.id, action=action, lit=lit, in_ship=in_ship)
-        self._add(ends, "end", order=order.id)
+            self._add(at, "light", order=order.id, action=action, lit=lit, in_ship=in_ship, since=order.at)
+        self._add(ends, "end", order=order.id, since=order.at)
         self._is_next(order, order.at, ends)
 
     def _is_next(self, order, at, ends):
         self._last = order
         self._tell(order=title(order), order_id=order.id, by=order.by, at_ms=int(at), ends_ms=int(ends), did=self._did.get(order.id, ""))
 
-    def _cut(self, presses=True):
-        """Nothing more of what was to come (without `presses`, of the lights alone), and the
-        lights as a rhythm leaves them."""
+    def _cut(self, before=None):
+        """Nothing more of what was to come, and the lights as a rhythm leaves them; with
+        `before`, only of the rhythms that begin before then."""
         now = self._now()
-        self._jobs = [job for job in self._jobs if not presses and job.what in ("press", "lost")]
-        self._add(now, "end")
-        if self._state.ends_ms > now and (presses or self._last is not None and self._last.kind in RHYTHMS):
+        if before is None:
+            self._jobs, since = [], self._rhythm_at
+        else:
+            self._jobs, since = [job for job in self._jobs if job.what in ("press", "lost") or job.since >= before], before - 1
+            self._stopped = max(self._stopped, before)
+        self._add(now, "end", since=since)
+        over = before is None or self._last is not None and self._last.kind in RHYTHMS and self._last.at < before
+        if over and self._state.ends_ms > now:
             self._tell(at_ms=min(self._state.at_ms, int(now)), ends_ms=int(now))
 
     def _add(self, at, what, **more):
@@ -432,9 +476,16 @@ class OrdersDesk:
 
     def step(self):
         """What there is to do by now."""
+        self._look()
+        self._work()
+
+    def _look(self):
+        """What waits for nobody: the key, and the numbers."""
         if self._group:
             self._look_at_the_key()
             self._say_numbers()
+
+    def _work(self):
         while (job := self._due()) is not None:
             if job.what == "press":
                 late = self._now() - job.at > LATE_MS
@@ -456,24 +507,45 @@ class OrdersDesk:
             now = self._now()
             if now - job.at > LATE_MS or any(other.what == "light" and other.at <= now for other in self._jobs):
                 return
-        if self._lit is not None and self._lit_ship != job.in_ship:  # they have got off the ship, or on it
-            self._press(rest(self._lit_ship, self._lit))
-            self._lit = None
-        if job.lit == (self._lit if job.in_ship else bool(self._lit)):
+        lights = self._lights
+        if lights is not None and lights.in_ship != job.in_ship:  # they have got off the ship, or on it
+            self._switch(lights)
+            lights = self._lights = None
+        known = bool(lights and lights.on) if not job.in_ship else lights.on if lights and lights.sure else None
+        if job.lit == known:
+            self._lights = lights and dataclasses.replace(lights, order=job.order, since=job.since)
             return
-        answer = self._press(job.action)
-        if answer == "OK":
-            self._lit, self._lit_ship = job.lit, job.in_ship
+        self._switching = True
+        try:
+            answer = self._press(job.action)
+            if answer == "OK":
+                self._lights = _Lights(job.lit, job.in_ship, True, job.order, job.since)
+            elif answer not in REFUSED and (job.in_ship or answer != "NOT_CONNECTED"):
+                self._lights = _Lights(job.lit, job.in_ship, False, job.order, job.since)  # it may have done it
+        finally:
+            self._switching = False
         self._answered(job.order, answer)
 
+    def _switch(self, lights) -> str:
+        """Ask the game to put them as a rhythm leaves them."""
+        return "OK" if lights.at_rest else self._press(rest(lights.in_ship, not lights.in_ship))
+
     def _end(self, job):
-        """The lights as a rhythm leaves them: a ship's on, the flashlight off."""
-        answer = self._press(rest(self._lit_ship, self._lit)) if self._lit is not None else "OK"
-        if answer == "RATE_LIMITED" and job.tries < TRIES:  # they have just been switched
-            with self._cond:
-                self._add(self._now() + AGAIN_MS, "end", order=job.order, tries=job.tries + 1)
-            return
-        self._lit = None
+        """The lights as a rhythm leaves them. The game may not take it now (they have just
+        been switched, a menu is open): it is asked again for a while. A flashlight is
+        only a switch: when nobody knows whether it was, it is not switched again."""
+        lights = self._lights
+        if lights is not None and lights.since > job.since or self._rhythm_at > job.since and self._now() >= self._rhythm_at:
+            return  # they are of a rhythm that was given later
+        if lights is not None:
+            answer = self._switch(lights)
+            if answer != "OK" and (lights.in_ship or answer in REFUSED) and job.tries < len(AGAIN_MS):
+                with self._cond:
+                    self._add(self._now() + AGAIN_MS[job.tries], "end", order=job.order, since=job.since, tries=job.tries + 1)
+                return
+            self._lights = None
+            if answer != "OK":
+                self._answered(lights.order, answer)
         if job.order and job.order not in self._did:  # nothing of it was one's own to press
             self._answered(job.order, self._why_not() or "OK")
 
@@ -525,10 +597,11 @@ class OrdersDesk:
         if self._thread is None:
             self._thread = threading.Thread(target=self._run, name="orders-desk", daemon=True)
             self._thread.start()
+        self._over = over = threading.Event()
+        threading.Thread(target=self._watch, args=(over,), name="orders-keys", daemon=True).start()
         api = self._api_factory(self._config)
         if api is not None:
-            self._time_over = threading.Event()
-            threading.Thread(target=self._keep_time, args=(api, self._time_over), name="orders-clock", daemon=True).start()
+            threading.Thread(target=self._keep_time, args=(api, over), name="orders-clock", daemon=True).start()
 
     def _run(self):
         """Until one is out of these groups and the lights are as they should be."""
@@ -537,22 +610,32 @@ class OrdersDesk:
                 if not self._group and not self._jobs:
                     self._thread = None
                     return
-                left = (self._jobs[0].at - self._now()) / 1000 if self._jobs else LOOK_S + NEAR_S
+                left = (self._jobs[0].at - self._now()) / 1000 if self._jobs else IDLE_S + NEAR_S
                 if left > NEAR_S:
-                    self._cond.wait(min(LOOK_S, left - NEAR_S))
+                    self._cond.wait(min(IDLE_S, left - NEAR_S))
                     left = 0.0
             if left > 0:
                 time.sleep(left)
             try:
-                self.step()
+                self._work()
             except Exception:  # the next moment has to come all the same
                 log.exception("orders: something could not be done")
 
+    def _watch(self, over):
+        while not over.wait(LOOK_S):
+            try:
+                self._look()
+            except Exception:
+                log.exception("orders: the key could not be looked at")
+
     def _keep_time(self, api, over):
         """The server's time, asked for a few times in a row, now and then."""
+        poor = 0
         while not over.is_set():
-            known = self._clock.measure(api.clock)
-            over.wait(CLOCK_EVERY_S if known else CLOCK_AGAIN_S)
+            self._clock.measure(api.clock)
+            known = self._clock.now_ms() is not None
+            poor = 0 if known and self._clock.error_ms <= POOR_MS else poor + 1
+            over.wait(CLOCK_EVERY_S if poor == 0 or known and poor >= POOR_TRIES else CLOCK_AGAIN_S)
 
     # -- what it knows ------------------------------------------------------------------------------
 

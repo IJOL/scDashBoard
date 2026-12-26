@@ -281,7 +281,8 @@ hull, health, status, mission, location, CrimeStat, armistice, game mode and wha
 the PVP mode shows. It goes out when others would see something new in it, once a
 second at most (*Broadcast interval (s)* in SETTINGS), and slower the more pilots
 there are: every four seconds, more or less, with ten. What cannot wait goes at
-once: the status (under fire, a missile, down) and `LOCK`. With nothing new it
+once: being under fire, a missile, disabled or down, and `LOCK`; that it is over
+waits for its turn, for in a fight it comes and goes all the time. With nothing new it
 still goes every ten seconds, and with the game closed it does not go at all. Who
 joins sees everybody within three seconds. The reason is how Supabase counts: one
 message for each state that leaves, and one more for each app that gets it. Ten
@@ -414,7 +415,8 @@ Everyone never takes them.
 then on, and you press nothing more. Ctrl+Alt+End stops at any moment, from the game
 and with the overlay off too, and follows again; so does the button in GROUPS › YOUR
 GROUP. SETTINGS › OVERLAY › Orders key (`overlay.orders_key`) changes the key. Each
-time the app starts it does not follow until you say so again. A line on the overlay
+time the app starts it does not follow until you say so again; switching the group off
+and on leaves it as it was. A line on the overlay
 says whose orders you follow, your number, the one that is coming and what your game
 answered.
 

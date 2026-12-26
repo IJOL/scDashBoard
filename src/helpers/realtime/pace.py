@@ -29,12 +29,16 @@ BOOST_TOL = 0.1
 SPEED_TOL_MIN = 10.0
 SPEED_TOL_PCT = 0.05
 
+# What cannot wait: trouble, each worse than the one before. That it is over can:
+# in a fight one is hit for a second and not the next, and telling both at once
+# doubled what ten pilots send (a recorded fight, 2026-12-26).
+TROUBLE = {"UNDER FIRE": 1, "MISSILE": 2, "DISABLED": 3, "DOWN": 4}
+
 # The waits of the Pace: what cannot wait goes at once, but not quicker than
-# URGENT_EVERY_S apart (a status that flickers is told twice a second at
-# most); with nothing new one state still goes every STILL_EVERY_S, so the
+# URGENT_EVERY_S apart; with nothing new one state still goes every STILL_EVERY_S, so the
 # group knows one is there; and each wait is JITTER shorter or longer at
 # random, so that who starts together does not go on together.
-URGENT_EVERY_S = 0.5
+URGENT_EVERY_S = 1.0
 STILL_EVERY_S = 10.0
 JITTER = 0.15
 
@@ -114,19 +118,18 @@ def differs(before: dict, after: dict) -> bool:
     return False
 
 
-def _lock(state) -> bool | None:
-    combat = state.get("combat") if isinstance(state, dict) else None
-    return combat.get("lock") if isinstance(combat, dict) else None
+def _lock(state) -> bool:
+    combat = state.get("combat")
+    return isinstance(combat, dict) and combat.get("lock") is True
 
 
 def urgent(before: dict, after: dict) -> bool:
-    """What cannot wait: the status (under fire, a missile, down) or the lock
-    (somebody has the ship targeted) differ, when they come and when they go."""
+    """What cannot wait: worse trouble than what the others know of (under fire, a
+    missile, disabled, down), or that somebody has the ship targeted now."""
     if not isinstance(before, dict) or not isinstance(after, dict):
         return False
-    if before.get("status") != after.get("status"):
-        return True
-    return _lock(before) != _lock(after)
+    worse = TROUBLE.get(after.get("status"), 0) > TROUBLE.get(before.get("status"), 0)
+    return worse or _lock(after) and not _lock(before)
 
 
 class Pace:

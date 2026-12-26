@@ -34,7 +34,7 @@ def sent_line(sent) -> str:
     what = title(order) + (f", held {hold_text(order.hold_ms)} s" if order.hold_ms else "")
     if order.kind in RHYTHMS:
         what += f", {order.seconds} s"
-    if sent.own == "LOST":
+    if sent.own == "LOST" and not sent.answers:
         return f"{what}  {answer(sent.own)[0]}"
     way = ", one by one" if order.kind == "press" and order.step_ms else ""
     answers = dict(sent.answers)
@@ -42,7 +42,7 @@ def sent_line(sent) -> str:
     parts = [f"{done} of {len(sent.asked)}" if sent.asked else NOBODY]
     parts += [f"{handle}: {answer(said)[0]}" for handle, said in sent.answers if said != "OK"]
     if sent.own not in ("", "OK"):
-        parts.append(f"you: {answer(sent.own)[0]}")
+        parts.append("you: it did not come back" if sent.own == "LOST" else f"you: {answer(sent.own)[0]}")
     return f"{what}  to everybody{way}: " + " \u00b7 ".join(parts)
 
 

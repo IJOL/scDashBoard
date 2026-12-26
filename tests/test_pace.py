@@ -13,6 +13,7 @@ import copy
 import random
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -110,8 +111,11 @@ def news():
 
 
 def hurries():
-    got = [urgent(SHIP, with_(status="UNDER FIRE")), urgent(with_(status="UNDER FIRE"), SHIP), urgent(SHIP, with_(combat={"lock": True})), urgent(SHIP, WALKER)]
-    check("the status and LOCK cannot wait, when they come and when they go", got == [True] * 4, got)
+    worse = ["FLYING", "UNDER FIRE", "MISSILE", "DISABLED", "DOWN"]
+    got = [[urgent(with_(status=before), with_(status=after)) for after in worse] for before in worse]
+    check("trouble cannot wait: under fire, a missile, disabled, down, each worse than the one before", got == [[after > before for after in range(5)] for before in range(5)], got)
+    got = [urgent(SHIP, with_(combat={"lock": True})), urgent(with_(combat={"lock": True}), SHIP), urgent(with_(status="QUANTUM"), with_(status="LANDED")), urgent(SHIP, WALKER)]
+    check("nor LOCK, when it comes; that it has gone, and where one goes, can", got == [True, False, False, False], got)
     got = [urgent(SHIP, copy.deepcopy(SHIP)), urgent(SHIP, with_(hull=0.1)), urgent(SHIP, with_(combat={"hit": 1, "speed": 0})), urgent(WALKER, {**WALKER, "combat": None})]
     check("the rest can", got == [False] * 4, got)
 
@@ -145,10 +149,10 @@ def pacing():
     check("one thing changes: it goes at once, for nobody spoke for a while", got == [0.0, 4.0], got)
     fire = lambda t: with_(status="UNDER FIRE" if 5.0 <= t < 5.2 else "FLYING", hull=max(0.0, 0.9 - t / 40))  # noqa: E731
     got = [t for t in times(fire, pilots=10, until=9) if t > 4]
-    check("under fire it goes at once, and that it is over half a second later", got[:2] == [5.0, 5.5], got)
-    flicker = lambda t: with_(status="UNDER FIRE" if int(t * 10) % 2 else "FLYING")  # noqa: E731
-    got = times(flicker, pilots=10, until=5)
-    check("a status that flickers is told twice a second at most", all(b - a >= 0.45 for a, b in zip(got, got[1:])) and len(got) <= 11, got)
+    check("under fire it goes at once, and that it is over with the next one", got[0] == 5.0 and 3.6 <= got[1] - got[0] <= 3.85, got)
+    flicker = lambda t: with_(status="UNDER FIRE" if int(t) % 2 else "FLYING")  # noqa: E731
+    got = times(flicker, pilots=10, until=30)
+    check("a fight, where it comes and goes each second, is a state each two seconds at most", 8 <= len(got) <= 16 and all(b - a >= 0.95 for a, b in zip(got, got[1:])), got)
 
     pace = Pace(1.0, rnd=even)
     pace.sent(SHIP, 100.0)
@@ -192,6 +196,11 @@ def ten_pilots():
     second, average = play(lambda number, t: with_(status="UNDER FIRE" if t >= 30 else "FLYING", hull=(t * 7 + number) % 10 / 10))
     check("all of them hit at once: one state each in that second, and the ten seconds around it stay under forty", second[30] <= 132 and sum(second[25:35]) / 10 < 40,
           (second[30], sum(second[25:35]) / 10))
+    # as in a recorded fight: one is hit each second or two, for a second, and all the rest changes too
+    hits = [[chance.random() < 0.5 for _ in range(60)] for _ in range(10)]
+    second, average = play(lambda number, t: with_(status="UNDER FIRE" if hits[number][int(t)] else "FLYING", hull=(t * 7 + number) % 10 / 10))
+    worst = max(sum(second[a:a + 10]) / 10 for a in range(5, 51))
+    check("ten in a real fight, hit again and again: any ten seconds stay about forty", worst <= 45 and average < 40, (worst, average))
     second, average = play(lambda number, t: SHIP)
     check("all of them still: a dozen a second at most", average < 13, average)
 
@@ -225,6 +234,27 @@ def the_bridge():
         check("under fire it goes at once", wait(lambda: states(server)[-1]["status"] == "UNDER FIRE", 0.7) and len(states(server)) <= before + 2, states(server)[-1]["status"])
     finally:
         ana.leave()
+
+
+def all_enter():
+    """Ten enter within two seconds: each one that comes must not have all the others say it all again."""
+    server, names = Server(), [f"P{number}" for number in range(10)]
+    pilots = [Pilot(server, name, interval=1.0) for name in names]
+    try:
+        for pilot in pilots:
+            pilot.bridge._frame = flying(pilot.handle)
+            threading.Thread(target=pilot.join, daemon=True).start()
+            time.sleep(0.2)
+        end = time.monotonic() + 4.0
+        while time.monotonic() < end:
+            for pilot in pilots:
+                pilot.bridge._frame = flying(pilot.handle)  # the same, again and again
+            time.sleep(0.05)
+        sent = [len(states(server, name)) for name in names]
+        check("ten enter in two seconds: some two states each, the first and one for who came after", sum(sent) <= 26 and min(sent) >= 1, sent)
+    finally:
+        for pilot in pilots:
+            pilot.leave()
 
 
 def pings():
@@ -312,6 +342,7 @@ section("what cannot wait", hurries)
 section("the pace", pacing)
 section("ten pilots", ten_pilots)
 section("the bridge", the_bridge)
+section("all enter at once", all_enter)
 section("the pings", pings)
 section("a quiet game", quiet_game)
 section("somebody comes", somebody_comes)

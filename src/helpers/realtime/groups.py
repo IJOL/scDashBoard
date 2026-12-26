@@ -315,15 +315,20 @@ def remember_owned(config, group_id: str, token: str) -> None:
     config.set(OWNED_KEY, owned)
 
 
+_ORDERS_LOCK = threading.Lock()  # the window keeps a new group's key while the desk keeps another's numbers
+
+
 def forget_owned(config, keep) -> None:
     """Drop the tokens of every group not in `keep` (ids still listed), and what is
     kept of its orders."""
     keep = set(keep)
-    owned, orders = _owned(config), _orders(config)
+    owned = _owned(config)
     if not owned.keys() <= keep:
         config.set(OWNED_KEY, {group_id: token for group_id, token in owned.items() if group_id in keep} or None)
-    if not orders.keys() <= keep:
-        config.set(ORDERS_KEY, {group_id: what for group_id, what in orders.items() if group_id in keep} or None)
+    with _ORDERS_LOCK:
+        orders = _orders(config)
+        if not orders.keys() <= keep:
+            config.set(ORDERS_KEY, {group_id: what for group_id, what in orders.items() if group_id in keep} or None)
 
 
 def _orders(config) -> dict:
@@ -340,9 +345,10 @@ def orders_kept(config, group_id) -> dict:
 
 
 def keep_orders(config, group_id: str, **what) -> None:
-    kept = _orders(config)
-    kept[group_id] = {**kept.get(group_id, {}), **what}
-    config.set(ORDERS_KEY, kept)
+    with _ORDERS_LOCK:
+        kept = _orders(config)
+        kept[group_id] = {**kept.get(group_id, {}), **what}
+        config.set(ORDERS_KEY, kept)
 
 
 def check_new_group(name: str, private: bool, password: str):
@@ -399,6 +405,7 @@ class GroupMembership:
         self._on_joined = on_joined
         self._told = None      # the last one that on_joined heard of
         self._ask_key = False  # the group's key could not be asked for
+        self._known_key = None, ""  # (group id, its key), which never changes
         self._lock = threading.Lock()
         self._joined = None
         self._stop = threading.Event()
@@ -428,14 +435,18 @@ class GroupMembership:
                 log.exception("groups: whoever listens to the group failed")
 
     def _orders_key(self, group_id) -> str:
-        """Whether the group takes orders: its key, or "", also while it cannot be asked."""
+        """Whether the group takes orders: its key, or "", also while it cannot be asked.
+        One that is known is not asked for again: joining the same group once more must not
+        put anybody out of its orders because the network fails just then."""
+        if self._known_key[0] == group_id:
+            return self._known_key[1]
         try:
             key = self._api.orders_key(group_id)
         except GroupsError as exc:
             log.warning("groups: could not ask whether the group takes orders: %s", exc.code)
             self._ask_key = True
             return ""
-        self._ask_key = False
+        self._ask_key, self._known_key = False, (group_id, key)
         return key
 
     def step(self):

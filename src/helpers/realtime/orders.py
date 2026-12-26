@@ -37,6 +37,7 @@ BEAT_MIN_MS = 200  # of a rhythm: the game refuses the same action twice in less
 SEEN_MAX = 256  # ids remembered, not every one there has been
 FLOOD_MAX, FLOOD_WINDOW_MS = 4, 2000  # four orders in two seconds at most
 LATE_MS, EARLY_MS = 1000, 10000  # over a second late, over ten seconds ahead
+STOP_LATE_MS = 75_000  # a STOP is good for as long as the longest rhythm, a minute, may last
 
 
 @dataclass(frozen=True)
@@ -210,7 +211,7 @@ class Reader:
             return None
         self._seen.append(order.id)
         if now_ms is not None:
-            if now_ms - order.at > LATE_MS:
+            if now_ms - order.at > (STOP_LATE_MS if order.kind == "stop" else LATE_MS):
                 self.refused["late"] += 1
                 return None
             if order.at - now_ms > EARLY_MS:

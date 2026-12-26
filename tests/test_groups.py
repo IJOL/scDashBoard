@@ -600,6 +600,13 @@ def orders_checks():
     check("... and the key comes with a later beat, without leaving the channel", keeper.joined().orders_key == key and len(api.asked_keys) == 3
           and told[-1].orders_key == key and not keeper.changed.is_set(), (keeper.joined(), api.asked_keys))
 
+    api = FakeGroupsApi(joins=["grp-g", "grp-g"], beats=[None], keys=[key, GroupsError("network")])
+    keeper, _config, told = keeper_of(api, dict(BOUNTY))
+    for _ in range(3):
+        keeper.step()
+    check("one joins the same group again with the network failing: its key is the same, and nobody is told that it takes none", [joined.orders_key for joined in told] == [key]
+          and keeper.joined().orders_key == key and [call[0] for call in api.calls][:3] == ["join", "heartbeat", "join"], (told, api.asked_keys))
+
     api = FakeGroupsApi(joins=["grp-g", None], beats=[False], keys=[key])
     keeper, config, told = keeper_of(api, dict(BOUNTY))
     keeper.step()
@@ -625,6 +632,22 @@ def orders_checks():
     forget_owned(config, ["h", "z"])
     check("... until the group is gone, as its token", orders_kept(config, "g") == {} and orders_kept(config, "h") == {"key": "another"} and owned_token(config, "h") == TOKEN
           and "private" not in str(config.values), config.values)
+    class Slow(FakeConfig):
+        """A read that takes a while, so that another thread gets in the middle."""
+
+        def get(self, path, default=None):
+            value = super().get(path, default)
+            time.sleep(0.02)
+            return value
+
+    slow = Slow()
+    threads = [threading.Thread(target=keep_orders, args=(slow, name), kwargs={"key": name}) for name in "abcd"]
+    threads.append(threading.Thread(target=forget_owned, args=(slow, set("abcd"))))
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    check("... from several threads at once, with none lost", {name: orders_kept(slow, name) for name in "abcd"} == {name: {"key": name} for name in "abcd"}, slow.get("realtime.orders"))
     forget_owned(config, [])
     check("... and nothing is left of the last one", config.get("realtime.orders") is None and config.get("realtime.owned") is None, config.values)
     for odd in ("junk", 5, {"g": "junk"}, {"g": None}, ["g"]):

@@ -238,7 +238,17 @@ def roles():
     carl.desk.entered("", "", "")
     check("out of the group there is nothing left", carl.state.role == "" and not carl.state.following and carl.desk.told() == {}, carl.state)
     carl.desk.entered(GROUP, "Parade", PUBLIC)
-    check("... and coming back, as when the app starts, one is asked again", carl.state.role == "member" and not carl.state.following, carl.state)
+    check("... and back in it, as when a setting restarts the group, one follows as before", carl.state.role == "member" and carl.state.following, carl.state)
+    carl.desk.follow(False)
+    carl.desk.entered("", "", "")
+    carl.desk.entered(GROUP, "Parade", PUBLIC)
+    check("... or does not, as before", carl.state.role == "member" and not carl.state.following, carl.state)
+    carl.desk.follow(True)
+    carl.desk.entered("another", "Other", PUBLIC)
+    check("another group is another question", carl.state.group == "Other" and not carl.state.following, carl.state)
+    carl = App(now, "Carl", "c" * 16)
+    carl.desk.entered(GROUP, "Parade", PUBLIC)
+    check("and each start of the app begins without following", carl.state.role == "member" and not carl.state.following, carl.state)
     dina = App(now, "Dina", "d" * 16, new_keys()[0])
     dina.desk.entered(GROUP, "Parade", PUBLIC)
     check("a key that is not the group's makes nobody its creator", dina.state.role == "member", dina.state)
@@ -457,6 +467,147 @@ def cut_short():
     bea.game.answer = ActionCallError("NOT_CONNECTED")
     group.run(5000)
     check("the game closes: nothing breaks", bea.state.following)
+
+
+class Lamp(Game):
+    """A game whose lights are known. `rule(action, n)` says of the n-th press (answer, whether it happened)."""
+
+    def __init__(self, now, rule=lambda _action, _n: ("OK", True), on=True):
+        super().__init__(now)
+        self.rule, self.on, self.asked = rule, on, []
+
+    def trigger_action(self, name, hold_ms=None):
+        self.asked.append((round(self.now.ms), name))
+        answer, happens = self.rule(name, len(self.asked))
+        if happens:
+            self.on = {ON: True, OFF: False}.get(name, not self.on)
+        if answer in ("DEADLINE_EXCEEDED", "NOT_CONNECTED"):
+            raise ActionCallError(answer)
+        return answer, ""
+
+
+def lamp(rule, ship=True, kind="blink"):
+    """Bea follows a rhythm of a beat a second with that game."""
+    now, group, ana, bea = table("Bea", ship=ship)
+    bea.desk._services = bea.game = Lamp(now, rule, on=ship)
+    ana.desk.lights(kind, 1000, 30)
+    group.talk()
+    return now, group, ana, bea
+
+
+def a_late_stop():
+    now, group, ana, bea = table("Bea")
+    ana.desk.lights("blink", 1000, 30)
+    group.talk()
+    group.run(4000)
+    check("the creator stops", ana.desk.stop_lights() == "")
+    stop, ana.sent = ana.sent, []
+    bea.run(5000)
+    going = len(bea.game.pressed)
+    for event in stop:
+        bea.desk.hear(event)
+    bea.run(3000)
+    check("a STOP that takes five seconds to come still stops", going >= 6 and len(bea.game.pressed) <= going + 1 and bea.game.pressed[-1][1] == ON and not any(bea.desk._reader.refused.values()),
+          (going, bea.game.pressed[-3:], bea.desk._reader.refused))
+    ana.desk.lights("blink", 1000, 30)
+    group.talk()
+    group.run(1000)
+    ana.desk.lights("turns", 1000, 30)
+    group.talk()
+    group.run(1000)
+    ana.desk.stop_lights()
+    group.talk()
+    group.run(200)
+    count = len(bea.game.pressed)
+    group.run(5000)
+    check("it stops the rhythm under way and the one on its way, both given before it", len(bea.game.pressed) == count and bea.game.pressed[-1][1] == ON, bea.game.pressed[count - 2:])
+
+    now, group, ana, bea = table("Bea")
+    ana.desk.lights("blink", 1000, 30)
+    group.talk()
+    group.run(3000)
+    ana.desk.stop_lights()
+    kept, ana.sent = ana.sent, []  # it never got to her, and another member has kept it
+    bea.desk.follow(False)
+    bea.desk.follow(True)
+    group.run(4000)
+    ana.desk.lights("blink", 1000, 30)
+    group.talk()
+    group.run(2800)  # on, off: in the dark
+    before = list(bea.game.pressed)
+    for event in kept:
+        bea.desk.hear(event)
+    bea.desk.step()
+    check("an old one said again does not touch a rhythm that was given after it", bea.game.pressed == before and before[-1][1] == OFF, bea.game.pressed[len(before) - 1:])
+    group.run(5000)
+    check("... which goes on", len(bea.game.pressed) >= len(before) + 4, len(bea.game.pressed) - len(before))
+
+
+def nobody_in_the_dark():
+    """The last press does not go, or nobody knows whether it did."""
+    until = {}
+    now, group, ana, bea = lamp(lambda _action, _n: ("OK", True) if now.ms >= until.get("ms", 0) else ("FILTERED", False))
+    group.run(2800)
+    until["ms"] = now.ms + 3000  # a menu, for three seconds
+    ana.desk.stop_lights()
+    group.talk()
+    check("a menu is open as it ends: it is dark", bea.game.on is False)
+    group.run(6000)
+    check("... and the lights are asked for until it closes", bea.game.on is True and len(bea.game.asked) <= 12, (bea.game.on, bea.game.asked[2:]))
+
+    now, group, ana, bea = lamp(lambda _action, _n: ("OK", True) if now.ms >= until.get("ms", 0) else ("FILTERED", False))
+    until["ms"] = 0
+    group.run(2800)
+    until["ms"] = float("inf")
+    count = len(bea.game.asked)
+    ana.desk.stop_lights()
+    group.talk()
+    group.run(40_000, step=50)
+    check("one that never closes is not asked for ever", 4 <= len(bea.game.asked) - count <= 20, len(bea.game.asked) - count)
+    check("... and the creator knows that it stayed so", dict(ana.state.answers) == {"Bea": "FILTERED"}, ana.state.answers)
+
+    # the first beat of the second in ODD / EVEN is off: the game does it, and its answer is lost
+    now, group, ana, bea = lamp(lambda _action, n: ("DEADLINE_EXCEEDED", True) if n == 1 else ("OK", True), kind="turns")
+    group.run(1800)
+    check("the game puts them out and says nothing", bea.game.on is False and len(bea.game.asked) == 1, bea.game.asked)
+    bea.desk.follow(False)
+    bea.desk.step()
+    group.run(1000)
+    check("... they are put on all the same", bea.game.on is True, bea.game.asked)
+
+    now, group, ana, bea = lamp(lambda _action, n: ("DEADLINE_EXCEEDED", True) if n == 2 else ("OK", True), ship=False)
+    group.run(2800)  # on, off, with the answer of the second lost
+    bea.desk.follow(False)
+    bea.desk.step()
+    group.run(3000)
+    check("a flashlight is only a switch: after an answer that is lost it is not switched again", bea.game.on is False and len(bea.game.asked) == 2, (bea.game.on, bea.game.asked))
+    now, group, ana, bea = lamp(lambda _action, n: ("FILTERED", False) if n in (2, 3) else ("OK", True), ship=False)
+    group.run(1800)  # on
+    bea.desk.follow(False)
+    bea.desk.step()
+    group.run(3000)
+    check("... after one that is a no, it is", bea.game.on is False and len(bea.game.asked) == 4, (bea.game.on, bea.game.asked))
+
+    now, group, ana, bea = lamp(lambda _action, _n: ("MAP_INACTIVE", False))  # a passenger
+    group.run(4000)
+    ana.desk.stop_lights()
+    group.talk()
+    group.run(30_000, step=50)
+    check("a passenger's game says no to all: it is told, and left in peace", dict(ana.state.answers) == {"Bea": "MAP_INACTIVE"} and len(bea.game.asked) <= 25, (ana.state.answers, len(bea.game.asked)))
+    count = len(bea.game.asked)
+    group.run(10_000, step=50)
+    check("... for good", len(bea.game.asked) == count)
+
+    now, group, ana, bea = lamp(lambda _action, _n: ("OK", True) if now.ms >= until["ms"] else ("FILTERED", False))
+    until["ms"] = 0
+    group.run(2800)
+    until["ms"] = now.ms + 2500
+    ana.desk.stop_lights()
+    ana.desk.lights("blink", 1000, 5)
+    group.talk()
+    group.run(9000)
+    beats = [name for _at, name in bea.game.asked if _at >= until["ms"]]
+    check("a new rhythm begins while the old one was still asking: it is its lights now", bea.game.on is True and beats[:3] in ([OFF, ON, OFF], [ON, OFF, ON]), beats)
 
 
 # 3. the numbers --------------------------------------------------------------------------------------------------
@@ -681,6 +832,30 @@ def its_clock():
         desk.close()
 
 
+def a_poor_clock():
+    """A measure that may be wrong by a lot is taken again soon, a few times."""
+    asked, kept = [], (orders_desk.CLOCK_EVERY_S, orders_desk.CLOCK_AGAIN_S)
+
+    class Poor(Now):
+        def measure(self, _ask, tries=8):
+            asked.append(1)
+            self.error_ms = errors[min(len(asked), len(errors)) - 1]
+            return True
+
+    orders_desk.CLOCK_EVERY_S, orders_desk.CLOCK_AGAIN_S = 30, 0.03
+    try:
+        for errors, wanted, what in (([700.0, 400.0, 30.0], 3, "until it is good"), ([700.0], 6, "and no more than a few times, with a connection that is always so")):
+            asked.clear()
+            now = Poor()
+            desk = OrdersDesk(Bus(), Config({"realtime.member_id": "a" * 16}), Game(now), api_factory=lambda _config: types.SimpleNamespace(clock=lambda: 5.0), keys=Keys(), clock=lambda now=now: now)
+            desk.entered(GROUP, "Parade", PUBLIC)
+            time.sleep(0.5)
+            desk.close()
+            check(f"a poor measure of the server's time is taken again soon, {what}", len(asked) == wanted, len(asked))
+    finally:
+        orders_desk.CLOCK_EVERY_S, orders_desk.CLOCK_AGAIN_S = kept
+
+
 def in_the_dark_with_threads():
     """The app closes in the middle of a rhythm, with the desk's own thread at it."""
     now = Now()
@@ -704,6 +879,104 @@ def in_the_dark_with_threads():
     check("the app closes: the lights are on, nothing more is pressed, and it did not take long", game.pressed[-1][1] == ON and len(game.pressed) == count and took < 0.5, (took, game.pressed[-3:]))
     gaps = [b[0] - a[0] for a, b in zip(game.pressed[:-1], game.pressed[1:-1])]
     check("... and each beat was in its moment", all(abs(gap - 0.2) < 0.03 for gap in gaps), gaps)
+
+
+class Hand:
+    """The player's hand on the keyboard."""
+
+    def __init__(self):
+        self.held = False
+
+    def keys(self):
+        return self.held, self.held
+
+    def key(self, vk):
+        return self.held and vk == END
+
+    def taps(self, seconds=0.2):
+        self.held = True
+        time.sleep(seconds)
+        self.held = False
+
+
+def live(answers_in, hand=None, private=""):
+    """A desk with its own threads, in the group, and a game that takes that long to answer."""
+    now = Now()
+    now.now_ms = lambda: 1_798_000_000_000 + time.perf_counter() * 1000
+    game = Game(types.SimpleNamespace(ms=0))
+    game.began = []
+
+    def trigger(name, hold_ms=None):
+        game.began.append((time.perf_counter(), name))
+        time.sleep(answers_in)
+        return "OK", ""
+
+    game.trigger_action = trigger
+    config = Config({"realtime.member_id": "b" * 16, "overlay.orders_key": "end"})
+    if private:
+        config["realtime.orders"] = {GROUP: {"key": private}}
+    desk = OrdersDesk(Bus(), config, game, api_factory=lambda _config: None, keys=hand or Hand(), clock=lambda: now)
+    desk.accept(GROUP)
+    desk.entered(GROUP, "Parade", PUBLIC)
+    desk._bus.publish(FRAME_CHANNEL, flying("Bea"))
+    return desk, game, now
+
+
+def rhythm_for(desk, now, step_ms=200, kind="blink"):
+    me = follower_id("b" * 16, GROUP)
+    line = (me,) if desk.state.role == "creator" else ("ffffffff", me)
+    desk.hear(signed(Order("0a0a0a0a", GROUP, "Ana", int(now.now_ms()) + 100, kind, line, step_ms=step_ms, seconds=30), PRIVATE))
+
+
+def the_key_with_a_slow_game():
+    """The game takes longer to answer than a beat: that is when one wants to stop."""
+    hand = Hand()
+    desk, game, now = live(0.6, hand)
+    try:
+        rhythm_for(desk, now)
+        wait(lambda: len(game.began) >= 2, 3)
+        hand.taps()
+        check("a short press of the key stops, whatever the game is doing", not desk.state.following, desk.state)
+        time.sleep(1.4)
+        count = len(game.began)
+        time.sleep(0.5)
+        check("... with one press more at most, that puts the lights on", len(game.began) == count and game.began[-1][1] == ON, game.began[-3:])
+    finally:
+        desk.close()
+    hand = Hand()
+    desk, game, now = live(0.6, hand, private=PRIVATE)
+    sent = []
+    desk.send = lambda event: sent.append(event) is None
+    try:
+        rhythm_for(desk, now)
+        wait(lambda: len(game.began) >= 2, 3)
+        sent.clear()
+        hand.taps()
+        check("the creator's stops everybody's too", any('"stop"' in event["body"] for event in sent), [event["body"][:90] for event in sent])
+    finally:
+        desk.close()
+
+
+def closing_with_a_slow_game():
+    kept = orders_desk.CLOSE_WAIT_S, orders_desk.CALL_TIMEOUT_S
+    orders_desk.CLOSE_WAIT_S, orders_desk.CALL_TIMEOUT_S = 0.2, 1.0
+    try:
+        desk, game, now = live(0.7)
+        rhythm_for(desk, now, step_ms=1000)
+        wait(lambda: len(game.began) == 2, 3)  # it is putting them out
+        began = time.perf_counter()
+        desk.close()
+        took = time.perf_counter() - began
+        check("the app closes while the game puts the lights out: it waits for them to be on again", [name for _at, name in game.began] == [ON, OFF, ON] and took < 1.6, (took, game.began))
+        desk, game, now = live(0.7)
+        rhythm_for(desk, now, step_ms=1000)
+        wait(lambda: len(game.began) == 1, 3)
+        time.sleep(0.8)  # on, and the game has said so
+        began = time.perf_counter()
+        desk.close()
+        check("with them on it waits for nothing", time.perf_counter() - began < 0.15, time.perf_counter() - began)
+    finally:
+        orders_desk.CLOSE_WAIT_S, orders_desk.CALL_TIMEOUT_S = kept
 
 
 def threads():
@@ -792,6 +1065,8 @@ section("not theirs", not_theirs)
 section("no clock", no_clock)
 section("lights", lights)
 section("cut short", cut_short)
+section("a late STOP", a_late_stop)
+section("nobody in the dark", nobody_in_the_dark)
 section("numbers", numbers)
 section("answers", answers)
 section("how long", how_long)
@@ -800,6 +1075,9 @@ section("too many", too_many)
 section("a slow game", a_slow_game)
 section("discreet", discreet)
 section("its clock", its_clock)
+section("a poor clock", a_poor_clock)
+section("the key, with a slow game", the_key_with_a_slow_game)
+section("closing, with a slow game", closing_with_a_slow_game)
 section("in the dark, with threads", in_the_dark_with_threads)
 section("threads", threads)
 section("over the channel", over_the_channel)

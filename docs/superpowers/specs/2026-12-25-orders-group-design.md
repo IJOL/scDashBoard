@@ -96,7 +96,9 @@ use them up in 18 hours of play. **This is so today, in every group**, so it goe
 - A state goes out when something that others see has changed, and every ten seconds if nothing
   has. A ship that is landed, or cruising, says little.
 - The more pilots, the slower: once a second up to five, some four seconds with ten.
-- What cannot wait goes at once: the status (under fire, a missile, down) and `LOCK`.
+- What cannot wait goes at once: under fire, a missile, down, and `LOCK`. That it is over
+  waits for its turn: in a recorded fight it comes and goes each second, and telling both
+  doubled the messages (2026-12-26).
 
 With ten pilots that is some 30 messages a second when all of them fight, and far fewer when
 they do not: the month lasts from 18 hours of fighting to several times that. An order goes out

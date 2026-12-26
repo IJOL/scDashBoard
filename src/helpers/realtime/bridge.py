@@ -913,12 +913,13 @@ class RealtimeBridge:
             return
         # Review 321: somebody new hurries the pace — they see everybody's
         # state within HELLO_S, and not all at once (the time is at random).
+        # Not at once: several may be coming, and one state is for all of them.
         # Not for oneself (the session's first track), and not for one that
         # leaves: going says nothing.
         came = online - self._online
         self._online = online
         if self._pace is not None and any(h != self._handle for h in came):
-            self._pace.hurry(time.monotonic() + random.uniform(0, HELLO_S))
+            self._pace.hurry(time.monotonic() + random.uniform(HELLO_S / 2, HELLO_S))
         # Pings of handles that left presence are dropped: a peer that is
         # gone must never trigger the stale reconnect (review item 14).
         for handle in list(self._last_ping):
