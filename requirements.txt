@@ -6,3 +6,5 @@ wxPython==4.4.0
 # The live channels' protocol (broadcast + presence), which our server speaks:
 # relay/tests drive it with this very version.
 realtime==2.34.3
+# The signature of the orders (Ed25519).
+cryptography==51.0.1

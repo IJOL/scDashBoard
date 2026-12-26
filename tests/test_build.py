@@ -226,6 +226,21 @@ check("workflow publishes only v tags", workflow.count(V_TAG_GATE) == 2
 check("workflow keeps the latest 3 releases", "tail -n +4" in workflow)
 check("no Discord and no Docker", "discord" not in workflow.lower() and "docker" not in workflow.lower())
 check("build.py has no Plumbum", "plumbum" not in (ROOT / "tools" / "build.py").read_text(encoding="utf-8").lower())
+# 2026-12-26: `cryptography`, which signs the orders, was only there because another package
+# brought it; when that one went, the exe built without a word and could not start.
+import ast  # noqa: E402
+
+PACKAGES = {"wx": "wxPython", "google": "protobuf", "grpc": "grpcio"}  # whose name to install is another one
+OURS = {"helpers", "sc", "version", "gui", "wxhud"}
+used = {}
+for folder in ("src", "packages/wxhud/src"):
+    for path in (ROOT / folder).rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            names = [alias.name for alias in node.names] if isinstance(node, ast.Import) else [node.module] if isinstance(node, ast.ImportFrom) and not node.level else []
+            for top in {name.split(".")[0] for name in names} - OURS - set(sys.stdlib_module_names):
+                used.setdefault(PACKAGES.get(top, top), path.name)
+pinned = {line.split("==")[0] for line in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines() if "==" in line and not line.startswith("#")}
+check("what the app uses of others is asked for by its name, and nothing else is", set(used) == pinned, (sorted(set(used) - pinned), sorted(pinned - set(used))))
 check("PyInstaller is pinned for the build",
       any(line.lower().startswith("pyinstaller==")
           for line in (ROOT / "requirements-build.txt").read_text(encoding="utf-8").splitlines()))

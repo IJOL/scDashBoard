@@ -4,3 +4,4 @@ wxPython
 grpcio
 protobuf
 realtime
+cryptography
