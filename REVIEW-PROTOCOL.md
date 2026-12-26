@@ -52,13 +52,14 @@ Rule: **the reviewer never edits a tracked file, and the coding agent never edit
 ## Coding agent workflow
 
 1. When the user says there are new findings, read `review-inbox.md`.
-2. For each item you take: **move** it into `revision.md` under its number, keeping the text, and delete it from the inbox. Delete **only the moved items, with a targeted edit — never rewrite the inbox from an older read; read it again right before editing.** (Items 22–23 were lost this way on 2026-12-18; see item 25 in `revision.md`.) The same applies to the reviewer.
+2. For each item you take: **move** it into `revision.md` under its number, keeping the text, and delete it from the inbox. Delete **only the moved items, with a targeted edit — never rewrite the inbox from an older read; read it again right before editing.** (Items 22–23 were lost this way on 2026-12-18; see item 25 in `revision.md`.) Cutting the file down to its header is not a targeted edit: it also deletes whatever arrived since you looked. The same applies to the reviewer.
 3. Fix it on a feature branch in **your own** worktree (project rules: `git worktree add`, rebase onto `main` often). Commit messages describe the change and carry no item numbers (HANDOVER rule 13); one commit per item or per small group of related items.
    - **The reviewer's worktree `C:\Users\nacho\git\scDashBoard-worktrees\reviewer` is not yours:** never run git in it, never edit files in it, never remove it. (On 2026-12-20 the agent rebased a tests branch inside it, then worked in it and removed it at the finish.)
    - **Starting from a reviewer's tests branch:** create your own branch from it in your own worktree, `git worktree add -b <your branch> <your path> <tests branch>`, then rebase **your** branch onto `main`. Never rebase, commit on or delete the reviewer's tests branch itself. If git refuses because a branch is checked out elsewhere, say so under the item in `revision.md` and wait.
 4. Mark the item done in `revision.md`: `- [x] **N. …** — fixed in <hash>.`
 5. Finish as usual: `git rebase main`, then `git merge --ff-only`, then `git worktree remove` — **of your own worktree only** — and then `git branch -d <your branch>`, so merged branches do not pile up (`-d` refuses an unmerged branch, so it is safe). Never delete the reviewer's tests branches: the reviewer deletes those.
 6. **Disagreeing:** do not delete the item. Note it under the item in `revision.md` as `Won't fix: <reason>`. The user decides.
+7. **Stop only the programs you started, and only by their process id.** Never by name (`Get-Process workerd | Stop-Process`, `taskkill /IM node.exe`), not even to tidy up at the end: the reviewer's checks and the user's own programs have the same names as yours. Keep the id when you start one. If you do not have its id, it is not yours: leave it running and say so. The same applies to the reviewer. (On 2026-12-26 a tidy-up by name closed the reviewer's local server twice, in the middle of its checks, and a relay with nothing wrong looked broken.)
 
 ## Before coding a task item
 
