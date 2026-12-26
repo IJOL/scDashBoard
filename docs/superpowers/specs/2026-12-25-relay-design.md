@@ -3,8 +3,9 @@
 Date: 2026-12-25. Size: one Worker, one Durable Object, one check script.
 The user ordered it (item 323): "a functional clone of Supabase Realtime as a
 Cloudflare Worker with one Durable Object." The user gave the design, the
-checks and the code; the reviewer only reviews. The recording of what the real
-server answers, frame by frame, is `_archive/work/relay/probe.txt`; this
+checks and the code to the builder to do; the reviewer only reviews. The
+recording of what the real server answers, frame by frame, is
+`_archive/work/relay/probe.txt`; this
 design and the code repeat it. The app changes nothing but an address, and
 that address step is a later one: this branch touches nothing under `src/`,
 `tests/` nor `tools/`.
@@ -45,6 +46,22 @@ running on the Cloudflare free plan.
   automatic response, which neither wakes the object nor is billed. So after a
   sleep: a newcomer still gets the presence of all that are there, a broadcast
   still reaches everybody, and one that goes is still told to the rest.
+- **It leaves no ghost, whatever a client does.** Joining a topic the socket
+  has already joined ends the old join: it gets its `phx_close` with its own
+  `join_ref`, and if it had tracked, the rest are told that it leaves — the
+  ghost is gone at once, not when the socket happens to close. A socket the
+  relay decides is gone — bounded by rate, or with no sign of life for the
+  stale bound — is told to the rest at the decision, not when the socket
+  agrees to the close, and from then on nothing of it is listened to nor sent.
+  A PC that dies without closing (its power, its network) stays as long as
+  Cloudflare keeps the connection unless the relay looks: the look happens
+  when something wakes the object anyway (a message, a new socket), at most
+  once every few seconds, and a socket with no sign of life for 75 s — three
+  of the library's 25 s beats with nothing else — is gone. No timers keep it
+  awake; the beats the runtime answered without waking the object are read
+  with `getWebSocketAutoResponseTimestamp`. A Worker variable (`RELAY_STALE_MS`)
+  shortens the bound for the checks; the production configuration does not
+  have one.
 - **It bounds whatever comes** (below), so one bad client neither stops nor
   slows the others.
 
@@ -78,6 +95,14 @@ running on the Cloudflare free plan.
   a track stores the meta and tells every socket of the topic the diff (an
   identical re-track tells nothing, as in the recording); untrack, leave and a
   socket that goes — cleanly or without a word — tell the rest the leaves.
+  Joining a topic twice on one socket: the old join gets its `phx_close` with
+  its own `join_ref` — so the library knows the one that closes is the old
+  join, not the new one — and if it had tracked, the rest are told it leaves.
+  A topic and a presence key are strings the client sends: they may be
+  `__proto__`, `constructor` or `toString`, and the state of a topic and the
+  topics of a socket are asked with `Object.hasOwn` (and built null-prototype),
+  so those names are keys and topics like any other and never break the ones
+  that come later.
 - **The heartbeat** is the topic `phoenix`. The library always sends the same
   text with `ref` null, so the answer — `phx_reply` ok, `ref` null — is set as
   an automatic response (`setWebSocketAutoResponse`): the runtime answers it
@@ -106,6 +131,8 @@ running on the Cloudflare free plan.
   room for the topics and keys themselves: a topic at most 256 characters, a
   key at most 256 (the app's longest topic is `realtime:grp-` plus 64 hex
   digits, some eighty). An oversized track is dropped without a sound.
+  The 64-metas bound is in the code: a track that would add a meta beyond it
+  is dropped without a sound — but answered, as every track is.
 - **The automatic answer at most 2,048 characters,** the runtime's bound: the
   heartbeat's request is 79 characters and its answer some 90.
 
@@ -120,7 +147,7 @@ messages a second between them at the busiest: some 50,000 requests a day if
 they all flew all day, far less in real play, and a few hundred GB-s — inside
 both bounds, with the per-socket bounds above capping any one client.
 
-## How it is put on Cloudflare
+## How it is put on Cloudflare (`relay/README.md` has the user's copy)
 
 `relay/wrangler.jsonc` binds the one class with `new_sqlite_classes` (the
 migration tag `v1`) and nothing else. `npm install` in `relay/` is the whole
