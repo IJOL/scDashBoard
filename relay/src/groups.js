@@ -1,8 +1,7 @@
 // The rules of the groups, as one class with the object's SQL: no HTTP here,
 // no sockets. index.js turns a call into one of these methods and a refusal
-// (a Refusal, with its code) into its answer. Every rule stands by itself
-// here — what a name may be, what a password must be, what a member does —
-// with no other place to read them.
+// (a Refusal, with its code) into its answer. This is the one place of the
+// rules: what a name may be, what a password must be, what a member does.
 //
 // Nothing that comes is trusted: every value of the tables is bound, every
 // name is counted in code points, and a name like "__proto__" is a name.
@@ -12,10 +11,10 @@
 // 16 bytes of salt, with Web Crypto, and is written nowhere as it is.
 
 // A refused call: the code is the message of the answer (400, P0001). The
-// codes are: bad_name, name_taken, short_password,
-// bad_member, too_many_groups, no_group, wrong_password, not_owner,
-// permanent, bad_orders_key — and bad_request for a field of a type the
-// function does not know, which the door (index.js) raises.
+// codes are bad_name, name_taken, short_password, bad_member,
+// too_many_groups, no_group, wrong_password, not_owner, permanent and
+// bad_orders_key — and bad_request for a field of a type the function does
+// not know, which the door (index.js) raises.
 export class Refusal extends Error {
   constructor(code) {
     super(code);
@@ -32,13 +31,12 @@ export const EVERYONE_ID = "00000000-0000-0000-0000-000000000000";
 const NAME_MAX = 32; // a name is at most this many code points
 const PASSWORD_MIN = 6; // code points
 const MAX_GROUPS = 200; // Everyone among them
-const HANDLE_MAX = 32; // code points, left(btrim(...), 32)
+const HANDLE_MAX = 32; // code points: a longer handle is cut, not refused
 const MEMBER_RE = /^[0-9a-f-]{8,64}$/; // a member id is 8 to 64 hex digits and dashes
 const ORDERS_KEY_RE = /^[A-Za-z0-9+/]{43}=$/; // 32 bytes, in base64
-const CONTROL_RE = /[\x00-\x1F\x7F]/; // Postgres' [[:cntrl:]]
+const CONTROL_RE = /\p{Cc}/u; // no control character in a name, as in the app
 // 60 s of silence put a member out; GROUPS_SILENT_MS shortens it for the
-// checks. Looked at in list, create and join,
-// never in a beat.
+// checks. Looked at in list, create and join, never in a beat.
 const SILENT_MS = 60000;
 // A password is kept as pbkdf2$100000$<salt>$<hash>: SHA-256, 16 bytes of
 // salt, the most rounds Cloudflare allows (it has no bcrypt).
@@ -59,7 +57,7 @@ function unhex(text) {
   return out;
 }
 
-// Postgres' btrim(): spaces only, not the other whitespace.
+// Spaces only, not the other whitespace: a tab in a name is refused, not cut.
 function trimSpaces(text) {
   return text.replace(/^ +/, "").replace(/ +$/, "");
 }

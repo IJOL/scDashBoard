@@ -126,6 +126,8 @@ def names_at_the_edge(server, api):
     api.leave(group, ana)
     check("a tab before a name is not a name: btrim takes spaces only",
           refusal(api.create, "\tTabbed", False, "", ana, "Ana") == "bad_name")
+    check("a control character over ASCII is not of a name either, as in the app",
+          [refusal(api.create, f"Next{sign}line", False, "", ana, "Ana") for sign in "\x80\x85\x9f"] == ["bad_name"] * 3)
     group, _channel, _token = api.create(" Spaced", False, "", ana, "Ana")
     check("a space before a name goes", named(api, "Spaced") is not None)
     api.leave(group, ana)

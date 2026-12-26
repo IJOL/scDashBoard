@@ -1,3 +1,4 @@
+// All that Cloudflare is told of the relay. The key is a secret, and is never here.
 {
   "name": "relay",
   "main": "src/index.js",
@@ -17,4 +18,3 @@
     }
   }
 }
-// The relay is the whole server of scDashBoard: this file is its whole configuration, published on Cloudflare; the key is a secret and is never written here.
