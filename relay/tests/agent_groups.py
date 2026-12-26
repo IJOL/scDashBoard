@@ -12,7 +12,6 @@ that puts one out and the minute of the wrong passwords cut short. No
 account, no network, no window. Its last line is FAILURES: none.
 """
 
-import hashlib
 import json
 import sys
 import time
@@ -158,12 +157,12 @@ def password_at_the_edge(server, api):
     emoji = "\U0001f680" * 6
     group, channel, _token = api.create("EmojiPass", True, emoji, ana, "Ana")
     check("a password of six code points (emoji) opens a group",
-          channel == "grp-" + hashlib.sha256(f"{group}:{emoji}".encode("utf-8")).hexdigest(), channel)
-    colon = "a:b:cdef"
-    group2, channel2, _token = api.create("ColonPass", True, colon, bea, "Bea")
-    check("the digest is of the id and the password as they are, colon and all",
-          channel2 == "grp-" + hashlib.sha256(f"{group2}:{colon}".encode("utf-8")).hexdigest(), channel2)
-    api.leave(group, ana)
+          api.join(group, emoji, bea, "Bea") == channel)
+    dollars = "a:b$c$d$"  # what the kept digest has between its parts
+    group2, channel2, _token = api.create("DollarPass", True, dollars, bea, "Bea")
+    check("... and so does one with colons and dollars, as it is",
+          api.join(group2, dollars, ana, "Ana") == channel2)
+    api.leave(group2, ana)
     api.leave(group2, bea)
 
 

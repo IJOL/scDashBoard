@@ -115,6 +115,21 @@ function asBool(value) {
   return value;
 }
 
+// Whom the wrong passwords are counted for: an IPv4 address as it is, and of
+// an IPv6 one its first half, which is what one line has; the other half is
+// for whoever has the line to choose, at each call if they like.
+function lineOf(address) {
+  if (!address.includes(":")) return address;
+  const [head, tail] = address.split("::");
+  const parts = head ? head.split(":") : [];
+  if (tail !== undefined) {
+    const last = tail ? tail.split(":") : [];
+    while (parts.length + last.length < 8) parts.push("0");
+    parts.push(...last);
+  }
+  return parts.slice(0, 4).map((part) => parseInt(part, 16).toString(16)).join(":");
+}
+
 // Reads at most `max` bytes of a body; null when it is longer. Over the
 // bound the body is not read whole: the stream is cut where the bound is.
 async function readCapped(stream, max) {
@@ -187,28 +202,22 @@ export class Hub extends DurableObject {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(HEARTBEAT_REQUEST, HEARTBEAT_RESPONSE));
     // When the stale look last ran. In memory only: a wake starts it again.
     this._lastSweep = 0;
-    // The constructor runs again after every hibernation: count the wakes in
-    // SQLite (what the checks read to prove the object really slept), and
-    // make the groups' tables when they are not there. A hibernation loses
-    // every in-memory field, so nothing else is kept here.
-    this.groups = new Groups(ctx.storage.sql, env);
+    // The constructor runs again after every hibernation, and a hibernation
+    // loses every in-memory field: this one tells each life from the one
+    // before (what the checks read to prove that the object really slept).
+    this._life = crypto.randomUUID();
     // The minute of the wrong passwords, in memory: a hibernation loses it,
     // and in memory is enough.
     this._guess = new Map();
-    ctx.blockConcurrencyWhile(async () => {
-      const wakes = ((await ctx.storage.get("wakes")) || 0) + 1;
-      await ctx.storage.put("wakes", wakes);
-      this.groups.ensure();
-      console.log(`relay awake: wakes=${wakes} sockets=${ctx.getWebSockets().length}`);
-    });
+    this.groups = new Groups(ctx.storage.sql, env);
+    this.groups.ensure();
+    console.log(`relay awake: sockets=${ctx.getWebSockets().length}`);
   }
 
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === "/status") {
-      const wakes = (await this.ctx.storage.get("wakes")) || 0;
-      return new Response(JSON.stringify({ wakes, sockets: this.ctx.getWebSockets().length }),
-        { headers: { "content-type": "application/json" } });
+      return jsonReply({ life: this._life, sockets: this.ctx.getWebSockets().length });
     }
     // The WebSocket upgrade: accept it hibernating. The version gate is the
     // recording's: a version that is not 1.0.0 gets nothing, ever.
@@ -256,32 +265,27 @@ export class Hub extends DurableObject {
     return jsonReply(Object.entries(shared).map(([key, value]) => ({ key, value })));
   }
 
-  // The minute of the wrong passwords from one address (CF-Connecting-IP):
-  // after GUESS_LIMIT wrongs in the window, every JOIN of it that brings a
-  // password waits, the right one too, until the window ends.
+  // The minute of the wrong passwords from one line (CF-Connecting-IP, as
+  // lineOf has it): after GUESS_LIMIT wrongs in the window, every JOIN of it
+  // that brings a password waits, the right one too, until the window ends.
   guessWindowMs() {
     const n = Number(this.env && this.env.GROUPS_GUESS_MS);
     return Number.isFinite(n) && n > 0 ? n : GUESS_WINDOW_MS;
   }
 
-  guessBlocked(ip) {
-    const window = this._guess.get(ip);
-    if (!window) return false;
-    if (Date.now() - window.start >= this.guessWindowMs()) {
-      this._guess.delete(ip);
-      return false;
-    }
-    return window.count >= GUESS_LIMIT;
+  guessBlocked(line) {
+    const window = this._guess.get(line);
+    return !!window && Date.now() - window.start < this.guessWindowMs() && window.count >= GUESS_LIMIT;
   }
 
-  guessWrong(ip) {
+  guessWrong(line) {
     const now = Date.now();
-    let window = this._guess.get(ip);
-    if (!window || now - window.start >= this.guessWindowMs()) {
-      window = { start: now, count: 0 };
-      this._guess.set(ip, window);
+    for (const [other, window] of this._guess) {
+      if (now - window.start >= this.guessWindowMs()) this._guess.delete(other);
     }
+    const window = this._guess.get(line) || { start: now, count: 0 };
     window.count += 1;
+    this._guess.set(line, window);
   }
 
   // One call of the app's client: POST /rest/v1/rpc/groups_<name>. The body
@@ -323,16 +327,16 @@ export class Hub extends DurableObject {
             ordersKey: str("p_orders_key"),
           })]);
         case "join": {
-          const ip = request.headers.get("CF-Connecting-IP") || "";
+          const line = lineOf(request.headers.get("CF-Connecting-IP") || "");
           // A JOIN that brings a password waits while the minute is spent —
           // the right one too, or it would tell them apart.
           const brings = typeof body.p_password === "string" && body.p_password !== "";
-          if (brings && this.guessBlocked(ip)) return refusalReply("slow_down", 429);
+          if (brings && this.guessBlocked(line)) return refusalReply("slow_down", 429);
           try {
             return jsonReply(await this.groups.join({ group: str("p_group"), password: str("p_password"),
                                                       member: str("p_member"), handle: handleOf("p_handle") }));
           } catch (err) {
-            if (err instanceof Refusal && err.code === "wrong_password" && brings) this.guessWrong(ip);
+            if (err instanceof Refusal && err.code === "wrong_password" && brings) this.guessWrong(line);
             throw err;
           }
         }
@@ -354,10 +358,11 @@ export class Hub extends DurableObject {
       }
     } catch (err) {
       if (err instanceof Refusal) return refusalReply(err.code);
-      // A bug of ours, not of what came: it is answered as a refusal, and
-      // said by name — never with what the call carried.
+      // Not of what came: a bug of ours, or a day whose writes are spent. The
+      // app is told that it is the server's trouble, and the log by its name,
+      // never with what the call carried.
       console.log(`relay: a groups call broke: ${err && err.name}`);
-      return refusalReply("bad_request");
+      return refusalReply("broken", 500);
     }
   }
 

@@ -51,10 +51,11 @@ class Server:
                 time.sleep(0.3)
         return False
 
-    def said(self) -> str:
-        """What wrangler wrote: the last of it, for a check that fails."""
+    def said(self, whole: bool = False) -> str:
+        """What wrangler and the relay wrote: the last of it, for a check that fails, or all."""
         self._log.flush()
-        return (self.folder / "wrangler.log").read_text(encoding="utf-8", errors="replace")[-1500:]
+        text = (self.folder / "wrangler.log").read_text(encoding="utf-8", errors="replace")
+        return text if whole else text[-1500:]
 
     def stop(self) -> None:
         if self._process.poll() is None:
@@ -67,4 +68,7 @@ class Server:
             except subprocess.TimeoutExpired:
                 self._process.kill()
         self._log.close()
-        shutil.rmtree(self.folder, ignore_errors=True)
+        until = time.monotonic() + 5  # Windows lets go of the files of a program that ended a moment later
+        while self.folder.exists() and time.monotonic() < until:
+            shutil.rmtree(self.folder, ignore_errors=True)
+            time.sleep(0.1)

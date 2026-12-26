@@ -6,7 +6,7 @@ with its own client.
 
 It starts the relay on this PC (tests/local_server.py), three times: with the silence that
 puts one out and the minute of the wrong passwords cut short, with room for many groups, and
-as it is published, for its sleep. No account, no network, no window. About a minute; its
+with its real times, for its sleep. No account, no network, no window. About a minute; its
 last line is FAILURES: none.
 """
 
@@ -14,7 +14,9 @@ import concurrent.futures
 import hashlib
 import json
 import re
+import sqlite3
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -27,7 +29,7 @@ sys.path[:0] = [str(ROOT / "src"), str(Path(__file__).resolve().parent)]
 from local_server import KEY, Server  # noqa: E402
 
 from helpers.core.shared_config import SHARED_KEYS, fetch_shared, shared_defaults, validate_shared  # noqa: E402
-from helpers.realtime.groups import GroupsApi, GroupsError  # noqa: E402
+from helpers.realtime.groups import HEARTBEAT_S, PRIVATE_CHANNEL, GroupsApi, GroupsError  # noqa: E402
 
 ORDERS = "A" * 43 + "="
 SILENT_S, GUESS_S = 3, 4
@@ -62,12 +64,13 @@ def refusal(call, *args):
     return ""
 
 
-def ask(server, path, body=None, key=KEY, method=None, raw=None):
-    """(status, what it answers) of a call that the app would not make like that."""
+def ask(server, path, body=None, key=KEY, method=None, raw=None, line=None):
+    """(status, what it answers) of a call that the app would not make like that. `line`: the
+    address it comes from, which on Cloudflare nobody but Cloudflare says."""
     data = raw if raw is not None else (json.dumps(body).encode("utf-8") if body is not None else None)
     request = urllib.request.Request(server.url + path, data=data, method=method or ("POST" if data is not None else "GET"),
                                      headers={"Content-Type": "application/json", "User-Agent": "scDashBoard-check",
-                                              **({"apikey": key} if key else {})})
+                                              **({"apikey": key} if key else {}), **({"CF-Connecting-IP": line} if line else {})})
     try:
         with urllib.request.urlopen(request, timeout=15) as answer:
             status, text = answer.status, answer.read()
@@ -79,12 +82,48 @@ def ask(server, path, body=None, key=KEY, method=None, raw=None):
         return status, text[:200]
 
 
-def rpc(server, name, body):
-    return ask(server, f"/rest/v1/rpc/groups_{name}", body)
+def rpc(server, name, body, line=None):
+    return ask(server, f"/rest/v1/rpc/groups_{name}", body, line=line)
 
 
 def named(api, name):
     return next((group for group in api.list() if group.name == name), None)
+
+
+class Noted(GroupsApi):
+    """The app's client, that keeps what the server must never write down as it is: the owner
+    tokens, and the password and the channel of each private group."""
+    secrets = set()
+
+    def create(self, name, private, password, *rest, **more):
+        group, channel, token = super().create(name, private, password, *rest, **more)
+        self.secrets.update({token, *((password, channel) if private else ())})
+        return group, channel, token
+
+
+def stored(server, where="*"):
+    """{file: its bytes} of what the server keeps, but for the files it has open for itself."""
+    kept = {}
+    for file in server.store.rglob(where):
+        try:
+            kept[str(file.relative_to(server.store))] = file.read_bytes()
+        except OSError:  # a folder, or one that it has open for itself
+            continue
+    return kept
+
+
+def rows_of(server):
+    """{table: its rows} of the object's own store. Cloudflare's simulator has a table there too."""
+    with tempfile.TemporaryDirectory() as folder:
+        for name, data in stored(server, "do/**/*").items():
+            if "metadata" not in name and not name.endswith("-shm"):
+                (Path(folder) / Path(name).name).write_bytes(data)
+        store = sqlite3.connect(next(Path(folder).glob("*.sqlite")))
+        try:
+            tables = [name for (name,) in store.execute("select name from sqlite_master where type = 'table'") if not name.startswith("__miniflare")]
+            return {table: list(store.execute(f'select * from "{table}"')) for table in tables}
+        finally:
+            store.close()
 
 
 # -- the door ------------------------------------------------------------------------------------
@@ -149,8 +188,10 @@ def private_groups(server, api):
     ana, bea = someone(), someone()
     password = "corr\u00e9cto cab\u00e1llo \u20ac"
     check("a password of five characters", refusal(api.create, "Short", True, "12345", ana, "Ana") == "short_password" and refusal(api.create, "Short", True, "", ana, "Ana") == "short_password")
-    group, channel, _token = api.create("Hidden", True, password, ana, "Ana")
-    check("CREATE a private one: its channel is the digest of its id and its password", channel == "grp-" + hashlib.sha256(f"{group}:{password}".encode("utf-8")).hexdigest(), channel)
+    group, channel, token = api.create("Hidden", True, password, ana, "Ana")
+    check("CREATE a private one: its channel looks like the ones that the app keeps out of its log", PRIVATE_CHANNEL.fullmatch(channel) is not None, channel)
+    worked_out = ["grp-" + hashlib.sha256(text.encode("utf-8")).hexdigest() for text in (f"{group}:{password}", f"{group}{password}", password, group)]
+    check("... and nobody works it out from its id and a guess at its password, to look on the channel whether it is right", channel not in worked_out)
     row = named(api, "Hidden")
     check("... everybody sees that it is there, and that it is private", row is not None and row.private and row.pilots == 1, row)
     status, rows = rpc(server, "list", {})
@@ -161,18 +202,16 @@ def private_groups(server, api):
     check("JOIN that says nothing of the password", status == 400 and said.get("message") == "wrong_password", (status, said))
     check("... none of them got in", named(api, "Hidden").pilots == 1)
     check("JOIN with it: the same channel as its creator", api.join(group, password, bea, "Bea") == channel and named(api, "Hidden").pilots == 2)
-    read, kept = 0, []
-    for file in server.store.rglob("*"):
-        try:
-            data = file.read_bytes()
-        except OSError:  # a folder, or one that the server has for itself
-            continue
-        read += "sqlite" in file.name
-        if password.encode("utf-8") in data:
-            kept.append(file.name)
-    check("the password is written nowhere in what the server keeps", read > 0 and kept == [], (read, kept))
+    twin, twins_channel, twins_token = api.create("Hidden too", True, password, bea, "Bea")
+    check("another one with the same password has another channel", twins_channel != channel)
+    kept = stored(server)
+    said = [name for name, data in kept.items() if any(secret.encode("utf-8") in data for secret in (password, token, twins_token))]
+    check("neither a password nor the token of who made a group is written as it is in what the server keeps", any("sqlite" in name for name in kept) and said == [], said)
+    digests = {digest for data in kept.values() for digest in re.findall(rb"pbkdf2\$(\d+)\$([0-9a-f]{32})\$([0-9a-f]{64})", data)}
+    check("... but the password's digest, of a hundred thousand rounds and with a salt for each group", len(digests) >= 2 and {rounds for rounds, _salt, _hash in digests} == {b"100000"}
+          and len({salt for _rounds, salt, _hash in digests}) == len(digests), sorted(digests))
     api.leave(group, ana)
-    api.leave(group, bea)
+    api.leave(twin, bea)
 
 
 def names(server, api):
@@ -270,6 +309,29 @@ def guessing(server, api):
     api.leave(group, bea)
 
 
+def lines(server, api):
+    ana, bea = someone(), someone()
+    group, channel, _token = api.create("Lines", True, "the right one", ana, "Ana")
+
+    def join(password, line):
+        return rpc(server, "join", {"p_group": group, "p_password": password, "p_member": bea, "p_handle": "Bea"}, line=line)[0]
+
+    wrong = [join(f"guess {number}", "203.0.113.7") for number in range(10)]
+    check("ten wrong passwords from one address: that one waits, and another does not", wrong == [400] * 10 and (join("the right one", "203.0.113.7"), join("the right one", "203.0.113.8")) == (429, 200), wrong)
+    wrong = [join(f"guess {number}", f"2001:db8:1:2:{number + 1:x}::{number + 1:x}") for number in range(10)]
+    check("... a home has more addresses than anybody can count: the first half of a long one is the line", wrong == [400] * 10
+          and [join("the right one", line) for line in ("2001:db8:1:2::1", "2001:0db8:0001:0002:a:b:c:d", "2001:db8:1:3::1", "2001:db8::2")] == [429, 429, 200, 200], wrong)
+    time.sleep(1.5)
+    check("... and it is a whole minute, not a moment", join("the right one", "203.0.113.7") == 429)
+    api.leave(group, ana)
+    api.leave(group, bea)
+
+
+def its_times(server, api):
+    silent = int(re.search(r"^const SILENT_MS = (\d+);", (ROOT / "relay" / "src" / "groups.js").read_text(encoding="utf-8"), re.M).group(1))
+    check("who is silent is out after a minute: three beats of the app", silent == 60_000 == 3 * HEARTBEAT_S * 1000, (silent, HEARTBEAT_S))
+
+
 # -- what comes odd, and all at once -------------------------------------------------------------------
 
 def odd_calls(server, api):
@@ -328,14 +390,21 @@ def sleep(server, api):
     ana, bea = someone(), someone()
     group, channel, token = api.create("Sleepers", True, "the password", ana, "Ana", orders_key=ORDERS)
     everyone = api.list()[0].id
-    before = ask(server, f"/status?apikey={KEY}")[1]["wakes"]
+    before, kept = ask(server, f"/status?apikey={KEY}")[1].get("life"), rows_of(server)
     time.sleep(15)
-    after = ask(server, f"/status?apikey={KEY}")[1]["wakes"]
-    check("fifteen seconds with nothing to do: it sleeps", after > before, (before, after))
+    after = ask(server, f"/status?apikey={KEY}")[1].get("life")
+    check("fifteen seconds with nothing to do: it sleeps", None not in (before, after) and after != before, (before, after))
+    said, now = api.list(), rows_of(server)
+    check("... and writes nothing to wake up, nor to say the list: it goes on when the day's writes are spent", len(said) == 2 and len(now["groups"]) == 2 and now == kept, (kept, now))
     row = named(api, "Sleepers")
     check("... and wakes up with its groups, as they were", row is not None and (row.id, row.pilots, row.private, row.orders) == (group, 1, True, True) and api.list()[0].id == everyone, row)
     check("... the password still opens it", refusal(api.join, group, "another one", bea, "Bea") == "wrong_password" and api.join(group, "the password", bea, "Bea") == channel)
     check("... its creator still deletes it", refusal(api.delete, group, "x" * 36) == "not_owner" and refusal(api.delete, group, token) == "" and named(api, "Sleepers") is None)
+
+
+def other_settings(server, api):
+    got = fetch_shared(server.url, KEY)
+    check("a shared setting that its owner changes is the one that all get, and the others stay", got.get("realtime.channel") == "elsewhere" and sorted(got) == sorted(SHARED_KEYS), got)
 
 
 def run(name, cases, **worker_vars):
@@ -344,15 +413,18 @@ def run(name, cases, **worker_vars):
         if not server.ready():
             check(f"the relay starts ({name})", False, server.said())
             return
-        api = GroupsApi(server.url, KEY)
+        api = Noted(server.url, KEY)
         section("the door", the_door, server)
         if refusal(api.list):
             check(f"the relay has the groups ({name})", False, refusal(api.list))
             return
         for title, body in cases:
             section(title, body, server, api)
+        log = server.said(whole=True)
+        check(f"its log says no password, token nor private channel ({name})", "relay awake" in log and not any(secret in log for secret in Noted.secrets), log[-600:])
     finally:
         server.stop()
+        check(f"what it kept goes with it ({name})", not server.folder.exists())
 
 
 def main():
@@ -362,7 +434,8 @@ def main():
         ("guessing", guessing), ("all at once", at_once),
     ], GROUPS_SILENT_MS=SILENT_S * 1000, GROUPS_GUESS_MS=GUESS_S * 1000)
     run("as published", [("many", many)])
-    run("as published, asleep", [("its sleep", sleep)])
+    run("its real times", [("each line", lines), ("its times", its_times), ("settings of its owner's", other_settings), ("its sleep", sleep)],
+        SHARED=json.dumps({"realtime.channel": "elsewhere"}))
     print("\nFAILURES: " + (f"{len(failures)}: " + ", ".join(failures) if failures else "none"))
     sys.exit(bool(failures))
 

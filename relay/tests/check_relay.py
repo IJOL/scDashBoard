@@ -85,12 +85,12 @@ def http_get(port, path):
         return e.code, e.read()
 
 
-def read_wakes(port):
+def read_life(port):
     status, body = http_get(port, f"/status?apikey={RELAY_KEY}")
     if status != 200:
         return None
     try:
-        return json.loads(body)["wakes"]
+        return json.loads(body)["life"]
     except Exception:
         return None
 
@@ -444,8 +444,8 @@ def case_silence(port):
         a.start(); b.start()
         check("the quiet pilots connect", wait_until(lambda: a.connected() and b.connected(), 30))
         time.sleep(1.0)  # let the first track land
-        w0 = read_wakes(port)
-        check("the wake counter is readable", w0 is not None, w0)
+        w0 = read_life(port)
+        check("it says which of its lives this one is", w0 is not None, w0)
         time.sleep(15)  # true silence: nothing from anyone
         # A newcomer joins after the sleep: it must get the presence of all.
         ws = ws_sync.connect(ws_url(port, topic), open_timeout=10)
@@ -460,9 +460,9 @@ def case_silence(port):
                 ws.close()
             except Exception:
                 pass
-        w1 = read_wakes(port)
-        check("the object really slept (the wake counter rose)",
-              w0 is not None and w1 is not None and w1 > w0, (w0, w1))
+        w1 = read_life(port)
+        check("the object really slept (this is another life)",
+              w0 is not None and w1 is not None and w1 != w0, (w0, w1))
         # And the relay still works after the sleep: a broadcast reaches all.
         c = Pilot("Cleo", port, topic)
         try:

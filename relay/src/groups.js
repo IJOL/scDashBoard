@@ -105,12 +105,15 @@ async function passwordMatches(password, stored) {
   return timingEquals(new Uint8Array(bits), want);
 }
 
-// A private group's channel is a digest of its id and its password: only a
-// join with the right password learns it. A public one is the id alone.
-// Everyone has no channel of its own: the app uses the shared one.
-async function channelOf(group, password) {
+// A private group's channel is a digest of its id and of its password as it is
+// kept, whose salt never leaves this store: only a join with the right password
+// learns it. Were it of the password itself, anybody with the key could work out
+// the channel of each guess and see there whether somebody answers, as fast as
+// they liked and with no join. A public one is the id alone. Everyone has no
+// channel of its own: the app uses the shared one.
+async function channelOf(group) {
   if (group.permanent) return null;
-  if (group.private) return `grp-${await sha256Hex(`${group.id}:${password}`)}`;
+  if (group.private) return `grp-${await sha256Hex(`${group.id}:${group.pass_hash}`)}`;
   return `grp-${group.id}`;
 }
 
@@ -123,8 +126,12 @@ export class Groups {
 
   // The tables, made when they are not there, with Everyone, whose id stays
   // for good. `last_seen` is a number of milliseconds in members, and no
-  // index on it: a beat writes that one row.
+  // index on it: a beat writes that one row. It runs at every waking, so it
+  // writes only the first time: the free plan has a number of writes for each
+  // day, and once they are spent the rest must still wake up.
   ensure() {
+    const made = [...this.sql.exec(`select name from sqlite_master where type = 'table' and name in ('groups', 'members')`)];
+    if (made.length === 2 && this._group(EVERYONE_ID)) return;
     this.sql.exec(`create table if not exists "groups" (
       id          text primary key,
       name        text not null,
@@ -155,8 +162,11 @@ export class Groups {
   }
 
   // Who has been silent is out, and the groups left empty go (Everyone
-  // stays). Looked at in list, create and join, never in a beat.
+  // stays). Looked at in list, create and join, never in a beat; with nobody
+  // silent there is nothing to write.
   prune(now) {
+    const silent = [...this.sql.exec(`select 1 from "members" where last_seen < ? limit 1`, now - this.silentMs())];
+    if (!silent.length) return;
     this.sql.exec(`delete from "members" where last_seen < ?`, now - this.silentMs());
     this.sql.exec(`delete from "groups" where permanent = 0
                     and not exists (select 1 from "members" m where m.group_id = "groups".id)`);
@@ -238,7 +248,8 @@ export class Groups {
                    values (?, ?, ?, ?, ?, ?, 0, ?, ?)`,
                   id, keptName, nameKey, isPrivate ? 1 : 0, passHash, ownerHash, ordersKey ?? null, now);
     this._move(id, member, handle, now);
-    return { id, channel: await channelOf({ id, permanent: false, private: isPrivate }, password), owner_token: token };
+    const channel = await channelOf({ id, permanent: false, private: isPrivate, pass_hash: passHash });
+    return { id, channel, owner_token: token };
   }
 
   // Into a group (null: Everyone), out of any other: its channel, null for
@@ -264,7 +275,7 @@ export class Groups {
       if (!this._group(foundGroup.id)) throw new Refusal("no_group");
     }
     this._move(foundGroup.id, member, handle, now);
-    return channelOf(foundGroup, password);
+    return channelOf(foundGroup);
   }
 
   // Still here (null: Everyone). True: renewed; false: the group no longer

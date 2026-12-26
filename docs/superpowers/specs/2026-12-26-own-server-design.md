@@ -37,10 +37,13 @@ settings.
 - **In the same object as the channels.** Its own SQLite keeps the groups, who is in each
   and when each was last heard of.
 - **Passwords** are kept as PBKDF2-SHA-256 with a salt of their own, 100,000 rounds, the
-  most that Cloudflare allows (it has no bcrypt). A private group's channel is the same
-  digest of its id and its password.
+  most that Cloudflare allows (it has no bcrypt). A private group's channel is a digest of
+  its id and of that kept password, whose salt never leaves the server. (It was to be of the
+  password itself, as in Supabase; the review showed that whoever has the key could try each
+  guess on the live channels, a dozen a second and with no limit.)
 - **Guessing has a price:** after ten wrong passwords in a minute from one address, that
-  address waits a minute (`slow_down`).
+  address waits a minute (`slow_down`). Of an IPv6 address it is the first half that counts,
+  which is what a home has.
 - **The shared settings** are in `relay/wrangler.jsonc`, in plain sight, for they are no
   secret. To change one is to publish the relay again.
 
