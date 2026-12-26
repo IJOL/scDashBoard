@@ -2,6 +2,40 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-26, evening: our own server, in the relay (item 333)
+
+Moved from `review-inbox.md` (gitignored) when taken. After 331 and 332, and
+rebased onto `own-server` (the reviewer's app work — Supabase is gone from it,
+its folder too): one commit, "Speak of our own server in the relay". The five
+changes: check_relay.py uses `realtime.server_url` / `realtime.server_key` (the
+app's bridge reads them now); no comment, README or check header sends anybody
+to `supabase/migrations/` (gone — they were Supabase's functions until
+2026-12-26, in the history of the repository at `d66b333^`), the rules stand by
+themselves and say what a rule is; the 401 of a wrong key loses its Supabase
+`hint` (the `message` stays, for the app and the checks) and the checks of the
+recording's body go with it; the README's "Put it on Cloudflare" publishes first
+and the key after, with the two lines for the players last; a line at the end of
+wrangler.jsonc, package.json and the README. Then check_groups.py,
+agent_groups.py, check_relay.py and the whole suite. Do NOT merge into main nor
+into own-server: say under 331 that it is ready. Only `relay/` and revision.md.
+
+- [x] **333. (task)** Speak of our own server in the relay (the five changes above). Commit: "Speak of our own server in the relay".
+  Done in "Speak of our own server in the relay", on the branch `own-server-relay` (rebased onto
+  `own-server`), not merged. The five changes: check_relay.py uses `realtime.server_url` /
+  `realtime.server_key` (the app's bridge reads them now); no comment, README or check header
+  points to `supabase/migrations/` any more — the rules stand by themselves in `src/groups.js`
+  and say what a rule is, with one line that they were Supabase's SQL functions until
+  2026-12-26, in the history of the repository at `d66b333^`; the 401 of a wrong key lost its
+  Supabase `hint` (the `message` stays, for the app and the checks read it); the README's "Put
+  it on Cloudflare" publishes first and the key after, with the two lines for the players last
+  and a "Try it on this PC" section; and a line at the end of wrangler.jsonc, package.json and
+  the README. The lead swept the two stale "as in the migrations" comments in
+  `relay/tests/agent_groups.py`. check_groups.py, agent_groups.py and check_relay.py end
+  `FAILURES: none`, and the whole suite (`run-suite-parallel.sh`) ends `FAILURES none`. No
+  Cloudflare account, no deploy, no login, nothing to the user's relay nor to the hosted
+  Supabase; the user's relay address is in no file; no window; the running app untouched; only
+  what was started stopped, by its id.
+
 ## 2026-12-26, evening: the relay becomes the whole server (item 331)
 
 Moved from `review-inbox.md` (gitignored) when taken. The user published the
@@ -59,6 +93,10 @@ first). The commits' titles are in the plan.
   work out of this branch; and a race the reviewer read — in `join`, `_move` came after
   `await passwordMatches(...)` and the group may have gone meanwhile, so the group is asked
   for again there, as `create` re-checks the name and the count before its two hundred.
+  333, after these: the relay speaks of itself as our own server — check_relay to
+  `server_url`/`server_key`, no pointers to `supabase/migrations/`, the 401 without its
+  Supabase hint, the README's Cloudflare order, a line at the end of each file — ready, not
+  merged.
 
 ## 2026-12-26, afternoon: four small things the reviews left (item 329)
 
