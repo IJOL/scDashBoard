@@ -2,6 +2,64 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-26, evening: the relay becomes the whole server (item 331)
+
+Moved from `review-inbox.md` (gitignored) when taken. The user published the
+relay on his Cloudflare (every check passes there) and wants nothing of Supabase
+any more, so the relay takes the rest: the groups, their passwords, the orders'
+key, the clock and the shared settings. Design and plan on `own-server` (one
+commit over main): `docs/superpowers/specs/2026-12-26-own-server-design.md` and
+`docs/superpowers/plans/2026-12-26-own-server.md`. Own branch `own-server-relay`
+from `own-server`, own worktree. Task 1 of the plan, whole: its table of calls
+and its "How" are the contract. The reviewer's failing checks are
+`relay/tests/check_groups.py` with `relay/tests/local_server.py` (starts the
+server; `npm install` in `relay/` first, or set `WRANGLER_JS`); they take the
+app's own client and were tried against the real Supabase functions in an
+in-memory Postgres, so when one fails the relay is what is wrong. The rules are
+`supabase/migrations/*.sql`: read the four in order, a later one replaces an
+earlier one, mind the order each function looks at things. Own edge cases in
+`relay/tests/agent_groups.py`. The reviewer does Task 2 (the app) at the same
+time: touch only `relay/` and `revision.md`. No Cloudflare account, no deploy,
+no login, nothing to the user's relay nor the hosted Supabase; no window; not
+the user's app; stop only what you started, by its id (rule 7). NEVER write the
+address of the user's relay in any file. Do NOT merge (the reviewer reads it
+first). The commits' titles are in the plan.
+
+- [x] **331. (task)** Task 1 of the own-server plan, whole: the relay answers the groups' calls (join, leave, the orders' key, the clock, the shared settings) as the Supabase functions do, per the four migrations in order. Checks: `relay/tests/check_groups.py` (with `relay/tests/local_server.py`). Commit titles from the plan. — done in "Keep the groups and the shared settings on the relay" and "Start the relay's checks with one server", on the branch `own-server-relay`, not merged.
+  The relay is the whole server now. A new `relay/src/groups.js` — the class `Groups` over the
+  object's `ctx.storage.sql`, knowing nothing of HTTP — holds the rules of the four migrations
+  read in order: tables `groups` and `members` made in the constructor with Everyone at a fixed
+  id that stays, `last_seen` in milliseconds and no index, the 60 s of silence looked at where
+  the migrations look (list, create and join, never a beat; `GROUPS_SILENT_MS` shortens it),
+  passwords kept as `pbkdf2$100000$<salt>$<hash>` (SHA-256, 16 bytes of salt, Web Crypto) and
+  compared in constant time, the re-look-after-await races, names trimmed of spaces only and
+  counted in code points. `relay/src/index.js` is the door: the key first (the two 401 bodies),
+  then one object `hub` for everything — `GET /rest/v1/config` answers the variable `SHARED`,
+  the `groups_*` rpcs answer as the plan's table says (a body over 4,096 is 413 unread, a wrong
+  type in any field is a 400 `P0001` and never a 5xx, leave and delete are 204, the clock is
+  `Date.now()` at the moment of answering), ten wrong passwords in a minute from one
+  `CF-Connecting-IP` make every join of it that brings a password wait (`slow_down` 429,
+  `GROUPS_GUESS_MS` shortens it), anything else is 404 `PGRST202`. `SHARED` is in
+  `wrangler.jsonc` with the five values of `src/config.json.template`; the README says the
+  relay is the whole server now and how its owner makes the key (`scd_` + 43 chars), puts it
+  with `wrangler secret put RELAY_KEY` and publishes. `relay/tests/check_relay.py` starts and
+  stops its server with `local_server.py`. The lead's own `relay/tests/agent_groups.py` pins
+  what the checks leave out. `relay/package.json` gained an `allowScripts` entry (esbuild,
+  workerd) so a fresh `npm install` sets their binaries up on this npm, which blocks install
+  scripts by default — outside the plan's file list, the lead's call, noted here. The
+  reviewer's updated `check_groups.py` (taken from `own-server` as it is) and `check_relay.py`
+  both end `FAILURES: none`, run by the lead. No Cloudflare account, no deploy, no login,
+  nothing to the user's relay nor to the hosted Supabase; no window; the running app
+  untouched; only what was started stopped, by its id; and the user's relay address is in no
+  file.
+  332, while this: the reviewer's `check_groups.py` was updated on `own-server` — the body
+  sizes are 4,200 and 60,000 now (a million is cut by wrangler's own proxy, not by the relay)
+  and `many` is stricter, twelve at once for the last four places — taken with `git checkout
+  own-server -- relay/tests/check_groups.py` and not a rebase, to keep the reviewer's Task 2-5
+  work out of this branch; and a race the reviewer read — in `join`, `_move` came after
+  `await passwordMatches(...)` and the group may have gone meanwhile, so the group is asked
+  for again there, as `create` re-checks the name and the count before its two hundred.
+
 ## 2026-12-26, afternoon: four small things the reviews left (item 329)
 
 Moved from `review-inbox.md` (gitignored) when taken. The reviewer's failing
