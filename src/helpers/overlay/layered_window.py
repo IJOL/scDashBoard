@@ -207,7 +207,14 @@ class LayeredWindow:
         # Keep the original bitmap so destroy() can deselect it before
         # deleting ours (DeleteObject fails while the bitmap is selected).
         self._bmp = self._orig_bmp = None
-        self.resize(width, height)
+        try:
+            self.resize(width, height)
+        except OSError:
+            # 2026-12-26 (review item 329.3): a constructor whose bitmap Windows
+            # refuses destroys the window and the DCs it has made before raising,
+            # so a start that could not begin leaves nothing half made behind.
+            self.destroy()
+            raise
 
         self._screen_point = wintypes.POINT(x, y)
         self._size = wintypes.SIZE(width, height)
@@ -314,7 +321,8 @@ class LayeredWindow:
         if self._dc:
             if self._orig_bmp:
                 gdi32.SelectObject(self._dc, self._orig_bmp)
-            gdi32.DeleteObject(self._bmp)
+            if self._bmp:
+                gdi32.DeleteObject(self._bmp)
             gdi32.DeleteDC(self._dc)
             self._dc = None
         if self._screen_dc:

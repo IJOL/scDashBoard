@@ -215,16 +215,40 @@ class Overlay:
     # -- lifecycle -----------------------------------------------------------
 
     def show(self):
-        """Create and show the window. Safe to call once per instance."""
+        """Create and show the window. Safe to call once per instance.
+
+        2026-12-26 (review item 329.3): Windows may refuse the bitmap of the chosen
+        zoom while the app starts. The overlay then starts at 1x, as it goes on at
+        the size it had when a zoom is refused later (`_refit`): the player's choice
+        stays in the config, `_refused` keeps `_refit` from asking for that zoom
+        again at each tick, and the log says so once. When 1x is refused too, this
+        raises as it used to (POWER tells it), after unsubscribing what `__init__`
+        subscribed."""
         if self._window is not None:
             return
         self._hold, self._dpi = self._placement()
         self._zoom = self._fitting(zoom_of(self._config.get("overlay.zoom", 1)))
-        self._scale = scale = self._dpi * self._zoom
         x, y = self._hold.x, self._hold.y  # until the first tick, which knows its size
-        self._window = LayeredWindow(
-            x, y, int(round(W * scale)), int(round(BITMAP_H * scale))
-        )
+        scale = self._dpi * self._zoom
+        try:
+            self._window = LayeredWindow(
+                x, y, int(round(W * scale)), int(round(BITMAP_H * scale))
+            )
+        except OSError as exc:
+            if self._zoom == 1:
+                self._drop_listeners()
+                raise
+            self._refused = self._zoom
+            try:
+                self._window = LayeredWindow(
+                    x, y, int(round(W * self._dpi)), int(round(BITMAP_H * self._dpi))
+                )
+            except OSError:
+                self._drop_listeners()
+                raise
+            log.warning("overlay: no zoom of %g: %s", self._refused, exc)
+            self._zoom = 1
+        self._scale = scale = self._dpi * self._zoom
         self._canvas = GdipCanvas(
             W, BITMAP_H, scale, buffer=self._window.bits, stride=self._window.stride
         )
@@ -267,6 +291,12 @@ class Overlay:
             self._window.destroy()
             self._window = None
             self._canvas = None
+        self._drop_listeners()
+
+    def _drop_listeners(self):
+        """Unsubscribe what `__init__` subscribed. `stop()` does it when the overlay
+        goes away; a `show()` that could not begin (2026-12-26, review item 329.3)
+        does it too, so the bus delivers to nobody."""
         if self._subscription is not None:
             self._bus.unsubscribe(self._subscription)
             self._subscription = None
