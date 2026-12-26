@@ -27,13 +27,16 @@ HALF_KEY = "the key is not whole: copy its line again"
 TWO_URLS = "the clipboard has more than one https:// line"
 TWO_KEYS = "the clipboard has more than one key line"
 NOT_YET = "no connection yet: use PASTE CONNECTION in SETTINGS"
+WRONG_KEY = "the server does not take this key: copy the new connection and use PASTE CONNECTION in SETTINGS"
 
 URL_KEY = "realtime.server_url"
 KEY_KEY = "realtime.server_key"
 SCHEME = "https://"
 KEY_START = "scd_"
 KEY = re.compile(r"scd_[A-Za-z0-9_-]{43}")  # 32 random bytes, in base64url
-ADDRESS = re.compile(r"https://[^\s/]+(/\S*)?|http://(127\.0\.0\.1|localhost)(:\d+)?(/\S*)?")  # this PC's own is for the checks
+# This PC's own is for the checks. With a "?", a "#" or an "@" the channels' library would refuse
+# it, with an error that says the whole address aloud, key included.
+ADDRESS = re.compile(r"(https://[^\s/?#@:\[\]]+|http://(127\.0\.0\.1|localhost))(:\d+)?(/[^\s?#]*)?")
 WRAPPERS = "`<>"  # Discord's code spans and its <link> without a preview
 
 # Who calls, in every HTTP call: Cloudflare turns away Python's own name with a 403
@@ -45,6 +48,16 @@ class ConnectionTextError(ValueError):
     """The text holds no usable connection; the message says why."""
 
 
+def usable_address(text) -> bool:
+    """Whether the app would call it."""
+    return isinstance(text, str) and ADDRESS.fullmatch(text.strip().rstrip("/")) is not None
+
+
+def usable_key(text) -> bool:
+    """Whether it is a whole key of a server of ours."""
+    return isinstance(text, str) and KEY.fullmatch(text.strip()) is not None
+
+
 def _first_word(line: str) -> str:
     """The line's first word without Discord's wrappers, or ""."""
     words = line.strip().strip(WRAPPERS).split()
@@ -53,10 +66,11 @@ def _first_word(line: str) -> str:
 
 def _url(word: str) -> str | None:
     """The word as an address with a lower-case scheme and no trailing slash, or
-    None when it is not an https:// one."""
-    if not word.lower().startswith(SCHEME) or len(word) <= len(SCHEME):
+    None when it is not an https:// one of a server."""
+    if not word.lower().startswith(SCHEME):
         return None
-    return (SCHEME + word[len(SCHEME):]).rstrip("/")
+    url = (SCHEME + word[len(SCHEME):]).rstrip("/")
+    return url if usable_address(url) else None
 
 
 def parse_connection(text: str) -> tuple[str, str]:
@@ -76,7 +90,7 @@ def parse_connection(text: str) -> tuple[str, str]:
         raise ConnectionTextError(NO_URL)
     if not keys:
         raise ConnectionTextError(NO_KEY)
-    if not KEY.fullmatch(keys[0]):
+    if not usable_key(keys[0]):
         raise ConnectionTextError(HALF_KEY)
     return urls[0], keys[0]
 
@@ -87,7 +101,7 @@ def server(config) -> tuple[str, str]:
     url, key = (value.strip() if isinstance(value, str) else ""
                 for value in (config.get(URL_KEY, ""), config.get(KEY_KEY, "")))
     url = url.rstrip("/")
-    return (url, key) if key and ADDRESS.fullmatch(url) else ("", "")
+    return (url, key) if key and usable_address(url) else ("", "")
 
 
 async def open_channels(url: str, key: str):

@@ -425,6 +425,13 @@ def group_checks():
     check("disabled: its detail, dot warn",
           (env.line("realtime"), env.dot("realtime")) == ("no connection yet: use PASTE CONNECTION in SETTINGS", "warn"),
           (env.line("realtime"), env.dot("realtime")))
+    env.send(REALTIME_STATUS_CHANNEL, {"state": "connecting"})
+    env.page.refresh()
+    check("a connection just pasted: what was said without one goes at once",
+          (env.line("realtime"), env.dot("realtime")) == ("Connecting\u2026", "busy"), (env.line("realtime"), env.dot("realtime")))
+    env.send(REALTIME_STATUS_CHANNEL, {"state": "error", "code": "network", "details": "the server cannot be reached"})
+    env.page.refresh()
+    check("a failure that has its words: they, and not its code", env.line("realtime") == "the server cannot be reached", env.line("realtime"))
     failed = Env(values={"realtime.enabled": True}, running={"telemetry": True},
                  errors={"realtime": "no server"})
     failed.page.refresh()
@@ -711,6 +718,20 @@ def review_checks():
         room = measuring_painter().text_width(label.text, label.size or DEFAULT_THEME.size_body, label.weight)
         check(f"what to do about {code} is read whole at the window's own size", label.text.endswith("restart the game.")
               and room <= label.rect[2], (round(room), label.rect[2]))
+    from helpers.realtime.connection import NOT_YET, WRONG_KEY
+    from helpers.realtime.groups import ERROR_TEXT, GroupsError
+    said = [{"state": "disabled", "detail": NOT_YET}, {"state": "error", "detail": WRONG_KEY},
+            *({"state": "error", "code": code, "details": str(GroupsError(code))} for code in ERROR_TEXT)]
+    short = []
+    for status in said:
+        env = Env(values={"realtime.enabled": True}, running={"telemetry": True, "realtime": True})
+        env.send(REALTIME_STATUS_CHANNEL, status)
+        env.page.refresh()
+        label = env.page.power["realtime"].line
+        room = measuring_painter().text_width(label.text, label.size or DEFAULT_THEME.size_body, label.weight)
+        if room > label.rect[2] or label.text != (status.get("details") or status["detail"]):
+            short.append((label.text, round(room), label.rect[2]))
+    check("whatever the app says of the group's server is read whole at the window's own size", short == [], short)
     folder = Path(tempfile.mkdtemp(prefix="scdash-nolog-"))
     empty = Env(values={"gamelog.enabled": True, "game.installs": {"LIVE": str(folder)}},
                 running={"telemetry": True, "gamelog": True})

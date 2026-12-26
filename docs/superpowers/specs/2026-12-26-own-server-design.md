@@ -73,8 +73,14 @@ An older version (up to v0.1.4) stays in Supabase while that exists, and with no
 
 Nothing, on Cloudflare's free plan. Its limit is 100,000 requests a day, where twenty
 messages count as one. Ten pilots day and night, each with a state a second, are 86,400,
-and they write 43,200 rows of the 100,000 allowed. Past the limit the groups stop until one
-in the morning in Spain (two in summer), and the rest of the app goes on.
+and they write 43,200 rows of the 100,000 allowed. GROUPS on the screen asks for the list
+every half a minute, not every five seconds as with Supabase, which did not count it: ten
+of them all day are 28,800 more. The clock of a group for orders, 19,000 more. Past the
+limit the groups stop until one in the morning in Spain (two in summer), and the rest of the
+app goes on.
+
+A key that was changed is no way to spend it: an app that is turned away says so, with what
+to do, and asks again ever more seldom, ten minutes at most.
 
 ## What could go wrong
 

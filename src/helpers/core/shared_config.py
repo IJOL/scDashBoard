@@ -21,7 +21,13 @@ TABLE_PATH = "/rest/v1/config?select=key,value"
 
 
 class SharedConfigError(Exception):
-    """The shared values could not be fetched. Never carries the key."""
+    """The shared values could not be fetched. Never carries the key. `status`: the
+    HTTP one of the server's refusal, None when it was not a refusal."""
+
+    def __init__(self, text, status=None):
+        super().__init__(text)
+        self.status = status
+
 
 SHARED_KEYS = (
     "realtime.channel",
@@ -100,7 +106,7 @@ def fetch_shared(url: str, key: str, opener=urllib.request.urlopen, timeout: flo
         with opener(request, timeout=timeout) as response:
             body = response.read()
     except urllib.error.HTTPError as exc:
-        raise SharedConfigError(f"HTTP {exc.code} reading the config table") from None
+        raise SharedConfigError(f"HTTP {exc.code} reading the config table", exc.code) from None
     except (urllib.error.URLError, OSError) as exc:
         reason = getattr(exc, "reason", exc)
         raise SharedConfigError(f"network error reading the config table: {type(reason).__name__}") from None
@@ -114,11 +120,13 @@ def fetch_shared(url: str, key: str, opener=urllib.request.urlopen, timeout: flo
 
 
 def refresh_shared(config, opener=urllib.request.urlopen) -> str:
-    """Fetch the group values into `config`: "ok", "cached", "defaults" or "no-key".
+    """Fetch the group values into `config`: "ok", "cached", "defaults", "no-key" or
+    "wrong-key".
 
-    "no-key" means no request was made (no key, or no server). On a
-    failed fetch the current layer stays: "cached" when it holds values
-    (the last fetched ones), "defaults" when it is empty.
+    "no-key" means no request was made (no key, or no server); "wrong-key", that
+    the server does not take the key. On a failed fetch the current layer stays:
+    "cached" when it holds values (the last fetched ones), "defaults" when it is
+    empty.
     """
     from ..realtime.connection import server  # lazy: no import cycle
 
@@ -129,6 +137,8 @@ def refresh_shared(config, opener=urllib.request.urlopen) -> str:
         values = fetch_shared(url, key, opener)
     except SharedConfigError as exc:
         log.warning("shared settings not refreshed: %s", exc)
+        if exc.status == 401:
+            return "wrong-key"
         return "cached" if config.shared_values() else "defaults"
     config.apply_shared(values)
     return "ok"

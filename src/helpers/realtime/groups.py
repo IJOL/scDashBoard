@@ -10,9 +10,10 @@ thread.
 
 A refusal is a GroupsError whose code is the server's (bad_name, name_taken,
 short_password, bad_member, too_many_groups, no_group, wrong_password,
-not_owner, permanent, slow_down) or the client's own (network, server, missing:
-that server has no groups, no_connection). Its text never
-holds the key, a password, an owner token or the URL.
+not_owner, permanent, bad_orders_key, slow_down) or the client's own (network,
+server, wrong_key: its owner changed it, later: the server is in trouble or has
+spent its day, missing: that server has no groups, no_connection). Its text
+never holds the key, a password, an owner token or the URL.
 
 The group this PC is in and its password (to re-enter it at start) are kept
 in the hidden config key ``realtime.group``; the owner tokens of the groups
@@ -30,6 +31,7 @@ whoever does the orders is told of each group with its key (``on_joined``).
 """
 
 import dataclasses
+import datetime
 import http.client
 import json
 import logging
@@ -42,12 +44,16 @@ import urllib.parse
 import urllib.request
 import uuid
 
-from .connection import WHO, server
+from .connection import WHO, WRONG_KEY, server
 
 log = logging.getLogger(__name__)
 
 DEFAULT_GROUP_NAME = "Everyone"
 HEARTBEAT_S = 20.0  # the server puts out who is silent for 60
+# A key that the server does not take (its owner changed it) is asked for again after the first of
+# these, and each time after twice as long, up to the last: a refused call is one of everybody's
+# calls of the day too, and an app may stay in the tray for days.
+REFUSED_S = 30.0, 600.0
 LEAVE_WAIT_S = 2.0  # how long quitting waits for the LEAVE: the app must not hang
 NAME_MAX = 32
 PASSWORD_MIN = 6
@@ -78,6 +84,8 @@ ERROR_TEXT = {
     "bad_orders_key": "the key for its orders is broken; try again",
     "slow_down": "too many wrong passwords: wait a minute",
     "network": "the server cannot be reached",
+    "wrong_key": WRONG_KEY,
+    "later": "the server cannot answer now; if its day is spent, it comes back at {midnight}",
     "server": "the server refused the request",
     "missing": "this server has no groups",
     "no_connection": "no connection yet: use PASTE CONNECTION in SETTINGS > GROUP (REALTIME)",
@@ -85,12 +93,20 @@ ERROR_TEXT = {
 }
 
 
+def error_text(code: str) -> str:
+    """What the app says of it. The day of Cloudflare's free plan ends at midnight UTC,
+    which is said by the clock here."""
+    day = datetime.datetime.now(datetime.timezone.utc).date() + datetime.timedelta(days=1)
+    midnight = datetime.datetime.combine(day, datetime.time(), datetime.timezone.utc)
+    return ERROR_TEXT[code].replace("{midnight}", midnight.astimezone().strftime("%H:%M"))
+
+
 class GroupsError(Exception):
     """A refused or failed groups call; `code` says which, the text says why."""
 
     def __init__(self, code: str):
         self.code = code if code in ERROR_TEXT else "server"
-        super().__init__(ERROR_TEXT[self.code])
+        super().__init__(error_text(self.code))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -245,8 +261,9 @@ class GroupsApi:
 
 
 def _code_of(exc) -> str:
-    """The code an HTTP error stands for: the server's own message, missing
-    functions (404, PGRST202), anything else is server."""
+    """The code an HTTP error stands for: the server's own message, a key it does
+    not take (401), missing functions (404, PGRST202), a trouble of the server's own,
+    its day's limit among them (429 without its message, 5xx); anything else is server."""
     try:
         data = json.loads(exc.read() or b"{}")
     except (ValueError, TypeError, OSError):
@@ -256,9 +273,19 @@ def _code_of(exc) -> str:
     message = data.get("message")
     if message in SERVER_CODES:
         return message
+    if exc.code == 401:
+        return "wrong_key"
     if exc.code == 404 or data.get("code") == "PGRST202":
         return "missing"
+    if says_later(exc.code):
+        return "later"
     return "server"
+
+
+def says_later(status) -> bool:
+    """Whether that HTTP status is a trouble of the server's own that passes by itself:
+    Cloudflare's for a day that is spent, or something that broke there."""
+    return isinstance(status, int) and (status == 429 or status >= 500)
 
 
 def api_from_config(config, opener=urllib.request.urlopen):
@@ -394,7 +421,8 @@ class GroupMembership:
     password, token or channel goes in them or in the log.
     `on_joined(joined)` is told of each JoinedGroup when it is another one, or
     when its orders_key comes: a stored group is asked for it after the JOIN, and
-    again at each beat while the network fails."""
+    again at each beat while the network fails.
+    With a key that the server does not take it asks ever more seldom (REFUSED_S)."""
 
     def __init__(self, config, api, handle=lambda: "", on_status=lambda state, **details: None,
                  on_joined=lambda joined: None):
@@ -405,6 +433,7 @@ class GroupMembership:
         self._on_joined = on_joined
         self._told = None      # the last one that on_joined heard of
         self._ask_key = False  # the group's key could not be asked for
+        self._refused, self._refused_s = False, REFUSED_S[0]  # whether the last round was, and the wait after the next
         self._known_key = None, ""  # (group id, its key), which never changes
         self._lock = threading.Lock()
         self._joined = None
@@ -453,10 +482,16 @@ class GroupMembership:
         """One round; the seconds to wait before the next, None to stop."""
         if self._stop.is_set() or self.off:
             return None
-        joined = self.joined()
-        if joined is None or not joined.registered:
-            return self._join()
-        return self._beat(joined)
+        joined, self._refused = self.joined(), False
+        wait = self._join() if joined is None or not joined.registered else self._beat(joined)
+        if not self._refused:
+            self._refused_s = REFUSED_S[0]
+        elif wait is not None:
+            wait, self._refused_s = self._refused_s, min(self._refused_s * 2, REFUSED_S[1])
+        return wait
+
+    def _failed(self, exc):
+        self._refused = exc.code == "wrong_key"
 
     def _join(self):
         member, handle = member_id(self._config), self._handle() or ""
@@ -470,6 +505,7 @@ class GroupMembership:
                 if exc.code == "missing":
                     return self._go_off()
                 if exc.code not in ("no_group", "wrong_password"):
+                    self._failed(exc)
                     log.warning("groups: could not join the group: %s", exc.code)
                     self._on_status("error", code=exc.code, details=str(exc))
                     return HEARTBEAT_S
@@ -487,6 +523,7 @@ class GroupMembership:
             if exc.code == "missing":
                 return self._go_off()
             # Everyone's channel is known here: use it, register later
+            self._failed(exc)
             log.warning("groups: could not join %s: %s", DEFAULT_GROUP_NAME, exc.code)
             self._set(JoinedGroup(None, DEFAULT_GROUP_NAME, None, registered=False))
             return HEARTBEAT_S
@@ -500,6 +537,7 @@ class GroupMembership:
         try:
             alive = self._api.heartbeat(joined.group_id, member_id(self._config), self._handle() or "")
         except GroupsError as exc:
+            self._failed(exc)
             log.warning("groups: heartbeat failed: %s", exc.code)
             return HEARTBEAT_S
         if self._stop.is_set():

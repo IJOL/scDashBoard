@@ -21,9 +21,9 @@ error, focus loss keeps it to say why the text went back. A setting the
 group decides is shown with a lock, never edited.
 
 GROUP (REALTIME) starts with PASTE CONNECTION: it reads the two lines the
-group posts on Discord (the project URL and the key) from the clipboard,
+group posts on Discord (the server's address and its key) from the clipboard,
 saves both or neither, and switches the group on with them. COPY CONNECTION
-beside it does the reverse: this PC's saved URL and key, as the same two
+beside it does the reverse: this PC's saved address and key, as the same two
 lines, onto the clipboard to share them.
 """
 

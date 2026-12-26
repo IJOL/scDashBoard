@@ -15,6 +15,7 @@ from dataclasses import dataclass
 
 from ..core.game_cfg import usable_passphrase
 from ..overlay.place import STEPS
+from ..realtime.connection import usable_address, usable_key
 
 KINDS = ("bool", "choice", "path", "secret", "text", "int", "float")
 
@@ -126,9 +127,11 @@ SCHEMA = {
         "Share with the group", "Sends your state, your ship's, your mission, location, shard, tags and chat to "
                                 "the group, and shows theirs.", kind="bool"),
     "realtime.server_url": Field(
-        "Server", "The address of the group's server, https://...", kind="text"),
+        "Server", "The address of the group's server, https://...", kind="text", accepts=usable_address,
+        refusal="An address like https://name.example.dev, and nothing after it."),
     "realtime.server_key": Field(
-        "Key", "The key that opens it, scd_...", kind="secret"),
+        "Key", "The key that opens it, scd_...", kind="secret", accepts=usable_key,
+        refusal="scd_ and 43 characters more: copy it whole."),
     "realtime.username": Field(
         "Name in the group", "Shown to the others until the game tells the app your handle.", kind="text"),
     "realtime.channel": Field("Channel", "The group's realtime channel.", kind="text"),

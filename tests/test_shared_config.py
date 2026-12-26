@@ -195,8 +195,13 @@ with tempfile.TemporaryDirectory() as tmp:
     config_utils.TEMPLATE_PATH = TEMPLATE_FILE
     realtime = {"realtime": {"server_key": KEY, "server_url": URL}}
 
-    for name, err in (("401", HTTPError(URL, 401, "Unauthorized", {}, None)),  # Review Focus 3
-                      ("404", HTTPError(URL, 404, "Not Found", {}, None)),
+    turned_away = make_cm(tmp, "401.json", {**realtime, "shared_cache": {"realtime.channel": "cached-group"}})
+    check("a key that the server does not take: it says so, and what was known stays",
+          refresh_shared(turned_away, FakeOpener(error=HTTPError(URL, 401, "Unauthorized", {}, None))) == "wrong-key"
+          and turned_away.get("realtime.channel") == "cached-group")
+
+    for name, err in (("404", HTTPError(URL, 404, "Not Found", {}, None)),  # Review Focus 3
+                      ("429", HTTPError(URL, 429, "Too Many Requests", {}, None)),
                       ("offline", URLError("down"))):
         cm_without_cache = make_cm(tmp, f"{name}.json", realtime)
         check(f"{name} keeps defaults",

@@ -664,6 +664,104 @@ check("a dead receive loop reconnects even in a solo session (item 58)",
       and "receive loop" in dead_statuses[-1].get("detail", ""),
       (dead_result, dead_statuses[-1:] if dead_statuses else None))
 
+# The key was changed: the first call of a session says so, and nothing else is asked for. It asks again,
+# for it may be good later, but ever more seldom: each call is one of everybody's day.
+WRONG_KEY = "the server does not take this key: copy the new connection and use PASTE CONNECTION in SETTINGS"
+SECRET = "scd_0123456789abcdefghijklmnopqrstuvwxyzABCDEF-"
+
+
+class Waits:
+    """A bridge's stop that writes down how long it is told to wait each time, and comes after some."""
+
+    def __init__(self, many):
+        self.many, self.waits = many, []
+
+    def is_set(self):
+        return len(self.waits) >= self.many
+
+    def wait(self, seconds=None):
+        self.waits.append(seconds)
+        return self.is_set()
+
+
+def with_refresh(answers, call):
+    """`call()` with a shared refresh that gives those answers, the last one for ever."""
+    left = list(answers)
+    bridge_module.refresh_shared = lambda _config: left.pop(0) if len(left) > 1 else left[0]
+    try:
+        return call()
+    finally:
+        bridge_module.refresh_shared = real_refresh
+
+
+def refusing(error):
+    """A connection whose opening fails with that."""
+    async def connect():
+        raise error
+
+    async def open_it(_url, _key):
+        return types.SimpleNamespace(realtime=types.SimpleNamespace(connect=connect, close=connect))
+    return open_it
+
+
+def turned(statuses=None):
+    made = RealtimeBridge(StatusBus(statuses if statuses is not None else []), FakeConfig({
+        "realtime.server_key": SECRET, "realtime.server_url": "https://server.example.dev"}))
+    made._frame = dead_frame
+    return made
+
+
+async def never(_url, _key):
+    raise AssertionError("it was asked to connect")
+
+statuses = []
+result = with_refresh(["wrong-key"], lambda: asyncio.run(turned(statuses)._session(connect=never)))
+check("a key that the server does not take: it says what to do, and does not try the channels",
+      result == (True, False) and statuses[-1] == {"state": "error", "detail": WRONG_KEY}, (result, statuses[-1:]))
+asking = turned()
+asking._stop = Waits(7)
+with_refresh(["wrong-key"], asking._run)
+check("... and asks again ever more seldom, ten minutes at most", asking._stop.waits == [30.0, 60.0, 120.0, 240.0, 480.0, 600.0, 600.0], asking._stop.waits)
+asking = turned()
+asking._stop = Waits(4)
+asking._session = lambda real=asking._session: real(connect=refusing(OSError("down")))
+with_refresh(["wrong-key", "wrong-key", "ok", "wrong-key"], asking._run)
+check("... from the start again once it was taken, and any other failure waits as ever", asking._stop.waits == [30.0, 60.0, 1.0, 30.0], asking._stop.waits)
+
+from websockets.datastructures import Headers  # noqa: E402
+from websockets.exceptions import InvalidStatus, InvalidURI  # noqa: E402
+from websockets.http11 import Response as HttpResponse  # noqa: E402
+
+heard, texts = [], {}
+
+
+class Hear(logging.Handler):
+    def emit(self, record):
+        heard.append(record.getMessage())
+
+
+hearing = Hear()
+logging.getLogger("helpers.realtime.bridge").addHandler(hearing)
+for name, error in (("401", InvalidStatus(HttpResponse(401, "Unauthorized", Headers()))), ("429", InvalidStatus(HttpResponse(429, "Too Many Requests", Headers()))),
+                    ("500", InvalidStatus(HttpResponse(500, "Internal Server Error", Headers()))), ("418", InvalidStatus(HttpResponse(418, "Teapot", Headers()))),
+                    ("odd", InvalidURI(f"wss://server.example.dev/#/realtime/v1/websocket?apikey={SECRET}", "fragment identifier is meaningless"))):
+    statuses = []
+    bridge_of_it = turned(statuses)
+    with_refresh(["ok"], lambda: asyncio.run(bridge_of_it._session(connect=refusing(error))))
+    texts[name] = {key: value for key, value in statuses[-1].items() if key != "state"}
+logging.getLogger("helpers.realtime.bridge").removeHandler(hearing)
+midnight = time.strftime("%H:%M", time.localtime((int(time.time()) // 86400 + 1) * 86400))  # of UTC, by the clock here
+later = f"the server cannot answer now; if its day is spent, it comes back at {midnight}"
+check("the channels refused in words: the key, the day that is spent", (texts["401"], texts["429"], texts["500"]) == ({"detail": WRONG_KEY}, {"detail": later}, {"detail": later}), texts)
+check("... and any other as it comes", texts["418"].get("code") == "InvalidStatus" and "418" in texts["418"].get("details", ""), texts["418"])
+check("the key is in no line of the log nor of the screen, whatever the library says", heard != [] and SECRET not in repr((heard, texts)), repr(texts).replace(SECRET, "<the key>"))
+
+statuses = []
+begun = RealtimeBridge(StatusBus(statuses), FakeConfig({}))
+begun.start()
+begun.stop()
+check("a new connection says that it is connecting, before anything: what the one before said is not of this one", statuses[:1] == [{"state": "connecting"}], statuses[:2])
+
 # Item 63: the cap evicts offline rows before online ones.
 pruned = RealtimeBridge(MessageBus())
 pruned._handle = "me"

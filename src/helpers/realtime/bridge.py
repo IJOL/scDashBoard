@@ -88,8 +88,8 @@ from ..core.shared_config import refresh_shared
 from ..overlay.state import Tracker
 from ..services.capture import REPLAY_KEY
 from .chat import CHAT_TYPE, Throttle, clean
-from .connection import NOT_YET, open_channels, server
-from .groups import DEFAULT_GROUP_NAME, GroupMembership, api_from_config
+from .connection import NOT_YET, WRONG_KEY, open_channels, server
+from .groups import DEFAULT_GROUP_NAME, REFUSED_S, GroupMembership, api_from_config, error_text, says_later
 from .pace import Pace
 from .payload import (
     merge_participants,
@@ -220,6 +220,7 @@ class RealtimeBridge:
         self._chat_mine = OrderedDict()  # id -> (handle, text) of the last lines sent, None once back; same lock
         self._chat_quit = threading.Event()     # the app quits: what waits in the outbox goes at once (review 310)
         self._chat_flushed = threading.Event()  # the at-once lines have gone: stop() waits on this, not on the lock
+        self._refused = False  # the server did not take the key in the last session
         self._chat_one = Throttle(1.0, 3)
         self._chat_crowd = Throttle(5.0, 10)
 
@@ -250,6 +251,7 @@ class RealtimeBridge:
         if self._thread is not None:
             return
         self._stop.clear()
+        self._status("connecting")  # what the one before said is not of this one
         self._subscription = self._bus.subscribe(FRAME_CHANNEL, self._on_frame_message)
         self._membership = self._make_membership()
         if self._membership is not None:
@@ -380,8 +382,9 @@ class RealtimeBridge:
     # -- worker thread ---------------------------------------------------------
 
     def _run(self):
-        backoff = 1.0
+        backoff, refused = 1.0, REFUSED_S[0]
         while not self._stop.is_set():
+            self._refused = False
             try:
                 reconnect, was_connected = asyncio.run(self._session())
             except Exception:
@@ -396,6 +399,11 @@ class RealtimeBridge:
                 break
             if not reconnect:
                 break
+            if self._refused:  # the key is not the server's: PASTE brings another bridge, and this one asks seldom
+                self._stop.wait(refused)
+                refused = min(refused * 2, REFUSED_S[1])
+                continue
+            refused = REFUSED_S[0]
             self._stop.wait(backoff)
             backoff = min(backoff * 2, MAX_BACKOFF_S)
 
@@ -417,6 +425,8 @@ class RealtimeBridge:
             log.warning("realtime: no server; not connecting")
             self._status("disabled", detail=NOT_YET)
             return False, False
+        if result == "wrong-key":
+            return self._turned_away()
 
         handle = await self._wait_for_handle()
         if handle is None:
@@ -446,8 +456,15 @@ class RealtimeBridge:
             try:
                 await client.realtime.connect()
             except Exception as exc:
-                log.warning("realtime: connect failed: %s", exc)
-                self._status("error", code=type(exc).__name__, details=str(exc))
+                status = getattr(getattr(exc, "response", None), "status_code", None)  # the server's, when it answered
+                if status == 401:
+                    return self._turned_away()
+                said = str(exc).replace(self._key, "<key>")  # the library's own errors may say the whole address
+                log.warning("realtime: connect failed: %s", said)
+                if says_later(status):
+                    self._status("error", detail=error_text("later"))
+                else:
+                    self._status("error", code=type(exc).__name__, details=said)
                 return True, False
 
             channel = client.realtime.channel(
@@ -587,6 +604,14 @@ class RealtimeBridge:
                 pass
             self._channel = None
         return False, True
+
+    def _turned_away(self):
+        """The end of a session whose key the server does not take: its owner has changed
+        it, most likely. Nothing else is asked for, and the next session comes late."""
+        log.warning("realtime: the server does not take this key")
+        self._status("error", detail=WRONG_KEY)
+        self._refused = True
+        return True, False
 
     async def _pump_chat(self, now: float, channel):
         """Worker thread: tell the player about the echoes that did not come

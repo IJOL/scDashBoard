@@ -285,10 +285,23 @@ def error_checks():
     exc = error_of(client.list)
     check("garbage answer", exc is not None and exc.code == "server", exc)
     texts.append(str(exc))
-    client, _ = api((500, b"<html>oops</html>"))
+    client, _ = api((403, b"<html>oops</html>"))
     exc = error_of(lambda: client.delete("g", TOKEN))
     check("an unreadable error body is server", exc is not None and exc.code == "server", exc)
     texts.append(str(exc))
+    client, _ = api((401, json.dumps({"message": "Invalid API key"}).encode()))
+    exc = error_of(client.list)
+    check("the key is not the server's: it says so, and what to do", exc is not None and exc.code == "wrong_key" and str(exc)
+          == "the server does not take this key: copy the new connection and use PASTE CONNECTION in SETTINGS", exc)
+    texts.append(str(exc))
+    midnight = time.strftime("%H:%M", time.localtime((int(time.time()) // 86400 + 1) * 86400))  # of UTC, by the clock here
+    for status, body in ((429, b"error code: 1027"), (500, b"error code: 1101"), (503, b""),
+                         (500, json.dumps({"code": "P0001", "message": "broken"}).encode())):
+        client, _ = api((status, body))
+        exc = error_of(client.list)
+        check(f"the server is in trouble ({status}, {body[:20]!r}): it may be its day's limit, and when that ends", exc is not None and exc.code == "later"
+              and str(exc) == f"the server cannot answer now; if its day is spent, it comes back at {midnight}", exc)
+        texts.append(str(exc))
     check("no secret in any error text",
           not any(secret in text for text in texts for secret in (KEY, PASSWORD, TOKEN, URL)), texts)
     check("every code has its text", all(code in ERROR_TEXT for code in (
@@ -541,11 +554,31 @@ def membership_checks():
 
     api = FakeGroupsApi(joins=["grp-g"], beats=[GroupsError("network"), True])
     keeper, config, statuses = membership(api, stored=dict(BOUNTY))
+    waits = [keeper.step() for _ in range(3)]
+    check("a heartbeat error keeps the group, and goes on beating", current_group(config).id == "g" and keeper.joined().group_id == "g"
+          and not any(s["state"] == "group_gone" for s in statuses) and waits == [HEARTBEAT_S] * 3, waits)
+
+    api = FakeGroupsApi(joins=[GroupsError("slow_down"), "grp-p"])
+    keeper, config, statuses = membership(api, stored=dict(NIGHT))
+    wait = keeper.step()
+    check("too many wrong passwords from this line, somebody else's perhaps: the group is kept, and asked for again",
+          wait == HEARTBEAT_S and current_group(config) is not None and not keeper.ready.is_set()
+          and [s.get("code") for s in statuses] == ["slow_down"], (wait, statuses))
     keeper.step()
+    check("... and entered when that has passed", keeper.joined() is not None and keeper.joined().channel == "grp-p", keeper.joined())
+
+    api = FakeGroupsApi(joins=[GroupsError("wrong_key")] * 7 + ["grp-p"])
+    keeper, config, statuses = membership(api, stored=dict(NIGHT))
+    waits = [keeper.step() for _ in range(7)]
+    check("a key that the server does not take: asked again ever more seldom, for each call is one of everybody's day",
+          waits == [30.0, 60.0, 120.0, 240.0, 480.0, 600.0, 600.0] and len(api.calls) == 7, (waits, len(api.calls)))
+    check("... it says so, and keeps the group", current_group(config) is not None and {s.get("details") for s in statuses} == {ERROR_TEXT["wrong_key"]}, statuses)
+    check("... and goes on by itself if it is taken again", keeper.step() == HEARTBEAT_S and keeper.joined().channel == "grp-p", keeper.joined())
+    api = FakeGroupsApi(joins=[None], beats=[GroupsError("wrong_key"), GroupsError("wrong_key"), True, GroupsError("wrong_key")])
+    keeper, _config, _ = membership(api)
     keeper.step()
-    keeper.step()
-    check("a heartbeat error keeps the group", current_group(config).id == "g" and keeper.joined().group_id == "g"
-          and not any(s["state"] == "group_gone" for s in statuses))
+    waits = [keeper.step() for _ in range(4)]
+    check("... in the beats too, and from the start the next time", waits == [30.0, 60.0, HEARTBEAT_S, 30.0], waits)
 
     api = FakeGroupsApi(joins=["grp-g"], beats=[False])
     keeper, config, _ = membership(api, stored=dict(BOUNTY))

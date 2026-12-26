@@ -466,8 +466,9 @@ def text_checks():
     check("focus loss saves an edited text field", env.config.sets[-1:] == [("realtime.username", "Nacho_Ortega")],
           env.config.sets)
     group = Env(running=("telemetry", "realtime"))
-    group.edit(group.row("realtime.server_key").control, "  scd_x  ")
-    check("the secret is saved trimmed", group.config.sets == [("realtime.server_key", "scd_x")],
+    whole_key = "scd_0123456789abcdefghijklmnopqrstuvwxyzABCDEF-"
+    group.edit(group.row("realtime.server_key").control, f"  {whole_key}  ")
+    check("the secret is saved trimmed", group.config.sets == [("realtime.server_key", whole_key)],
           group.config.sets)
     check("a group key restarts the running group", group.services.calls == [("stop", "realtime"), ("start", "realtime")],
           group.services.calls)

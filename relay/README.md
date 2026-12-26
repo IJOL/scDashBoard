@@ -70,10 +70,10 @@ With the key in the `apikey` header or address (else the two 401):
 
 A refusal is 400 with the code as its message (`name_taken`,
 `wrong_password`, `no_group`…); ten wrong passwords in a minute from one
-address, or from one line when it is a long one (IPv6), put every join of it
-that brings a password on wait, the right one too (429, `slow_down`); a body
-over 4,096 bytes is refused without being read (413); a trouble of the
-server's own is 500 (`broken`); anything else is 404.
+address (of an IPv6 one its first half counts, which is what a home has) put
+every join of it that brings a password on wait, the right one too (429,
+`slow_down`); a body over 4,096 bytes is refused without being read (413); a
+trouble of the server's own is 500 (`broken`); anything else is 404.
 
 ## Changing a shared setting
 

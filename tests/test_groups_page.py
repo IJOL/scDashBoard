@@ -430,13 +430,13 @@ def busy_checks():
 
 def refresh_checks():
     env = Env()
-    env.page.tick(visible=True)
-    env.now[0] += 4.9
-    env.page.tick(visible=True)
-    env.now[0] += 0.1
-    env.page.tick(visible=True)
-    check("refresh every 5 s while visible", env.lists() == 2, env.lists())
-    env.now[0] += 20
+    counts = []
+    for later in (0, 15, 14.9, 0.1):
+        env.now[0] += later
+        env.page.tick(visible=True)
+        counts.append(env.lists())
+    check("the list again every half a minute while it is in view: each time is one of everybody's calls of the day", counts == [1, 1, 1, 2], counts)
+    env.now[0] += 60
     env.page.tick(visible=False)
     check("no refresh while hidden", env.lists() == 2, env.lists())
 
@@ -453,6 +453,17 @@ def refresh_checks():
     check("network failure keeps the list", sorted(failing.page.rows) == ["g2", "g3"], sorted(failing.page.rows))
     check("network failure says so",
           shown(failing.page.notice) == "Could not refresh: the server cannot be reached", shown(failing.page.notice))
+
+    refused = Env(api=FakeApi(lists=[[EVERYONE, MINING, NIGHT], GroupsError("wrong_key"), [EVERYONE, MINING]]))
+    refused.page.show()
+    refused.page.show()
+    check("a key that the server does not take: it says so, whole", shown(refused.page.notice) == ERROR_TEXT["wrong_key"], shown(refused.page.notice))
+    refused.now[0] += 599
+    refused.page.tick(visible=True)
+    check("... and does not go on asking", refused.lists() == 2, refused.lists())
+    refused.now[0] += 1
+    refused.page.tick(visible=True)
+    check("... but in ten minutes, for it may be good again", refused.lists() == 3 and shown(refused.page.notice) == "", (refused.lists(), shown(refused.page.notice)))
 
     missing = Env(api=FakeApi(lists=[GroupsError("missing")]))
     missing.page.show()
@@ -517,7 +528,7 @@ def review_checks():
     env = Env()
     env.page.show()
     env.runner.hold = True
-    env.now[0] += 5
+    env.now[0] += 30
     env.page.tick(visible=True)  # a list goes out (held)
     env.type_into(env.page.new_name, "Bounty")
     env.press(env.page.create_button)  # the create goes out (held)
@@ -541,7 +552,7 @@ def review_checks():
     env = Env(api=FakeApi(lists=[GroupsError("missing")]))
     env.page.show()
     env.runner.hold = True
-    env.now[0] += 5
+    env.now[0] += 30
     env.page.tick(visible=True)
     check("missing functions: the sections stay hidden while the next list is out",
           not env.page.your_section.visible and not env.page.all_section.visible

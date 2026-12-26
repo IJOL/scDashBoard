@@ -41,7 +41,7 @@ from ..overlay.panel import (
     PHASE_STATUSES, STATUS_COLORS, own_shard, participant_shard_color, participant_tags,
 )
 from ..overlay.state import EVENT_KINDS, EVENT_TEXT, Tracker, short_shard
-from ..realtime.groups import DEFAULT_GROUP_NAME
+from ..realtime.groups import DEFAULT_GROUP_NAME, ERROR_TEXT
 from ..services.capture import REPLAY_KEY
 from .hud_parts import FixedLabel
 from .view_text import mission_lines, mission_progress, select_mission
@@ -68,9 +68,12 @@ class PowerRow:
 
 
 def _error_text(status):
-    """An error status in one line: "CODE: details", the code, or the detail."""
+    """An error status in one line: "CODE: details", the code, or the detail. One that
+    the app has its own words for (realtime.groups) is told with them alone."""
     code = status.get("code") or ""
     details = status.get("details") or ""
+    if code in ERROR_TEXT and details:
+        return details
     if code and details:
         return f"{code}: {details}"
     return code or status.get("detail") or details or "error"

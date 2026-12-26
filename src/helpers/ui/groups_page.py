@@ -8,8 +8,10 @@ private one) and NEW GROUP (name, PUBLIC / PRIVATE, password, CREATE).
 Every server call runs off the wx thread through `runner(work, done)`: the
 default runs `work` in a daemon thread and hands its (result, error) back to
 `done` with wx.CallAfter. One action at a time: while one is out, the action
-buttons are off. The list is read when the tab is shown and every
-REFRESH_S while it stays shown.
+buttons are off. The list is read when the tab is shown, after what one does here
+and when the app changes group, and every REFRESH_S while it stays shown: each
+time is one of the server's calls of the day, which are everybody's. With a key
+that the server does not take it hardly asks.
 
 Joining or creating a group stores it (helpers.realtime.groups) and switches
 the group on, as PASTE CONNECTION does: a running group is stopped first so
@@ -47,6 +49,7 @@ from ..overlay.grab import combination, orders_key
 from ..realtime.groups import (
     DEFAULT_GROUP_NAME,
     ERROR_TEXT,
+    REFUSED_S,
     CurrentGroup,
     GroupsError,
     api_from_config,
@@ -68,7 +71,7 @@ from .view_text import join_question, orders_text
 
 log = logging.getLogger(__name__)
 
-REFRESH_S = 5.0
+REFRESH_S = 30.0
 KINDS = ("PUBLIC", "PRIVATE")
 NO_PASSWORD = "type the group's password"
 
@@ -137,6 +140,7 @@ class GroupsPage:
         self._handle = handle
         self._confirm = confirm
         self._closed = False
+        self._list_again_s = REFRESH_S
         self._busy = False          # an action (join, create, leave, delete) is out
         self._listing = False       # a list call is out
         self._last_list = None      # when the last list call started
@@ -217,7 +221,7 @@ class GroupsPage:
         """The window's tick: while shown, the list again every REFRESH_S."""
         if self._closed or not visible:
             return
-        if self._last_list is None or self._clock() - self._last_list >= REFRESH_S:
+        if self._last_list is None or self._clock() - self._last_list >= self._list_again_s:
             self._refresh()
 
     def _api(self):
@@ -248,6 +252,7 @@ class GroupsPage:
         if self._closed:
             return
         groups, error = value
+        self._list_again_s = REFUSED_S[1] if error is not None and error.code == "wrong_key" else REFRESH_S
         if error is not None:
             if error.code == "missing":
                 for part in (self.your_section, self.all_section, self.new_section):
@@ -256,7 +261,7 @@ class GroupsPage:
                 self.chat.set_group(None, "your group")
                 self._say(str(error))
             else:
-                self._say(f"Could not refresh: {error}")  # the last rows stay
+                self._say(str(error) if error.code == "wrong_key" else f"Could not refresh: {error}")  # the last rows stay
             return
         for part in (self.your_section, self.all_section, self.new_section, self.chat.widget):
             part.set_visible(True)

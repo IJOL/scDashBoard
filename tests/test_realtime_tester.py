@@ -312,6 +312,44 @@ for follower in followers:
     follower.close()
 check("they leave nothing behind", all(follower.told() == {} for follower in followers))
 
+import time  # noqa: E402
+import types  # noqa: E402
+
+from helpers.core import config_utils, shared_config  # noqa: E402
+from helpers.realtime.groups import HEARTBEAT_S  # noqa: E402
+
+beats = []
+joined = object.__new__(realtime_tester.Joined)  # its beat only
+joined._api = types.SimpleNamespace(heartbeat=lambda *whom: beats.append(whom) or True)
+joined.group, joined.members = types.SimpleNamespace(id="g"), {"TestPilot_1": "m1"}
+joined._beat = time.monotonic() - HEARTBEAT_S + 1
+early = joined.beat(), len(beats)
+joined._beat = time.monotonic() - HEARTBEAT_S
+check("in a group they say that they are there as often as the app, and no more", (early, joined.beat(), len(beats)) == ((True, 0), True, 1), (early, beats))
+
+
+class Given:
+    """The app's configuration, with a server of those."""
+
+    def __init__(self, url):
+        self.values = {"realtime.server_url": url, "realtime.server_key": "scd_x"}
+
+    def get(self, path, default=None):
+        return self.values.get(path, default)
+
+
+asked, real = [], (config_utils.ConfigManager.get_instance, shared_config.fetch_shared)
+shared_config.fetch_shared = lambda url, key, *rest: asked.append(url) or {}
+try:
+    got = []
+    for url in ("http://server.example.dev", "https://server.example.dev"):
+        config_utils.ConfigManager.get_instance = lambda url=url: Given(url)
+        got.append(realtime_tester.load_settings())
+finally:
+    config_utils.ConfigManager.get_instance, shared_config.fetch_shared = real
+check("the key goes to no address that the app would not use", [(one["url"], one["key"]) for one in got] == [("", ""), ("https://server.example.dev", "scd_x")]
+      and asked == ["https://server.example.dev"], (asked, [one["url"] for one in got]))
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

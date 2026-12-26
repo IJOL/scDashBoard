@@ -632,22 +632,20 @@ overlay is click-through and never takes focus, but for the line to write to you
 group; it does not appear in the taskbar.
 
 The realtime layer is off by default. To turn it on, copy the two lines the
-group's owner posts on Discord (the project URL, then the publishable key)
-and press PASTE CONNECTION at the top of SETTINGS > GROUP (REALTIME): it
-finds both lines in whatever was copied (either order, a greeting or a
-Discord code block around them), saves both or neither, and switches the
-group on (restarting it once when it ran). A clipboard without exactly one
-`https://` line and one key line saves nothing and says why under the
-button. COPY CONNECTION, beside it, does the reverse: the saved URL and key
-(for a legacy JWT without a URL, the URL its ref names) go onto the
-clipboard as the same two lines, ready to post; nothing is saved, and
-without both it copies nothing and says which is missing. The two fields
-can still be typed by hand (the key is `sb_publishable_...`; it carries no
-project URL, and only a legacy anon JWT still lets the URL be derived from
-the key), and the group switched on there or in STATUS > POWER. The
-presence key is the telemetry player handle (fallback `realtime.username`).
-Status reaches the UI on the `realtime.status` bus channel and participant
-rows on `realtime.participants`.
+group's owner posts on Discord (the server's address, then its key) and press
+PASTE CONNECTION at the top of SETTINGS > GROUP (REALTIME): it finds both lines
+in whatever was copied (either order, a greeting or a Discord code block around
+them), saves both or neither, and switches the group on (restarting it once when
+it ran). A clipboard without exactly one `https://` line and one key line saves
+nothing and says why under the button. COPY CONNECTION, beside it, does the
+reverse: the saved address and key go onto the clipboard as the same two lines,
+ready to post; nothing is saved, and without both it copies nothing and says
+which is missing. The two fields can still be typed by hand, and the group
+switched on there or in STATUS > POWER; what is no address of a server, or no
+whole key (`scd_` and 43 characters), is refused and says why. The presence key is
+the telemetry player handle (fallback `realtime.username`). Status reaches the UI
+on the `realtime.status` bus channel and participant rows on
+`realtime.participants`.
 
 ### The group's server
 
@@ -661,7 +659,8 @@ plan. Whoever has a group of players puts one up in their own account, once;
 address and its key (`scd_…`), and each one copies the message and presses PASTE
 CONNECTION. The key is the whole door: whoever has it can enter, see the groups and
 make one; a private group still asks for its password. To shut somebody out, the owner
-changes the key and posts the new one.
+changes the key and posts the new one: until they paste it, the others' STATUS and
+GROUPS say that the server does not take their key any more, and what to do.
 
 The settings that all must share are the server's too, in `relay/wrangler.jsonc`:
 `realtime.channel`, `realtime.event`, `realtime.broadcast_interval_s`,
@@ -670,9 +669,11 @@ start of every session; for those five keys they win over local values, and the 
 ones read are cached (`shared_cache` in `config.json`, written by the app) for offline
 starts.
 
-The free plan has 100,000 requests a day, where twenty messages count as one: room for
-ten pilots day and night. Past it the group stops until midnight UTC, and the rest of
-the app goes on.
+The free plan has 100,000 requests a day, where twenty messages count as one. Ten
+pilots in flight spend some 88,000 in a whole day and night; with GROUPS on everybody's
+screen, some 29,000 more; and in a group for orders, whose clock is looked at now and
+then, some 19,000 more. Past the limit the group stops until midnight UTC, the app says
+so by the clock of each PC, and the rest of it goes on.
 
 ## Releases
 

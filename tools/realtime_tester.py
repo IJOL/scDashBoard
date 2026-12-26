@@ -66,7 +66,6 @@ STEP_S = 6.0                             # a pilot changes status every few seco
 PHASE_S = 7.0                            # pilots are out of step with each other
 PILOT_PREFIX = "TestPilot_"
 TALK_EVERY_S = 30                        # more than MAX_PILOTS: each has a second of its own
-BEAT_S = 10.0                            # in a group each pilot says that it is still there
 LOOK_S = 0.1                             # how often the tester looks at what there is to send
 
 
@@ -372,7 +371,7 @@ class Follower:
 
 class Joined:
     """The pilots in a group of the app's: each joins it with the password, says that it is
-    still there every BEAT_S, follows its orders, and leaves it at the end. `new_api()` is a
+    still there as often as the app, follows its orders, and leaves it at the end. `new_api()` is a
     client of the groups' server: each pilot asks for its time on its own."""
 
     def __init__(self, new_api, group, password, handles, in_ship):
@@ -392,7 +391,9 @@ class Joined:
 
     def beat(self) -> bool:
         """Still there; False when the group is gone."""
-        if time.monotonic() - self._beat < BEAT_S:
+        from helpers.realtime.groups import HEARTBEAT_S
+
+        if time.monotonic() - self._beat < HEARTBEAT_S:
             return True
         self._beat = time.monotonic()
         return all([self._api.heartbeat(self.group.id, member, handle) is not False for handle, member in self.members.items()])

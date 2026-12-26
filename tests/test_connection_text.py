@@ -77,6 +77,12 @@ check("empty clipboard: nothing", parsed("") == ("error", EMPTY), parsed(""))
 check("empty clipboard: only blank lines", parsed("  \n\n") == ("error", EMPTY), parsed("  \n\n"))
 check("the server only", parsed(U) == ("error", NO_KEY), parsed(U))
 check("the key only", parsed(K) == ("error", NO_URL), parsed(K))
+NOT_ONE = ("https://server.example.dev/#", "https://server.example.dev/?a=1", "https://ana@server.example.dev", "https://?x", "https://#", "https://server.example.dev:port",
+           "https://[::1]")
+said = [parsed(f"{url}\n{K}") for url in NOT_ONE]
+check("an https:// line that is no server's address, which the channels' library would refuse saying the key aloud", said == [("error", NO_URL)] * len(NOT_ONE), said)
+more = parsed(f"see https://discord.com/x?y=1\nhttps://discord.com/x?y=1\n{U}:8443/relay/\n{K}")
+check("... and does not count as a second one", more == (f"{U}:8443/relay", K), more)
 plain_http = f"http://server.example.dev\n{K}"
 check("http:// is no address of a server", parsed(plain_http) == ("error", NO_URL), parsed(plain_http))
 check("two servers", parsed(f"{U}\nhttps://other.example.dev\n{K}") == ("error", TWO_URLS))
@@ -105,7 +111,7 @@ def of(url, key):
 
 check("the server of the settings, without its last slash nor spaces", of(f"  {U}/ ", f" {K}  ") == (U, K), of(f"  {U}/ ", f" {K}  "))
 check("... none when one of the two is missing", of(U, "") == of("", K) == of(None, K) == of(U, None) == server(Config()) == ("", ""))
-ODD = ("http://server.example.dev", "ftp://x", "server.example.dev", "https://", "https:// x", "wss://x", 5)
+ODD = ("http://server.example.dev", "ftp://x", "server.example.dev", "https://", "https:// x", "wss://x", 5, *NOT_ONE)
 check("... nor with an address that is not https://", {of(url, K) for url in ODD} == {("", "")}, [of(url, K) for url in ODD])
 check("... but this PC's own, for the checks", of("http://127.0.0.1:8787", "test-key") == ("http://127.0.0.1:8787", "test-key")
       and of("http://localhost:1", "k") == ("http://localhost:1", "k"))

@@ -722,9 +722,18 @@ def parse_checks():
     every("a path is kept as given, trimmed, even one that does not exist",
           [accepted(folder, "  Z:\\Nowhere\\Star Citizen\\EPTU  ", "Z:\\Nowhere\\Star Citizen\\EPTU", (str,))])
     every("an empty path is accepted (the channel is not installed)", [accepted(folder, "", "", (str,))])
-    key = unlocked("realtime.server_key")
+    key, whole_key = unlocked("realtime.server_key"), "scd_0123456789abcdefghijklmnopqrstuvwxyzABCDEF-"
     every("a secret is kept as given, trimmed",
-          [accepted(key, "  scd_abc123  ", "scd_abc123", (str,))])
+          [accepted(key, f"  {whole_key}  ", whole_key, (str,)), accepted(key, "", "", (str,))])
+    every("the server's key is refused when it is not whole, or is another thing",
+          [refused(key, text) for text in (whole_key[:-1], whole_key + "x", "sb_publishable_0123456789abcdef", "scd_")])
+    server = unlocked("realtime.server_url")
+    every("the server's address is an https:// one, or this PC's own",
+          [accepted(server, text, text, (str,)) for text in ("https://server.example.dev", "https://server.example.dev/", "https://server.example.dev:8443/relay", "http://127.0.0.1:8787", "")])
+    every("... and what the app would never call is refused, not saved and forgotten",
+          [refused(server, text) for text in ("server.example.dev", "http://server.example.dev", "https://", "https://server.example.dev/#", "https://ana@server.example.dev", "https://x y")])
+    said = [model.parse_value(setting, "x")[2] if setting else "" for setting in (server, key)]
+    check("... saying what each one is", said == ["An address like https://name.example.dev, and nothing after it.", "scd_ and 43 characters more: copy it whole."], said)
     name, target = unlocked("realtime.username"), unlocked("telemetry.target")
     every("text is kept as given, trimmed",
           [accepted(name, "  Nacho_Ortega  ", "Nacho_Ortega", (str,)),
