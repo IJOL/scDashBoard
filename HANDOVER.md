@@ -1,33 +1,34 @@
 # scDashBoard — responsibilities handover
 
-- **To:** deepseek-harness (the agent taking over this project while it is in trial)
-- **From:** the previous harness session (OpenCode, local model qwen4-35b-a3b), 2026-12-18
-- **Repository:** `C:\Users\nacho\git\scDashBoard`, branch `main`, remote `origin` = https://github.com/IJOL/scDashBoard (public since 2026-12-19). **Never push or tag without being asked.** Releases: `docs/GUIDE.md`, "Releases" (`tools\build.py`, the build-on-tag workflow, the in-app updater).
-- **Purpose:** everything needed to take over day-to-day work on scDashBoard. Read this first, then `docs/GUIDE.md`, then `revision.md`.
+- **For:** the coding agent (deepseek-harness with the local model qwen4-35b-a3b), and anybody who takes over the day-to-day work.
+- **Up to date on:** 2026-12-26. Whoever changes something this document tells puts it right here in the same change.
+- **Repository:** `C:\Users\nacho\git\scDashBoard`, branch `main`, remote `origin` = https://github.com/IJOL/scDashBoard (public). **Never push or tag without being asked.** Releases: `docs/GUIDE.md`, "Releases".
+- **Reading order:** this document, then `REVIEW-PROTOCOL.md`, then the sections of `docs/GUIDE.md` about what you are going to touch. `revision.md` is the review log: search it, do not read it whole.
 
 ---
 
 ## 1. What this project is
 
-scDashBoard is a Windows desktop companion app for Star Citizen, the successor
-of the user's own SCLogAnalyzer (`C:\Users\nacho\git\SCLogAnalyzer`). It reads
-the game's local gRPC telemetry service (~20 frames per second: shields per
-face, hull, power, annunciators, speed, boost, triggerable actions), plans a
-Supabase realtime layer for other players, and shows everything in a wx main
-window plus in-game overlays.
+scDashBoard is a Windows desktop companion for Star Citizen, the successor of
+the user's own SCLogAnalyzer (`C:\Users\nacho\git\SCLogAnalyzer`). It reads the
+game's local gRPC telemetry (about 20 frames a second), the few things only
+`Game.log` tells, and the state of the other players of a group, and shows them on
+an overlay over the game and in a window of its own. It also asks the game for
+actions: one press of the player, one action, except in a group made for orders,
+where its creator's press is done in the game of everybody who has accepted it.
 
-**Status (2026-12-18): early scaffold plus development tooling. Not a full
-app yet.** See §5 (current state) and §10 (next steps).
+It is a released app that people use, not a prototype. Three things follow: a
+setting that exists keeps working, an older version in the same group must not
+break, and what another player's app sends is never trusted.
 
 ## 2. Constraints you must not violate
 
 1. **The game cannot run at the same time as a local AI session.** The user
    runs local LLMs (qwen4) on this same machine; Star Citizen and a local AI
-   are practically incompatible there. Consequences: day-to-day development
-   runs against recorded captures (§6.2–6.3); live verification against the
-   real game happens only in dedicated windows when the user says the game is
-   available. Never assume the game is running; never ask the user to start it
-   just for a test.
+   are practically incompatible there. Day-to-day development runs against
+   recorded captures (§6); the real game is only for the sessions the user
+   sets aside for it. Never assume the game is running; never ask the user to
+   start it just for a test.
 2. **Evidence scope:** only Star Citizen Alpha 5.0 logs and data count: LIVE
    since 5.0 reached it (2026-12-19, build 5.0.205.33738) and the earlier PTU
    5.0 builds. Never use pre-5.0 builds as evidence; check the build in a log
@@ -65,130 +66,126 @@ app yet.** See §5 (current state) and §10 (next steps).
 13. Commit messages carry no task or review-item numbers (user decision,
     2026-12-19): describe the change, not the ticket. The numbers live in
     `revision.md`, where they belong.
+14. **Stop only the programs you started, by their process id**, never by name
+    (`REVIEW-PROTOCOL.md`, coding agent workflow, 7). The user's app, the game,
+    the model's server and the reviewer's checks run on this same PC.
+15. **Show nothing on the user's screen.** No window, dialog, balloon nor tray
+    icon from a test or a trial: every call that can show something is replaced
+    (`Restore`, `Maximize`, `Iconize(False)`, `ShowFullScreen` and `Raise` show a
+    hidden frame too), and `wx.Log.SetActiveTarget(wx.LogStderr())` runs right
+    after `wx.App`, or a wx log error becomes a message box.
+16. **What is outside this PC is the user's to decide:** the hosted Supabase
+    project (its migrations too), Cloudflare, GitHub. Nothing is applied,
+    deployed nor published without their word.
+17. **Secrets:** the game's passphrase, the project's keys and what
+    `src/config.json` holds are never printed, logged, committed nor sent. The
+    RSI Launcher's files are not read at all, neither by the app nor by us (user,
+    2026-12-25).
 
 ## 3. Stack and key decisions (dated)
 
-- **Language: Python 3.12** — user decision, 2026-11-24 ("será python aunque
-  no estoy atado a wxpython").
-- **GUI toolkit: wxPython** — user decision based on measurements: of ten
-  technology × window combinations tested in the November spike, the wx main
-  loop plus a native Win32 layered window (`UpdateLayeredWindow`, per-pixel
-  alpha) plus GDI+ called directly through gdiplus.dll was the cheapest
-  (3.1 % of one core in combat, 2.0 % calm flight, 0 % own GPU, 70 MB).
-- **Overlay design** (user, 2026-11-24, after seeing ten oversized concepts):
-  "mucho más sucinto, un solo panel para todo, nada de 3D y misiones de todos
-  el que participe" → ONE compact panel (~372×241 px on his 2560×1440
-  screen), own ship plus every participant with their mission, no 3D. The
-  resulting panel design was approved ("este sí que mola").
-- **Overlay location, shard and combat tags** (user, 2026-12-19): show the
-  shard and the logical location ("el nombre está en la API") for the
-  player and for every participant, plus armistice, CrimeStat and missile
-  lock; each participant on ONE line ("que las líneas de participantes no
-  tengan el texto en 2 líneas"), and a bigger overlay is fine ("si tienes
-  que hacer el overlay más grande, así sea"). The own block keeps its
-  approved look. The panel is now 840 px wide and up to 307 px tall with
-  eight participants. Design:
-  `docs/superpowers/specs/2026-12-19-overlay-location-shard-design.md`.
-- **Overlay rendering requirement** (reviewer, revision.md "for later"):
-  coalesce — redraw from the latest frame at a fixed rate, and only when the
-  drawn values change (as measured in the archived spike: `panel.Changes`,
-  lazy redraw). One MessageToDict + json.dumps + wx.CallAfter per frame is
-  fine for the debug window, not for the overlay.
-- **Realtime: Supabase only, Google Sheets never.** The realtime layer is
-  "solved" in SCLogAnalyzer — port its bridge design (realtime_bridge.py /
-  supabase_manager.py patterns; code map §3) in our own style. User-confirmed
-  2026-12-18.
-- **Game.log patterns must be written new for 5.0** — none of SCLogAnalyzer's
-  regexes match current builds (user-confirmed).
-- **Roadmap** (user, 2026-12-18): import the rest of SCLogAnalyzer's
-  functionality into the new UI, later.
+- **Language: Python 3.12** — user decision, 2026-11-24.
+- **GUI toolkit: wxPython**, by measurement: of ten technology × window
+  combinations, the wx main loop plus a native Win32 layered window
+  (`UpdateLayeredWindow`, per-pixel alpha) plus GDI+ called directly through
+  gdiplus.dll was the cheapest (3.1 % of one core in combat, 0 % own GPU).
+- **The window is drawn by us** (user, 2026-12-19: no windows "del siglo
+  pasado"): `packages/wxhud`, our own toolkit on wxPython, opaque and dark, in
+  the overlay's language. No native controls in the app.
+- **Overlay** (user, 2026-11-24): ONE compact panel, own ship plus every
+  participant with their mission, no 3D. Each participant on ONE line
+  (2026-12-19). Since then: a compact layout, PVE and PVP modes, a zoom by steps,
+  the group's chat with a line to answer from the game, the orders' line. Each has
+  its design in `docs/superpowers/specs/`.
+- **It draws only when something it shows has changed**, at a fixed rate, from the
+  latest frame (`panel.Changes`).
+- **Realtime: Supabase only, Google Sheets never.** App users never have to log
+  in. The free plan's limits decide how often a state goes out
+  (`realtime/pace.py`): a new message for the group is paid by everybody.
+- **Zero setup** (user, 2026-12-25): the app finds the game and switches its
+  telemetry on in `USER.cfg`; nobody edits `config.json` by hand, ever.
+- **Start hidden** (user, 2026-12-22): only the overlay shows; the window waits in
+  the tray, and quitting leaves the group.
+- **Orders groups** (user, 2026-12-25): one press of the group's creator is done in
+  the game of every member who accepted it on joining. Nothing else presses for a
+  player: no orders in Everyone, nothing fired by the telemetry.
+- **Text is Spanish and English only**, and a player's name has no spaces nor
+  emoji: no work for other scripts.
+- **Game.log patterns were written new for 5.0**: none of SCLogAnalyzer's match
+  current builds (user-confirmed).
 
 ## 4. Repository map
 
+`docs/GUIDE.md`, "Layout", has the folders. Each module's docstring says what it is
+for; these are the ones to know first:
+
 ```
-src/gui.py                     entry point (DPI awareness, wx app, wiring)
-src/version.py                 VERSION (v0.1.0)
-src/config.json.template       default configuration; config.json is gitignored
-src/helpers/core/              message_bus.py, config_utils.py, telemetry_client.py
-src/helpers/services/          telemetry_service.py (client ↔ bus)
-src/helpers/ui/                main_window.py + the STATUS, SETTINGS and CAPTURES pages (drawn with wxhud)
-src/sc/                        generated protobuf stubs (committed; app runs without protoc)
-proto/                         official telemetry schemas + regeneration docs
-tools/record_telemetry.py      record the live game stream to a JSONL capture
-tools/replay_server.py         serve a capture as a fake GameTelemetryService
-tests/test_capture_roundtrip.py  dependency-free regression test (no pytest by design)
-REVIEW-PROTOCOL.md             how review findings travel between agents (see §9)
-revision.md                    the review log (see §9)
-_archive/                      archived research + spikes (gitignored, never commit)
-captures/                      recorded sessions (gitignored, never commit)
-.claude/                       Claude Code settings of the previous harness (ignore)
+src/gui.py                        entry point: wiring, the update question, the exe's self-test
+src/helpers/core/app_services.py  owns the app's parts (telemetry, group, Game.log, overlay): the only way to start and stop one
+src/helpers/core/channels.py      the bus's channels: how the parts talk to each other
+src/helpers/overlay/state.py      what a frame means (Tracker); panel.py draws it; overlay.py is the window, the mouse and the keys
+src/helpers/realtime/payload.py   what goes to the group, and the check of what comes from it
+src/helpers/realtime/bridge.py    the channel's session, on its own thread
+src/helpers/services/orders_desk.py  what this PC does in a group made for orders
+src/helpers/ui/main_window.py     the window and its tray icon; one module for each tab
+packages/wxhud/                   the drawn toolkit, with its own tests; put on the path, never installed
+relay/                            a clone of Supabase Realtime for Cloudflare: ready, not published, not used by the app
+supabase/migrations/              the server's tables and functions; tools/supabase_setup.py applies them
+tools/                            recorder, replay server, invented pilots, build and release
+docs/superpowers/                 designs (specs/) and plans (plans/) of each piece: why something is as it is
 ```
 
-Conventions deliberately diverging from SCLogAnalyzer: empty `__init__.py`
-files (no import-time side effects), bus callbacks marshalled with
-`wx.CallAfter`, no `__getattr__` config passthrough magic, no singletons
-beyond `ConfigManager.get_instance()`.
+Conventions: empty `__init__.py` files (no import-time side effects); bus callbacks
+come on the bus's thread and hop to wx with `wx.CallAfter`; no network nor wait for
+the game on the wx thread; no singletons beyond `ConfigManager.get_instance()`; no
+`__getattr__` magic.
 
-## 5. Current state (2026-12-18)
+## 5. Current state (2026-12-26)
 
-- Branch `main`, history from `3c1d1c5` (scaffold); `5379a60` added this
-  handover document. Clean tree, no remote.
-- **Works and verified:** telemetry client (passphrase metadata, backoff
-  reconnects, stream cancel on stop), message bus, config with template
-  fallback, main window (live values + raw frame log), record/replay tools,
-  replay float clamping.
-- **Tests:** `tests/test_capture_roundtrip.py` is in the repo. Throwaway
-  smoke tests ran during development (bus round trip, config, UI labels,
-  stop-during-stream, stop-with-no-frames); they are not committed — the
-  project keeps dependencies minimal (no pytest).
-- **Review:** items 1–6 fixed, marked in `revision.md` with their commits.
-  The reviewer may prepend new findings at any time (§9).
-- **Live verification: done.** The local telemetry API was dead on PTU
-  builds ≥ 13273298 (CIG-side; verified through build 13381898 on
-  2026-12-09). It works again on PTU 5.0.205.26720 (live window of
-  2026-12-18, capture `captures/session-02.jsonl`) and on LIVE 5.0.205.33738
-  (2026-12-19: the recorder connected with the passphrase read from the LIVE
-  profile and streamed at 19.3 frames/s).
+- **Released:** v0.1.3 (2026-12-22). `main` is well ahead of it and of GitHub: the
+  zero setup, ACTIONS, the PVP mode, the zoom, the chat, the orders and the relay
+  have never been published. That waits for a session with the game (§10).
+- **Tried in the game** by the user: telemetry, the overlay and dragging it, the zero
+  setup, one action, a whole flight. **Not yet:** a fight (`LOCK`), writing in the chat
+  from the game, a held action, the orders, the packaged exe in the game's folder.
+- **Review:** nothing open. `revision.md` holds what was found and how it was fixed.
 
 ## 6. How to run
 
 ### 6.1 The app
 
-```powershell
-.venv\Scripts\python.exe src\gui.py
-```
+`.venv\Scripts\python.exe src\gui.py`. **Not for a trial of yours:** it shows the
+overlay on the user's screen, and only one can run. Use the tests.
 
-The app connects to `telemetry.target` (default `127.0.0.1:2942`). Since
-2026-12-25 it finds the game, switches its telemetry on and knows its
-passphrase by itself (`docs/GUIDE.md`, "Run"); `SCDASH_PASSPHRASE` still goes
-before the one it knows.
+### 6.2 Captures instead of the game
 
-### 6.2 Record (game running and loaded)
+`tools\record_telemetry.py --out captures\x.jsonl` records a running game;
+`tools\replay_server.py --capture captures\x.jsonl` serves a capture as the game
+would, on its port (`--port` for another; `--speed`, `--no-loop`). The app records and
+plays them itself in CAPTURES. `docs/GUIDE.md`, "Developing without the game".
 
-```powershell
-.venv\Scripts\python.exe tools\record_telemetry.py --out captures\session-XX.jsonl
-```
+### 6.3 Invented pilots
 
-### 6.3 Replay (game closed)
-
-```powershell
-.venv\Scripts\python.exe tools\replay_server.py --capture captures\session-XX.jsonl
-```
-
-Listens on port 2942 (the game's port) by default, so the app connects
-without config changes. While the game runs, use `--port` and point
-`telemetry.target` in `src/config.json` at it. Loop by default; `--no-loop`,
-`--speed 2.0`. Actions the app sends are answered OK and logged to
-`<capture>.sent.jsonl`.
+`tools\realtime_tester.py` puts them on the real Supabase, on a test channel, or in a
+group made for orders with `--group`. It costs messages of the user's free plan: ask
+first.
 
 ### 6.4 Tests
 
-```powershell
-.venv\Scripts\python.exe tests\test_capture_roundtrip.py
-```
+Every test is a plain script with no framework: `tests\test_*.py` and
+`packages\wxhud\tests\test_*.py` (the reviewer's), `agent_*.py` beside them (the coding
+agent's). Its last line is `FAILURES: none`, and its exit code 0.
 
-Dependencies: `requirements.txt` (wxPython 4.4.0, grpcio 1.86.1, protobuf
-7.37.0, pinned on Python 3.12.10). Schema regeneration: `proto/README.md`.
+- One: `.venv\Scripts\python.exe -B tests\test_overlay.py`, from the tree you work in,
+  with the main checkout's interpreter.
+- All, on this machine: `bash _archive/work/scripts/run-suite-parallel.sh <tree>
+  <output folder> 6`, half a minute. Its last line is `FAILURES none`.
+- The relay has its own, which starts a local server: `relay/README.md`.
+- Tests use settings of their own: never `src\config.json`, never the game's files.
+
+A change comes with a check that failed before it and passes after.
+
+Dependencies: `requirements.txt` (pinned, Python 3.12). Schemas: `proto/README.md`.
 
 ## 7. Telemetry domain knowledge (verified)
 
@@ -196,12 +193,11 @@ Dependencies: `requirements.txt` (wxPython 4.4.0, grpcio 1.86.1, protobuf
   `127.0.0.1:2942` (`grpc.client.server.port`), ~20 frames/s
   (`stream.interval.ms = 50`).
 - **Auth:** every call must send metadata `authorization: Bearer <passphrase>`
-  ("Bearer " is case-sensitive). Passphrase: **Options > Comms, FOIP, VR &
-  Head Tracking > Game Telemetry Passphrase**; empty when telemetry is
-  enabled → the game generates one and saves it in the profile; **Regenerate**
-  invalidates the old one and closes open streams. One in the game's
-  `USER.cfg` wins over it at the next start, and the game does not copy it to
-  the profile (LIVE, 2026-12-25). Environment variable: `SCDASH_PASSPHRASE`.
+  ("Bearer " is case-sensitive). The app writes the passphrase in the game's
+  `USER.cfg`, which the game reads when it starts and does not copy to the profile.
+  In the game: **Options > Comms, FOIP, VR & Head Tracking > Game Telemetry
+  Passphrase**; **Regenerate** there invalidates the old one and closes open
+  streams.
 - **Error codes:** `UNAUTHENTICATED` (missing/wrong passphrase),
   `RESOURCE_EXHAUSTED` (~1 s lockout after a burst of wrong passphrases),
   `UNAVAILABLE` (game/service unreachable).
@@ -211,74 +207,67 @@ Dependencies: `requirements.txt` (wxPython 4.4.0, grpcio 1.86.1, protobuf
   since the last frame), `force_feedback`. Sub-frames are present only while
   their data applies; proto3 omits defaults, so a missing field means
   0/false. Some data is revision-gated (`ActorContract.details` only when
-  `revision` changes) — cache the last value received.
+  `revision` changes) — cache the last value received. In a respawn there are
+  1.3 s in game with no `actor`: the last values stay.
 - **proto3 JSON traps** (they bite parsers): `MessageToDict` renders enums as
   names (`"GAME_STATE_IN_GAME"`), uint64 as strings (`"1"`), and floats with
   the shortest text that round-trips to float32 — the game's no-data `FLT_MAX`
   is recorded as `3.4028235e+38`, which as a double exceeds float32 max and
   makes `ParseDict` raise "Float value too large". The replay server clamps
   (`replay_server.clamp_floats`); the UI treats |float| ≥ 1e38 as missing
-  (`overlay.state.real`). Review item 6.
-- **Verified live facts** (2026-11-22 flight, build 13248297): ~19.3 frames/s;
-  shield faces count varies by ship (Avenger Titan 1, Constellation Taurus 4);
-  official face order is Front/Back/Left/Right, and the user's combat
-  observation puts Taurus index 1 at the rear (order hypothesis "likely, not
-  rigorously tested"); NAV master mode switches shields off (not an attack);
-  quantum travel reads speed 0 (signature: `thr` annunciator MAJOR_ON);
-  `hit` annunciator = under fire (MAJOR_FLASHING, clears ~2.5 s after the last
-  hit); `shld` annunciator meaning varies per ship — use the level instead;
-  the only event ever observed was `ACTOR_DOWNED` (death/respawn then inferred
-  from health 0→100; the newer schema adds `GAME_EVENT_TYPE_ACTOR_DEAD` /
-  `_RESPAWN`, untested live); 112 triggerable actions; no position, no
-  attacker, no power levels (only on/off).
+  (`overlay.state.real`).
+- **What the values mean** (flights and fights of 2026-11-22, 2026-12-18 and
+  2026-12-25):
+  - the number of shield faces varies by ship (Avenger Titan 1, Constellation
+    Taurus 4). The order is Front/Back/Left/Right; that index 1 is the rear is seen
+    in combat, the rest is likely and not rigorously tested;
+  - NAV master mode switches the shields off: it is not an attack;
+  - a quantum jump reads speed 0; inside a jump gate's tunnel too, and there only
+    `quantum_fuel` going down with the drive idle tells it;
+  - the `hit` light = under fire (it clears ~2.5 s after the last hit); `radr` = somebody
+    has you targeted (the user, to be confirmed with a recorded fight); `shld` varies
+    per ship: use the level instead;
+  - no position, no attacker, no power levels (only on/off).
+- **Actions:** the game lists what it lets a client trigger (191 on LIVE, 2026-12-25).
+  Ask it, never hardcode the list. The same action again within 0.2 s is refused.
+- **Keys:** the game lets no other program's hotkey through; reading the keys
+  (`GetAsyncKeyState`) works.
 - **Game.log complements telemetry:** HUD notifications (hangar, contracts,
   zones), `Vehicle Destroyed` with killer and ship class, mission end, mission
   marker coordinates.
 - **Supabase:** a project of its own, prepared and updated only by
   `tools/supabase_setup.py` (`docs/GUIDE.md`, "Group settings (Supabase)"). App users
-  never authenticate: they use the publishable key as `anon`, which can only
-  read `public.config`.
+  never authenticate: with the publishable key they read `public.config` and call the
+  groups' functions, and reach no other table.
 - **Machine setup:** LIVE on `C:\Roberts Space Industries\StarCitizen\LIVE`
   (the install in use since 2026-12-19), PTU on
   `E:\Roberts Space Industries\StarCitizen\PTU`. These paths live only in
   `game.installs` of this machine's configuration, which the app fills by
   itself; `game.environment: "auto"` follows the install whose `Game.log` was
-  written last. On a fresh install Game Telemetry is off, and the app switches
-  it on in `USER.cfg` (what was tried live is in
-  `docs/superpowers/specs/2026-12-25-zero-setup-design.md`). It can be done in the game too
-  (Options > Comms, FOIP, VR & Head Tracking). The official console
-  variables — verified against the SDK docs
-  on 2026-12-18: `server.game.telemetry.enabled`,
-  `server.game.telemetry.passphrase`, `server.game.telemetry.trigger.actions.enabled`,
-  `server.game.telemetry.debug.displayinfo`, `grpc.client.server.port`,
-  `grpc.client.server.external`, `server.game.telemetry.stream.interval.ms`.
-  A passphrase set in `user.cfg` can be read back from
-  `server.game.telemetry.passphrase`; one the game generates (UI path with
-  an empty field) is saved in the profile instead. The PTU `user.cfg` holds
-  only official CVars since 2026-12-19, when the user had the workarounds
-  from the broken builds removed. Back up a game file before editing it,
-  but keep only one backup per file — the state before the latest change —
-  and delete the older ones. The current one is `user.cfg.bak-2026-12-19`.
+  written last. The official console variables of `USER.cfg`:
+  `server.game.telemetry.enabled`, `server.game.telemetry.passphrase`,
+  `server.game.telemetry.trigger.actions.enabled`,
+  `server.game.telemetry.debug.displayinfo` (without it there is no shard). What was
+  tried live is in `docs/superpowers/specs/2026-12-25-zero-setup-design.md`. Back up a
+  game file before editing it, but keep only one backup per file — the state before
+  the latest change — and delete the older ones.
 - **Official SDK:** https://github.com/cig-oss/starcitizen-sdk (Alpha 5.0.0,
-  published 2026-12-18). `docs/telemetry-service.md` is the API contract;
-  `SCHEMAS.md`: schemas can change between game patches and each SDK release
-  matches one game version. License: source-available, **non-commercial Star
-  Citizen projects only**; tools connecting to the game must comply with its
-  sections 4 and 5 (player control of each action; player data and security);
-  collecting or aggregating other players' data is governed by the game's
-  Terms of Service, not the SDK license.
+  published 2026-12-18; a copy in `_archive/work/sdk-full`). Look in its
+  `docs/telemetry-service.md` before saying what the game cannot do. Schemas can
+  change between game patches and each SDK release matches one game version.
+  License: source-available, **non-commercial Star Citizen projects only**.
 
 ## 8. SCLogAnalyzer (the porting reference)
 
 - Path: `C:\Users\nacho\git\SCLogAnalyzer` (the user's own app, wxPython).
 - **Read `_archive/research/sclog-code-map.md` before porting anything** —
-  the authoritative code-only map (entry/startup, overlay system, realtime
-  layer, log analysis, data layer, MessageBus, widgets, packaging, coupling).
-- Worth porting (patterns, in our own style): the realtime bridge design
-  (Supabase broadcast + presence on one channel, heartbeat/reconnect), the
-  overlay/layered-window mechanics, widget ideas (participants list, shared
-  logs), config handling.
-- Dead on arrival: its Game.log regex patterns (none match current builds).
+  the authoritative code-only map.
+- **Ported, in our own style:** the realtime bridge, groups instead of its filters,
+  the chat, participants, Game.log following, config with its renewal, the updater
+  and the release script.
+- **Not ported:** the statistics of kills and deaths, tournaments, alarms and
+  timers, the shared log of events, RSI profiles, VIP alerts, Discord messages. The
+  user decides which come and when.
 - Known traps it fell into (do not repeat): import-time side effects via
   package `__init__.py`, singleton sprawl, wx calls from non-main threads,
   the realtime bridge blocking the bus thread, `__getattr__` config
@@ -286,59 +275,31 @@ Dependencies: `requirements.txt` (wxPython 4.4.0, grpcio 1.86.1, protobuf
 
 ## 9. Review workflow (revision.md)
 
-- The full protocol — roles, file ownership, finding format, escalation —
-  is in `REVIEW-PROTOCOL.md`.
-- A reviewer reads the repository and never edits it. New findings land
-  first in `review-inbox.md` (untracked, gitignored, so it can never block
-  a merge); when you take one, move it into `revision.md` under the next
-  free number and delete it from the inbox. Otherwise new findings are
-  prepended at the top of `revision.md`.
-- **Your job when fixing one:** mark the item `[x]` and give the commit hash
-  (inline in the item's header line, as items 1–6 were marked in `f1a033d`).
-- Current: items 1–6 and 9–13 fixed; 7–8 open (in `review-inbox.md`).
-- Open "for later" notes: overlay coalescing (§3); keep the `UNAVAILABLE`
-  hint aligned with the official SDK docs (`grpc.client.server.enabled` is
-  NOT in the official CVar table — it was a workaround for the broken PTU
-  builds).
+The protocol — roles, file ownership, finding format, what to do before coding a
+task — is `REVIEW-PROTOCOL.md`. In short: work and findings arrive as numbered items
+in `review-inbox.md` (gitignored). Take one, move it to `revision.md`, work in your own
+worktree against the reviewer's failing checks, say there what you did, and do not
+merge when the item says so.
 
-## 10. Suggested next steps (not commitments — the user decides)
+## 10. What is left (the user decides the order)
 
-1. **First real capture:** record a session with the game running. This also
-   verifies whether the live API works on build 5.0.205.26720 (§5).
-2. **Overlay:** Win32 layered window + direct GDI+ on the wx loop, with
-   coalescing; design = the approved single compact panel (§3).
-3. **Supabase realtime port** from the SCLogAnalyzer patterns (§8).
-4. **Game.log analyzer** — reduced by user decision (2026-12-18) and
-   implemented in `src/helpers/gamelog/`: only the patterns the telemetry
-   API does not cover (kills with killer and class, own ship destroyed,
-   hangar queue/completed, mission markers with coordinates), each
-   verified against 5.0 PTU logs. Payments do not appear in any 5.0 log
-   available on this machine, so no pattern was written for them.
-5. **Participants view** and mission tracking (the panel's other half) —
-   implemented (December 2026) in the main window: mission tracker from
-   the tracked contract (shared `MissionCache` with the overlay tracker)
-   and a participants list fed by the realtime layer.
+1. **A session with the game:** a recorded fight, the chat's line, a held action, the
+   packaged exe in the game's folder, the orders with a friend. Then the push and the
+   release.
+2. **Voice commands** for the actions: a piece of its own, not designed yet.
+3. **The relay on Cloudflare** ("más adelante"), and a setting of its own in the app
+   for its address: never `realtime.supabase_url`, where the groups are.
+4. **The rest of SCLogAnalyzer's tools** (§8).
 
 ## 11. Pointers
 
 - `README.md` — the front page on GitHub: what the app is, getting started, controls.
 - `docs/GUIDE.md` — run instructions, every feature in detail and the project rules.
-- `revision.md` — the review log (§9).
+- `docs/superpowers/specs/` and `plans/` — the design and the plan of each piece.
+- `REVIEW-PROTOCOL.md`, `revision.md` — how reviews go, and their log.
+- `REVIEWER-TASK.md` — the first live window, done; the procedure for others like it.
 - `proto/README.md` — schema provenance and regeneration command.
+- `relay/README.md` — the relay: how to run it here and how to put it on Cloudflare.
 - `_archive/research/sclog-code-map.md` — SCLogAnalyzer code map (§8).
-- `_archive/research/opencode/` — model research answers on GUI toolkits
-  (Qt-leaning; superseded by the measured wx decision in §3).
-- `_archive/spike/overlays/` — the November HUD spike: ten technology ×
-  window combinations, measurements, panel variants (`hud/`), live overlay
-  runner (`try-overlays.cmd`).
-- `_archive/spike/captures/` — the 2026-11-22 flight capture (308 MB) was
-  deleted on 2026-12-18 by user decision: its bare frames do not replay in
-  the current `load_capture` and nothing will be migrated; new captures will
-  be recorded into `captures/`.
-- `_archive/spike/zoomphoto-telemetry/` — the community telemetry reader this
-  project's client replaced (kept for history; its git remote points to a
-  third party).
-- The previous session's distilled memories live in
-  `C:\Users\nacho\.claude\projects\c--Users-nacho-git-scDashBoard\memory\`
-  (Claude Code format, not portable to you); their relevant content is baked
-  into §2, §3 and §7 of this document.
+- `_archive/spike/overlays/` — the November spike: ten technology × window
+  combinations, measured.
