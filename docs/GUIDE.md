@@ -270,14 +270,13 @@ with a password, and everyone sees every group. The GROUPS tab shows:
 
 You are in one group at a time and switch freely: JOIN and CREATE switch the
 group on (a running group restarts once, into the new channel). The overlay and
-STATUS › GROUP show the pilots of your group. A place is written from the inside
-out: when its column cannot hold it whole, only what comes after the last " › "
-— the most specific part, where the pilot is rather than which system — shows,
-cut by ellipsis when that part is too long too. **Everyone** is the default
-group, the shared `realtime.channel`, and never goes away; apps older than
-groups keep meeting everyone who stays there. The app joins with the game
-closed too, under the *Name in the group* of SETTINGS, or as `Unknown` without
-one; when the game says your name, it joins again with it.
+STATUS › GROUP show the pilots of your group. On the overlay, a place that does
+not fit its column shows its last name alone: *Port Tressler*, for *Stanton ›
+Port Tressler*. **Everyone** is the default group, the shared `realtime.channel`,
+and never goes away; apps older than groups keep meeting everyone who stays
+there. The app joins with the game closed too, under the *Name in the group* of
+SETTINGS, or as `Unknown` without one; when the game says your name, it joins
+again with it.
 
 What your app sends of you is your own state: handle, shard, ship, shield faces,
 hull, health, status, mission, location, CrimeStat, armistice, game mode and what

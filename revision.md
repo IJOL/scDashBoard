@@ -42,6 +42,12 @@ the whole suite (`run-suite-parallel.sh`, last line `FAILURES none`).
   none`. The lead's own tests/agent_leftovers.py (34 checks) pins what the checks leave out.
   No window, no network, the running app untouched, and nothing was stopped but what was
   started (rule 7).
+  330, the review of these: two corrections — GUIDE.md's Groups line put right (on the
+  overlay a place that does not fit its column shows its last name alone, from the
+  outside in, and it is the overlay that does this, not STATUS › GROUP) and
+  agent_leftovers.py's separator sign U+203E (an overline) → U+203A (the app's) — in
+  "Say rightly how a place that does not fit is shown"; then finished as usual: rebase
+  onto main, the whole suite, `git merge --ff-only` into main, worktree and branch removed.
 
 ## 2026-12-26: the relay, almost there — item 325
 

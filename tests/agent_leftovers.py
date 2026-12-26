@@ -171,7 +171,7 @@ def places():
           and fit_place(canvas, "", size, 200, weight) == "-" and fit_place(canvas, None, size, 200, weight) == "-", None)
 
     # A "›" without its spaces is no separator: the name is one, cut as one.
-    one = "Nyx\u203eLevski"
+    one = "Nyx\u203aLevski"
     tight = wide("Nyx")  # narrow enough that the whole does not fit
     got = fit_place(canvas, one, size, tight, weight)
     check("329.2: a separator without its spaces does not split the name: it is one, cut as one",
