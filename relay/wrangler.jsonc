@@ -3,5 +3,17 @@
   "main": "src/index.js",
   "compatibility_date": "2026-12-01",
   "durable_objects": { "bindings": [{ "name": "HUB", "class_name": "Hub" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }],
+  // The shared settings: what GET /rest/v1/config answers, the five the app
+  // knows (src/config.json.template). They are no secret; to change one is
+  // to change it here and to publish the relay again.
+  "vars": {
+    "SHARED": {
+      "realtime.channel": "scdashboard",
+      "realtime.event": "scdashboard-event",
+      "realtime.broadcast_interval_s": 1.0,
+      "realtime.heartbeat_interval_s": 30,
+      "realtime.stale_after_s": 120
+    }
+  }
 }

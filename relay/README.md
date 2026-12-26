@@ -1,35 +1,76 @@
-# The relay — putting it on Cloudflare
+# The relay — the whole server, on Cloudflare
 
-A functional clone of Supabase Realtime: one Worker, one Durable Object
-(`src/index.js`), no build step. The design is
-`docs/superpowers/specs/2026-12-25-relay-design.md`; the checks are
-`tests/check_relay.py`.
+The relay is the whole server of scDashBoard now: the live channels (a
+functional clone of Supabase Realtime), the groups and their passwords, the
+key that checks a creator's orders, the clock, and the five shared settings.
+One Worker, one Durable Object (`src/index.js`, with the groups' rules in
+`src/groups.js`), no build step. The design is
+`docs/superpowers/specs/2026-12-26-own-server-design.md`; the rules of the
+groups are `supabase/migrations/`, read in order. The checks are
+`tests/check_groups.py` and `tests/check_relay.py`: both start their server
+with `tests/local_server.py` and stop it by its process id.
+
+## Put it on Cloudflare
 
 The commands, one after another, and what each one asks for:
 
 1. `npm install` — in this folder. Downloads wrangler (it needs Node 22.19 or
    newer); asks for nothing else.
-2. `npx wrangler dev --var RELAY_KEY:test-key` — runs it locally on
-   http://127.0.0.1:8787. Asks for nothing: no account, no deploy. The relay
-   refuses everything while `RELAY_KEY` is unset, so development and
-   production both need the key. To see that it works, run the checks from the
-   repository root with the app's environment:
-   `.venv\Scripts\python.exe relay\tests\check_relay.py` — its last line is
-   `FAILURES: none`. They start their own local server and stop it by its id.
-3. `npx wrangler login` — asks for your Cloudflare account: it opens the
+2. Make the key: `scd_` and 43 characters — 32 random bytes in base64url,
+   with no padding. With Node, in any folder:
+   `node -e "console.log('scd_' + require('crypto').randomBytes(32).toString('base64url'))"`.
+   It is the server's whole door and is never logged.
+3. `npx wrangler dev --var RELAY_KEY:<the key>` — runs it locally on
+   http://127.0.0.1:8787. Asks for nothing: no account, no deploy. To see
+   that it works, run the checks from the repository root with the app's
+   environment: `.venv\Scripts\python.exe relay\tests\check_groups.py` (and
+   `relay\tests\check_relay.py`) — each ends `FAILURES: none`.
+4. `npx wrangler login` — asks for your Cloudflare account: it opens the
    browser, you authorise, it comes back.
-4. `npx wrangler secret put RELAY_KEY` — asks for the value of the key: paste
-   the secret the app will use as its `realtime.supabase_key`. It is never
-   logged, and it is the whole door: without it every request is refused.
-5. `npx wrangler deploy` — asks for nothing more; it prints the worker's
+5. `npx wrangler secret put RELAY_KEY` — asks for the value of the key:
+   paste the one you made in step 2. It is never logged, and it is the whole
+   door: without it every request is refused.
+6. `npx wrangler deploy` — asks for nothing more; it prints the worker's
    address, `https://relay.<your-subdomain>.workers.dev`.
 
-To see that it works in production: that address answers the protocol. The
-app will have a setting of its own for the relay's address — a later step, not
-this worker's — and it must NOT be pointed here with `realtime.supabase_url`:
-the groups, their passwords and the shared settings live in Supabase and are
-asked for at that same address, so the app would lose them. `RELAY_KEY` is the
-project's publishable key, the one the app already sends. A smoke test without
-the app: ask the address for a socket without a key —
+The app's connection is then the relay's address and that key (the app's
+*Server* and *Key* settings). A smoke test without the app: ask the address
+for a socket without a key —
 `https://<address>/realtime/v1/websocket?vsn=1.0.0` must answer HTTP 401
 "No API key found in request", and with a wrong key, "Invalid API key".
+
+## What it answers
+
+With the key in the `apikey` header or address (else the two 401):
+
+| Call | Answer |
+| --- | --- |
+| `GET /rest/v1/config` (whatever its query) | the shared settings, as rows of `key` and `value` |
+| `POST /rest/v1/rpc/groups_list` `{}` | every group, with how many pilots are in it |
+| `…/groups_create` | its id, its channel and the owner token that deletes it |
+| `…/groups_join` | its channel as JSON text; null for Everyone |
+| `…/groups_heartbeat` | true, false or null |
+| `…/groups_leave`, `…/groups_delete` | 204, nothing |
+| `…/groups_orders_key` | the key that checks its orders, or null |
+| `…/groups_clock` | the time they all go by, in milliseconds |
+
+A refusal is 400 with the code as its message (`name_taken`,
+`wrong_password`, `no_group`…); ten wrong passwords in a minute from one
+address put every join of it that brings a password on wait, the right one
+too (429, `slow_down`); a body over 4,096 bytes is refused without being
+read (413); anything else is 404.
+
+## Changing a shared setting
+
+The five shared settings — `realtime.channel`, `realtime.event`,
+`realtime.broadcast_interval_s`, `realtime.heartbeat_interval_s`,
+`realtime.stale_after_s`, the values of `src/config.json.template` — are the
+variable `SHARED` of `wrangler.jsonc`, in plain sight, for they are no
+secret. To change one: change it there and publish the relay again
+(`npx wrangler deploy`); the apps take the new values when they next read
+the config.
+
+The checks shorten some bounds with Worker variables (`GROUPS_SILENT_MS`,
+`GROUPS_GUESS_MS`, `RELAY_STALE_MS`); the published configuration does not
+have them, and the relay runs at its full bounds (60 s of silence, a minute
+of wrong passwords, 75 s without a sign of life).

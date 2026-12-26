@@ -1,8 +1,12 @@
-// A relay of our own: a functional clone of Supabase Realtime, as one Cloudflare
-// Worker with one SQLite-backed Durable Object. It answers the recording
-// (_archive/work/relay/probe.txt) event for event and shape for shape, so the
-// app's own bridge (helpers/realtime/bridge.py) and its realtime 2.34.3 library
-// meet it unchanged. The design is docs/superpowers/specs/2026-12-25-relay-design.md.
+// A relay of our own: the whole server of scDashBoard, as one Cloudflare
+// Worker with one SQLite-backed Durable Object. It is a functional clone of
+// Supabase Realtime — it answers the recording (_archive/work/relay/probe.txt)
+// event for event and shape for shape, so the app's own bridge
+// (helpers/realtime/bridge.py) and its realtime 2.34.3 library meet it
+// unchanged — and it keeps the groups and the shared settings too, where
+// Supabase kept them: the rules are supabase/migrations/, read in order
+// (docs/superpowers/specs/2026-12-26-own-server-design.md; the groups' rules
+// live in src/groups.js, and the door below turns a call into one of them).
 //
 // Plain JavaScript modules, no build step. Nothing here is logged but counts:
 // never the key, never a topic of a private group, never what is said.
@@ -16,6 +20,7 @@
 // keys and topics like any other.
 
 import { DurableObject } from "cloudflare:workers";
+import { Groups, Refusal } from "./groups.js";
 
 // The library's heartbeat is always this exact text (realtime 2.34.3 sends it
 // with ref null), so the runtime answers it without waking the object and
@@ -59,6 +64,83 @@ const KEY_INVALID_BODY = JSON.stringify({
   message: "Invalid API key",
   hint: "Double check your Supabase `anon` or `service_role` API key.",
 });
+
+// The groups' bounds and the shared settings — the rules are in groups.js
+// (their reason is supabase/migrations/, read in order): a call's body of at
+// most 4,096 bytes, over which it is refused without being read whole; 60 s
+// of silence put a member out (GROUPS_SILENT_MS shortens it for the
+// checks); ten wrong passwords in a minute from one address put every JOIN
+// of it that brings a password on wait, the right one too, until the minute
+// ends (GROUPS_GUESS_MS shortens it for the checks; in memory is enough).
+// The shared settings — GET /rest/v1/config, whatever its query — are the
+// variable SHARED of wrangler.jsonc; what is here is the fallback for a
+// publish without one, and it is what src/config.json.template carries.
+const MAX_BODY = 4096;
+const GUESS_LIMIT = 10;
+const GUESS_WINDOW_MS = 60000;
+const DEFAULT_SHARED = {
+  "realtime.channel": "scdashboard",
+  "realtime.event": "scdashboard-event",
+  "realtime.broadcast_interval_s": 1.0,
+  "realtime.heartbeat_interval_s": 30,
+  "realtime.stale_after_s": 120,
+};
+
+// -- the answers of the groups' calls ----------------------------------------
+
+function jsonReply(value, status = 200) {
+  return new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json" } });
+}
+
+// A refusal: the code as the message, as PostgREST raises P0001.
+function refusalReply(code, status = 400) {
+  return jsonReply({ code: "P0001", details: null, hint: null, message: code }, status);
+}
+
+// Anything else: 404, as PostgREST answers what it does not know.
+function notFoundReply(what) {
+  return jsonReply({ code: "PGRST202", details: null, hint: null,
+                     message: `Could not find "${what}" in the schema cache` }, 404);
+}
+
+// The door's look at a field's type: what comes is never trusted. A field
+// that is there with a type the function does not know ends in a refusal,
+// never in a 5xx; one that is not there, or is null, is the functions' own
+// business (the migrations' rules say what each means: p_member null is
+// bad_member, p_group null is Everyone, ...).
+function asString(value) {
+  if (typeof value !== "string") throw new Refusal("bad_request");
+  return value;
+}
+
+function asBool(value) {
+  if (typeof value !== "boolean") throw new Refusal("bad_request");
+  return value;
+}
+
+// Reads at most `max` bytes of a body; null when it is longer. Over the
+// bound the body is not read whole: the stream is cut where the bound is.
+async function readCapped(stream, max) {
+  if (!stream) return "";
+  const reader = stream.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      try { await reader.cancel(); } catch { /* the body is on its way out */ }
+      return null;
+    }
+    chunks.push(value);
+  }
+  const all = new Uint8Array(total);
+  let at = 0;
+  for (const chunk of chunks) { all.set(chunk, at); at += chunk.byteLength; }
+  // What is not valid UTF-8 becomes U+FFFD, and JSON.parse refuses it.
+  return new TextDecoder().decode(all);
+}
 
 function phxRef() {
   // A short random presence reference, as the recording's metas carry.
@@ -109,11 +191,17 @@ export class Hub extends DurableObject {
     // When the stale look last ran. In memory only: a wake starts it again.
     this._lastSweep = 0;
     // The constructor runs again after every hibernation: count the wakes in
-    // SQLite (what the checks read to prove the object really slept). A
-    // hibernation loses every in-memory field, so nothing else is kept here.
+    // SQLite (what the checks read to prove the object really slept), and
+    // make the groups' tables when they are not there. A hibernation loses
+    // every in-memory field, so nothing else is kept here.
+    this.groups = new Groups(ctx.storage.sql, env);
+    // The minute of the wrong passwords, in memory: a hibernation loses it,
+    // and in memory is enough.
+    this._guess = new Map();
     ctx.blockConcurrencyWhile(async () => {
       const wakes = ((await ctx.storage.get("wakes")) || 0) + 1;
       await ctx.storage.put("wakes", wakes);
+      this.groups.ensure();
       console.log(`relay awake: wakes=${wakes} sockets=${ctx.getWebSockets().length}`);
     });
   }
@@ -127,22 +215,153 @@ export class Hub extends DurableObject {
     }
     // The WebSocket upgrade: accept it hibernating. The version gate is the
     // recording's: a version that is not 1.0.0 gets nothing, ever.
-    const [client, server] = Object.values(new WebSocketPair());
-    this.ctx.acceptWebSocket(server);
-    const vsn = url.searchParams.get("vsn");
-    server.serializeAttachment({
-      sid: crypto.randomUUID(),
-      topics: {},
-      dead: false,
-      silent: vsn !== null && vsn !== "1.0.0",
-      rate: { tokens: RATE_BURST, last: Date.now() },
-      // The connection itself is the first sign of life: the stale look reads
-      // it when something wakes the object, and no timer does.
-      lastSeen: Date.now(),
-    });
-    // A new socket wakes the object: the look at the others happens here too.
-    this.maybeSweep(Date.now());
-    return new Response(null, { status: 101, webSocket: client });
+    if ((request.headers.get("upgrade") || "").toLowerCase() === "websocket") {
+      const [client, server] = Object.values(new WebSocketPair());
+      this.ctx.acceptWebSocket(server);
+      const vsn = url.searchParams.get("vsn");
+      server.serializeAttachment({
+        sid: crypto.randomUUID(),
+        topics: {},
+        dead: false,
+        silent: vsn !== null && vsn !== "1.0.0",
+        rate: { tokens: RATE_BURST, last: Date.now() },
+        // The connection itself is the first sign of life: the stale look reads
+        // it when something wakes the object, and no timer does.
+        lastSeen: Date.now(),
+      });
+      // A new socket wakes the object: the look at the others happens here too.
+      this.maybeSweep(Date.now());
+      return new Response(null, { status: 101, webSocket: client });
+    }
+    // The groups' calls and the shared settings: the same object, hub, for
+    // everything. Anything else is nowhere.
+    if (url.pathname === "/rest/v1/config" && request.method === "GET") return this.sharedConfig();
+    if (url.pathname.startsWith("/rest/v1/rpc/groups_") && request.method === "POST") return this.rpcCall(request, url);
+    return notFoundReply(url.pathname);
+  }
+
+  // -- the groups and the shared settings ------------------------------------
+
+  // The shared settings: the variable SHARED as the rows of a table, for any
+  // query. A publish without one (or with a broken one) answers the
+  // template's values: they are no secret.
+  sharedConfig() {
+    let shared = DEFAULT_SHARED;
+    const raw = this.env && this.env.SHARED;
+    if (typeof raw === "string") {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) shared = { ...DEFAULT_SHARED, ...parsed };
+      } catch { /* a broken SHARED falls back to the template's values */ }
+    } else if (raw && typeof raw === "object") {
+      shared = { ...DEFAULT_SHARED, ...raw };
+    }
+    return jsonReply(Object.entries(shared).map(([key, value]) => ({ key, value })));
+  }
+
+  // The minute of the wrong passwords from one address (CF-Connecting-IP):
+  // after GUESS_LIMIT wrongs in the window, every JOIN of it that brings a
+  // password waits, the right one too, until the window ends.
+  guessWindowMs() {
+    const n = Number(this.env && this.env.GROUPS_GUESS_MS);
+    return Number.isFinite(n) && n > 0 ? n : GUESS_WINDOW_MS;
+  }
+
+  guessBlocked(ip) {
+    const window = this._guess.get(ip);
+    if (!window) return false;
+    if (Date.now() - window.start >= this.guessWindowMs()) {
+      this._guess.delete(ip);
+      return false;
+    }
+    return window.count >= GUESS_LIMIT;
+  }
+
+  guessWrong(ip) {
+    const now = Date.now();
+    let window = this._guess.get(ip);
+    if (!window || now - window.start >= this.guessWindowMs()) {
+      window = { start: now, count: 0 };
+      this._guess.set(ip, window);
+    }
+    window.count += 1;
+  }
+
+  // One call of the app's client: POST /rest/v1/rpc/groups_<name>. The body
+  // is read at most MAX_BODY bytes — over it, 413, without reading it whole
+  // — and its shape is the door's; the rules are the Groups' own (groups.js)
+  // and a refusal (a Refusal, with its code) becomes its answer.
+  async rpcCall(request, url) {
+    const name = url.pathname.slice("/rest/v1/rpc/groups_".length);
+    const declared = Number(request.headers.get("content-length"));
+    if (Number.isFinite(declared) && declared > MAX_BODY) return new Response(null, { status: 413 });
+    let text;
+    try {
+      text = await readCapped(request.body, MAX_BODY);
+    } catch {
+      return refusalReply("bad_request");
+    }
+    if (text === null) return new Response(null, { status: 413 });
+    let body;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      return refusalReply("bad_request"); // not JSON, or not of a shape
+    }
+    if (!body || typeof body !== "object" || Array.isArray(body)) return refusalReply("bad_request");
+    const str = (field) => (body[field] === undefined || body[field] === null ? null : asString(body[field]));
+    // A handle that is not there is the empty one, as the migrations coalesce.
+    const handleOf = (field) => (body[field] === undefined || body[field] === null ? "" : asString(body[field]));
+    try {
+      switch (name) {
+        case "list":
+          return jsonReply(await this.groups.list());
+        case "create":
+          return jsonReply([await this.groups.create({
+            name: body.p_name === undefined || body.p_name === null ? "" : asString(body.p_name),
+            private: body.p_private === undefined || body.p_private === null ? false : asBool(body.p_private),
+            password: str("p_password"),
+            member: str("p_member"),
+            handle: handleOf("p_handle"),
+            ordersKey: str("p_orders_key"),
+          })]);
+        case "join": {
+          const ip = request.headers.get("CF-Connecting-IP") || "";
+          // A JOIN that brings a password waits while the minute is spent —
+          // the right one too, or it would tell them apart.
+          const brings = typeof body.p_password === "string" && body.p_password !== "";
+          if (brings && this.guessBlocked(ip)) return refusalReply("slow_down", 429);
+          try {
+            return jsonReply(await this.groups.join({ group: str("p_group"), password: str("p_password"),
+                                                      member: str("p_member"), handle: handleOf("p_handle") }));
+          } catch (err) {
+            if (err instanceof Refusal && err.code === "wrong_password" && brings) this.guessWrong(ip);
+            throw err;
+          }
+        }
+        case "heartbeat":
+          return jsonReply(await this.groups.heartbeat({ group: str("p_group"), member: str("p_member"),
+                                                         handle: handleOf("p_handle") }));
+        case "leave":
+          await this.groups.leave({ group: str("p_group"), member: str("p_member") });
+          return new Response(null, { status: 204 });
+        case "delete":
+          await this.groups.delete({ group: str("p_group"), ownerToken: str("p_owner_token") });
+          return new Response(null, { status: 204 });
+        case "orders_key":
+          return jsonReply(await this.groups.ordersKey({ group: str("p_group") }));
+        case "clock":
+          return jsonReply(Date.now()); // the time of 1970, at the moment of answering
+        default:
+          return notFoundReply(url.pathname);
+      }
+    } catch (err) {
+      if (err instanceof Refusal) return refusalReply(err.code);
+      // A bug of ours, not of what came: it is answered as a refusal, and
+      // said by name — never with what the call carried.
+      console.log(`relay: a groups call broke: ${err && err.name}`);
+      return refusalReply("bad_request");
+    }
   }
 
   // -- the live sockets ------------------------------------------------------
@@ -521,8 +740,13 @@ export default {
       return new Response(KEY_INVALID_BODY, { status: 401, headers: { "content-type": "application/json" } });
     }
     const hub = env.HUB.get(env.HUB.idFromName("hub"));
+    // One object for everything: the socket, the status, the groups' calls
+    // and the shared settings. Anything else is nowhere, and the object is
+    // not woken for it.
     if (url.pathname === "/status" && request.method === "GET") return hub.fetch(request);
     if ((request.headers.get("upgrade") || "").toLowerCase() === "websocket") return hub.fetch(request);
-    return new Response("Not found", { status: 404 });
+    if (url.pathname === "/rest/v1/config" && request.method === "GET") return hub.fetch(request);
+    if (url.pathname.startsWith("/rest/v1/rpc/groups_") && request.method === "POST") return hub.fetch(request);
+    return notFoundReply(url.pathname);
   },
 };
