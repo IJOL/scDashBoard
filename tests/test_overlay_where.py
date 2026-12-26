@@ -138,6 +138,18 @@ def mine():
     tight = own(compact_panel, armistice=True, crime_stat=3, replay=True, replay_paused=True)
     check("... and with all the tags beside it, where I am", tight.startswith("People's Serv") and "Nyx" not in tight, tight)
 
+    # Whatever the game calls a place, the tags and the shard stay where one reads them.
+    for name, draw in (("full", panel), ("compact", compact_panel)):
+        close = []
+        for length in range(4, 130, 3):
+            for tags in ({}, {"armistice": True, "crime_stat": 3}):
+                S = state(location="n" * length, shard="pub_euw1b_13459838_230", **tags)
+                texts = Drawn(draw, S).texts
+                line = next(y for x, y, _s, size, weight, _w in texts if x == 25 and size == 12 and weight == 600)
+                row = sorted((x, x + width) for x, y, _s, _size, _weight, width in texts if y == line)
+                close += [(length, len(tags), round(after - before, 1)) for (_left, before), (after, _right) in zip(row, row[1:]) if after - before < 7.5]
+        check(f"{name}: however long it is, my own place leaves room for the tags and the shard", close == [], close[:4])
+
 
 section("the pilots", pilots)
 section("mine", mine)

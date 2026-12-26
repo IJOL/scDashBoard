@@ -302,15 +302,16 @@ def no_room_at_first():
         made.stop()
         check("stopped, it listens to nothing", bus.live == {}, bus.live)
 
-        Short.most, bus = 0, Listed()
-        made = Overlay(bus, Config({"overlay.zoom": 2}), inputs=Mouse())
-        try:
-            made.show()
-            said = ""
-        except OSError as exc:
-            said = str(exc)
-        check("refused at 1\u00d7 too: show() says so, for POWER to tell", "bitmap" in said, said)
-        check("... and the overlay that is not there listens to nothing", bus.live == {}, bus.live)
+        for zoom in (2, 1):  # after its zoom, or at 1x from the first
+            Short.most, bus = 0, Listed()
+            made = Overlay(bus, Config({"overlay.zoom": zoom}), inputs=Mouse())
+            try:
+                made.show()
+                said = ""
+            except OSError as exc:
+                said = str(exc)
+            check(f"refused at 1\u00d7 too, with {zoom}\u00d7 asked for: show() says so, for POWER to tell", "bitmap" in said, said)
+            check("... and the overlay that is not there listens to nothing", bus.live == {}, bus.live)
     finally:
         module.LayeredWindow, module._Tick = real
         logging.getLogger("helpers.overlay.overlay").removeHandler(heard)
