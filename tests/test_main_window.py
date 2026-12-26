@@ -532,7 +532,7 @@ def close_checks():
     check("the first close says scDashBoard is still running", len(balloons) == 1
           and any("still running" in str(arg) for arg in balloons[0]), balloons)
     window.Close()
-    window.frame.Close()  # wx's own close (Alt+F4, the updater): the same hide
+    window.frame.Close()  # wx's own close (Alt+F4): the same hide
     balloons = [args for name, icon, args in TRAY_CALLS if name == "ShowBalloon" and icon == id(window.tray)]
     check("the balloon comes once per run", len(balloons) == 1, balloons)
     check("closing never destroys the window", not destroyed(window.frame, timeout=0.3))
@@ -639,6 +639,24 @@ def quit_checks():
     check("a second quit() does nothing", len(EVENTS) == count, EVENTS[count:])
 
 
+def update_checks():
+    """The updater waits for this exe to be free: the app quits, whole, and does not go to the
+    tray, where a balloon said that it was still running while it closed (2026-12-26)."""
+    import gui
+    env = make()
+    window, ended = env.window, []
+    EVENTS.clear()
+    gui._quit_for_update(types.SimpleNamespace(ExitMainLoop=lambda: ended.append(1)), window)
+    balloons = [args for name, icon, args in TRAY_CALLS if name == "ShowBalloon" and icon == id(window.tray)]
+    check("an update that goes ahead: no balloon says that the app is still running", balloons == [], balloons)
+    check("... everything closes, once, and the main loop ends", env.services.calls.count("close") == 1
+          and EVENTS.count("services.close") == EVENTS.count("captures.close") == EVENTS.count("tray.Destroy") == 1
+          and (ended or "ExitMainLoop" in EVENTS), (EVENTS, ended))
+    count = len(EVENTS)
+    window.quit()  # what gui.py does after the main loop, whatever ended it
+    check("... and the quit() that comes after the main loop finds nothing to do", len(EVENTS) == count, EVENTS[count:])
+
+
 # 6. The rest of the app follows ------------------------------------------------------------
 
 def app_checks():
@@ -698,6 +716,7 @@ section("close", close_checks)
 section("tray", tray_checks)
 section("geometry", geometry_checks)
 section("quit", quit_checks)
+section("an update", update_checks)
 section("app", app_checks)
 
 

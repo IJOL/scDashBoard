@@ -222,6 +222,101 @@ def refused():
         logging.getLogger("helpers.overlay.overlay").removeHandler(heard)
 
 
+class Listed(MessageBus):
+    """A bus that knows who is still listening."""
+
+    def __init__(self):
+        super().__init__()
+        self.live = {}
+
+    def subscribe(self, channel, callback):
+        key = super().subscribe(channel, callback)
+        self.live[key] = channel
+        return key
+
+    def unsubscribe(self, subscription_id):
+        super().unsubscribe(subscription_id)
+        self.live.pop(subscription_id, None)
+
+
+def no_room_at_first():
+    """2026-12-26: the zoom's bitmap refused while the app starts left the player with no
+    overlay at all. It starts at 1x, as it goes on at the size it had when it is refused later."""
+    import wx
+
+    import helpers.overlay.overlay as module
+    app = wx.App(False)  # _placement asks wx for the primary display
+    wx.Log.SetActiveTarget(wx.LogStderr())
+
+    class NoTimer:
+        def __init__(self, _callback):
+            pass
+
+        Start = lambda self, _ms: None  # noqa: E731,N815 - wx's name
+        Stop = lambda self: None  # noqa: E731
+
+    class Short(Window):
+        """Windows gives no bitmap wider than `most`."""
+        most, asked = 0, []
+
+        def _make(self, width, height):
+            Short.asked.append(width)
+            if width > Short.most:
+                raise OSError(f"could not create the overlay's bitmap of {width} x {height}")
+            super()._make(width, height)
+
+        resize = _make
+
+    heard = Heard()
+    logging.getLogger("helpers.overlay.overlay").addHandler(heard)
+    real = module.LayeredWindow, module._Tick
+    module.LayeredWindow, module._Tick = Short, NoTimer
+    try:
+        config, bus = Config({"overlay.zoom": 2}), Listed()
+        made = Overlay(bus, config, inputs=Mouse())
+        dpi = made._placement()[1]
+        if fitting(2, (W * dpi, HMAX * dpi), BIG) != 2:
+            check("the monitor of this check has room for 2\u00d7", False, dpi)
+            return
+        Short.most = round(W * dpi)
+        try:
+            made.show()
+            said = ""
+        except OSError as exc:
+            said = str(exc)
+        check("refused at the very start: there is an overlay all the same, at 1\u00d7", said == "" and made._window is not None and made._scale == dpi
+              and made._window.sizes == [(round(W * dpi), round(BITMAP_H * dpi))], (said, made._scale, Short.asked))
+        if said:
+            return
+        for _ in range(5):
+            made._on_frame(fresh())
+            made._on_tick()
+        check("... it is drawn, and the player's choice stays", made._window.presented[-1][0] == round(W * dpi) and config["overlay.zoom"] == 2 and config.saved == [],
+              (made._window.presented[-1:], config.saved))
+        check("... the larger one is asked for once, not at each tick, and the log says so once", Short.asked.count(round(W * dpi * 2)) == 1
+              and sum("zoom" in line for line in heard.lines) == 1, (Short.asked, heard.lines))
+        Short.most = 10 ** 6
+        config["overlay.zoom"] = 1.5
+        made._on_tick()
+        check("... and another zoom is tried again", made._scale == 1.5 * dpi, made._scale)
+        made.stop()
+        check("stopped, it listens to nothing", bus.live == {}, bus.live)
+
+        Short.most, bus = 0, Listed()
+        made = Overlay(bus, Config({"overlay.zoom": 2}), inputs=Mouse())
+        try:
+            made.show()
+            said = ""
+        except OSError as exc:
+            said = str(exc)
+        check("refused at 1\u00d7 too: show() says so, for POWER to tell", "bitmap" in said, said)
+        check("... and the overlay that is not there listens to nothing", bus.live == {}, bus.live)
+    finally:
+        module.LayeredWindow, module._Tick = real
+        logging.getLogger("helpers.overlay.overlay").removeHandler(heard)
+    del app
+
+
 def real_window():
     count = lambda: ctypes.windll.user32.GetGuiResources(ctypes.windll.kernel32.GetCurrentProcess(), 0)  # noqa: E731 - its GDI objects
     ctypes.windll.kernel32.GetCurrentProcess.restype = ctypes.c_void_p
@@ -257,6 +352,20 @@ def real_window():
             lw.gdi32.CreateDIBSection = refusing
         check("a bitmap that Windows refuses raises, and the old one stays", said and (window.bits, window.stride, window.rect()) == before, said)
         check("... and still shows", bool(window.present()))
+        mine = lambda: (count(), ctypes.windll.user32.GetGuiResources(ctypes.windll.kernel32.GetCurrentProcess(), 1))  # noqa: E731 - and its windows
+        try:
+            lw.gdi32.CreateDIBSection = lambda *args: None
+            start, raised = mine(), 0
+            for _ in range(10):
+                try:
+                    lw.LayeredWindow(-20000, -20000, 100, 100)
+                except OSError:
+                    raised += 1
+            now = mine()
+        finally:
+            lw.gdi32.CreateDIBSection = refusing
+        check("a window that is born without its bitmap raises, and is not left half made", raised == 10 and now[0] <= start[0] and now[1] <= start[1],
+              (raised, start, now))
     finally:
         window.destroy()
 
@@ -594,6 +703,7 @@ section("sizes", sizes)
 section("changing", changing)
 section("born", born)
 section("refused", refused)
+section("no room at first", no_room_at_first)
 section("real window", real_window)
 section("shown", shown)
 section("clicks", clicks)

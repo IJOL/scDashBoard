@@ -93,14 +93,19 @@ dialog_module.ConfirmDialog.ShowModal = shown
 
 
 class Window:
-    """What gui.py knows of the main window: its frame, and Close()."""
+    """What gui.py knows of the main window: its frame, and the two ways to go. Close() is
+    the window's X: it goes to the tray and says that the app is still running, which is not
+    what an update does (2026-12-26). quit() closes everything and ends the main loop."""
 
     def __init__(self, happened, rect=(300, 200, 700, 500)):
         self.happened = happened
         self.frame = wx.Frame(None, pos=rect[:2], size=rect[2:])
 
     def Close(self):  # noqa: N802 - as wx has it
-        self.happened.append("the window closed")
+        self.happened.append("the window went to the tray")
+
+    def quit(self):
+        self.happened.append("the app quit")
 
 
 class App:
@@ -161,11 +166,12 @@ section("the question", question)
 
 def update():
     asked, happened = run(["Update"])
-    check("Update: it is downloaded in a thread, next to the app, and then the app closes for it", happened == [
-        ("staged", UPDATE["tag"], Path(gui.app_dir())), "in a thread", "the window closed", "the app ended"], happened)
+    check("Update: it is downloaded in a thread, next to the app, and then the app quits for it", happened[:3] == [
+        ("staged", UPDATE["tag"], Path(gui.app_dir())), "in a thread", "the app quit"], happened)
+    check("... it does not go to the tray, which says that it is still running", "the window went to the tray" not in happened, happened)
     check("... with nothing else to answer", len(asked) == 1 and NATIVE == [], (asked, NATIVE))
     asked, happened = run(["Update"], window=False)
-    check("also when there is no window", len(asked) == 1 and happened[-1] == "the app ended" and "the window closed" not in happened, happened)
+    check("also when there is no window", len(asked) == 1 and happened[-1] == "the app ended" and "the app quit" not in happened, happened)
 
 
 section("update", update)
@@ -186,7 +192,7 @@ def failure():
     check("... with the whole reason, and nothing to choose", told["title"] == "Update failed" and told["buttons"] == {"OK": "primary"}
           and " ".join(told["lines"]) == f"The update could not be downloaded: {reason}", told)
     check("... no wider than one can read", told["rect"][2] <= 800, told["rect"])
-    check("... and the app goes on", not {"the window closed", "the app ended"} & set(map(str, happened)), happened)
+    check("... and the app goes on", not {"the window went to the tray", "the app quit", "the app ended"} & set(map(str, happened)), happened)
     check("every dialog is wx's own thread's", all(entry["main"] for entry in asked), asked)
 
     def odd():

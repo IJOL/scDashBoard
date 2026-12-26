@@ -151,6 +151,25 @@ with tempfile.TemporaryDirectory() as tmp:
         check("a failing write stops the recording and is reported, never raised", False, repr(exc))
     failing.stop()
 
+# 2026-12-26: after a disk error there is nothing to write, and yet each frame went on being
+# turned into a line, twenty times a second, for the rest of the run.
+with tempfile.TemporaryDirectory() as tmp:
+    idle_bus, stamps = FakeBus(), []
+    idle = capture.CaptureController(idle_bus, types.SimpleNamespace(is_running=False), folder=tmp)
+    idle.recorder._clock = lambda: stamps.append(1) or 1.0
+    idle.record()
+    idle_bus.publish(FRAME_CHANNEL, frame(1))
+    idle.recorder._handle = BrokenFile()
+    idle_bus.publish(FRAME_CHANNEL, frame(2))  # the disk fails
+    before = len(stamps)
+    for number in range(3, 8):
+        idle_bus.publish(FRAME_CHANNEL, frame(number))
+    check("after a disk error no frame is turned into a line", len(stamps) == before, (before, len(stamps)))
+    check("... and the reason is still there to read", "disk full" in (idle.recorder.error or ""), idle.recorder.error)
+    idle.close()
+    left = [key for key, (channel, _callback) in idle_bus._subscribers.items() if channel == FRAME_CHANNEL]
+    check("... nor does the app keep listening to the frames when it closes", left == [], left)
+
 # Final review: Record again after a disk error writes each frame once, and two
 # recordings started in the same second never overwrite each other.
 SAME_SECOND = lambda: datetime.datetime(2026, 12, 19, 21, 0, 0)  # noqa: E731
