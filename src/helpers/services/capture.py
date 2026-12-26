@@ -189,10 +189,13 @@ class CaptureRecorder:
         frame = message.content
         if not isinstance(frame, dict) or frame.get(REPLAY_KEY):
             return  # a replay is never recorded
+        if self._handle is None:
+            return  # nothing to write (e.g. a disk error stopped the recording):
+            # no JSON work at all, twenty times a second (review item 329.4)
         line = json.dumps({"t": self._clock(), "frame": frame}, separators=(",", ":"))
         with self._lock:
             if self._handle is None:
-                return
+                return  # the stop happened between the check above and the lock
             try:
                 self._handle.write(line + "\n")
                 self.frames += 1
@@ -475,8 +478,10 @@ class CaptureController:
     def close(self):
         """The app is closing: end a recording and a playback, and leave the
         live telemetry alone (the app stops it next)."""
-        if self.recording:
-            self.stop_recording()
+        # Always stop the recorder: a disk error closes the file but keeps the
+        # subscription, and close() must take it away too (review item 329.4).
+        # stop() is a no-op when there is nothing recording.
+        self.stop_recording()
         if self._player is not None:
             self._player.stop()
             self._player = None
