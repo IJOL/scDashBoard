@@ -12,12 +12,18 @@ realtime.supabase_url at the local address. Cases: two pilots that see each
 other's state; a chat line that comes back; one that goes and one that comes
 back; the same name from two PCs; ten pilots at once with nothing lost; 15 s
 of silence and then all of it again, making sure the object had really slept;
-and the bad clients (a wrong key, no key, a flood, an oversized message).
+and the bad clients (a wrong key, no key, a flood, an oversized message);
+and the ghosts a client can leave: a topic joined twice on one socket, the
+close's ref, odd names (__proto__, constructor, toString) as key and as
+topic, a flood that never answers the close, a PC that dies without closing
+(a Worker variable shortens the stale bound for that case alone), and the
+bound of 64 metas in one topic.
 
 Its last line is `FAILURES: none`.
 """
 
 import json
+import asyncio
 import shutil
 import socket
 import subprocess
@@ -84,18 +90,19 @@ def free_port():
 
 # -- the server ---------------------------------------------------------------
 
-def start_server(port):
+def start_server(port, extra_vars=None):
     import os
     node = shutil.which("node") or "node"
     env = dict(os.environ)
     env["WRANGLER_SEND_METRICS"] = "false"
     env["CI"] = "1"
-    log = open(Path(_TMP.name) / "wrangler.log", "w", encoding="utf-8")
-    proc = subprocess.Popen(
-        [node, str(WRANGLER_JS), "dev", "--port", str(port), "--ip", "127.0.0.1",
-         "--var", f"RELAY_KEY:{RELAY_KEY}", "--show-interactive-dev-session=false"],
-        cwd=str(RELAY_DIR), stdout=log, stderr=subprocess.STDOUT, env=env,
-    )
+    log = open(Path(_TMP.name) / f"wrangler-{port}.log", "w", encoding="utf-8")
+    cmd = [node, str(WRANGLER_JS), "dev", "--port", str(port), "--ip", "127.0.0.1",
+           "--var", f"RELAY_KEY:{RELAY_KEY}", "--show-interactive-dev-session=false"]
+    for v in extra_vars or []:
+        cmd += ["--var", v]
+    proc = subprocess.Popen(cmd, cwd=str(RELAY_DIR),
+                            stdout=log, stderr=subprocess.STDOUT, env=env)
     return proc
 
 
@@ -281,13 +288,77 @@ def ws_url(port, topic, key=RELAY_KEY, vsn="1.0.0"):
             f"?apikey={key}&vsn={vsn}")
 
 
-def join_text(topic, presence_key, ref="1"):
+def join_text(topic, presence_key, ref="1", join_ref=None):
     return json.dumps({
-        "topic": f"realtime:{topic}", "event": "phx_join", "ref": ref, "join_ref": None,
+        "topic": f"realtime:{topic}", "event": "phx_join", "ref": ref, "join_ref": join_ref,
         "payload": {"config": {"broadcast": {"self": True},
                                "presence": {"key": presence_key, "enabled": True},
                                "private": False, "postgres_changes": []}},
     })
+
+
+def track_text(topic, handle, ref="2"):
+    return json.dumps({
+        "topic": f"realtime:{topic}", "event": "presence", "ref": ref, "join_ref": None,
+        "payload": {"type": "presence", "event": "track",
+                    "payload": {"handle": handle, "status": "online"}},
+    })
+
+
+def broadcast_text(topic, inner, ref="9"):
+    return json.dumps({
+        "topic": f"realtime:{topic}", "event": "broadcast", "ref": ref, "join_ref": None,
+        "payload": {"type": "broadcast", "event": "e", "payload": inner},
+    })
+
+
+def leave_text(topic, ref="3"):
+    return json.dumps({
+        "topic": f"realtime:{topic}", "event": "phx_leave", "ref": ref, "join_ref": None,
+        "payload": {},
+    })
+
+
+def drain(ws, seconds):
+    """Everything that arrives within `seconds`, parsed; [] when none or closed."""
+    msgs = []
+    deadline = time.monotonic() + seconds
+    while True:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return msgs
+        try:
+            raw = ws.recv(timeout=max(0.2, left))
+        except WebSocketException:
+            return msgs
+        except TimeoutError:
+            return msgs
+        try:
+            msgs.append(json.loads(raw))
+        except Exception:
+            pass
+
+
+def events_of(msgs, event):
+    return [m for m in msgs if m.get("event") == event]
+
+
+def leaves_of(msgs):
+    out = []
+    for m in msgs:
+        if m.get("event") == "presence_diff":
+            for key in (m.get("payload") or {}).get("leaves") or {}:
+                out.append(key)
+    return out
+
+
+def joins_of(msgs):
+    out = []
+    for m in msgs:
+        if m.get("event") == "presence_diff":
+            for key in (m.get("payload") or {}).get("joins") or {}:
+                out.append(key)
+    return out
 
 
 def recv_state(ws, timeout=10.0):
@@ -491,7 +562,10 @@ def case_bad_clients(port):
                                         "ref": None, "payload": {"i": i}}))
             except WebSocketException:
                 closed = True
-            # Give the relay a moment to notice and act.
+            # Give the relay a moment to notice and act. The close can take a
+            # moment to arrive — the runtime writes it after the flood it is
+            # bounding has gone through — so keep looking until the deadline
+            # instead of giving up on the first silence.
             deadline = time.monotonic() + 5
             while time.monotonic() < deadline and not closed:
                 try:
@@ -499,7 +573,7 @@ def case_bad_clients(port):
                 except WebSocketException:
                     closed = True
                 except TimeoutError:
-                    break
+                    pass
             check("the flooding socket is bounded (closed by the relay)", closed)
         finally:
             try:
@@ -544,6 +618,439 @@ def case_bad_clients(port):
         good.stop()
 
 
+def case_rejoin_ghost(port):
+    print("== joining the same topic twice on one socket leaves no ghost")
+    topic = unique_topic("rejoin")
+    w = ws_sync.connect(ws_url(port, topic), open_timeout=10)
+    a = ws_sync.connect(ws_url(port, topic), open_timeout=10)
+    try:
+        w.send(join_text(topic, "Witness", ref="1", join_ref="1"))
+        w.send(track_text(topic, "Witness"))
+        w_seen = drain(w, 1.0)
+        check("the witness is up", "Witness" in joins_of(w_seen), w_seen)
+        a.send(join_text(topic, "OldJoin", ref="1", join_ref="7"))
+        a.send(track_text(topic, "OldJoin"))
+        a_seen = drain(a, 1.0)
+        check("the joiner is answered and its track goes",
+              "OldJoin" in joins_of(a_seen), a_seen)
+        w_seen += drain(w, 1.0)
+        check("the rest see the join", "OldJoin" in joins_of(w_seen))
+
+        # The same topic joined again on the same socket, with another join_ref.
+        a.send(join_text(topic, "NewJoin", ref="2", join_ref="8"))
+        got = drain(a, 1.5)
+        closes = [m.get("ref") for m in events_of(got, "phx_close")]
+        check("the rejoining socket is told the old join ends, with its join_ref",
+              closes == ["7"], closes)
+        check("... and the new join is answered ok",
+              any((m.get("payload") or {}).get("status") == "ok"
+                  for m in events_of(got, "phx_reply") if m.get("ref") == "2"),
+              got)
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline and "OldJoin" not in leaves_of(w_seen):
+            w_seen += drain(w, 0.5)
+        check("the rest are told the old join leaves",
+              "OldJoin" in leaves_of(w_seen), leaves_of(w_seen))
+
+        # The witness's own view of the topic: what it joined, less what left.
+        view = set()
+        for m in w_seen:
+            if m.get("event") == "presence_diff":
+                payload = m.get("payload") or {}
+                for k in payload.get("joins") or {}:
+                    view.add(k)
+                for k in payload.get("leaves") or {}:
+                    view.discard(k)
+        check("the witness keeps no ghost of the old join", "OldJoin" not in view,
+              sorted(view))
+
+        # And when the socket closes for good, nobody is told twice.
+        a.close()
+        got = drain(w, 2.0)
+        w_seen += got
+        check("the socket closing for good tells nobody twice",
+              "OldJoin" not in leaves_of(got), leaves_of(got))
+        c = ws_sync.connect(ws_url(port, topic), open_timeout=10)
+        try:
+            c.send(join_text(topic, "Newcomer", ref="1", join_ref="1"))
+            state = recv_state(c, 8)
+            check("... and no ghost is left in the presence of a newcomer",
+                  state is not None and "OldJoin" not in state and "Witness" in state,
+                  sorted(state) if state is not None else None)
+        finally:
+            try:
+                c.close()
+            except Exception:
+                pass
+    finally:
+        for x in (w, a):
+            try:
+                x.close()
+            except Exception:
+                pass
+
+
+def case_close_ref(port):
+    print("== the close of a join carries the join's join_ref")
+    topic = unique_topic("closeref")
+    a = ws_sync.connect(ws_url(port, topic), open_timeout=10)
+    try:
+        a.send(join_text(topic, "Lear", ref="1", join_ref="11"))
+        a.send(track_text(topic, "Lear"))
+        drain(a, 1.0)
+        a.send(leave_text(topic, ref="2"))
+        got = drain(a, 1.5)
+        replies = [m.get("ref") for m in events_of(got, "phx_reply")]
+        closes = [m.get("ref") for m in events_of(got, "phx_close")]
+        check("the leave is answered with its own ref", replies == ["2"], replies)
+        check("... and the close carries the join's join_ref, not null",
+              closes == ["11"], closes)
+    finally:
+        try:
+            a.close()
+        except Exception:
+            pass
+
+
+def case_odd_names(port):
+    print("== odd names as key and as topic: __proto__, constructor, toString")
+    # A presence key that is a prototype property must not break the state,
+    # for the ones that come later.
+    for odd in ("__proto__", "constructor", "toString"):
+        topic = unique_topic("oddkey")
+        eve = ws_sync.connect(ws_url(port, topic), open_timeout=10)
+        try:
+            eve.send(join_text(topic, odd, ref="1", join_ref="1"))
+            eve.send(track_text(topic, f"{odd}-handle"))
+            drain(eve, 1.0)
+            fay = ws_sync.connect(ws_url(port, topic), open_timeout=10)
+            try:
+                fay.send(join_text(topic, "Fay", ref="1", join_ref="1"))
+                got = drain(fay, 2.0)
+                state = next((m.get("payload") for m in events_of(got, "presence_state")),
+                             None)
+                metas = (state or {}).get(odd, {}).get("metas", []) if isinstance(state, dict) else []
+                check(f"a presence key {odd} is there for the ones that come later",
+                      isinstance(state, dict) and odd in state
+                      and any(x.get("handle") == f"{odd}-handle" for x in metas),
+                      sorted(state) if isinstance(state, dict) else None)
+                fay.send(track_text(topic, "Fay"))
+                got = drain(fay, 1.0)
+                check(f"... and the one that came later can track beside it",
+                      any((m.get("payload") or {}).get("status") == "ok"
+                          for m in events_of(got, "phx_reply")), got)
+            finally:
+                try:
+                    fay.close()
+                except Exception:
+                    pass
+        finally:
+            try:
+                eve.close()
+            except Exception:
+                pass
+
+    # A topic called "constructor" that nobody joined must deliver to nobody.
+    topic = unique_topic("oddtopic")
+    moe = ws_sync.connect(ws_url(port, topic), open_timeout=10)
+    sender = ws_sync.connect(ws_url(port, topic), open_timeout=10)
+    try:
+        moe.send(join_text(topic, "Moe", ref="1", join_ref="1"))
+        moe.send(track_text(topic, "Moe"))
+        drain(moe, 1.0)
+        # The topic is the literal "constructor", without the realtime: prefix.
+        sender.send(json.dumps({"topic": "constructor", "event": "broadcast", "ref": "9",
+                                "join_ref": None,
+                                "payload": {"type": "broadcast", "event": "e",
+                                            "payload": {"n": 1}}}))
+        got_s = drain(sender, 1.0)
+        got_m = drain(moe, 1.0)
+        check("a broadcast on a topic called constructor that nobody joined is refused",
+              any((m.get("payload") or {}).get("status") == "error"
+                  for m in events_of(got_s, "phx_reply")), got_s)
+        check("... and it reaches nobody, whoever is on which topic",
+              not events_of(got_m, "broadcast"), got_m)
+    finally:
+        for x in (moe, sender):
+            try:
+                x.close()
+            except Exception:
+                pass
+
+    # A topic called "__proto__" works like any other: the topic is the
+    # literal "__proto__", without the realtime: prefix.
+    proto_topic = "__proto__"
+
+    def raw_join(topic, key, ref="1", join_ref="1"):
+        return json.dumps({"topic": topic, "event": "phx_join", "ref": ref, "join_ref": join_ref,
+                           "payload": {"config": {"broadcast": {"self": True},
+                                                  "presence": {"key": key, "enabled": True},
+                                                  "private": False, "postgres_changes": []}}})
+
+    def raw_leave(topic, ref="2"):
+        return json.dumps({"topic": topic, "event": "phx_leave", "ref": ref, "join_ref": None,
+                           "payload": {}})
+
+    ode = ws_sync.connect(ws_url(port, proto_topic), open_timeout=10)
+    try:
+        ode.send(raw_join(proto_topic, "Ode"))
+        ode.send(track_text(proto_topic, "Ode").replace("realtime:__proto__", proto_topic))
+        drain(ode, 1.0)
+        pen = ws_sync.connect(ws_url(port, proto_topic), open_timeout=10)
+        try:
+            pen.send(raw_join(proto_topic, "Pen"))
+            got = drain(pen, 2.0)
+            state = next((m.get("payload") for m in events_of(got, "presence_state")),
+                         None)
+            check("a topic called __proto__ works like any other",
+                  isinstance(state, dict) and "Ode" in state,
+                  sorted(state) if isinstance(state, dict) else None)
+            ode.send(raw_leave(proto_topic))
+            got_o = drain(ode, 1.5)
+            check("... and its join can still be left",
+                  any((m.get("payload") or {}).get("status") == "ok"
+                      for m in events_of(got_o, "phx_reply"))
+                  and [m.get("ref") for m in events_of(got_o, "phx_close")] == ["1"],
+                  got_o)
+        finally:
+            try:
+                pen.close()
+            except Exception:
+                pass
+    finally:
+        try:
+            ode.close()
+        except Exception:
+            pass
+
+
+def case_meta_bound(port):
+    print("== at most 64 metas in one topic")
+    topic = unique_topic("bound")
+    socks = []
+    try:
+        for i in range(1, 65):
+            s = ws_sync.connect(ws_url(port, topic), open_timeout=10, max_queue=None)
+            socks.append(s)
+            s.send(join_text(topic, f"bound-{i}", ref="1", join_ref="1"))
+            s.send(track_text(topic, f"Bound{i}", ref="2"))
+            ok = False
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline and not ok:
+                for m in drain(s, 0.5):
+                    if (m.get("event") == "phx_reply" and m.get("ref") == "2"
+                            and (m.get("payload") or {}).get("status") == "ok"):
+                        ok = True
+            if not ok:
+                check(f"socket {i} joins and tracks within the bound", False)
+                return
+        check("sixty-four join and track", True)
+        # The sixty-fifth is answered, but its meta does not get in. It stays
+        # connected: a later newcomer must not see its meta.
+        s65 = ws_sync.connect(ws_url(port, topic), open_timeout=10, max_queue=None)
+        socks.append(s65)
+        s65.send(join_text(topic, "bound-65", ref="1", join_ref="1"))
+        state65 = recv_state(s65, 10)
+        check("the bound holds at sixty-four: a newcomer sees sixty-four",
+              state65 is not None and len(state65) == 64,
+              len(state65) if state65 is not None else None)
+        s65.send(track_text(topic, "Bound65", ref="2"))
+        got = drain(s65, 2.0)
+        check("... and the sixty-fifth track is answered ok",
+              any((m.get("payload") or {}).get("status") == "ok"
+                  for m in events_of(got, "phx_reply")), got)
+        # A later newcomer, while the sixty-fifth is still connected: its meta
+        # is not there.
+        s66 = ws_sync.connect(ws_url(port, topic), open_timeout=10, max_queue=None)
+        socks.append(s66)
+        s66.send(join_text(topic, "bound-66", ref="1", join_ref="1"))
+        state66 = recv_state(s66, 10)
+        check("the sixty-fifth meta is not in the presence of a later newcomer",
+              state66 is not None and "bound-65" not in state66 and len(state66) == 64,
+              len(state66) if state66 is not None else None)
+    finally:
+        for s in socks:
+            try:
+                s.close()
+            except Exception:
+                pass
+
+
+class NonAnsweringFlooder(threading.Thread):
+    """A client that floods and never answers the close: its transport never
+    reads, so the close the relay sends is never acknowledged — the connection
+    stays open while the relay must have already decided it is gone."""
+
+    def __init__(self, port, topic):
+        super().__init__(daemon=True)
+        self.port = port
+        self.topic = topic
+        self.flooded = threading.Event()
+        self.go_on = threading.Event()
+        self.extra_sent = threading.Event()
+        self.error = None
+
+    def run(self):
+        import websockets
+
+        async def go():
+            ws = await websockets.connect(ws_url(self.port, self.topic),
+                                          open_timeout=10)
+            ws.transport.pause_reading()  # never answer the close
+            try:
+                await ws.send(join_text(self.topic, "Flooder", ref="1"))
+                await ws.send(track_text(self.topic, "Flooder"))
+                await asyncio.sleep(0.5)  # let the join and the track land
+                for i in range(60):
+                    await ws.send(broadcast_text(self.topic, {"n": i}))
+                self.flooded.set()
+                # The witness is told meanwhile; then this last broadcast must
+                # be listened to by nobody.
+                deadline = time.monotonic() + 25
+                while not self.go_on.is_set() and time.monotonic() < deadline:
+                    await asyncio.sleep(0.05)
+                if self.go_on.is_set():
+                    await ws.send(broadcast_text(self.topic, {"n": "after"}))
+                    self.extra_sent.set()
+                await asyncio.sleep(0.3)
+            except Exception as exc:  # noqa: BLE001 - the check reads it
+                self.error = f"{type(exc).__name__}: {exc}"
+
+        asyncio.run(go())
+
+
+def case_flood_no_answer(port):
+    print("== one that floods and does not answer the close")
+    topic = unique_topic("noflood")
+    w = ws_sync.connect(ws_url(port, topic), open_timeout=10)
+    try:
+        w.send(join_text(topic, "Witness", ref="1", join_ref="1"))
+        w.send(track_text(topic, "Witness"))
+        w_seen = drain(w, 1.0)
+        check("the witness is up", "Witness" in joins_of(w_seen), w_seen)
+        f = NonAnsweringFlooder(port, topic)
+        f.start()
+        flooded = f.flooded.wait(10)
+        check("the flood was sent", flooded, f.error)
+        # The relay bounds the flood and decides the flooder is gone — and the
+        # witness is told at once, while the flooder's connection is still open
+        # and it has not answered anything.
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline and "Flooder" not in leaves_of(w_seen):
+            w_seen += drain(w, 0.5)
+        check("the going is told when the relay decides it, not when the socket agrees",
+              "Flooder" in leaves_of(w_seen), leaves_of(w_seen))
+        # A newcomer now: the ghost must not be in the presence.
+        g = ws_sync.connect(ws_url(port, topic), open_timeout=10)
+        try:
+            g.send(join_text(topic, "Newcomer", ref="1", join_ref="1"))
+            state = recv_state(g, 8)
+            check("... and the ghost is not in the presence of a newcomer",
+                  state is not None and "Flooder" not in state and "Witness" in state,
+                  sorted(state) if state is not None else None)
+        finally:
+            try:
+                g.close()
+            except Exception:
+                pass
+        # The flooder, still connected and still not answering, sends one more:
+        # nothing of it may be listened to anymore.
+        f.go_on.set()
+        extra = f.extra_sent.wait(5)
+        got = drain(w, 1.5)
+        check("nothing more of it is listened to",
+              not events_of(got, "broadcast"), got)
+        check("... its connection was never answered and stayed open",
+              extra and f.error is None, f.error)
+        f.join(10)
+    finally:
+        try:
+            w.close()
+        except Exception:
+            pass
+
+
+def case_dead_pc():
+    print("== a PC that dies without closing")
+    port = free_port()
+    # A variable of the Worker shortens the stale bound for the check; the
+    # production configuration does not have it.
+    proc = start_server(port, extra_vars=["RELAY_STALE_MS:2000"])
+    try:
+        if not wait_server(port):
+            check("the short-stale server starts", False, "wrangler dev never listened")
+            return
+        check("the short-stale server starts", True)
+        topic = unique_topic("deadpc")
+        a = ws_sync.connect(ws_url(port, topic), open_timeout=10)
+        b = ws_sync.connect(ws_url(port, topic), open_timeout=10)
+        try:
+            a.send(join_text(topic, "Keeper", ref="1", join_ref="1"))
+            a.send(track_text(topic, "Keeper"))
+            b.send(join_text(topic, "Ghost", ref="1", join_ref="1"))
+            b.send(track_text(topic, "Ghost"))
+            # A sees the Ghost while it is there.
+            a_seen = drain(a, 2.0)
+            check("the Ghost is seen while it is there",
+                  "Ghost" in joins_of(a_seen), a_seen)
+            # B dies for good: it never sends again (no heartbeat, no state).
+            # A keeps its own sign of life (a track every second) while the
+            # relay looks at the sockets when something wakes the object —
+            # no timers, and not at every message.
+            told = False
+            deadline = time.monotonic() + 12
+            while time.monotonic() < deadline and not told:
+                time.sleep(1.0)
+                a.send(track_text(topic, "Keeper"))
+                got = drain(a, 0.3)
+                told = "Ghost" in leaves_of(got)
+            check("the ghost is gone when the relay decides it: no sign of life "
+                  "in the stale window", told)
+            # B's socket is closed by the relay. B still holds the answers of
+            # its join and track: they go first, then the close.
+            closed = False
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline and not closed:
+                try:
+                    b.recv(timeout=1.0)
+                except WebSocketException:
+                    closed = True
+                except TimeoutError:
+                    break
+            check("... and the ghost's socket is closed by the relay", closed)
+            # A newcomer: the presence has the Keeper, not the Ghost.
+            c = ws_sync.connect(ws_url(port, topic), open_timeout=10)
+            try:
+                c.send(join_text(topic, "Newcomer", ref="1", join_ref="1"))
+                state = recv_state(c, 8)
+                check("a newcomer is told the truth: the Keeper, not the Ghost",
+                      state is not None and "Keeper" in state and "Ghost" not in state,
+                      sorted(state) if state is not None else None)
+            finally:
+                try:
+                    c.close()
+                except Exception:
+                    pass
+            # The Keeper was not mistaken for a ghost: it still works.
+            ok = False
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline and not ok:
+                a.send(track_text(topic, "Keeper"))
+                for m in drain(a, 0.5):
+                    if (m.get("event") == "phx_reply"
+                            and (m.get("payload") or {}).get("status") == "ok"):
+                        ok = True
+            check("the keeper was not mistaken for a ghost", ok)
+        finally:
+            for x in (a, b):
+                try:
+                    x.close()
+                except Exception:
+                    pass
+    finally:
+        stop_server(proc)
+
+
 def main():
     port = free_port()
     print(f"starting the local relay server on 127.0.0.1:{port}")
@@ -560,6 +1067,12 @@ def main():
             case_ten_pilots(port)
             case_silence(port)
             case_bad_clients(port)
+            case_rejoin_ghost(port)
+            case_close_ref(port)
+            case_odd_names(port)
+            case_meta_bound(port)
+            case_flood_no_answer(port)
+            case_dead_pc()
     finally:
         stop_server(proc)
     print()
