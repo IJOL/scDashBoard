@@ -62,8 +62,8 @@ MEMBER_KEY = "realtime.member_id"
 OWNED_KEY = "realtime.owned"
 ORDERS_KEY = "realtime.orders"
 PUBLIC_KEY = re.compile(r"[A-Za-z0-9+/]{43}=")  # 32 bytes, in base64
-# A private group's channel is a digest of its id and its password: it must
-# never reach a log line (the realtime library logs topics at INFO).
+# With a private group's channel anyone who has the server's key could listen to
+# it: it must never reach a log line (the realtime library logs topics at INFO).
 PRIVATE_CHANNEL = re.compile(r"grp-[0-9a-f]{64}")
 PRIVATE_SHOWN = "grp-<private>"
 RPC_PATH = "/rest/v1/rpc/"
@@ -392,9 +392,8 @@ def check_new_group(name: str, private: bool, password: str):
 
 
 class PrivateChannelFilter(logging.Filter):
-    """Masks a private group's channel in every log record: it is a digest of
-    the group's id and its password, and anyone with the key could listen
-    with it or guess the password from it."""
+    """Masks a private group's channel in every log record: with it, anyone who
+    has the server's key could listen to the group without its password."""
 
     def filter(self, record):
         try:

@@ -297,9 +297,9 @@ Everyone at their next heartbeat. At start the app re-enters its last group
 when it still exists (it keeps a private group's password locally), else
 Everyone. The heartbeat runs on its own thread, so a dropped realtime
 connection does not take you out of your group. The list is read when the
-tab is shown and every 5 s while it stays on screen (not while the window
-waits in the tray or is minimised); every server call runs off the window's
-thread. DELETE stays on a group you created even after you switch away from
+tab is shown, after what you do there, and every 30 s while it stays on screen
+(not while the window waits in the tray or is minimised); every server call runs
+off the window's thread. DELETE stays on a group you created even after you switch away from
 it, and a private group's channel is masked as `grp-<private>` in the log.
 
 The groups live in the group's server, out of the clients' reach: the app only calls
@@ -307,8 +307,9 @@ eight functions (`groups_list`, `groups_create`, `groups_join`,
 `groups_heartbeat`, `groups_leave`, `groups_delete` and, for the orders,
 `groups_orders_key` and `groups_clock`) with the group's key. A private group's
 password is kept only as a salted hash, and its realtime channel is a digest of the
-group's id and its password, which the server hands out only after the right
-password. After ten wrong ones in a minute it makes that address wait a minute.
+group's id and of that hash, whose salt never leaves the server: nobody can work it
+out from a guess, and it is handed out only after the right password. After ten wrong
+ones in a minute the server makes that address wait a minute.
 
 ### Chat
 
