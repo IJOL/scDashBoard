@@ -157,6 +157,19 @@ def fit(canvas, s, size, width, weight=400):
     return s.rstrip() + "..."
 
 
+def fit_place(canvas, place, size, width, weight=400):
+    """A place as the overlay writes it (review item 329): whole when it fits; when
+    it does not, only what comes after its last " › " — the most specific part, where
+    the pilot is rather than which system — itself cut by `fit` when that is too long
+    as well. "-" without a place."""
+    if not place:
+        return "-"
+    if canvas.text_width(place, size, weight) <= width:
+        return place
+    tail = place.rsplit(" › ", 1)[-1]  # after the last separator: the innermost name
+    return fit(canvas, tail or place, size, width, weight)
+
+
 # --- content derived from the state -------------------------------------------
 
 def alarms(S):
@@ -749,7 +762,7 @@ def _location_line(c, S, y, width=W):
     if replay:
         replay_width = c.text_width(replay, 10, 700) + (PAUSE_W if S.replay_paused else 0) + 14
     tags_width = replay_width + sum(c.text_width(text, 10, 700) + 8 for text, _ in own_tags)
-    location = fit(c, S.location or "-", 12, right - 25 - 10 - tags_width, 600)
+    location = fit_place(c, S.location, 12, right - 25 - 10 - tags_width, 600)
     c.text(25, base, location, 12, A(TEXT if S.location else DIM), "l", 600)
     x = 25 + c.text_width(location, 12, 600) + 10
     if replay:
@@ -786,7 +799,7 @@ def _row_end(c, S, p, y, panel_width, location_col, tags_x, shard_width):
     base = y + 14.5
     x, width = location_col
     location = p["location"]
-    c.text(x, base, fit(c, location or "-", 11, width), 11,
+    c.text(x, base, fit_place(c, location, 11, width), 11,
            A(DIM, 1 if location else 0.6), "l", 400)
     x = tags_x
     for text, tag_color in participant_tags(p):
