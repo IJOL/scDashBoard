@@ -2,6 +2,47 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-26, afternoon: four small things the reviews left (item 329)
+
+Moved from `review-inbox.md` (gitignored) when taken. The reviewer's failing
+checks are on `leftovers-tests` (cut from main 68ca7ef); own branch `leftovers`
+in own worktree. Four parts touching different files, four subagents at once,
+one commit for each part, no item numbers. Own edge cases in
+`tests/agent_leftovers.py`. NOT merged into main (the reviewer reads it first).
+No window, no network, not the user's app, and stop only what you started
+(REVIEW-PROTOCOL rule 7: by the process id you kept, never by name). At the end
+the whole suite (`run-suite-parallel.sh`, last line `FAILURES none`).
+
+- [x] **329.1** An update quits the app: `_quit_for_update` in `src/gui.py` calls `frame.Close()` (the window's X — it goes to the tray with a balloon); it must call `frame.quit()` (closes everything once, ends the main loop; the `quit()` after the loop then finds nothing), and without a window it ends the main loop as today. Put right what `src/helpers/ui/main_window.py` (top docstring, the comment of `Close`) and the comment after `app.MainLoop()` in `gui.py` say of it. Checks: `tests/test_update_question.py`, `tests/test_main_window.py`. Commit: "Quit the app for an update instead of sending it to the tray".
+- [x] **329.2** Where a pilot is, not which system: a new `fit_place(canvas, place, size, width, weight=400)` beside `fit` in `src/helpers/overlay/panel.py` — the place whole when it fits; when it does not, what comes after its last " › ", itself cut by `fit` when that is too long as well. Use it in `_row_end` (the pilots, both layouts) and in `_location_line`. Nothing else changes. A line in the Groups section of `docs/GUIDE.md`. Checks: `tests/test_overlay_where.py`; `test_overlay.py`, `test_overlay_pvp.py`, `test_overlay_grab.py` stay green. Commit: "Show where a pilot is when the whole place does not fit".
+- [x] **329.3** The overlay starts at 1× when Windows refuses the bitmap of its zoom: `Overlay.show()` in `src/helpers/overlay/overlay.py` — today the `OSError` of `LayeredWindow(...)` leaves no overlay; try 1× then, keep the player's choice in the config untouched, set `_refused` to the refused zoom (so `_refit` does not ask again each tick), one warning in the log; when 1× is refused too, `show()` raises as today (POWER tells it), after unsubscribing what `__init__` subscribed (`stop()` does it). And in `src/helpers/overlay/layered_window.py` a constructor whose bitmap is refused destroys the window and the DCs it has made before raising. Checks: `tests/test_overlay_zoom.py`; `test_overlay_place.py`, `test_overlay_grab.py`, `test_app_services.py` stay green. Commit: "Start the overlay at 1x when Windows has no room for its zoom".
+- [x] **329.4** A recorder with nothing to write does nothing: `CaptureRecorder._on_frame` in `src/helpers/services/capture.py` turns every frame into JSON before it looks whether there is a file — look first (and again under the lock, as today). `CaptureController.close()` takes the recorder's subscription away also when a disk error had stopped the recording. Checks: `tests/test_capture.py`. Commit: "Do no work for a recording that a disk error has stopped".
+  Done on the branch `leftovers`, NOT merged into main (the reviewer reads it first). Four
+  subagents ran the four parts at the same time on disjoint files, one commit for each,
+  named by its title in the item above. 329.1 "Quit the app for an update instead of sending
+  it to the tray" (gui.py, main_window.py): `_quit_for_update` calls `frame.quit()` — which
+  closes everything once and ends the main loop — instead of `frame.Close()` (the window's X,
+  which hid to the tray with a "still running" balloon while the app closed to be updated);
+  without a window the main loop ends as before; the docstrings and comments that described
+  the tray behaviour for the update path are put right. 329.2 "Show where a pilot is when the
+  whole place does not fit" (panel.py, GUIDE.md): `fit_place` beside `fit` — the place whole
+  when it fits, otherwise what comes after its last " › " (where the pilot is, not which
+  system), itself cut by `fit` when that is too long too; used in `_row_end` (both layouts)
+  and `_location_line`; a line in the Groups section. 329.3 "Start the overlay at 1x when
+  Windows has no room for its zoom" (overlay.py, layered_window.py): `Overlay.show()` tries
+  1× when the fitted zoom's bitmap is refused (the config choice untouched, `_refused` set to
+  the refused zoom so `_refit` does not ask again each tick, one warning); when 1× is refused
+  too it raises as today after unsubscribing what `__init__` subscribed; a refused constructor
+  destroys the window and the DCs before raising. 329.4 "Do no work for a recording that a
+  disk error has stopped" (capture.py): `_on_frame` looks for a file before turning a frame
+  into JSON (and again under the lock); `close()` takes the recorder's subscription away also
+  when a disk error had stopped the recording. The reviewer's checks (test_update_question,
+  test_main_window, test_overlay_where, test_overlay_zoom, test_capture) and the stay-green
+  ones all pass, and the whole suite — `run-suite-parallel.sh`, 115 files — ends `FAILURES
+  none`. The lead's own tests/agent_leftovers.py (34 checks) pins what the checks leave out.
+  No window, no network, the running app untouched, and nothing was stopped but what was
+  started (rule 7).
+
 ## 2026-12-26: the relay, almost there — item 325
 
 Moved from `review-inbox.md` (gitignored) when taken. The reviewer read the 324
