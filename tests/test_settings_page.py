@@ -833,6 +833,9 @@ def copy_checks():
     press_copy(both)
     check("after a paste, COPY CONNECTION copies the pasted connection",
           both.clipboard.written == [f"{U}\n{K}"], both.clipboard.written)
+    connected(both, f" {U}/ ", f" {K} ")  # typed by hand
+    press_copy(both)
+    check("... and one typed by hand goes clean, as the app reads it", both.clipboard.written[-1] == f"{U}\n{K}", both.clipboard.written[-1])
     connected(both, "", "")
     press_copy(both)
     check("a refused copy drops the earlier note: never both on screen",

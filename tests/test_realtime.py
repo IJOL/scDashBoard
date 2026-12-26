@@ -421,6 +421,12 @@ asyncio.run(reloading._session())
 check("session start publishes the shared refresh result",
       {"state": "shared_config", "result": "no-key"} in statuses, repr(statuses))
 check("session start re-reads the settings", reloading._channel_name == "after")
+values.update({"realtime.server_url": "https://one.example.dev"})
+reloading._load_settings()
+one = reloading._url, reloading._key
+values.update({"realtime.server_url": "https://two.example.dev", "realtime.server_key": "scd_y"})
+reloading._load_settings()
+check("... the server and its key too", (one, (reloading._url, reloading._key)) == (("https://one.example.dev", "scd_x"), ("https://two.example.dev", "scd_y")), (one, reloading._url))
 
 # 5c. the real receive loop survives malformed messages ---------------------------
 # Drives realtime 2.34.3's own receive loop (client._listen ->
