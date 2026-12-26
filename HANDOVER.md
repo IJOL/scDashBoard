@@ -141,9 +141,9 @@ the game on the wx thread; no singletons beyond `ConfigManager.get_instance()`; 
 
 ## 5. Current state (2026-12-26)
 
-- **Released:** v0.1.4 (2026-12-26), with the zero setup, ACTIONS, the PVP mode, the
-  zoom, the chat and the orders. It still talks to the old Supabase project; the
-  server of our own comes in the next one. Nobody but the user has the app yet.
+- **Released:** v0.1.5 (2026-12-26), the first one that knows only the server of our
+  own; up to v0.1.4 the app talked to a Supabase project. Nobody but the user has the
+  app yet.
 - **Tried in the game** by the user: telemetry, the overlay and dragging it, the zero
   setup, one action, a whole flight. **Not yet:** a fight (`LOCK`), writing in the chat
   from the game, a held action, the orders, the packaged exe in the game's folder.
