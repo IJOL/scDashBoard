@@ -44,6 +44,10 @@ settings.
 - **Guessing has a price:** after ten wrong passwords in a minute from one address, that
   address waits a minute (`slow_down`). Of an IPv6 address it is the first half that counts,
   which is what a home has.
+- **The time is told at the door,** by the Worker and not by its object. On Cloudflare a
+  clock stands still while its program works and catches up little by little; the object
+  looks at the passwords, and its time was seen a second late while some entered a private
+  group. With ten pilots in one, their clocks went from 117 ms apart to 3.
 - **The shared settings** are in `relay/wrangler.jsonc`, in plain sight, for they are no
   secret. To change one is to publish the relay again.
 
@@ -75,9 +79,9 @@ Nothing, on Cloudflare's free plan. Its limit is 100,000 requests a day, where t
 messages count as one. Ten pilots day and night, each with a state a second, are 86,400,
 and they write 43,200 rows of the 100,000 allowed. GROUPS on the screen asks for the list
 every half a minute, not every five seconds as with Supabase, which did not count it: ten
-of them all day are 28,800 more. The clock of a group for orders, 19,000 more. Past the
-limit the groups stop until one in the morning in Spain (two in summer), and the rest of the
-app goes on.
+of them all day are 28,800 more. The clock of a group for orders is the door's, which has a
+limit of its own and is far from it. Past the limit the groups stop until one in the morning
+in Spain (two in summer), and the rest of the app goes on.
 
 A key that was changed is no way to spend it: an app that is turned away says so, with what
 to do, and asks again ever more seldom, ten minutes at most.

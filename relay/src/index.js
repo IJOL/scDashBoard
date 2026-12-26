@@ -351,8 +351,6 @@ export class Hub extends DurableObject {
           return new Response(null, { status: 204 });
         case "orders_key":
           return jsonReply(await this.groups.ordersKey({ group: str("p_group") }));
-        case "clock":
-          return jsonReply(Date.now()); // the time of 1970, at the moment of answering
         default:
           return notFoundReply(url.pathname);
       }
@@ -741,10 +739,16 @@ export default {
     if (!env.RELAY_KEY || apikey !== env.RELAY_KEY) {
       return new Response(KEY_INVALID_BODY, { status: 401, headers: { "content-type": "application/json" } });
     }
+    // The time that they all go by, of 1970, is told here and not by the object.
+    // On Cloudflare a clock stands still while its program works, and catches up
+    // little by little afterwards; and looking at a password is work. The
+    // object's was seen a whole second late while some entered a private group
+    // (2026-12-26). This one does nothing that takes time.
+    if (url.pathname === "/rest/v1/rpc/groups_clock" && request.method === "POST") return jsonReply(Date.now());
     const hub = env.HUB.get(env.HUB.idFromName("hub"));
-    // One object for everything: the socket, the status, the groups' calls
-    // and the shared settings. Anything else is nowhere, and the object is
-    // not woken for it.
+    // One object for everything else: the socket, the status, the groups' calls
+    // and the shared settings. What is none of them is nowhere, and the object
+    // is not woken for it.
     if (url.pathname === "/status" && request.method === "GET") return hub.fetch(request);
     if ((request.headers.get("upgrade") || "").toLowerCase() === "websocket") return hub.fetch(request);
     if (url.pathname === "/rest/v1/config" && request.method === "GET") return hub.fetch(request);

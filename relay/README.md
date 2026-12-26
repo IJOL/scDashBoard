@@ -68,7 +68,7 @@ With the key in the `apikey` header or address (else the two 401):
 | `…/groups_heartbeat` | true, false or null |
 | `…/groups_leave`, `…/groups_delete` | 204, nothing |
 | `…/groups_orders_key` | the key that checks its orders, or null |
-| `…/groups_clock` | the time they all go by, in milliseconds |
+| `…/groups_clock` | the time they all go by, in milliseconds; the Worker says it, without its object, whose own clock goes late while it looks at a password |
 
 A refusal is 400 with the code as its message (`name_taken`,
 `wrong_password`, `no_group`…); ten wrong passwords in a minute from one

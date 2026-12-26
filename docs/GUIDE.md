@@ -672,8 +672,7 @@ starts.
 
 The free plan has 100,000 requests a day, where twenty messages count as one. Ten
 pilots in flight spend some 88,000 in a whole day and night; with GROUPS on everybody's
-screen, some 29,000 more; and in a group for orders, whose clock is looked at now and
-then, some 19,000 more. Past the limit the group stops until midnight UTC, the app says
+screen, some 29,000 more. Past the limit the group stops until midnight UTC, the app says
 so by the clock of each PC, and the rest of it goes on.
 
 ## Releases

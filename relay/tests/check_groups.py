@@ -392,6 +392,10 @@ def sleep(server, api):
     everyone = api.list()[0].id
     before, kept = ask(server, f"/status?apikey={KEY}")[1].get("life"), rows_of(server)
     time.sleep(15)
+    woken, here, there = server.said(whole=True).count("relay awake"), time.time() * 1000, api.clock()
+    time.sleep(0.5)  # what it says takes a moment to be written
+    check("the time is told at the door, without waking it: on Cloudflare its own goes late, up to a second, while it looks at passwords",
+          abs(there - here) < 3000 and woken > 0 and server.said(whole=True).count("relay awake") == woken, (there - here, woken, server.said(whole=True).count("relay awake")))
     after = ask(server, f"/status?apikey={KEY}")[1].get("life")
     check("fifteen seconds with nothing to do: it sleeps", None not in (before, after) and after != before, (before, after))
     said, now = api.list(), rows_of(server)
