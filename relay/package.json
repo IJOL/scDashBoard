@@ -1,1 +1,1 @@
-{"name":"relay","private":true,"type":"module","devDependencies":{"wrangler":"^4.177.0"},"allowScripts":{"esbuild@0.28.2":true,"workerd@1.20261217.1":true}}
+{"name":"relay","description":"The whole server of scDashBoard, as one Cloudflare Worker with one Durable Object","private":true,"type":"module","devDependencies":{"wrangler":"^4.177.0"},"allowScripts":{"esbuild@0.28.2":true,"workerd@1.20261217.1":true}}

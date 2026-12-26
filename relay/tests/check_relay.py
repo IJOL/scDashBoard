@@ -8,7 +8,7 @@ The script starts the local server with relay/tests/local_server.py (wrangler
 on a free port, no Docker, no WSL, no account), stops it at the end by its
 own process id, and drives it with THE APP'S OWN library (realtime 2.34.3)
 AND THE APP'S OWN bridge (src/helpers/realtime/bridge.py), unchanged, with
-realtime.supabase_url at the local address. Cases: two pilots that see each
+realtime.server_url at the local address. Cases: two pilots that see each
 other's state; a chat line that comes back; one that goes and one that comes
 back; the same name from two PCs; ten pilots at once with nothing lost; 15 s
 of silence and then all of it again, making sure the object had really slept;
@@ -167,8 +167,8 @@ class Pilot:
         self.bus.subscribe(CHAT_CHANNEL, self._rec_c)
         self.bus.subscribe(REALTIME_STATUS_CHANNEL, self._rec_s)
         self.config = FakeConfig({
-            "realtime.supabase_key": RELAY_KEY,
-            "realtime.supabase_url": f"http://127.0.0.1:{port}",
+            "realtime.server_key": RELAY_KEY,
+            "realtime.server_url": f"http://127.0.0.1:{port}",
             "realtime.channel": topic,
             "realtime.event": EVENT,
             "realtime.username": name,
@@ -485,11 +485,11 @@ def case_bad_clients(port):
     # A wrong key is refused with 401 before the socket opens.
     status, body = http_get(port, "/realtime/v1/websocket?apikey=wrong&vsn=1.0.0")
     check("a wrong key is refused with 401", status == 401, status)
-    check("... with the recording's body", b"Invalid API key" in body, body[:80])
+    check("... with the recording's message", b"Invalid API key" in body, body[:80])
     # No key at all.
     status, body = http_get(port, "/realtime/v1/websocket?vsn=1.0.0")
     check("no key is refused with 401", status == 401, status)
-    check("... with the recording's body", b"No API key found in request" in body, body[:80])
+    check("... with the recording's message", b"No API key found in request" in body, body[:80])
 
     # A flood from one socket must not stop or slow the others.
     topic = unique_topic("flood")

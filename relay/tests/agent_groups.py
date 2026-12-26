@@ -127,7 +127,7 @@ def names_at_the_edge(server, api):
     check("a tab before a name is not a name: btrim takes spaces only",
           refusal(api.create, "\tTabbed", False, "", ana, "Ana") == "bad_name")
     group, _channel, _token = api.create(" Spaced", False, "", ana, "Ana")
-    check("a space before a name goes, as in the migrations", named(api, "Spaced") is not None)
+    check("a space before a name goes", named(api, "Spaced") is not None)
     api.leave(group, ana)
     check("Everyone in small letters is taken", refusal(api.create, "everyone", False, "", ana, "Ana") == "name_taken")
     first = api.list()[0].id
@@ -211,7 +211,7 @@ def guessing_edges(server, api):
     api.leave(open_group, bea)
 
 
-# -- moving: one group at a time, as the migrations' _groups_move ------------------------------------
+# -- moving: one group at a time --------------------------------------------------------
 
 def move_edges(server, api):
     ana, bea = someone(), someone()

@@ -1,12 +1,11 @@
 // A relay of our own: the whole server of scDashBoard, as one Cloudflare
-// Worker with one SQLite-backed Durable Object. It is a functional clone of
-// Supabase Realtime — it answers the recording (_archive/work/relay/probe.txt)
-// event for event and shape for shape, so the app's own bridge
-// (helpers/realtime/bridge.py) and its realtime 2.34.3 library meet it
-// unchanged — and it keeps the groups and the shared settings too, where
-// Supabase kept them: the rules are supabase/migrations/, read in order
-// (docs/superpowers/specs/2026-12-26-own-server-design.md; the groups' rules
-// live in src/groups.js, and the door below turns a call into one of them).
+// Worker with one SQLite-backed Durable Object. It answers the recording
+// (_archive/work/relay/probe.txt) event for event and shape for shape, so
+// the app's own bridge (helpers/realtime/bridge.py) and its realtime 2.34.3
+// library meet it unchanged — and it keeps the groups and the shared
+// settings too: the rules of the groups live in src/groups.js and stand by
+// themselves there, and the door below turns a call into one of them
+// (docs/superpowers/specs/2026-12-26-own-server-design.md).
 //
 // Plain JavaScript modules, no build step. Nothing here is logged but counts:
 // never the key, never a topic of a private group, never what is said.
@@ -58,20 +57,18 @@ const SWEEP_EVERY_MS = 3000;
 
 const KEY_MISSING_BODY = JSON.stringify({
   message: "No API key found in request",
-  hint: "No `apikey` request header or url param was found.",
 });
 const KEY_INVALID_BODY = JSON.stringify({
   message: "Invalid API key",
-  hint: "Double check your Supabase `anon` or `service_role` API key.",
 });
 
-// The groups' bounds and the shared settings — the rules are in groups.js
-// (their reason is supabase/migrations/, read in order): a call's body of at
-// most 4,096 bytes, over which it is refused without being read whole; 60 s
-// of silence put a member out (GROUPS_SILENT_MS shortens it for the
-// checks); ten wrong passwords in a minute from one address put every JOIN
-// of it that brings a password on wait, the right one too, until the minute
-// ends (GROUPS_GUESS_MS shortens it for the checks; in memory is enough).
+// The groups' bounds and the shared settings — the rules are in groups.js:
+// a call's body of at most 4,096 bytes, over which it is refused without
+// being read whole; 60 s of silence put a member out (GROUPS_SILENT_MS
+// shortens it for the checks); ten wrong passwords in a minute from one
+// address put every JOIN of it that brings a password on wait, the right
+// one too, until the minute ends (GROUPS_GUESS_MS shortens it for the
+// checks; in memory is enough).
 // The shared settings — GET /rest/v1/config, whatever its query — are the
 // variable SHARED of wrangler.jsonc; what is here is the fallback for a
 // publish without one, and it is what src/config.json.template carries.
@@ -106,7 +103,7 @@ function notFoundReply(what) {
 // The door's look at a field's type: what comes is never trusted. A field
 // that is there with a type the function does not know ends in a refusal,
 // never in a 5xx; one that is not there, or is null, is the functions' own
-// business (the migrations' rules say what each means: p_member null is
+// business (the rules say what each means: p_member null is
 // bad_member, p_group null is Everyone, ...).
 function asString(value) {
   if (typeof value !== "string") throw new Refusal("bad_request");
@@ -310,7 +307,7 @@ export class Hub extends DurableObject {
     }
     if (!body || typeof body !== "object" || Array.isArray(body)) return refusalReply("bad_request");
     const str = (field) => (body[field] === undefined || body[field] === null ? null : asString(body[field]));
-    // A handle that is not there is the empty one, as the migrations coalesce.
+    // A handle that is not there is the empty one.
     const handleOf = (field) => (body[field] === undefined || body[field] === null ? "" : asString(body[field]));
     try {
       switch (name) {

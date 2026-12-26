@@ -5,39 +5,55 @@ functional clone of Supabase Realtime), the groups and their passwords, the
 key that checks a creator's orders, the clock, and the five shared settings.
 One Worker, one Durable Object (`src/index.js`, with the groups' rules in
 `src/groups.js`), no build step. The design is
-`docs/superpowers/specs/2026-12-26-own-server-design.md`; the rules of the
-groups are `supabase/migrations/`, read in order. The checks are
+`docs/superpowers/specs/2026-12-26-own-server-design.md`. The rules of the
+groups stand by themselves in `src/groups.js`: they were Supabase's SQL
+functions until 2026-12-26, and those are in the history of the repository,
+at `d66b333^`. The checks are
 `tests/check_groups.py` and `tests/check_relay.py`: both start their server
 with `tests/local_server.py` and stop it by its process id.
 
 ## Put it on Cloudflare
 
-The commands, one after another, and what each one asks for:
+Publish first and the key after: with no key the door is shut, so nothing is
+open meanwhile. The commands, one after another:
 
 1. `npm install` — in this folder. Downloads wrangler (it needs Node 22.19 or
    newer); asks for nothing else.
-2. Make the key: `scd_` and 43 characters — 32 random bytes in base64url,
+2. `npx wrangler login` — asks for your Cloudflare account: it opens the
+   browser, you authorise, it comes back.
+3. `npx wrangler deploy` — publishes the relay, and prints the worker's
+   address. The first time it asks for a name for the account's address:
+   everybody who uses the group sees that address, so it is not one's own.
+4. Make the key: `scd_` and 43 characters — 32 random bytes in base64url,
    with no padding. With Node, in any folder:
    `node -e "console.log('scd_' + require('crypto').randomBytes(32).toString('base64url'))"`.
    It is the server's whole door and is never logged.
-3. `npx wrangler dev --var RELAY_KEY:<the key>` — runs it locally on
-   http://127.0.0.1:8787. Asks for nothing: no account, no deploy. To see
-   that it works, run the checks from the repository root with the app's
-   environment: `.venv\Scripts\python.exe relay\tests\check_groups.py` (and
-   `relay\tests\check_relay.py`) — each ends `FAILURES: none`.
-4. `npx wrangler login` — asks for your Cloudflare account: it opens the
-   browser, you authorise, it comes back.
 5. `npx wrangler secret put RELAY_KEY` — asks for the value of the key:
-   paste the one you made in step 2. It is never logged, and it is the whole
-   door: without it every request is refused.
-6. `npx wrangler deploy` — asks for nothing more; it prints the worker's
-   address, `https://relay.<your-subdomain>.workers.dev`.
+   paste the one you made in step 4. Until this, the published relay
+   refuses every request with 401: with no key the door is shut.
+6. Last, the two lines for the players: the relay's address and the key,
+   one under the other. They copy them and paste them with PASTE CONNECTION
+   in the app's SETTINGS. A new address takes a couple of minutes to answer.
 
-The app's connection is then the relay's address and that key (the app's
-*Server* and *Key* settings). A smoke test without the app: ask the address
-for a socket without a key —
+Whoever has the key gets in: to shut somebody out, make a new key (step 4),
+put it (step 5) and give the two lines again.
+
+A smoke test without the app: ask the address for a socket without a key —
 `https://<address>/realtime/v1/websocket?vsn=1.0.0` must answer HTTP 401
 "No API key found in request", and with a wrong key, "Invalid API key".
+
+## Try it on this PC
+
+No account, no deploy, no window: the checks start their own server on this
+PC with `tests/local_server.py` (wrangler on a free port, with a store that
+goes when it stops) and stop it by its process id. From the repository root,
+with the app's environment:
+
+    .venv\Scripts\python.exe relay\tests\check_groups.py
+    .venv\Scripts\python.exe relay\tests\check_relay.py
+
+each ends `FAILURES: none`. For a manual look, `npx wrangler dev
+--var RELAY_KEY:<the key>` runs it locally on http://127.0.0.1:8787.
 
 ## What it answers
 
@@ -74,3 +90,5 @@ The checks shorten some bounds with Worker variables (`GROUPS_SILENT_MS`,
 `GROUPS_GUESS_MS`, `RELAY_STALE_MS`); the published configuration does not
 have them, and the relay runs at its full bounds (60 s of silence, a minute
 of wrong passwords, 75 s without a sign of life).
+
+The relay is the whole server of scDashBoard, published on Cloudflare: this README is its whole manual.
