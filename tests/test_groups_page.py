@@ -77,8 +77,8 @@ NIGHT = GroupInfo("g3", "Night Ops", True, False, 5)
 class FakeConfig:
     def __init__(self, group=None):
         self.values = copy.deepcopy(TEMPLATE)
-        self.values["realtime"]["supabase_url"] = "https://abcd.supabase.co"
-        self.values["realtime"]["supabase_key"] = "sb_publishable_0123456789abcdef"
+        self.values["realtime"]["server_url"] = "https://server.example.dev"
+        self.values["realtime"]["server_key"] = "scd_0123456789abcdefghijklmnopqrstuvwxyzABCDEF-"
         self.values["realtime"]["member_id"] = MEMBER
         self.values["realtime"]["group"] = group
         self.sets = []

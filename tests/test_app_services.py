@@ -633,11 +633,11 @@ for _part in PARTS:
 def failure_checks():
     env = Env()
     s = env.services
-    env.parts.factory_error["realtime"] = RuntimeError("no Supabase key")
+    env.parts.factory_error["realtime"] = RuntimeError("no server")
     _, exc = attempt(s.start, "realtime")
     check("a factory that raises raises nothing to the caller", exc is None, repr(exc))
     check("a factory that raises leaves the part stopped and the message in last_error",
-          not s.running("realtime") and "no Supabase key" in s.last_error("realtime"),
+          not s.running("realtime") and "no server" in s.last_error("realtime"),
           (s.running("realtime"), s.last_error("realtime")))
 
     env.parts.start_error["gamelog"] = OSError("no install folder")
@@ -663,12 +663,12 @@ def failure_checks():
 
     env2 = Env()
     s2 = env2.services
-    env2.parts.factory_error["realtime"] = RuntimeError("no Supabase key")
+    env2.parts.factory_error["realtime"] = RuntimeError("no server")
     _, exc = attempt(s2.set_enabled, "realtime", True)
     check("set_enabled on a part whose factory raises raises nothing", exc is None, repr(exc))
     check("set_enabled saves the switch even when the part cannot start",
           env2.config.saved.get("realtime.enabled") is True and not s2.running("realtime")
-          and "no Supabase key" in s2.last_error("realtime"),
+          and "no server" in s2.last_error("realtime"),
           (env2.config.saved.get("realtime.enabled"), s2.running("realtime"), s2.last_error("realtime")))
     env2.parts.start_error["gamelog"] = OSError("no install folder")
     _, exc = attempt(s2.set_enabled, "gamelog", True)
@@ -780,11 +780,11 @@ def start_configured_checks():
 
     env = Env(ALL_ON)
     s = env.services
-    env.parts.factory_error["realtime"] = RuntimeError("no Supabase key")
+    env.parts.factory_error["realtime"] = RuntimeError("no server")
     _, exc = attempt(s.start_configured)
     check("start_configured with a part that cannot start raises nothing and starts the rest",
           exc is None and s.running("telemetry") and s.running("gamelog") and s.running("overlay")
-          and not s.running("realtime") and "no Supabase key" in s.last_error("realtime"),
+          and not s.running("realtime") and "no server" in s.last_error("realtime"),
           (exc, [s.running(p) for p in PARTS], s.last_error("realtime")))
     attempt(s.close)
 
@@ -874,7 +874,7 @@ section("close (more)", close_more_checks)
 def review_fix_checks():
     env = Env(ALL_ON)
     s = env.services
-    env.parts.factory_error["realtime"] = RuntimeError("no Supabase key")
+    env.parts.factory_error["realtime"] = RuntimeError("no server")
     attempt(s.start, "realtime")
     attempt(s.set_enabled, "realtime", False)
     check("a part switched off keeps no start error", s.last_error("realtime") == "", s.last_error("realtime"))

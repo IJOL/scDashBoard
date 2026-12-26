@@ -174,7 +174,7 @@ def bounded():
 
 def which_group():
     def bridge(stored, api, override=None):
-        config = Config({"realtime.supabase_key": "x", "realtime.supabase_url": "https://abc.supabase.co", "realtime.member_id": "a" * 16, "realtime.group": stored})
+        config = Config({"realtime.server_key": "x", "realtime.server_url": "https://server.example.dev", "realtime.member_id": "a" * 16, "realtime.group": stored})
         made, desk = RealtimeBridge(Bus(), config, channel_override=override, groups_api_factory=lambda _config: api), Desk()
         made.attach(desk)
         made._run = lambda: None  # no session: only who is in which group

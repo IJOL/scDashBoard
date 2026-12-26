@@ -32,7 +32,6 @@ from helpers.realtime.payload import (  # noqa: E402
     participant_from_envelope,
     participant_status,
     player_state_payload,
-    supabase_url_from_key,
 )
 
 failures = []
@@ -44,21 +43,7 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
-# 1. the anon key carries the project URL ------------------------------------
-
-# Obviously fake JWT: supabase_url_from_key never checks the signature, and
-# real key material (even a fragment of it) does not belong in the repo.
-payload = base64.urlsafe_b64encode(
-    json.dumps({"iss": "supabase", "ref": "abcdefghijklmnopqrst", "role": "anon"}).encode()
-).decode().rstrip("=")
-key = f"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.{payload}.test-signature"
-check("url derived from the key ref claim",
-      supabase_url_from_key(key) == "https://abcdefghijklmnopqrst.supabase.co")
-check("non-jwt key gives no url", supabase_url_from_key("not-a-jwt") is None)
-check("key without ref gives no url",
-      supabase_url_from_key(f"a.{base64.urlsafe_b64encode(b'{}').decode().rstrip('=')}.b") is None)
-check("empty key gives no url", supabase_url_from_key("") is None)
-
+# 1. (the connection itself: tests/test_connection_text.py)
 
 # 2. own-state payload and participant rows -----------------------------------
 
@@ -382,16 +367,11 @@ check("a handle with odd spacing still matches its presence key",
       spaced_ok, "" if spaced_ok else list(spaced._states))
 
 
-# publishable keys (new projects, supabase-py 2.34) ---------------------------
-# A new project's client key is sb_publishable_..., not a JWT: it carries no
-# project URL, so the URL must come from realtime.supabase_url.
+# a session with no server, and the shared settings before each one ---------------------------
 
 import asyncio  # noqa: E402
 
 from helpers.realtime.bridge import PLAYER_STATE_TYPE  # noqa: E402
-from helpers.realtime.payload import is_publishable_key, resolve_supabase_url  # noqa: E402
-
-LEGACY_KEY = key  # the fake JWT of section 1, ref abcdefghijklmnopqrst
 
 
 class FakeConfig:
@@ -418,32 +398,25 @@ class StatusBus:
         pass
 
 
-check("override wins and loses its trailing slash",
-      resolve_supabase_url("sb_publishable_x", " https://abc.supabase.co/ ") == "https://abc.supabase.co")
-check("publishable key alone has no URL", resolve_supabase_url("sb_publishable_x") is None)
-check("legacy JWT still yields its URL",
-      resolve_supabase_url(LEGACY_KEY) == "https://abcdefghijklmnopqrst.supabase.co")
-check("publishable prefix detected",
-      is_publishable_key("sb_publishable_x") and not is_publishable_key(LEGACY_KEY))
-
 # 2.34 delivers broadcasts as a TypedDict {"event", "payload", "meta"}.
-typed = RealtimeBridge(StatusBus([]), FakeConfig({"realtime.supabase_key": "sb_publishable_x"}))
+typed = RealtimeBridge(StatusBus([]), FakeConfig({"realtime.server_key": "scd_x"}))
 typed._handle = "Me"
 typed._on_broadcast({"event": "scdashboard-event", "meta": {"id": "1"},
                      "payload": {"username": "Other", "event_data": {"type": PLAYER_STATE_TYPE}}})
 check("TypedDict broadcast reaches the participant table", "Other" in typed._states)
 
-# Review Focus 4: a publishable key without a URL must say what is missing.
-statuses = []
-quiet = RealtimeBridge(StatusBus(statuses), FakeConfig({"realtime.supabase_key": "sb_publishable_x"}))
-result = asyncio.run(quiet._session())
-check("publishable key without URL disables with a clear detail",
-      result == (False, False) and statuses and statuses[-1]["state"] == "disabled"
-      and "realtime.supabase_url" in statuses[-1].get("detail", ""),
-      repr(statuses[-1:] if statuses else None))
+# Without a server, or with one that is no https:// address, it says what to do, and tries nothing.
+for given in ({}, {"realtime.server_key": "scd_x"}, {"realtime.server_url": "https://server.example.dev"},
+              {"realtime.server_url": "http://server.example.dev", "realtime.server_key": "scd_x"}):
+    statuses = []
+    quiet = RealtimeBridge(StatusBus(statuses), FakeConfig(given))
+    result = asyncio.run(quiet._session())
+    check(f"no server ({', '.join(sorted(given)) or 'nothing set'}): off, and how to have one",
+          result == (False, False) and statuses and statuses[-1] == {
+              "state": "disabled", "detail": "no connection yet: use PASTE CONNECTION in SETTINGS"}, repr(statuses[-1:]))
 
 # Every session starts by refreshing the group settings and re-reading them.
-values = {"realtime.supabase_key": "sb_publishable_x", "realtime.channel": "before"}
+values = {"realtime.server_key": "scd_x", "realtime.channel": "before"}
 reloading = RealtimeBridge(StatusBus(statuses := []), FakeConfig(values))
 values["realtime.channel"] = "after"  # what a shared refresh would change
 asyncio.run(reloading._session())
@@ -538,7 +511,7 @@ replayed_frame["_replay"] = True
 check("a live frame is broadcastable", broadcastable(live_frame))
 check("a replayed frame is not", not broadcastable(replayed_frame))
 check("no frame yet is not", not broadcastable(None))
-replaying = RealtimeBridge(StatusBus([]), FakeConfig({"realtime.supabase_key": "sb_publishable_x"}))
+replaying = RealtimeBridge(StatusBus([]), FakeConfig({"realtime.server_key": "scd_x"}))
 replaying._handle = "Nacho"
 replaying._frame = live_frame
 envelope = replaying._own_envelope(0.0)
@@ -552,7 +525,7 @@ check("the capture's pilot never becomes the presence handle", replaying._handle
 # knew, instead of joining (and, after Stop, broadcasting) under the fallback.
 check("a reconnect during a replay keeps the handle already known", replaying._handle_from_frame() == "Nacho",
       replaying._handle_from_frame())
-newcomer = RealtimeBridge(StatusBus([]), FakeConfig({"realtime.supabase_key": "sb_publishable_x"}))
+newcomer = RealtimeBridge(StatusBus([]), FakeConfig({"realtime.server_key": "scd_x"}))
 newcomer._frame = replayed_frame
 check("with no handle known yet, a replay names nobody", newcomer._handle_from_frame() is None)
 replaying._frame = live_frame
@@ -671,7 +644,7 @@ async def dead_connect(_url, _key):
 
 dead_statuses = []
 dead = RealtimeBridge(StatusBus(dead_statuses), FakeConfig({
-    "realtime.supabase_key": "x", "realtime.supabase_url": "https://abc.supabase.co"}))
+    "realtime.server_key": "x", "realtime.server_url": "https://server.example.dev"}))
 dead_frame = frame()
 dead_frame["actor"]["state"]["player_name"] = "Solo"
 dead._frame = dead_frame
@@ -729,7 +702,7 @@ import threading  # noqa: E402
 
 alive_statuses = []
 alive = RealtimeBridge(StatusBus(alive_statuses), FakeConfig({
-    "realtime.supabase_key": "x", "realtime.supabase_url": "https://abc.supabase.co"}))
+    "realtime.server_key": "x", "realtime.server_url": "https://server.example.dev"}))
 alive_frame = frame()
 alive_frame["actor"]["state"]["player_name"] = "Solo"
 alive._frame = alive_frame
@@ -783,7 +756,7 @@ async def dying_connect(_url, _key):
 
 
 dying = RealtimeBridge(StatusBus([]), FakeConfig({
-    "realtime.supabase_key": "x", "realtime.supabase_url": "https://abc.supabase.co"}))
+    "realtime.server_key": "x", "realtime.server_url": "https://server.example.dev"}))
 dying_frame = frame()
 dying_frame["actor"]["state"]["player_name"] = "Solo"
 dying._frame = dying_frame
@@ -888,7 +861,7 @@ logging.getLogger().addHandler(group_log_handler)
 
 def group_bridge(stored=None, api=None, override=None, with_frame=True):
     """A bridge on a fake groups API, its membership made but not started."""
-    values = {"realtime.supabase_key": "x", "realtime.supabase_url": "https://abc.supabase.co",
+    values = {"realtime.server_key": "x", "realtime.server_url": "https://server.example.dev",
               "realtime.channel": "scdashboard", "realtime.member_id": "a1b2c3d4e5f6", "realtime.group": stored,
               "realtime.username": "Fallback"}
     config = GroupsConfig(values)

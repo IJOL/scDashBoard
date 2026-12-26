@@ -300,7 +300,7 @@ class Pilot:
     def __init__(self, server, handle, channel="scdashboard", **extra):
         self.server, self.bus = server, Bus()
         self.bridge = RealtimeBridge(self.bus, Config({
-            "realtime.supabase_key": "x", "realtime.supabase_url": "https://abc.supabase.co",
+            "realtime.server_key": "x", "realtime.server_url": "https://server.example.dev",
             "realtime.channel": channel, "realtime.broadcast_interval_s": 0.2}), channel_override=channel)
         self.bridge._frame = frame(handle, **extra)
         self.thread = None

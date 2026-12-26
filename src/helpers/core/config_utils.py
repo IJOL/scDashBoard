@@ -7,7 +7,7 @@ ever holds the local overrides (never the template's values, which would
 freeze the defaults) and is written by :meth:`ConfigManager.set`, by
 :meth:`ConfigManager.renew` and by :meth:`ConfigManager.apply_shared`.
 
-On top of both sits the shared (group) layer from Supabase
+On top of both sits the shared (group) layer from the group's server
 (helpers.core.shared_config): for SHARED_KEYS it wins over local values.
 It is cached in config.json under ``shared_cache`` by the app itself.
 """

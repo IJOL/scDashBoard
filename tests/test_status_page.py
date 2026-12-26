@@ -420,16 +420,16 @@ def group_checks():
     env.page.refresh()
     check("error: its code, dot error", "SUBSCRIBE_TIMEOUT" in env.line("realtime") and env.dot("realtime") == "error",
           (env.line("realtime"), env.dot("realtime")))
-    env.send(REALTIME_STATUS_CHANNEL, {"state": "disabled", "detail": "no supabase_key configured"})
+    env.send(REALTIME_STATUS_CHANNEL, {"state": "disabled", "detail": "no connection yet: use PASTE CONNECTION in SETTINGS"})
     env.page.refresh()
     check("disabled: its detail, dot warn",
-          (env.line("realtime"), env.dot("realtime")) == ("no supabase_key configured", "warn"),
+          (env.line("realtime"), env.dot("realtime")) == ("no connection yet: use PASTE CONNECTION in SETTINGS", "warn"),
           (env.line("realtime"), env.dot("realtime")))
     failed = Env(values={"realtime.enabled": True}, running={"telemetry": True},
-                 errors={"realtime": "no Supabase key"})
+                 errors={"realtime": "no server"})
     failed.page.refresh()
     check("switched on but could not start: the switch on, last_error on the line",
-          failed.page.power["realtime"].switch.value is True and failed.line("realtime") == "no Supabase key"
+          failed.page.power["realtime"].switch.value is True and failed.line("realtime") == "no server"
           and failed.dot("realtime") == "error",
           (failed.page.power["realtime"].switch.value, failed.line("realtime"), failed.dot("realtime")))
 
@@ -683,10 +683,10 @@ def review_checks():
     env = Env(values={"realtime.enabled": True}, running={"telemetry": True})
     env.page.refresh()
     env.services.on["realtime"] = True
-    env.send(REALTIME_STATUS_CHANNEL, {"state": "disabled", "detail": "no supabase_key configured"})
+    env.send(REALTIME_STATUS_CHANNEL, {"state": "disabled", "detail": "no connection yet: use PASTE CONNECTION in SETTINGS"})
     env.page.refresh()
     check("a group status that lands before the tick that sees the group start is kept",
-          (env.line("realtime"), env.dot("realtime")) == ("no supabase_key configured", "warn"),
+          (env.line("realtime"), env.dot("realtime")) == ("no connection yet: use PASTE CONNECTION in SETTINGS", "warn"),
           (env.line("realtime"), env.dot("realtime")))
     off = Env(values={"realtime.enabled": False}, running={"telemetry": True},
               errors={"realtime": "could not reach the group"})

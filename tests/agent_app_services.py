@@ -516,7 +516,7 @@ section("telemetry stop error", telemetry_stop_error_checks)
 def close_edge_checks():
     env = Env()
     s = env.services
-    env.parts.factory_error["realtime"] = RuntimeError("no Supabase key")
+    env.parts.factory_error["realtime"] = RuntimeError("no server")
     attempt(s.start, "realtime")
     _, exc = attempt(s.close)
     check("close after a failed start raises nothing and stops nothing",

@@ -32,8 +32,8 @@
   },
   "realtime": {
     "enabled": false,
-    "supabase_key": "",
-    "supabase_url": "",
+    "server_url": "",
+    "server_key": "",
     "channel": "scdashboard",
     "event": "scdashboard-event",
     "username": "",

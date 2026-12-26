@@ -1,4 +1,4 @@
-"""Supabase realtime bridge: broadcast + presence on one channel.
+"""The realtime bridge: broadcast + presence on one channel of the group's server.
 
 Port of the SCLogAnalyzer bridge design (realtime_bridge.py and
 supabase_manager.py patterns; the authoritative map is
@@ -7,14 +7,13 @@ _archive/research/sclog-code-map.md §3) in this project's style:
 - ONE channel (default ``scdashboard``, deliberately not SCLogAnalyzer's
   ``general``) with presence key = own handle and broadcast self on, and
   one event name (default ``scdashboard-event``) carrying pings and
-  player states. Our own names keep this app from sharing presence and
-  broadcast traffic with SCLogAnalyzer users on the same project.
+  player states.
 - All network work happens in this object's own thread with its own
   asyncio loop. The message bus thread only stores the latest frame, so
   a broadcast can never stall bus delivery — the trap SCLogAnalyzer fell
   into by broadcasting from its bus handlers.
-- No singletons, no import-time side effects (the ``supabase`` package
-  is imported lazily inside the worker thread), and no wx calls from the
+- No singletons, no import-time side effects (the channels' library is
+  imported lazily inside the worker thread), and no wx calls from the
   worker thread: everything reaches the UI through the message bus
   (PARTICIPANTS_CHANNEL rows and REALTIME_STATUS_CHANNEL lifecycle).
 - Heartbeat (presence track + ping broadcast) and a peer-silence check
@@ -26,7 +25,7 @@ _archive/research/sclog-code-map.md §3) in this project's style:
   websocket, the first telemetry frame or the reconnect backoff are doing.
   Each session waits for its channel (the shared ``channel`` for
   Everyone) and moves when the group is gone (its creator deleted it, or
-  it expired). A project without the groups functions keeps the shared
+  it expired). A server without the groups functions keeps the shared
   channel, as before groups existed. The test channel override skips all
   of it.
 - Chat (2026-12-25, plan 2026-12-25-overlay-chat): say() takes one line
@@ -63,8 +62,8 @@ _archive/research/sclog-code-map.md §3) in this project's style:
 Configuration (src/config.json.template, section ``realtime``):
 
     enabled                start the bridge at startup (default false)
-    supabase_key           anon key; the URL is derived from its JWT ref
-    supabase_url           optional explicit URL override
+    server_url             the address of the group's server
+    server_key             the key that opens it
     channel / event        channel and broadcast event names
     username               presence-key fallback until the game says a
                            player_name; then the session joins again with it
@@ -89,16 +88,15 @@ from ..core.shared_config import refresh_shared
 from ..overlay.state import Tracker
 from ..services.capture import REPLAY_KEY
 from .chat import CHAT_TYPE, Throttle, clean
+from .connection import NOT_YET, open_channels, server
 from .groups import DEFAULT_GROUP_NAME, GroupMembership, api_from_config
 from .pace import Pace
 from .payload import (
-    is_publishable_key,
     merge_participants,
     participant_from_envelope,
     peer_handle,
     player_state_payload,
     presence_payload,
-    resolve_supabase_url,
 )
 
 log = logging.getLogger(__name__)
@@ -228,8 +226,7 @@ class RealtimeBridge:
     def _load_settings(self):
         """Read the realtime settings; shared (group) values win (shared_config)."""
         config = self._config
-        self._key = (config.get("realtime.supabase_key", "") or "").strip()
-        self._url_override = (config.get("realtime.supabase_url", "") or "").strip()
+        self._url, self._key = server(config)
         self._channel_name = (config.get("realtime.channel", "") or "").strip() or "scdashboard"
         if self._channel_override:
             log.warning("realtime: test channel %r instead of the group's %r",
@@ -262,7 +259,7 @@ class RealtimeBridge:
 
     def _make_membership(self):
         """The group membership for this run, or None: a test channel, or no
-        project configured for the groups (the shared channel then)."""
+        server for the groups (the shared channel then)."""
         if self._channel_override:
             return None
         api = (self._groups_api_factory or api_from_config)(self._config)
@@ -416,18 +413,9 @@ class RealtimeBridge:
         self._load_settings()
         self._status("shared_config", result=result)
 
-        url = resolve_supabase_url(self._key, self._url_override)
-        if not self._key:
-            log.warning("realtime: missing supabase_key; not connecting")
-            self._status("disabled", detail="no supabase_key configured")
-            return False, False
-        if not url:
-            if is_publishable_key(self._key):
-                detail = "set realtime.supabase_url (publishable keys carry no project URL)"
-            else:
-                detail = "no project URL: set realtime.supabase_url"
-            log.warning("realtime: %s; not connecting", detail)
-            self._status("disabled", detail=detail)
+        if not self._url:
+            log.warning("realtime: no server; not connecting")
+            self._status("disabled", detail=NOT_YET)
             return False, False
 
         handle = await self._wait_for_handle()
@@ -450,14 +438,9 @@ class RealtimeBridge:
                 if joined.channel:
                     self._channel_name = joined.channel
 
-        # Lazy import: the supabase package is heavy and must not run at
-        # import time of the app. `connect` is a test seam: the tests drive
-        # the session with a fake client, including its receive loop.
-        if connect is None:
-            from supabase import AsyncClientOptions, create_async_client
-            connect = lambda url, key: create_async_client(  # noqa: E731
-                url, key, options=AsyncClientOptions(schema="public"))
-        client = await connect(url, self._key)
+        # `connect` is a test seam: the tests drive the session with a fake
+        # client, including its receive loop.
+        client = await (connect or open_channels)(self._url, self._key)
         channel = None
         try:
             try:

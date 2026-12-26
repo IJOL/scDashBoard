@@ -12,12 +12,9 @@ Envelope shape (received inside `payload`):
 
 `event_data` types: "ping" (liveness) and "player_state" (the row the
 panel draws). The channel and event names default to values of our own
-so this app never shares presence or broadcast traffic with
-SCLogAnalyzer users on the same Supabase project (code map §8 warning).
+not SCLogAnalyzer's (code map §8 warning).
 """
 
-import base64
-import json
 import math
 import re
 import unicodedata
@@ -38,47 +35,6 @@ STATUS_FLYING = "FLYING"
 STATUS_MENU = "MENU"
 STATUS_LOADING = "LOADING"
 PHASE_STATUS = {"menu": STATUS_MENU, "loading": STATUS_LOADING}
-
-
-def supabase_url_from_key(api_key: str):
-    """Derive https://<ref>.supabase.co from the anon key's JWT `ref` claim.
-
-    Returns None for anything that is not a three-part JWT with a ref.
-    """
-    if not api_key:
-        return None
-    try:
-        parts = api_key.split(".")
-        if len(parts) != 3:
-            return None
-        payload = parts[1]
-        payload += "=" * ((4 - len(payload) % 4) % 4)
-        decoded = base64.urlsafe_b64decode(payload).decode("utf-8")
-        ref = json.loads(decoded).get("ref")
-        return f"https://{ref}.supabase.co" if ref else None
-    except Exception:
-        return None
-
-
-PUBLISHABLE_PREFIX = "sb_publishable_"
-
-
-def is_publishable_key(api_key: str) -> bool:
-    """True for a new-style client key (sb_publishable_...), which is not a JWT."""
-    return bool(api_key) and api_key.strip().startswith(PUBLISHABLE_PREFIX)
-
-
-def resolve_supabase_url(api_key: str, url_override: str = ""):
-    """The project URL: the configured one, else the legacy JWT's ref.
-
-    A publishable key carries no project URL, so with one of those the URL
-    must be configured (realtime.supabase_url); only a legacy anon JWT can
-    still be decoded for its ref.
-    """
-    override = (url_override or "").strip().rstrip("/")
-    if override:
-        return override
-    return supabase_url_from_key(api_key)
 
 
 def participant_status(S) -> str:

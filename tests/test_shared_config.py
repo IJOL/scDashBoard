@@ -2,7 +2,7 @@ r"""Tests for the shared (group) configuration layer.
 
 Run from the project root:  .venv\Scripts\python.exe tests\test_shared_config.py
 
-The group settings live in a Supabase table that every client reads; in
+The group settings live in the group's server, where every client reads them; in
 the app they form a layer that wins over local values for the five shared
 keys only, is validated by type against the template defaults, and is
 cached in config.json so an offline start keeps the group's values.
@@ -112,14 +112,15 @@ with tempfile.TemporaryDirectory() as tmp:
                                                    "realtime.event": "cached"}}), encoding="utf-8")
     check("a bad cached value is dropped on load", ConfigManager().shared_values() == {"realtime.event": "cached"})
 
-# fetching the group values from PostgREST -----------------------------------
+# fetching the group values from the server ----------------------------------
 
 from urllib.error import HTTPError, URLError  # noqa: E402
 
 from helpers.core.shared_config import SharedConfigError, fetch_shared, refresh_shared  # noqa: E402
+from helpers.realtime.connection import WHO  # noqa: E402
 
-KEY = "sb_publishable_k"
-URL = "https://p.supabase.co"
+KEY = "scd_k"
+URL = "https://server.example.dev"
 
 
 class FakeResponse:
@@ -162,8 +163,9 @@ rows = [{"key": "realtime.channel", "value": "group"}, {"key": "x.y", "value": 1
 opener = FakeOpener(json.dumps(rows).encode())
 check("rows fetched as a dict",
       fetch_shared(URL, KEY, opener) == {"realtime.channel": "group", "x.y": 1})
+check("it says who calls", opener.request.get_header("User-agent") == WHO, opener.request.header_items())
 check("GET on the config table",
-      opener.request.full_url == "https://p.supabase.co/rest/v1/config?select=key,value"
+      opener.request.full_url == "https://server.example.dev/rest/v1/config?select=key,value"
       and opener.request.get_method() == "GET")
 check("apikey header only",
       opener.request.get_header("Apikey") == KEY and opener.request.get_header("Authorization") is None)
@@ -191,7 +193,7 @@ with tempfile.TemporaryDirectory() as tmp:
     TEMPLATE_FILE = Path(tmp) / "config.json.template"
     TEMPLATE_FILE.write_text(json.dumps(TEMPLATE), encoding="utf-8")
     config_utils.TEMPLATE_PATH = TEMPLATE_FILE
-    realtime = {"realtime": {"supabase_key": KEY, "supabase_url": URL}}
+    realtime = {"realtime": {"server_key": KEY, "server_url": URL}}
 
     for name, err in (("401", HTTPError(URL, 401, "Unauthorized", {}, None)),  # Review Focus 3
                       ("404", HTTPError(URL, 404, "Not Found", {}, None)),
@@ -208,7 +210,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
     cm_no_key = make_cm(tmp, "nokey.json", {})
     check("no key, no request", refresh_shared(cm_no_key, FakeOpener(error=AssertionError("called"))) == "no-key")
-    cm_no_url = make_cm(tmp, "nourl.json", {"realtime": {"supabase_key": KEY}})
+    cm_no_url = make_cm(tmp, "nourl.json", {"realtime": {"server_key": KEY}})
     check("publishable key without URL, no request",
           refresh_shared(cm_no_url, FakeOpener(error=AssertionError("called"))) == "no-key")
 

@@ -1,11 +1,9 @@
-"""Group settings shared by every participant through Supabase.
+"""Group settings shared by every participant.
 
-The values live in the read-only ``public.config`` table of the project
-(key text, value jsonb), prepared and updated only by
-``tools/supabase_setup.py``. Clients read them with the publishable key, as
-the anonymous ``anon`` role: app users never authenticate. In the app they
-form a layer that wins over local values for SHARED_KEYS only (the group
-must agree on the channel) and is cached in config.json under
+The values live in the group's server (relay/wrangler.jsonc, SHARED), which only
+its owner changes. Clients read them with the group's key: app users never log
+in. In the app they form a layer that wins over local values for SHARED_KEYS
+only (the group must agree on the channel) and is cached in config.json under
 ``shared_cache``.
 
 This module must not import config_utils (config_utils imports it).
@@ -86,15 +84,16 @@ def validate_shared(values: dict, defaults: dict) -> dict:
 
 
 def fetch_shared(url: str, key: str, opener=urllib.request.urlopen, timeout: float = 10.0) -> dict:
-    """Read public.config from PostgREST as {key: value}.
+    """Read them from the server as {key: value}.
 
-    The key goes in the ``apikey`` header only: a publishable key is not a
-    JWT, so it never goes in ``Authorization: Bearer``. Errors are raised
-    as SharedConfigError with a message that never contains the key.
+    The key goes in the ``apikey`` header only. Errors are raised as
+    SharedConfigError with a message that never contains the key.
     """
+    from ..realtime.connection import WHO  # lazy: no import cycle
+
     request = urllib.request.Request(
         url.rstrip("/") + TABLE_PATH,
-        headers={"apikey": key, "Accept": "application/json"},
+        headers={"apikey": key, "Accept": "application/json", "User-Agent": WHO},
         method="GET",
     )
     try:
@@ -117,15 +116,14 @@ def fetch_shared(url: str, key: str, opener=urllib.request.urlopen, timeout: flo
 def refresh_shared(config, opener=urllib.request.urlopen) -> str:
     """Fetch the group values into `config`: "ok", "cached", "defaults" or "no-key".
 
-    "no-key" means no request was made (no key, or no project URL). On a
+    "no-key" means no request was made (no key, or no server). On a
     failed fetch the current layer stays: "cached" when it holds values
     (the last fetched ones), "defaults" when it is empty.
     """
-    from ..realtime.payload import resolve_supabase_url  # lazy: no import cycle
+    from ..realtime.connection import server  # lazy: no import cycle
 
-    key = (config.get("realtime.supabase_key", "") or "").strip()
-    url = resolve_supabase_url(key, config.get("realtime.supabase_url", "") or "")
-    if not key or not url:
+    url, key = server(config)
+    if not url:
         return "no-key"
     try:
         values = fetch_shared(url, key, opener)

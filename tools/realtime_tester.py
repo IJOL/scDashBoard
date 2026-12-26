@@ -1,4 +1,4 @@
-r"""Fake pilots on the real Supabase realtime, on a private test channel.
+r"""Fake pilots on the group's real server, on a private test channel.
 
 Keeps the illusion of other pilots for the app without involving anyone
 else (user, 2026-12-19): any number of pilots join a channel of their own,
@@ -35,7 +35,7 @@ pressed and how far from its moment. Any other group is refused, Everyone too.
 Create it in the app's GROUPS with the ORDERS switch on, and give the orders from
 ACTIONS; the app must not be on a test channel.
 
-URL, key, event and rates come from the app's own configuration and the
+Server, key, event and rates come from the app's own configuration and the
 group's shared settings, so the pilots talk exactly like the app, no more often
 than it (helpers.realtime.pace); the tester never writes the configuration. The
 shared channel is refused: nobody else must see test pilots. Ctrl+C stops it with
@@ -453,17 +453,16 @@ def printed(heard: dict) -> str:
 
 
 def load_settings() -> dict:
-    """URL, key, event, rates and the group's channel, as the app reads them.
+    """Server, key, event, rates and the group's channel, as the app reads them.
     The shared values are fetched but never written to the configuration."""
     from helpers.core.config_utils import TEMPLATE_PATH, ConfigManager
     from helpers.core.shared_config import SharedConfigError, fetch_shared, shared_defaults, validate_shared
-    from helpers.realtime.payload import resolve_supabase_url
+    from helpers.realtime.connection import server
 
     config = ConfigManager.get_instance()
-    key = (config.get("realtime.supabase_key", "") or "").strip()
-    url = resolve_supabase_url(key, config.get("realtime.supabase_url", "") or "")
+    url, key = server(config)
     shared = {}
-    if key and url:
+    if url:
         try:
             template = json.loads(Path(TEMPLATE_PATH).read_text(encoding="utf-8"))
             shared = validate_shared(fetch_shared(url, key), shared_defaults(template))
@@ -500,8 +499,7 @@ async def _subscribe(channel, timeout: float = 15.0):
 
 
 async def run(args, settings, stats):
-    from supabase import AsyncClientOptions, create_async_client
-
+    from helpers.realtime.connection import open_channels
     from helpers.realtime.pace import Pace
 
     first = pilot_states(args.pilots, 0.0)
@@ -559,8 +557,7 @@ async def run(args, settings, stats):
     clients = []
     try:
         for index, handle in enumerate(handles):
-            client = await create_async_client(settings["url"], settings["key"],
-                                               options=AsyncClientOptions(schema="public"))
+            client = await open_channels(settings["url"], settings["key"])
             await client.realtime.connect()
             channel = client.realtime.channel(
                 channel_name, {"config": {"presence": {"key": handle}, "broadcast": {"self": False}}})
@@ -644,9 +641,8 @@ def main():
         parser.error(f"--pilots must be between 1 and {MAX_PILOTS}")
 
     settings = load_settings()
-    if not settings["key"] or not settings["url"]:
-        print("error: realtime is not configured: set realtime.supabase_url and realtime.supabase_key "
-              "(tools/supabase_setup.py prints them)", file=sys.stderr)
+    if not settings["url"]:
+        print("error: there is no server yet: PASTE CONNECTION in the app's SETTINGS", file=sys.stderr)
         sys.exit(1)
     if args.group:
         from helpers.realtime.groups import GroupsApi, GroupsError

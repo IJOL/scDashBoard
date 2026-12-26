@@ -376,7 +376,7 @@ def structure_checks():
 
     installs = {name: kind(f"game.installs.{name}") for name in CHANNELS}
     check("each of the five installs is a path field", all(k == "path" for k in installs.values()), installs)
-    check("realtime.supabase_key is a secret", kind("realtime.supabase_key") == "secret", kind("realtime.supabase_key"))
+    check("realtime.server_key is a secret", kind("realtime.server_key") == "secret", kind("realtime.server_key"))
     # 2026-12-25 (user): the app sets the game's telemetry passphrase, and shows it here.
     order = [setting.key for sec in sections if sec.title == "TELEMETRY AND GAME.LOG" for setting in sec.settings]
     spot = order.index("telemetry.passphrase") if "telemetry.passphrase" in order else 0
@@ -423,7 +423,7 @@ VALUES = {  # each differs from the template's default
     "game.environment": "PTU",
     "game.installs.EPTU": "D:\\Games\\StarCitizen\\EPTU",
     "realtime.username": "Nacho_Ortega",
-    "realtime.supabase_key": "sb_publishable_test_key",
+    "realtime.server_key": "scd_test_key",
     "realtime.channel": "another-group",       # shared: locked, and shown as given
     "realtime.heartbeat_interval_s": 45,        # shared
 }
@@ -549,7 +549,7 @@ def unknown_key_checks():
     check("a leaf of a brand-new template group still appears once, under ADVANCED, an int labelled with its key",
           len(got) == 1 and got[0][1:] == ("advanced", "int", "newgroup.setting"), got)
 
-    thin_out = {"overlay.compact": ("OVERLAY", "bool"), "realtime.supabase_key": ("GROUP (REALTIME)", "text"),
+    thin_out = {"overlay.compact": ("OVERLAY", "bool"), "realtime.server_key": ("GROUP (REALTIME)", "text"),
                 "realtime.channel": ("GROUP (REALTIME)", "text")}
     thin = {key: field for key, field in SCHEMA.items() if key not in thin_out}
     spots = placements(model.build_sections(copy.deepcopy(TEMPLATE), {}, schema=thin))
@@ -558,7 +558,7 @@ def unknown_key_checks():
                  if key in spots else "<missing>") for key in thin_out}
     wrong = {key: place for key, place in got.items()
              if place != (thin_out[key][0], "advanced", thin_out[key][1], key)}
-    check("with a schema that misses overlay.compact, realtime.supabase_key and realtime.channel, each still "
+    check("with a schema that misses overlay.compact, realtime.server_key and realtime.channel, each still "
           "appears once, under ADVANCED of its section, kind inferred, labelled with its key",
           passed and not wrong, f"{detail}; {wrong}" if (not passed or wrong) else "")
     channel = spots.get("realtime.channel")
@@ -722,9 +722,9 @@ def parse_checks():
     every("a path is kept as given, trimmed, even one that does not exist",
           [accepted(folder, "  Z:\\Nowhere\\Star Citizen\\EPTU  ", "Z:\\Nowhere\\Star Citizen\\EPTU", (str,))])
     every("an empty path is accepted (the channel is not installed)", [accepted(folder, "", "", (str,))])
-    key = unlocked("realtime.supabase_key")
+    key = unlocked("realtime.server_key")
     every("a secret is kept as given, trimmed",
-          [accepted(key, "  sb_publishable_abc123  ", "sb_publishable_abc123", (str,))])
+          [accepted(key, "  scd_abc123  ", "scd_abc123", (str,))])
     name, target = unlocked("realtime.username"), unlocked("telemetry.target")
     every("text is kept as given, trimmed",
           [accepted(name, "  Nacho_Ortega  ", "Nacho_Ortega", (str,)),

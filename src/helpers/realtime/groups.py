@@ -1,18 +1,17 @@
-"""Groups: the server functions over PostgREST, and the group this PC is in.
+"""Groups: the server's functions, and the group this PC is in.
 
-The groups live in the project's database (supabase/migrations/
-20261222000000_groups.sql) behind functions the publishable key may run:
-list, create, join, heartbeat, leave and delete, and, for the groups made for
-orders (20261226000000_orders_groups.sql), the key that checks an order and the
-clock they all go by. Each call here is one POST
-to /rest/v1/rpc/groups_<name>, with the key in the ``apikey`` header only, as
-helpers.core.shared_config reads the config table. Nothing here touches wx;
-callers run these off the wx thread.
+The groups live in the group's server (relay/src/groups.js), behind functions
+that its key may call: list, create, join, heartbeat, leave and delete, and, for the
+groups made for orders, the key that checks an order and the clock they all go
+by. Each call here is one POST to /rest/v1/rpc/groups_<name>, with the key in the
+``apikey`` header and who calls in ``User-Agent``, as helpers.core.shared_config
+reads the shared settings. Nothing here touches wx; callers run these off the wx
+thread.
 
 A refusal is a GroupsError whose code is the server's (bad_name, name_taken,
 short_password, bad_member, too_many_groups, no_group, wrong_password,
-not_owner, permanent) or the client's own (network, server, missing: the
-functions are not installed on the project, no_connection). Its text never
+not_owner, permanent, slow_down) or the client's own (network, server, missing:
+that server has no groups, no_connection). Its text never
 holds the key, a password, an owner token or the URL.
 
 The group this PC is in and its password (to re-enter it at start) are kept
@@ -43,7 +42,7 @@ import urllib.parse
 import urllib.request
 import uuid
 
-from .payload import resolve_supabase_url
+from .connection import WHO, server
 
 log = logging.getLogger(__name__)
 
@@ -65,7 +64,7 @@ RPC_PATH = "/rest/v1/rpc/"
 MEMBER_ID = re.compile(r"[0-9a-f-]{8,64}")
 
 SERVER_CODES = ("bad_name", "name_taken", "short_password", "bad_member", "too_many_groups", "no_group",
-                "wrong_password", "not_owner", "permanent", "bad_orders_key")
+                "wrong_password", "not_owner", "permanent", "bad_orders_key", "slow_down")
 ERROR_TEXT = {
     "bad_name": f"the name needs 1 to {NAME_MAX} characters",
     "name_taken": "that name is taken",
@@ -77,9 +76,10 @@ ERROR_TEXT = {
     "not_owner": "only its creator can delete it",
     "permanent": f"{DEFAULT_GROUP_NAME} cannot be deleted",
     "bad_orders_key": "the key for its orders is broken; try again",
+    "slow_down": "too many wrong passwords: wait a minute",
     "network": "the server cannot be reached",
     "server": "the server refused the request",
-    "missing": "groups are not installed on this project yet (its owner runs tools/supabase_setup.py)",
+    "missing": "this server has no groups",
     "no_connection": "no connection yet: use PASTE CONNECTION in SETTINGS > GROUP (REALTIME)",
     "public_password": "a public group takes no password: choose PRIVATE or clear it",
 }
@@ -138,12 +138,15 @@ class GroupsApi:
         self._timeout = timeout
         self._line = None  # the connection that clock() keeps
 
+    def _headers(self) -> dict:
+        return {"apikey": self._key, "Content-Type": "application/json", "Accept": "application/json", "User-Agent": WHO}
+
     def _call(self, name: str, body: dict):
         """POST one function; its JSON answer, None for an empty one."""
         request = urllib.request.Request(
             f"{self._url}{RPC_PATH}groups_{name}",
             data=json.dumps(body).encode("utf-8"),
-            headers={"apikey": self._key, "Content-Type": "application/json", "Accept": "application/json"},
+            headers=self._headers(),
             method="POST",
         )
         try:
@@ -223,7 +226,7 @@ class GroupsApi:
                 kind = http.client.HTTPConnection if address.scheme == "http" else http.client.HTTPSConnection
                 self._line = kind(address.hostname, address.port, timeout=self._timeout)
             self._line.request("POST", f"{address.path}{RPC_PATH}groups_clock", b"{}",
-                               {"apikey": self._key, "Content-Type": "application/json", "Accept": "application/json"})
+                               self._headers())
             answer = self._line.getresponse()
             status, raw = answer.status, answer.read()
         except (OSError, http.client.HTTPException, ValueError, AttributeError, TypeError):
@@ -243,7 +246,7 @@ class GroupsApi:
 
 def _code_of(exc) -> str:
     """The code an HTTP error stands for: the server's own message, missing
-    functions (404, PostgREST PGRST202), anything else is server."""
+    functions (404, PGRST202), anything else is server."""
     try:
         data = json.loads(exc.read() or b"{}")
     except (ValueError, TypeError, OSError):
@@ -259,12 +262,9 @@ def _code_of(exc) -> str:
 
 
 def api_from_config(config, opener=urllib.request.urlopen):
-    """A GroupsApi for the configured project, or None without key or URL."""
-    key = (config.get("realtime.supabase_key", "") or "").strip()
-    url = resolve_supabase_url(key, config.get("realtime.supabase_url", "") or "")
-    if not key or not url:
-        return None
-    return GroupsApi(url, key, opener=opener)
+    """A GroupsApi for the group's server, or None without one."""
+    url, key = server(config)
+    return GroupsApi(url, key, opener=opener) if url else None
 
 
 _MEMBER_LOCK = threading.Lock()  # the tab and the heartbeat may both ask for the first one
@@ -527,7 +527,7 @@ class GroupMembership:
         self._on_status("group_gone", group=stored.name)
 
     def _go_off(self):
-        log.info("groups: not installed on this project; the shared channel")
+        log.info("groups: this server has none; the shared channel")
         self.off = True
         self.ready.set()
         return None

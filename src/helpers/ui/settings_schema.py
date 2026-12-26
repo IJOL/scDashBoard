@@ -125,10 +125,10 @@ SCHEMA = {
     "realtime.enabled": Field(
         "Share with the group", "Sends your state, your ship's, your mission, location, shard, tags and chat to "
                                 "the group, and shows theirs.", kind="bool"),
-    "realtime.supabase_key": Field(
-        "Supabase key", "The group's publishable key (sb_publishable_...).", kind="secret"),
-    "realtime.supabase_url": Field(
-        "Supabase URL", "The group's project address, https://<project>.supabase.co.", kind="text"),
+    "realtime.server_url": Field(
+        "Server", "The address of the group's server, https://...", kind="text"),
+    "realtime.server_key": Field(
+        "Key", "The key that opens it, scd_...", kind="secret"),
     "realtime.username": Field(
         "Name in the group", "Shown to the others until the game tells the app your handle.", kind="text"),
     "realtime.channel": Field("Channel", "The group's realtime channel.", kind="text"),

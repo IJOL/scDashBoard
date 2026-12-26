@@ -224,7 +224,7 @@ def sent_by_the_bridge():
             return dict.get(self, key, default)
 
     sent, flight = [], Flight()
-    bridge = module.RealtimeBridge(Bus(), Config({"realtime.supabase_key": "x", "realtime.supabase_url": "https://abc.supabase.co"}), channel_override="a test")
+    bridge = module.RealtimeBridge(Bus(), Config({"realtime.server_key": "x", "realtime.server_url": "https://server.example.dev"}), channel_override="a test")
 
     async def connect(_url, _key):
         return types.SimpleNamespace(realtime=types.SimpleNamespace(

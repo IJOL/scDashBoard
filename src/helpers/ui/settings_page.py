@@ -40,8 +40,7 @@ from wxhud.theme import DEFAULT_THEME as T
 from ..core.app_services import SWITCH_KEYS
 from ..core.autostart import this_app
 from ..core.config_utils import TEMPLATE_PATH
-from ..realtime.connection import ConnectionTextError, parse_connection
-from ..realtime.payload import resolve_supabase_url
+from ..realtime.connection import ConnectionTextError, KEY_KEY, URL_KEY, parse_connection
 from .hud_parts import FixedLabel, LockGlyph
 from .settings_model import build_sections, environment_choices, parse_value
 from .settings_schema import APPLICATION, GROUP
@@ -66,13 +65,11 @@ AUTOSTART_SOURCE_HELP = "Only the packaged exe can start with Windows."
 AUTOSTART_REFUSED = "Windows did not allow it."
 PASTE_LABEL = "PASTE CONNECTION"
 COPY_LABEL = "COPY CONNECTION"
-PASTE_HELP = ("PASTE CONNECTION reads the two lines the group posts (URL, then key); "
+PASTE_HELP = ("PASTE CONNECTION reads the two lines the group posts (the server, then the key); "
               "COPY CONNECTION puts this PC's two lines on the clipboard to share them.")
-NOTHING_TO_COPY = "there is no Supabase URL and key to copy yet"
-NO_URL_TO_COPY = "there is no Supabase URL to copy yet"
-NO_KEY_TO_COPY = "there is no Supabase key to copy yet"
-URL_KEY = "realtime.supabase_url"
-KEY_KEY = "realtime.supabase_key"
+NOTHING_TO_COPY = "there is no server and key to copy yet"
+NO_URL_TO_COPY = "there is no server to copy yet"
+NO_KEY_TO_COPY = "there is no key to copy yet"
 GROUP_SWITCH = "realtime.enabled"
 SWITCH_PARTS = {key: part for part, key in SWITCH_KEYS.items()}
 # The parts a key's template group restarts when they run; a key of its own wins.
@@ -364,7 +361,7 @@ class SettingsPage:
                 self._services.start(part)
 
     def _paste_connection(self):
-        """PASTE CONNECTION: the URL and the key from the clipboard, both saved
+        """PASTE CONNECTION: the server and the key from the clipboard, both saved
         or neither, then the group switched on with them (stopped first when
         it ran, so it restarts once). A refusal says why and touches nothing;
         no value ever reaches the log."""
@@ -373,7 +370,7 @@ class SettingsPage:
         except ConnectionTextError as exc:
             self._refuse_connection(f"Not saved: {exc}")
             return
-        # one write of config.json for both: never a new URL with the old key on disk
+        # one write of config.json for both: never a new server with the old key on disk
         self._config.set(URL_KEY, url, save=False)
         self._config.set(KEY_KEY, key)
         for name, value in ((URL_KEY, url), (KEY_KEY, key)):
@@ -397,11 +394,11 @@ class SettingsPage:
         log.info("realtime: group connection pasted")
 
     def _copy_connection(self):
-        """COPY CONNECTION: this PC's saved URL and key, as the two lines
-        PASTE CONNECTION reads, onto the clipboard. A legacy key without a
-        URL gives the URL its ref names. Saves nothing; no value is logged."""
-        key = (self._config.get(KEY_KEY, "") or "").strip()
-        url = resolve_supabase_url(key, self._config.get(URL_KEY, "") or "") or ""
+        """COPY CONNECTION: this PC's saved server and key, as the two lines
+        PASTE CONNECTION reads, onto the clipboard. Saves nothing; no value
+        is logged."""
+        url, key = ((self._config.get(name, "") or "").strip() for name in (URL_KEY, KEY_KEY))
+        url = url.rstrip("/")
         if not url or not key:
             reason = NOTHING_TO_COPY if not (url or key) else (NO_URL_TO_COPY if not url else NO_KEY_TO_COPY)
             self._refuse_connection(f"Not copied: {reason}")

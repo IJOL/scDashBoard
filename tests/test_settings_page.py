@@ -334,11 +334,11 @@ def build_checks():
           {k: kind_of(k) for k in installs})
     check("the LIVE folder shows the saved folder",
           field_of(env.row("game.installs.LIVE")).text == FOUND["LIVE"])
-    key = env.row("realtime.supabase_key").control
-    check("the Supabase key is a masked TextField", isinstance(key, TextField) and key.masked is True,
-          kind_of("realtime.supabase_key"))
+    key = env.row("realtime.server_key").control
+    check("the server's key is a masked TextField", isinstance(key, TextField) and key.masked is True,
+          kind_of("realtime.server_key"))
     plain = ("overlay.position", "telemetry.target", "telemetry.passphrase_env", "realtime.username",
-             "realtime.supabase_url", "overlay.refresh_hz", "gamelog.poll_interval_s")
+             "realtime.server_url", "overlay.refresh_hz", "gamelog.poll_interval_s")
     check("text, int and float settings are plain TextFields",
           all(isinstance(env.row(k).control, TextField) and not env.row(k).control.masked for k in plain),
           {k: kind_of(k) for k in plain})
@@ -466,8 +466,8 @@ def text_checks():
     check("focus loss saves an edited text field", env.config.sets[-1:] == [("realtime.username", "Nacho_Ortega")],
           env.config.sets)
     group = Env(running=("telemetry", "realtime"))
-    group.edit(group.row("realtime.supabase_key").control, "  sb_publishable_x  ")
-    check("the secret is saved trimmed", group.config.sets == [("realtime.supabase_key", "sb_publishable_x")],
+    group.edit(group.row("realtime.server_key").control, "  scd_x  ")
+    check("the secret is saved trimmed", group.config.sets == [("realtime.server_key", "scd_x")],
           group.config.sets)
     check("a group key restarts the running group", group.services.calls == [("stop", "realtime"), ("start", "realtime")],
           group.services.calls)
@@ -589,7 +589,7 @@ def shown_error(row):
 def following_checks():
     """SETTINGS on the screen while the overlay's own buttons are clicked."""
     env = Env(running=("telemetry", "overlay"))
-    click(env.surface, *centre(field_of(env.row("realtime.supabase_url"))))
+    click(env.surface, *centre(field_of(env.row("realtime.server_url"))))
     type_text(env.surface, "https://half")
     env.config.values["overlay"].update({"zoom": 2, "mode": "pvp", "compact": True})
     env.config.sets.clear()
@@ -599,7 +599,7 @@ def following_checks():
     shown = [index for _options, index in selectors(env)["OVERLAY"]], env.row("overlay.compact").control.value
     check("on the screen, the mode, the zoom and the layout follow the overlay", shown == ([1, 4, 0, 1], True), shown)  # and the two keys stay
     check("... saving and restarting nothing, and the field being edited is left alone", env.config.sets == [] and env.services.calls == []
-          and field_of(env.row("realtime.supabase_url")).text.endswith("https://half"), (env.config.sets, field_of(env.row("realtime.supabase_url")).text))
+          and field_of(env.row("realtime.server_url")).text.endswith("https://half"), (env.config.sets, field_of(env.row("realtime.server_url")).text))
     click_option(env.surface, env.row("overlay.mode").control, "PVE")
     check("and a click there does what it says", env.config.sets[-1:] == [("overlay.mode", "pve")], env.config.sets)
     env.page.close()
@@ -663,8 +663,8 @@ def close_checks():
 
 # 11. PASTE CONNECTION: the two lines the group posts on Discord ----------------------------
 
-U = "https://abcd.supabase.co"
-K = "sb_publishable_0123456789abcdef"
+U = "https://server.example.dev"
+K = "scd_0123456789abcdefghijklmnopqrstuvwxyzABCDEF-"
 
 
 def press_paste(env):
@@ -685,21 +685,21 @@ def paste_checks():
     check("the GROUP section starts with PASTE CONNECTION",
           any(node is button for node in walk(first)) and isinstance(button, Button)
           and button.text == "PASTE CONNECTION" and PASTE_HELP in texts(first), texts(first))
-    url_field = env.row("realtime.supabase_url").control
-    key_field = env.row("realtime.supabase_key").control
+    url_field = env.row("realtime.server_url").control
+    key_field = env.row("realtime.server_key").control
     env.edit(env.row("overlay.position").control, "5,5")  # another row's note is showing
     env.config.sets.clear()
     env.services.calls.clear()
     press_paste(env)
     check("the button reads the clipboard once", env.clipboard.reads == 1, env.clipboard.reads)
     check("a paste saves both, then switches the group on",
-          env.config.sets == [("realtime.supabase_url", U), ("realtime.supabase_key", K), ("realtime.enabled", True)],
+          env.config.sets == [("realtime.server_url", U), ("realtime.server_key", K), ("realtime.enabled", True)],
           env.config.sets)
     check("a stopped group is switched on, not stopped first",
           env.services.calls == [("set_enabled", "realtime", True)], env.services.calls)
-    pasted = [w for w in env.config.writes if w[0] in ("realtime.supabase_url", "realtime.supabase_key")]
+    pasted = [w for w in env.config.writes if w[0] in ("realtime.server_url", "realtime.server_key")]
     check("one write of config.json for both: the URL waits for the key",
-          pasted[-2:] == [("realtime.supabase_url", False), ("realtime.supabase_key", True)], env.config.writes)
+          pasted[-2:] == [("realtime.server_url", False), ("realtime.server_key", True)], env.config.writes)
     check("the URL field shows the pasted URL", (url_field.text, url_field.saved) == (U, U), url_field.text)
     check("the key field holds the key, masked",
           (key_field.text, key_field.saved, key_field.masked) == (K, K, True), key_field.masked)
@@ -723,13 +723,13 @@ def paste_checks():
           enabled.services.calls == [("set_enabled", "realtime", True)], enabled.services.calls)
 
     half = Env(clipboard_text=U)
-    url_before = half.row("realtime.supabase_url").control.text
-    key_before = half.row("realtime.supabase_key").control.text
+    url_before = half.row("realtime.server_url").control.text
+    key_before = half.row("realtime.server_key").control.text
     press_paste(half)
     check("url only: nothing saved, no service touched",
           half.config.sets == [] and half.services.calls == [], (half.config.sets, half.services.calls))
     check("url only: both fields keep their text",
-          (half.row("realtime.supabase_url").control.text, half.row("realtime.supabase_key").control.text)
+          (half.row("realtime.server_url").control.text, half.row("realtime.server_key").control.text)
           == (url_before, key_before))
     check("url only: the reason under the button", paste_error(half) == "Not saved: " + NO_KEY, paste_error(half))
     check("url only: no saved note", half.page.paste_note.text == "", half.page.paste_note.text)
@@ -763,7 +763,7 @@ def paste_checks():
     try:
         logged = Env(running=("realtime",), clipboard_text=f"Hi!\n{U}\n{K}")
         press_paste(logged)
-        twice = Env(clipboard_text=f"{U}\n{K}\nsb_publishable_other")
+        twice = Env(clipboard_text=f"{U}\n{K}\n{K[:-1]}x")
         press_paste(twice)
     finally:
         root.removeHandler(grab)
@@ -773,21 +773,18 @@ def paste_checks():
     check("the key never reaches the log", not any(K in m for m in messages), messages)
     check("two keys: refused, and the error holds neither key",
           paste_error(twice) == "Not saved: " + TWO_KEYS and K not in paste_error(twice)
-          and "sb_publishable_other" not in paste_error(twice), paste_error(twice))
+          and K[:-1] not in paste_error(twice), paste_error(twice))
 
 
 # 12. COPY CONNECTION: this PC's two lines, ready to post -----------------------------------
-
-J = "eyJhbGciOiJIUzI1NiJ9.eyJyZWYiOiJhYmNkIn0.c2ln"  # a legacy anon JWT whose ref is abcd
-
 
 def press_copy(env):
     click(env.surface, *centre(env.page.copy_button))
 
 
 def connected(env, url, key):
-    env.config.values["realtime"]["supabase_url"] = url
-    env.config.values["realtime"]["supabase_key"] = key
+    env.config.values["realtime"]["server_url"] = url
+    env.config.values["realtime"]["server_key"] = key
 
 
 def copy_checks():
@@ -810,30 +807,24 @@ def copy_checks():
     check("the row says it copied", env.page.paste_note.text == "\u2713 copied", env.page.paste_note.text)
     check("no error under the buttons", paste_error(env) == "", paste_error(env))
 
-    legacy = Env(clipboard_text="")
-    connected(legacy, "", J)
-    press_copy(legacy)
-    check("a legacy key without a URL copies the URL its ref gives",
-          legacy.clipboard.written == [f"{U}\n{J}"], legacy.clipboard.written)
-
     nothing = Env(clipboard_text="before")
     press_copy(nothing)
     check("nothing to copy: the clipboard is left alone", nothing.clipboard.written == [], nothing.clipboard.written)
     check("nothing to copy: the reason under the buttons",
-          paste_error(nothing) == "Not copied: there is no Supabase URL and key to copy yet", paste_error(nothing))
+          paste_error(nothing) == "Not copied: there is no server and key to copy yet", paste_error(nothing))
     check("nothing to copy: no note", nothing.page.paste_note.text == "", nothing.page.paste_note.text)
 
     no_url = Env(clipboard_text="")
     connected(no_url, "", K)
     press_copy(no_url)
-    check("a publishable key without a URL: refused, nothing written",
-          no_url.clipboard.written == [] and paste_error(no_url) == "Not copied: there is no Supabase URL to copy yet",
+    check("a key without a server: refused, nothing written",
+          no_url.clipboard.written == [] and paste_error(no_url) == "Not copied: there is no server to copy yet",
           paste_error(no_url))
     no_key = Env(clipboard_text="")
     connected(no_key, U, "")
     press_copy(no_key)
-    check("a URL without a key: refused, nothing written",
-          no_key.clipboard.written == [] and paste_error(no_key) == "Not copied: there is no Supabase key to copy yet",
+    check("a server without a key: refused, nothing written",
+          no_key.clipboard.written == [] and paste_error(no_key) == "Not copied: there is no key to copy yet",
           paste_error(no_key))
 
     both = Env(clipboard_text=f"{U}\n{K}")

@@ -152,7 +152,7 @@ class Pilot:
     def __init__(self, server, handle, channel="scdashboard", member=None, interval=0.2, how=None, **extra):
         self.server, self.bus, self.handle = server, Bus(), handle
         self.config = Config({
-            "realtime.supabase_key": "x", "realtime.supabase_url": "https://abc.supabase.co", "realtime.channel": channel,
+            "realtime.server_key": "x", "realtime.server_url": "https://server.example.dev", "realtime.channel": channel,
             "realtime.broadcast_interval_s": interval})
         self.bridge = RealtimeBridge(self.bus, self.config, channel_override=None if member else channel, **(how or {}))
         if member is not None:

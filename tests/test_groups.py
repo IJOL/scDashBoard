@@ -58,8 +58,10 @@ except ImportError as exc:
     check("helpers.realtime.groups imports", False, f"{type(exc).__name__}: {exc}")
     finish()
 
-URL = "https://abcd.supabase.co"
-KEY = "sb_publishable_0123456789abcdef"
+from helpers.realtime.connection import WHO  # noqa: E402
+
+URL = "https://server.example.dev"
+KEY = "scd_0123456789abcdefghijklmnopqrstuvwxyzABCDEF-"
 PASSWORD = "secret1"
 TOKEN = "0c8a3f0e-6f4e-4b52-9a39-3c3a1e4c9b1f"
 
@@ -108,7 +110,7 @@ class FakeOpener:
 
 class FakeConfig:
     def __init__(self, values=None):
-        self.values = copy.deepcopy(values or {"realtime": {"supabase_url": URL, "supabase_key": KEY,
+        self.values = copy.deepcopy(values or {"realtime": {"server_url": URL, "server_key": KEY,
                                                             "group": None, "member_id": ""}})
         self.sets = []
 
@@ -159,6 +161,7 @@ def call_checks():
     check("the key goes in apikey only, never as a bearer",
           sent["headers"].get("apikey") == KEY and "authorization" not in sent["headers"]
           and sent["headers"].get("content-type") == "application/json", sent["headers"])
+    check("... and it says who calls: Cloudflare turns away Python's own name", sent["headers"].get("user-agent") == WHO, sent["headers"])
 
     client, opener = api(json.dumps([{"id": "g", "channel": "grp-x", "owner_token": TOKEN}]).encode())
     made = client.create("Bounty", True, PASSWORD, "m1m1m1m1", "Vexa")
@@ -221,7 +224,7 @@ def clock_checks():
 
         def do_POST(self):  # noqa: N802
             body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-            seen.append((self.client_address[1], self.path, self.headers.get("apikey"), body))
+            seen.append((self.client_address[1], self.path, self.headers.get("apikey"), body, self.headers.get("User-Agent")))
             status, answer = answers.pop(0) if answers else (200, b"1798000000000.25")
             self.send_response(status)
             self.send_header("Content-Length", str(len(answer)))
@@ -237,7 +240,7 @@ def clock_checks():
     try:
         got = [client.clock() for _ in range(4)]
         check("the server's clock, in milliseconds", got == [1798000000000.25] * 4, got)
-        check("... asked for as the rest is", {(path, key, body) for _port, path, key, body in seen} == {("/rest/v1/rpc/groups_clock", KEY, b"{}")}, seen[:1])
+        check("... asked for as the rest is", {(path, key, body, who) for _port, path, key, body, who in seen} == {("/rest/v1/rpc/groups_clock", KEY, b"{}", WHO)}, seen[:1])
         check("... all of them over one connection", len({port for port, *_ in seen}) == 1, [port for port, *_ in seen])
         answers.extend([(404, b'{"code": "PGRST202"}'), (200, b"null"), (200, b'"x"'), (500, b"")])
         codes = [getattr(error_of(client.clock), "code", None) for _ in range(4)]
@@ -264,6 +267,11 @@ def error_checks():
     client, _ = api((400, json.dumps({"code": "P0001", "message": "something new"}).encode()))
     exc = error_of(client.list)
     check("an unknown server message is server", exc is not None and exc.code == "server", exc)
+    texts.append(str(exc))
+    client, _ = api((429, json.dumps({"code": "P0001", "message": "slow_down"}).encode()))
+    exc = error_of(lambda: client.join("g", PASSWORD, "m1m1m1m1", "Vexa"))
+    check("too many wrong passwords: it says to wait", exc is not None and exc.code == "slow_down"
+          and str(exc) == "too many wrong passwords: wait a minute", exc)
     texts.append(str(exc))
     client, _ = api((404, json.dumps({"code": "PGRST202", "message": "Could not find the function"}).encode()))
     exc = error_of(client.list)
@@ -296,9 +304,11 @@ def error_checks():
 
 def local_checks():
     check("api_from_config: None without a key",
-          api_from_config(FakeConfig({"realtime": {"supabase_url": URL, "supabase_key": ""}})) is None)
-    check("api_from_config: None without a URL for a publishable key",
-          api_from_config(FakeConfig({"realtime": {"supabase_url": "", "supabase_key": KEY}})) is None)
+          api_from_config(FakeConfig({"realtime": {"server_url": URL, "server_key": ""}})) is None)
+    check("api_from_config: None without an address",
+          api_from_config(FakeConfig({"realtime": {"server_url": "", "server_key": KEY}})) is None)
+    check("api_from_config: None with an address that is not https://",
+          api_from_config(FakeConfig({"realtime": {"server_url": "http://server.example.dev", "server_key": KEY}})) is None)
     made = api_from_config(FakeConfig(), opener=FakeOpener())
     check("api_from_config: a client otherwise", isinstance(made, GroupsApi))
 

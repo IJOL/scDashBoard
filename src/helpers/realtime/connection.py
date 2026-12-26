@@ -1,30 +1,44 @@
-"""The group's connection read from pasted text: pure, no wx, no network.
+"""The group's connection: its server, and the key that opens it.
 
-The group's owner posts two lines on Discord, the project URL and the
-publishable key (tools/supabase_setup.py prints them so). A participant
-copies the message and SETTINGS' PASTE CONNECTION hands the clipboard's
-text here. The two lines are found wherever they sit: in either order, with
-a greeting around them, inside a Discord code block or single backticks,
-in Discord's <link> form, with Windows line ends. Only a line's first word
-counts ("https://x.supabase.co (ours)" is the URL), and the scheme is saved
-lower-case: the supabase client refuses HTTPS:// and spaces. Anything else
-is ignored.
+The group's owner posts two lines on Discord, the server's address and the key
+(relay/README.md says how they are made). A participant copies the message and
+SETTINGS' PASTE CONNECTION hands the clipboard's text here. The two lines are
+found wherever they sit: in either order, with a greeting around them, inside
+a Discord code block or single backticks, in Discord's <link> form, with
+Windows line ends. Only a line's first word counts ("https://x.dev (ours)" is
+the server), and the scheme is saved lower-case. Anything else is ignored.
 
 A refusal says why without repeating any line, so the key never reaches an
 error text.
+
+Everything that calls the server asks here which one it is (server), says who
+it is (WHO) and, for the live channels, opens them here (open_channels).
 """
 
-from .payload import PUBLISHABLE_PREFIX
+import re
+import types
+
+from version import VERSION
 
 EMPTY = "the clipboard is empty"
-NO_URL = "the clipboard has no Supabase URL (a line starting with https://)"
-NO_KEY = "the clipboard has no Supabase key (a line starting with sb_publishable_)"
+NO_URL = "the clipboard has no server (a line starting with https://)"
+NO_KEY = "the clipboard has no key (a line starting with scd_)"
+HALF_KEY = "the key is not whole: copy its line again"
 TWO_URLS = "the clipboard has more than one https:// line"
 TWO_KEYS = "the clipboard has more than one key line"
+NOT_YET = "no connection yet: use PASTE CONNECTION in SETTINGS"
 
-LEGACY_JWT_PREFIX = "eyJ"
+URL_KEY = "realtime.server_url"
+KEY_KEY = "realtime.server_key"
 SCHEME = "https://"
+KEY_START = "scd_"
+KEY = re.compile(r"scd_[A-Za-z0-9_-]{43}")  # 32 random bytes, in base64url
+ADDRESS = re.compile(r"https://[^\s/]+(/\S*)?|http://(127\.0\.0\.1|localhost)(:\d+)?(/\S*)?")  # this PC's own is for the checks
 WRAPPERS = "`<>"  # Discord's code spans and its <link> without a preview
+
+# Who calls, in every HTTP call: Cloudflare turns away Python's own name with a 403
+# before the server sees it (tried on 2026-12-26).
+WHO = f"scDashBoard/{VERSION}"
 
 
 class ConnectionTextError(ValueError):
@@ -38,28 +52,22 @@ def _first_word(line: str) -> str:
 
 
 def _url(word: str) -> str | None:
-    """The word as a URL with a lower-case scheme and no trailing slash, or
-    None when it is not an https:// address."""
+    """The word as an address with a lower-case scheme and no trailing slash, or
+    None when it is not an https:// one."""
     if not word.lower().startswith(SCHEME) or len(word) <= len(SCHEME):
         return None
     return (SCHEME + word[len(SCHEME):]).rstrip("/")
 
 
-def _is_key(word: str) -> bool:
-    """A publishable key, or a legacy anon JWT (three dot-separated parts)."""
-    return word.startswith(PUBLISHABLE_PREFIX) or (
-        word.startswith(LEGACY_JWT_PREFIX) and word.count(".") == 2)
-
-
 def parse_connection(text: str) -> tuple[str, str]:
-    """(url, key) found in `text`; raises ConnectionTextError when either is
-    missing or appears twice."""
+    """(server, key) found in `text`; raises ConnectionTextError when either is
+    missing, appears twice or was not copied whole."""
     words = [_first_word(line) for line in str(text or "").splitlines()]
     words = [word for word in words if word]
     if not words:
         raise ConnectionTextError(EMPTY)
     urls = [url for url in map(_url, words) if url]
-    keys = [word for word in words if _is_key(word)]
+    keys = [word for word in words if word.startswith(KEY_START)]
     if len(urls) > 1:
         raise ConnectionTextError(TWO_URLS)
     if len(keys) > 1:
@@ -68,4 +76,22 @@ def parse_connection(text: str) -> tuple[str, str]:
         raise ConnectionTextError(NO_URL)
     if not keys:
         raise ConnectionTextError(NO_KEY)
+    if not KEY.fullmatch(keys[0]):
+        raise ConnectionTextError(HALF_KEY)
     return urls[0], keys[0]
+
+
+def server(config) -> tuple[str, str]:
+    """(address, key) of the settings; ("", "") when one is missing, or when the
+    address is not one to send a key to."""
+    url, key = (value.strip() if isinstance(value, str) else ""
+                for value in (config.get(URL_KEY, ""), config.get(KEY_KEY, "")))
+    url = url.rstrip("/")
+    return (url, key) if key and ADDRESS.fullmatch(url) else ("", "")
+
+
+async def open_channels(url: str, key: str):
+    """The client of the live channels, not connected yet, as `.realtime`. The library
+    is heavy: it comes in with the first connection and not with the app."""
+    from realtime import AsyncRealtimeClient
+    return types.SimpleNamespace(realtime=AsyncRealtimeClient(f"{url}/realtime/v1", token=key))

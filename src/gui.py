@@ -128,7 +128,7 @@ def self_test(out_path) -> int:
         for module in (
             "wx", "grpc", "google.protobuf",
             "sc.game.telemetry.v1.api_pb2", "sc.game.telemetry.v1.api_pb2_grpc",
-            "supabase", "realtime",
+            "realtime",
             "helpers.core.config_utils", "helpers.core.message_bus", "helpers.services.telemetry_service",
             "helpers.core.app_services", "helpers.ui.view_text", "wxhud", "wxhud.icons",
             "helpers.ui.main_window", "helpers.ui.actions_page", "helpers.overlay.overlay", "helpers.overlay.pvp",
