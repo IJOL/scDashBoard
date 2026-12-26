@@ -1,12 +1,10 @@
-r"""Regression tests for the Supabase realtime port.
+r"""Tests for the realtime bridge and what it carries.
 
 Run from the project root:  .venv\Scripts\python.exe tests\test_realtime.py
 
-Pure functions only (helpers.realtime.payload): no network, no wx, no
-supabase import. Covers the URL derivation from the anon key, the own-state
-broadcast payload, the participant row rebuilt from a received envelope,
-the status vocabulary and the stale/offline/self filtering of the
-participant merge.
+No network and no window: a bridge with no server, the own-state payload and what is read
+of the others', the library's own receive loop through a made-up socket, and the group a
+session goes to.
 """
 
 import base64

@@ -189,7 +189,7 @@ drawn by the app's own code from made-up data.</sub>
    (Windows may keep a new icon behind the ^ arrow until you pin it). ✕
    sends the window back to the tray, and the tray menu quits.
 3. **Fly with your group** (optional): copy the two lines your group's
-   owner posts on Discord (the URL, then the key) and press
+   owner posts on Discord (the server, then the key) and press
    **PASTE CONNECTION** in *SETTINGS › GROUP (REALTIME)*: it saves both and
    switches the group on. No account, no login. **COPY CONNECTION**, beside
    it, puts your two lines back on the clipboard to share them. Then, in
@@ -240,7 +240,7 @@ flowchart LR
     log["Game.log"] --> bus
     bus --> overlay["In-game overlay<br/>GDI+ layered window"]
     bus --> window["Main window<br/>STATUS · GROUPS · ACTIONS · SETTINGS · CAPTURES"]
-    bus <--> realtime["Supabase Realtime<br/>broadcast + presence"]
+    bus <--> realtime["Your group's server<br/>a Cloudflare Worker of its own"]
     realtime <--> peers["The rest of<br/>your group"]
 ```
 
@@ -248,16 +248,16 @@ flowchart LR
   schemas of the Star Citizen SDK (`proto/`).
 - **`Game.log`** adds what telemetry does not cover: kills, lost ships,
   hangar requests and the mission's objective list.
-- **Each group** rides on its own Supabase Realtime channel: when something
+- **Each group** has its own channel on the group's server: when something
   changes, once a second at most, each pilot broadcasts handle, ship, shields, hull, health, status,
   mission, location, shard and tags, and what the PVP mode shows of them:
   flight mode, speed, boost, countermeasures and alarms, or without a ship of
   their own the air, EVA and seat. What you write in the chat goes the same way
   and is stored nowhere. Nothing a peer sends is trusted: texts are cut to one
   line, numbers clamped, malformed messages dropped. The groups themselves live
-  in the project's database behind eight functions; a private group's password is
-  kept only as a bcrypt hash, and its channel is handed out only after the right
-  password.
+  in that server too, which is part of this repository (`relay/`) and fits
+  Cloudflare's free plan; a private group's password is kept only as a salted hash,
+  and its channel is handed out only after the right password.
 - **The orders** of whoever directs a group are signed with a key that never
   leaves their PC, and say a moment by the server's clock, so that every game
   does it at once.
@@ -289,7 +289,7 @@ channel with fake pilots to try the group view alone. The tests are plain
 scripts with no test framework: `.venv\Scripts\python.exe tests\test_overlay.py`.
 
 Details: [developing without the game](docs/GUIDE.md#developing-without-the-game),
-[the group's Supabase project](docs/GUIDE.md#group-settings-supabase) and
+[the group's server](docs/GUIDE.md#the-groups-server) and
 [releases](docs/GUIDE.md#releases).
 
 <details>
@@ -300,12 +300,13 @@ src/gui.py              entry point: DPI awareness, the wx app, the wiring
 src/helpers/core/       message bus, configuration, telemetry gRPC client
 src/helpers/services/   telemetry, Game.log and capture services on the bus
 src/helpers/overlay/    the in-game overlay: layered window, GDI+ canvas, panel
-src/helpers/realtime/   Supabase realtime bridge (broadcast + presence)
+src/helpers/realtime/   the group: channels, chat, orders (broadcast + presence)
 src/helpers/gamelog/    Game.log patterns and tailing
 src/helpers/ui/         the main window: STATUS, GROUPS, ACTIONS, SETTINGS and CAPTURES
 packages/wxhud/         wxhud, the project's own drawn toolkit on wxPython
 proto/                  official telemetry schemas from the Star Citizen SDK
-tools/                  record, replay, realtime tester, Supabase setup, build
+relay/                  the group's server, for Cloudflare
+tools/                  record, replay, realtime tester, build
 tests/                  dependency-free regression tests
 ```
 
@@ -317,7 +318,8 @@ tests/                  dependency-free regression tests
 [wxPython 4.4](https://wxpython.org/) ·
 GDI+ through `ctypes` ·
 [gRPC](https://grpc.io/) and [protobuf](https://protobuf.dev/) ·
-[Supabase Realtime](https://supabase.com/docs/guides/realtime) ·
+[Cloudflare Workers](https://workers.cloudflare.com/) for the group's server ·
+[realtime-py](https://github.com/supabase/supabase-py) for its channels ·
 [PyInstaller](https://pyinstaller.org/) and GitHub Actions for the releases
 
 ## Roadmap

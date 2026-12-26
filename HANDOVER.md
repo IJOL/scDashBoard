@@ -74,9 +74,9 @@ break, and what another player's app sends is never trusted.
     (`Restore`, `Maximize`, `Iconize(False)`, `ShowFullScreen` and `Raise` show a
     hidden frame too), and `wx.Log.SetActiveTarget(wx.LogStderr())` runs right
     after `wx.App`, or a wx log error becomes a message box.
-16. **What is outside this PC is the user's to decide:** the hosted Supabase
-    project (its migrations too), Cloudflare, GitHub. Nothing is applied,
-    deployed nor published without their word.
+16. **What is outside this PC is the user's to decide:** the group's server on
+    their Cloudflare, GitHub. Nothing is deployed nor published without their
+    word, and the server's address is in no file of the repository: it is public.
 17. **Secrets:** the game's passphrase, the project's keys and what
     `src/config.json` holds are never printed, logged, committed nor sent. The
     RSI Launcher's files are not read at all, neither by the app nor by us (user,
@@ -99,9 +99,9 @@ break, and what another player's app sends is never trusted.
   its design in `docs/superpowers/specs/`.
 - **It draws only when something it shows has changed**, at a fixed rate, from the
   latest frame (`panel.Changes`).
-- **Realtime: Supabase only, Google Sheets never.** App users never have to log
-  in. The free plan's limits decide how often a state goes out
-  (`realtime/pace.py`): a new message for the group is paid by everybody.
+- **A server of our own for the group** (user, 2026-12-26: "la idea es no necesitar
+  Supabase para nada"): `relay/`, on the user's Cloudflare, does all that Supabase did.
+  Google Sheets never. App users never have to log in: the key is the whole door.
 - **Zero setup** (user, 2026-12-25): the app finds the game and switches its
   telemetry on in `USER.cfg`; nobody edits `config.json` by hand, ever.
 - **Start hidden** (user, 2026-12-22): only the overlay shows; the window waits in
@@ -129,8 +129,7 @@ src/helpers/realtime/bridge.py    the channel's session, on its own thread
 src/helpers/services/orders_desk.py  what this PC does in a group made for orders
 src/helpers/ui/main_window.py     the window and its tray icon; one module for each tab
 packages/wxhud/                   the drawn toolkit, with its own tests; put on the path, never installed
-relay/                            a clone of Supabase Realtime for Cloudflare: ready, not published, not used by the app
-supabase/migrations/              the server's tables and functions; tools/supabase_setup.py applies them
+relay/                            the group's server, a Cloudflare Worker: src/index.js the door and the channels, src/groups.js the groups
 tools/                            recorder, replay server, invented pilots, build and release
 docs/superpowers/                 designs (specs/) and plans (plans/) of each piece: why something is as it is
 ```
@@ -142,9 +141,9 @@ the game on the wx thread; no singletons beyond `ConfigManager.get_instance()`; 
 
 ## 5. Current state (2026-12-26)
 
-- **Released:** v0.1.3 (2026-12-22). `main` is well ahead of it and of GitHub: the
-  zero setup, ACTIONS, the PVP mode, the zoom, the chat, the orders and the relay
-  have never been published. That waits for a session with the game (§10).
+- **Released:** v0.1.4 (2026-12-26), with the zero setup, ACTIONS, the PVP mode, the
+  zoom, the chat and the orders. It still talks to the old Supabase project; the
+  server of our own comes in the next one. Nobody but the user has the app yet.
 - **Tried in the game** by the user: telemetry, the overlay and dragging it, the zero
   setup, one action, a whole flight. **Not yet:** a fight (`LOCK`), writing in the chat
   from the game, a held action, the orders, the packaged exe in the game's folder.
@@ -166,9 +165,9 @@ plays them itself in CAPTURES. `docs/GUIDE.md`, "Developing without the game".
 
 ### 6.3 Invented pilots
 
-`tools\realtime_tester.py` puts them on the real Supabase, on a test channel, or in a
-group made for orders with `--group`. It costs messages of the user's free plan: ask
-first.
+`tools\realtime_tester.py` puts them on the group's real server, on a test channel, or in
+a group made for orders with `--group`. It is the user's server: ask first. To try things,
+`relay/tests/local_server.py` starts one on this PC.
 
 ### 6.4 Tests
 
@@ -235,10 +234,9 @@ Dependencies: `requirements.txt` (pinned, Python 3.12). Schemas: `proto/README.m
 - **Game.log complements telemetry:** HUD notifications (hangar, contracts,
   zones), `Vehicle Destroyed` with killer and ship class, mission end, mission
   marker coordinates.
-- **Supabase:** a project of its own, prepared and updated only by
-  `tools/supabase_setup.py` (`docs/GUIDE.md`, "Group settings (Supabase)"). App users
-  never authenticate: with the publishable key they read `public.config` and call the
-  groups' functions, and reach no other table.
+- **The group's server:** `relay/README.md`, and `docs/GUIDE.md`, "The group's server".
+  Cloudflare turns away with a 403 whoever says to be Python: every HTTP call of ours
+  says `connection.WHO`.
 - **Machine setup:** LIVE on `C:\Roberts Space Industries\StarCitizen\LIVE`
   (the install in use since 2026-12-19), PTU on
   `E:\Roberts Space Industries\StarCitizen\PTU`. These paths live only in
@@ -284,12 +282,9 @@ merge when the item says so.
 ## 10. What is left (the user decides the order)
 
 1. **A session with the game:** a recorded fight, the chat's line, a held action, the
-   packaged exe in the game's folder, the orders with a friend. Then the push and the
-   release.
+   packaged exe in the game's folder, the orders with a friend.
 2. **Voice commands** for the actions: a piece of its own, not designed yet.
-3. **The relay on Cloudflare** ("más adelante"), and a setting of its own in the app
-   for its address: never `realtime.supabase_url`, where the groups are.
-4. **The rest of SCLogAnalyzer's tools** (§8).
+3. **The rest of SCLogAnalyzer's tools** (§8).
 
 ## 11. Pointers
 
@@ -299,7 +294,7 @@ merge when the item says so.
 - `REVIEW-PROTOCOL.md`, `revision.md` — how reviews go, and their log.
 - `REVIEWER-TASK.md` — the first live window, done; the procedure for others like it.
 - `proto/README.md` — schema provenance and regeneration command.
-- `relay/README.md` — the relay: how to run it here and how to put it on Cloudflare.
+- `relay/README.md` — the group's server: how to run it here and how to put it on Cloudflare.
 - `_archive/research/sclog-code-map.md` — SCLogAnalyzer code map (§8).
 - `_archive/spike/overlays/` — the November spike: ten technology × window
   combinations, measured.

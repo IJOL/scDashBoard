@@ -1,7 +1,7 @@
 # scDashBoard guide
 
 Everything in detail: what each part shows and why, running from source,
-developing without the game, the group's Supabase project, releases and the
+developing without the game, the group's server, releases and the
 project's rules. The [README](../README.md) is the short tour.
 
 Stack decision (2026-11-24, measured): Python + wxPython. The overlay is a
@@ -18,10 +18,10 @@ development without the game. The main window is drawn with wxhud, the
 project's own toolkit on wxPython (`packages/wxhud`), in the overlay's look:
 see "The main window" below.
 
-The Supabase realtime layer is built (December 2026), ported from
+The realtime layer is built (December 2026), ported from
 SCLogAnalyzer's bridge design in this project's style: one channel with
 broadcast + presence, own player state broadcast when it changes, once a second at
-most and slower with more pilots (handle, shard, ship
+most (handle, shard, ship
 class, shield faces, hull, health, status, current mission, location, CrimeStat,
 armistice, game mode and what the PVP mode shows, see "PVE and PVP" below),
 heartbeat and peer-silence reconnect, all network work on its own thread so the
@@ -31,10 +31,10 @@ in the panel come from it. Nothing another client sends is trusted: texts become
 one line of at most 120 characters (200 in the chat) with two accents at most on
 a letter, numbers are clamped to the range their bar draws, and a malformed
 broadcast or presence message is dropped (and logged at most once a minute)
-instead of stopping reception. It is off by default and needs the project URL
-and publishable key printed by `tools/supabase_setup.py`; channel, event and
-rates come from the project's shared settings (see "Group settings (Supabase)"),
-with `scdashboard` / `scdashboard-event` as defaults.
+instead of stopping reception. It is off by default and needs the address of the
+group's server and its key; channel, event and rates come from the settings that
+server shares (see "The group's server"), with `scdashboard` /
+`scdashboard-event` as defaults.
 
 The Game.log analyzer is built (December 2026), reduced by user decision
 to what the telemetry API does not cover: vehicle kills (victim class and
@@ -234,7 +234,7 @@ with wxhud, with five tabs:
 - **ACTIONS** — the actions the game itself offers, one deliberate press
   each; see "Actions" below.
 - **SETTINGS** — every setting of the template, generated: switches,
-  choices, install folders, the Supabase key (masked) and numbers, the rare
+  choices, install folders, the server's key (masked) and numbers, the rare
   ones under ADVANCED, the group's shared values shown locked. A change is
   saved at once and applied live, and a value that cannot be used is refused
   with the reason: config.json is never edited by hand. When the version
@@ -281,21 +281,17 @@ again with it.
 What your app sends of you is your own state: handle, shard, ship, shield faces,
 hull, health, status, mission, location, CrimeStat, armistice, game mode and what
 the PVP mode shows. It goes out when others would see something new in it, once a
-second at most (*Broadcast interval (s)* in SETTINGS), and slower the more pilots
-there are: every four seconds, more or less, with ten. What cannot wait goes at
+second at most (*Broadcast interval (s)* in SETTINGS). What cannot wait goes at
 once: being under fire, a missile, disabled or down, and `LOCK`; that it is over
 waits for its turn, for in a fight it comes and goes all the time. With nothing new it
 still goes every ten seconds, and with the game closed it does not go at all. Who
-joins sees everybody within three seconds. The reason is how Supabase counts: one
-message for each state that leaves, and one more for each app that gets it. Ten
-pilots once a second would be 110 messages a second; the free plan has 100, and 2
-million a month, which five pilots would use up in 18 hours of play.
+joins sees everybody within three seconds.
 
 A group lives while somebody is in it: the last one out deletes it at once.
 Quitting the app leaves your group, so the last one to quit deletes it.
-Switching the group off only stops the 10 s heartbeat: after about 30 s you
+Switching the group off only stops the 20 s heartbeat: after about 60 s you
 count as out, and a quick off and on keeps you in. An app that crashed or
-lost the network also counts as out after about 30 s, and coming back later
+lost the network also counts as out after about 60 s, and coming back later
 cannot revive a group that died meanwhile. Its creator can delete it with people in it, and they go back to
 Everyone at their next heartbeat. At start the app re-enters its last group
 when it still exists (it keeps a private group's password locally), else
@@ -306,18 +302,13 @@ waits in the tray or is minimised); every server call runs off the window's
 thread. DELETE stays on a group you created even after you switch away from
 it, and a private group's channel is masked as `grp-<private>` in the log.
 
-The groups live in the project's database (`public.groups` and
-`public.group_members`), out of the clients' reach: the app only calls eight
-functions (`groups_list`, `groups_create`, `groups_join`,
+The groups live in the group's server, out of the clients' reach: the app only calls
+eight functions (`groups_list`, `groups_create`, `groups_join`,
 `groups_heartbeat`, `groups_leave`, `groups_delete` and, for the orders,
-`groups_orders_key` and `groups_clock`) with the publishable key. A private group's password is kept only as a bcrypt hash, and its
-realtime channel is a digest of the group's id and its password, which the
-server hands out only after the right password. The project's owner
-installs them once by running `tools\supabase_setup.py` again (it applies
-what is new in `supabase/migrations`); until then the app stays
-on the shared channel and GROUPS says groups are not installed yet. With a
-project that has the groups and not yet the orders, NEW GROUP has no switch for
-them. Older versions of the app work with the new functions too.
+`groups_orders_key` and `groups_clock`) with the group's key. A private group's
+password is kept only as a salted hash, and its realtime channel is a digest of the
+group's id and its password, which the server hands out only after the right
+password. After ten wrong ones in a minute it makes that address wait a minute.
 
 ### Chat
 
@@ -509,7 +500,7 @@ The **CAPTURES** tab does the same without the tools:
 
 ### Realtime without the group
 
-`tools\realtime_tester.py` keeps fake pilots on the real Supabase realtime,
+`tools\realtime_tester.py` keeps fake pilots on the group's real server,
 on a private channel, so the participants view can be checked without
 involving anyone. Any number of pilots (`--pilots N`, default 2) sit on the
 app's shard, on others, or both (`--shards same|different|mixed`), and
@@ -527,7 +518,7 @@ tester prints what the app broadcasts, so both directions are proven.
 3. `.venv\Scripts\python.exe tools\realtime_tester.py`
 
 The tester refuses the group's channel and never writes the configuration;
-realtime must be configured (project URL and publishable key) as usual.
+the app must have its connection (PASTE CONNECTION), as usual.
 
 To have somebody to direct, create a private group for orders in the app, started as
 usual and not on the test channel, and give its name to the tester, which asks for
@@ -546,7 +537,7 @@ src/helpers/core/             message bus, configuration, telemetry gRPC client
 src/helpers/services/         telemetry service (client ↔ bus)
 src/helpers/overlay/          in-game overlay: layered window, GDI+ canvas,
                               panel design, state model, wx controller
-src/helpers/realtime/         Supabase realtime bridge: payload shaping and
+src/helpers/realtime/         the group: its server, payload shaping and
                               the broadcast/presence session thread
 src/helpers/gamelog/          Game.log residual patterns and tailing service
 src/helpers/ui/               main window: STATUS, GROUPS, ACTIONS, SETTINGS and CAPTURES
@@ -554,6 +545,7 @@ src/helpers/ui/               main window: STATUS, GROUPS, ACTIONS, SETTINGS and
 packages/wxhud/               the drawn toolkit (put on the path, never installed)
 src/sc/                       generated protobuf stubs (committed; see proto/)
 proto/                        official telemetry schemas + regeneration docs
+relay/                        the group's server, for Cloudflare (relay/README.md)
 tools/                        record + replay dev tools (develop without the game)
 tests/                        dependency-free regression tests (see file docstrings)
 captures/                     recorded sessions (gitignored; never commit)
@@ -657,33 +649,30 @@ presence key is the telemetry player handle (fallback `realtime.username`).
 Status reaches the UI on the `realtime.status` bus channel and participant
 rows on `realtime.participants`.
 
-### Group settings (Supabase)
+### The group's server
 
-scDashBoard uses its own Supabase project. The settings every participant
-must share live in its read-only `public.config` table: `realtime.channel`,
-`realtime.event`, `realtime.broadcast_interval_s`,
-`realtime.heartbeat_interval_s` and `realtime.stale_after_s`. The app reads
-them at the start of every realtime session; for those five keys they win
-over local values, and the last ones read are cached (`shared_cache` in
-`src/config.json`, written by the app) for offline starts.
+The groups, the chat, the pilots' states and the orders go through a server of our
+own, `relay/`: one Cloudflare Worker with one Durable Object, on Cloudflare's free
+plan. Whoever has a group of players puts one up in their own account, once;
+[relay/README.md](../relay/README.md) has the commands. Its design is
+`docs/superpowers/specs/2026-12-26-own-server-design.md`.
 
-**App users never authenticate.** They only paste the project URL and the
-publishable key (PASTE CONNECTION); with it they are the anonymous `anon`
-role, which can read `public.config` and join the realtime channel, and
-nothing else: no role a client can reach may write the table or run SQL.
+**App users never log in.** The owner posts two lines on Discord, the server's
+address and its key (`scd_…`), and each one copies the message and presses PASTE
+CONNECTION. The key is the whole door: whoever has it can enter, see the groups and
+make one; a private group still asks for its password. To shut somebody out, the owner
+changes the key and posts the new one.
 
-The project owner prepares the project once, and changes a shared value by
-running the same script again (it needs Node.js 20+ for `npx`; it uses the
-Supabase CLI pinned to 3.7.0 and installs nothing globally):
+The settings that all must share are the server's too, in `relay/wrangler.jsonc`:
+`realtime.channel`, `realtime.event`, `realtime.broadcast_interval_s`,
+`realtime.heartbeat_interval_s` and `realtime.stale_after_s`. The app reads them at the
+start of every session; for those five keys they win over local values, and the last
+ones read are cached (`shared_cache` in `config.json`, written by the app) for offline
+starts.
 
-    .venv\Scripts\python.exe tools\supabase_setup.py
-
-It logs in to the CLI and links the repository if needed, applies
-`supabase/migrations` (the CLI shows its plan and asks to confirm), asks
-each shared value with its current one (Enter keeps it), runs the security
-advisors, and ends with two bare lines, the project URL then the publishable
-key, to post in the group's Discord as they are: participants copy the
-message and press PASTE CONNECTION.
+The free plan has 100,000 requests a day, where twenty messages count as one: room for
+ten pilots day and night. Past it the group stops until midnight UTC, and the rest of
+the app goes on.
 
 ## Releases
 
