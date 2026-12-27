@@ -63,6 +63,7 @@ from wxhud.theme import DEFAULT_THEME  # noqa: E402
 from helpers.core.app_services import SWITCH_KEYS  # noqa: E402
 from helpers.core.shared_config import SHARED_KEYS  # noqa: E402
 from helpers.overlay.state import Tracker  # noqa: E402
+from helpers.atlas.spots import Spot  # noqa: E402
 from helpers.realtime.payload import player_state_payload  # noqa: E402
 from helpers.ui.settings_schema import SCHEMA  # noqa: E402
 
@@ -257,7 +258,7 @@ def shown_error(row):
 
 # What goes to the group, and the word that says so in APPLICATION: a key added to the
 # payload fails here until the app says it too.
-TOLD = {"handle": "your name", "cls": "ship", "status": "status", "mission": "mission", "location": "location",
+TOLD = {"handle": "your name", "cls": "ship", "status": "status", "mission": "mission", "goal": "its place", "location": "location",
         "shard": "shard", "crime_stat": "tags", "armistice": "tags", "game_mode": "tags", "faces": "shields",
         "hull": "hull", "mode": "flight mode", "speed": "speed", "boost": "boost", "cm": "countermeasures",
         "alarms": "alarms", "lock": "alarms", "hit": "shields", "health": "health", "air": "air", "eva": "EVA", "crew": "seat"}
@@ -266,11 +267,19 @@ ON_FOOT = "without a ship of your own"  # what comes after it goes only then
 
 def sent_to_the_group():
     """The keys of what a player in a ship broadcasts, and of one on foot."""
+    class Places:  # an atlas that finds the same place in every sentence
+        def in_text(self, _text):
+            return Spot("Nyx1", "Padre's Storage", (1.0, 2.0, 3.0))
+
+        def of_location(self, _hierarchy):
+            return None
+
     game, vitals = {"state": "GAME_STATE_IN_GAME"}, {"health": {"current": 100.0}}
-    ship = {"game": game, "actor": {"vitals": vitals, "state": {"player_name": "Ana"}},
+    contract = {"tracked_contract": {"revision": 1, "details": {"title": "A contract"}}}
+    ship = {"game": game, "actor": {"vitals": vitals, "state": {"player_name": "Ana", **contract}},
             "vehicle": {"state": {"class_name": "AEGS_Gladius", "health": 1.0}}}
-    foot = {"game": game, "actor": {"vitals": vitals, "state": {"locomotion": "ACTOR_LOCOMOTION_STATE_ON_FOOT"}}}
-    states = [player_state_payload(Tracker().update(frame, 1.0), "Ana") for frame in (ship, foot)]
+    foot = {"game": game, "actor": {"vitals": vitals, "state": {"locomotion": "ACTOR_LOCOMOTION_STATE_ON_FOOT", **contract}}}
+    states = [player_state_payload(Tracker(places=Places).update(frame, 1.0), "Ana") for frame in (ship, foot)]
     return [(set(state) | set(state["combat"])) - {"type", "combat"} for state in states]
 
 

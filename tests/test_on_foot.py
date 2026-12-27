@@ -55,6 +55,7 @@ from helpers.overlay.panel import (  # noqa: E402
     compact_panel, height, panel,
 )
 from helpers.overlay.state import Tracker  # noqa: E402
+from drawn import Drawn  # noqa: E402
 
 FULL = {
     "health": {"current": 78.0, "max": 88.0}, "oxygen": {"current": 0.64, "max": 1.0},
@@ -169,46 +170,6 @@ def person_checks():
 
 
 # 2. The block on foot ----------------------------------------------------------------------------
-
-class Drawn:
-    """A real canvas that writes down every stroke."""
-
-    def __init__(self, draw, S):
-        self.canvas = GdipCanvas(W, HMAX)
-        self.texts, self.rects, self.arcs, self.strokes = [], [], [], []
-        self.canvas.begin()
-        draw(self, S)
-        self.canvas.end()
-
-    def text(self, x, y, s, size, color, align="l", weight=400, **more):
-        width = self.canvas.text_width(s, size, weight)
-        left = x - (width if align == "r" else width / 2 if align == "c" else 0)
-        self.texts.append((left, left + width, y, s, tuple(color[:3]), size))
-        self.strokes.append(("text", x, y, s, size, color, align, weight))
-        self.canvas.text(x, y, s, size, color, align, weight, **more)
-
-    def rect(self, x, y, w, h, fill=None, stroke=None, sw=1, r=0, **more):
-        self.rects.append((x, y, w, h, fill, stroke))
-        self.strokes.append(("rect", x, y, w, h, fill, stroke, sw, r))
-        self.canvas.rect(x, y, w, h, fill, stroke, sw, r, **more)
-
-    def arc(self, cx, cy, radius, start, span, color, sw=1, **more):
-        self.arcs.append((cx, cy, radius, start, span, tuple(color[:3]), color[3]))
-        self.canvas.arc(cx, cy, radius, start, span, color, sw, **more)
-
-    def __getattr__(self, name):
-        return getattr(self.canvas, name)
-
-    @property
-    def words(self):
-        return [entry[3] for entry in self.texts]
-
-    def color(self, word):
-        return next((entry[4] for entry in self.texts if entry[3] == word), None)
-
-    def place(self, word):
-        return next((entry for entry in self.texts if entry[3] == word), None)
-
 
 LAYOUTS = (("full", panel, W, OWN_H), ("compact", compact_panel, CW, COMPACT_OWN_H))
 LABELS = ["OUTSIDE", "PRESSURE", "GRAVITY", "RADIATION", "BODY", "HEART", "LAW", "BALANCE"]

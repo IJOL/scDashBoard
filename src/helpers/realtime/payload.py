@@ -335,6 +335,43 @@ def _did(value) -> tuple:
                  if isinstance(one, list) and len(one) == 2 and all(isinstance(part, str) for part in one))
 
 
+# Somewhere on a planet or a moon (helpers.atlas.spots.Spot), as it goes to the group: the
+# km from the centre of the body, for each player has the names in the game's language of
+# theirs. Whether there is such a body, the atlas of whoever draws it says.
+BODY_ID = re.compile(r"\w{1,64}")
+KM_MAX = 100_000.0   # no planet is as large
+
+
+def spot_payload(spot):
+    """A spot as it travels, the km to ten metres; None when there is none."""
+    if spot is None:
+        return None
+    sent = {"body": spot.body, "name": spot.name}
+    if spot.km is not None:
+        sent["km"] = [round(km, 2) for km in spot.km]
+    return sent
+
+
+def read_spot(value):
+    """A peer's spot, or None: of what is no spot, nothing. Km that are not three figures of
+    this side of the system leave the body alone."""
+    from ..atlas.spots import Spot  # local import: keeps this module dependency-light
+    if not isinstance(value, dict):
+        return None
+    body, name = value.get("body"), _text(value.get("name"))
+    if not isinstance(body, str) or not BODY_ID.fullmatch(body) or not name:
+        return None
+    return Spot(body, name, _km(value.get("km")))
+
+
+def _km(value):
+    if not isinstance(value, (list, tuple)) or len(value) != 3 or any(isinstance(km, bool) or not isinstance(km, (int, float)) for km in value):
+        return None
+    if not all(-KM_MAX <= km <= KM_MAX for km in value) or not any(value):  # NaN is in no range
+        return None
+    return tuple(float(km) for km in value)
+
+
 def participant_from_envelope(handle: str, event_data: dict) -> dict:
     """Rebuild a panel participant row from a received player_state.
 
