@@ -140,9 +140,9 @@ def _in(atlas, body) -> bool:
 
 
 def planet_of(S, last) -> str:
-    """The planet the map shows: the newest meeting's (plan 2026-12-27-meeting), my contract's,
-    mine, the jump's or the last jump's, the last one shown. "" when the atlas has none of
-    them."""
+    """The planet the map shows: the newest meeting's, my contract's, mine, the jump's or the
+    last jump's, the last one shown, or the first of the system where I am. "" without an
+    atlas."""
     finder = getattr(S, "places", None)
     if finder is None:
         return ""
@@ -155,7 +155,10 @@ def planet_of(S, last) -> str:
     for spot in (getattr(S, "goal", None), getattr(S, "here", None), getattr(jump, "spot", None), getattr(S, "arrived", None)):
         if spot and _in(atlas, spot.body):
             return spot.body
-    return last if _in(atlas, last) else ""
+    if _in(atlas, last):
+        return last
+    system = getattr(S, "system", "")  # in space, the first planet there; and at the menu, any
+    return min(atlas.bodies, key=lambda body: (atlas.bodies[body].system != system, body), default="")
 
 
 def _somewhere(atlas, body) -> str:
@@ -235,7 +238,7 @@ def nearest(rows, many) -> tuple:
 # --- all of it ----------------------------------------------------------------------
 
 NO_ATLAS = "The map is drawn from the game's files, and there is no atlas of them yet."
-NO_PLANET = "No planet to show: nothing says which one the map is on."
+NO_PLANET = "No planet to show: the atlas of the game's files has none."
 
 
 def look(S, last, body="") -> MapShown:

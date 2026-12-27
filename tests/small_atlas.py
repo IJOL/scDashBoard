@@ -17,6 +17,6 @@ NAMED = [("", "Padre's Storage", "Nyx1", (-600.0, 0.0, -800.0)), ("", "Covalex H
          *(("", "Survey Site", "Nyx1", (0.0, 0.0, float(n))) for n in range(5))]
 
 
-def the_atlas(extra=(), named=NAMED):
-    return Atlas({"version": VERSION, "archive": {"size": 1, "modified": 2, "build": "9", "language": "english"}, "bodies": [[*body, "", None] for body in BODIES],
-                  "places": [[ident, name, "Site", "", body, *km, ""] for ident, name, body, km in named] + list(extra)})
+def the_atlas(extra=(), named=NAMED, bodies=BODIES):
+    return Atlas({"version": VERSION, "archive": {"size": 1, "modified": 2, "build": "9", "language": "english"}, "bodies": [[*body, "", None] for body in bodies],
+                  "places": [[ident, name, "Site", "", body, *km, ""] for ident, name, body, km in named if bodies] + list(extra)})

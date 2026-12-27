@@ -111,8 +111,11 @@ def pick_checks():
     check("... and it heads the list, once", round(picked.rows[0].km) == 1571 and [row.mark.kind for row in picked.rows] == ["contract", "me"], picked.rows)
     crowded = Finder(the_atlas([["", f"Site {n}", "Site", "", "Nyx1", -600.0 + n, 1.0, -800.0, ""] for n in range(-4, 5)]))
     S.places = crowded
-    hand.pick(S, shown, at[0], at[1], SIZE)
-    check("... though there are places by the dozen around it", hand.picked == PADRE, hand.picked)
+    beside = place_in(shown.frame, (-560.0, 1.0, -830.0))
+    S.places = Finder(the_atlas([["", "Another Site", "Site", "", "Nyx1", -560.0, 1.0, -830.0, ""]]))
+    hand.pick(S, shown, (at[0] + 3 * beside[0]) / 4, (at[1] + 3 * beside[1]) / 4, SIZE)
+    check("... though there are places by the dozen around it, and one is nearer", hand.picked == PADRE and math.dist((at[0] * 480, at[1] * 240), (beside[0] * 480, beside[1] * 240)) < 12, hand.picked)
+    S.places = crowded
     S.places = FINDER
     hand.pick(S, shown, at[0] + 14 / 480, at[1], SIZE)
     check("... and not one that is farther than twelve pixels", hand.picked is None and hand.look(S, "").ring is None)
@@ -170,6 +173,7 @@ def button_checks():
     mine = Meeting(meet=types.SimpleNamespace(spot=PADRE, at=NOW))
     check("... on my own meeting, it takes it away", names(shown, mine)["map_meet"] == ("CANCEL MEET", True))
     check("... and without a group part there is none", "map_meet" not in names(shown, None))
+    S.exact = Here(HUB, NOW, True)
     check("nobody asks where I am when it is known", "map_here" not in names(shown, None))
     S.exact = Here(Spot("Nyx1", "Nyx I", None), NOW, False)
     shown = hand.look(S, "")

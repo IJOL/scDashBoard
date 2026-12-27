@@ -196,7 +196,8 @@ SETTINGS › OVERLAY › Map key (`overlay.map_key`) has another key, or none. W
 open, a zoom that no longer fits the screen is drawn as large as it does, until it closes.
 
 - **Which planet:** the one of the newest meeting; else your contract's; else the one where
-  you are; else where your last jump went; else the last one it showed.
+  you are; else where your last jump went; else the last one it showed, or the first of the
+  system where you are.
 - **What is on it:** a dot for every place that the game has there, your contract (an amber
   diamond), your group's pilots, the meetings (green rings) and you. It is seen from as near
   as shows them all, up to eight times.

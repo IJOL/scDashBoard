@@ -125,7 +125,9 @@ def planet_checks():
     check("in space, where the jump goes", planet_of(seen(going), "") == "Stanton2b")
     check("... or where the last one went", planet_of(seen(going, frame(at=STANTON, to=("Stanton2b", "Daymar"), left=1e5), frame(at=STANTON)), "") == "Stanton2b")
     check("else the last one that was shown", planet_of(seen(frame(at=STANTON)), "Nyx1") == "Nyx1")
-    check("... if this atlas has it", planet_of(seen(frame(at=STANTON)), "Pyro99") == "" and planet_of(seen(frame(at=STANTON)), "") == "")
+    check("... if this atlas has it; else the first of the system where I am", planet_of(seen(frame(at=STANTON)), "Pyro99") == planet_of(seen(frame(at=STANTON)), "") == "Stanton1")
+    check("... which I keep on the way, and at the menu any will do", planet_of(seen(frame(at=STANTON), frame(at=[])), "") == "Stanton1" and planet_of(seen({"game": {"state": "GAME_STATE_FRONTEND"}}), "") == "Nyx1",
+          (planet_of(seen(frame(at=STANTON), frame(at=[])), ""), planet_of(seen({"game": {"state": "GAME_STATE_FRONTEND"}}), "")))
     check("without an atlas none", planet_of(seen(frame(), places=None), "Nyx1") == "")
 
 
@@ -225,7 +227,7 @@ def look_checks():
           ("Nyx1", "Nyx I", ["contract", "pilot", "me"], ("Tamsin_Rook (Nyx)",), None, ""), shown)
     check("... which is a value: the same twice is equal", look(S, "") == shown and isinstance(shown, MapShown))
     check("... framed on what is marked", shown.frame.zoom > 1, shown.frame)
-    nowhere = look(seen(frame(at=STANTON)), "")
+    nowhere = look(seen(frame(at=STANTON), places=lambda: Finder(the_atlas(bodies=()))), "")
     check("with no planet to show it says so", nowhere.body == "" and nowhere.rows == () and "planet" in nowhere.note.lower(), nowhere)
     none = look(seen(frame(), places=None), "Nyx1")
     check("... and without an atlas, that it comes from the game's files", none.body == "" and "game" in none.note.lower() and none.note != nowhere.note, none)

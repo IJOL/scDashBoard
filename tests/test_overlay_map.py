@@ -230,11 +230,17 @@ def picture_checks():
     check("the picture comes some redraws after the map", until(lambda: made._state.map.picture is not None, made) and asked == [("Nyx1", None)], asked)
     check("... in the pixels of the screen", (made._state.map.picture.width, made._state.map.picture.height) == (720, 360), (made._state.map.picture.width, made._state.map.picture.height))
     first, framed = made._state.map.picture, made._state.map.frame
+    real, made._maps.of = made._maps.of, lambda *_args: None  # the next one takes its time
     made.set_participants([dict(overlay_fakes.pilot(1), spot=Spot("Nyx1", "The Yard", (0.0, 0.0, 1000.0)), goal=None)])
     made._on_frame(overlay_fakes.fresh(FRAME))
     made._on_tick()
     now = made._state.map
-    check("while the picture of a new frame is made the map stays in the one before, marks and all", (now.picture is first and now.frame == framed and len(now.rows) == 3) or now.frame != framed, (now.frame, framed))
+    check("while the picture of a new frame is made the map stays in the one before, marks and all", now.picture is first and now.frame == framed and len(now.rows) == 3, (now.frame, framed, now.rows))
+    made._hand._body = "Stanton1"
+    made._on_tick()
+    check("... but not on another planet", made._state.map.body == "Stanton1" and made._state.map.picture is None, made._state.map)
+    made._hand.let_go()
+    made._maps.of = real
     check("... and then both change", until(lambda: made._state.map.picture is not first, made) and made._state.map.frame != framed, made._state.map.frame)
     config["overlay.compact"] = True
     until(lambda: made._state.map.picture is not None and made._state.map.picture.width == 600, made)

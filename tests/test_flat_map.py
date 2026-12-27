@@ -151,9 +151,20 @@ def maker_checks():
     check("... in a thread, from the whole map", asked == [("Nyx1", None, False)], asked)
     first = maps.of(places, "Nyx1", WHOLE, size)
     check("... with the places of that planet", any(first._pixels[n] > 120 and first._pixels[n + 2] < 60 and first._pixels[n + 1] > 120 for n in range(0, len(first._pixels), 4)))
+    at_bezdek = pixel(first, 0.75, 0.5)
+    check("... and not the ones of another", not (at_bezdek[0] > 120 and at_bezdek[1] > 110 and at_bezdek[2] < 90), at_bezdek)
     other = (90.0, 0.0, 4.0)
     check("another frame is another picture, and the map is not read again", wait(lambda: maps.of(places, "Nyx1", other, size) is not None) and len(asked) == 1, asked)
     check("... and the one before is still there", maps.of(places, "Nyx1", WHOLE, size) is first)
+    go.clear()
+    blocked = FlatMaps(read)
+    for n in range(20):
+        blocked.of(places, "Nyx1", (float(n), 0.0, 5.0), size)
+        time.sleep(0.002)
+    check("while one is made nobody begins another", len([t for t in threading.enumerate() if t.name == "flat-map"]) == 1, [t.name for t in threading.enumerate()])
+    go.set()
+    wait(lambda: not blocked._busy)
+    asked[1:] = []
     for n in range(20):
         maps.of(places, "Nyx1", (float(n), 0.0, 5.0), size)
     check("while the frame changes all the time one is made at a time, and the last one in the end", wait(lambda: maps.of(places, "Nyx1", (19.0, 0.0, 5.0), size) is not None) and

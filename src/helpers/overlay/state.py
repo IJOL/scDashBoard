@@ -46,6 +46,7 @@ MODES = {
 }
 QT_TRAVELING = "QUANTUM_TRAVEL_STATE_TRAVELING"
 NOWHERE = ("SolarSystem", "Star")  # how the ids end of a location that is no place
+SYSTEM_ID = re.compile(r"(\w+?)(?:SolarSystem|Star)")
 
 CHAT_LINES = 3  # the group's last messages that show, and so the ones to keep
 QT_ALIGNING = "QUANTUM_TRAVEL_STATE_ALIGNING"
@@ -270,6 +271,15 @@ def place_name(hierarchy) -> str:
     return (level.get("display_name") or level.get("name") or "").strip()
 
 
+def system_of(hierarchy) -> str:
+    """The system of a location as the game's files call it, "nyx"; "" when it is not said."""
+    for level in hierarchy or []:
+        found = SYSTEM_ID.fullmatch(str(level.get("id") or "")) if isinstance(level, dict) else None
+        if found:
+            return found[1].lower()
+    return ""
+
+
 def location_text(location) -> str:
     """The two innermost names of an ActorLocation, e.g. "Nyx › People's Service Station Alpha".
 
@@ -425,6 +435,7 @@ class Tracker:
         self._contract = ContractSpot()  # where the contract takes place, while it lasts
         self._here = None           # where the player is, from the telemetry's place
         self._place = ""            # ... and its name, when it is one
+        self._system = ""           # the system, for as long as the game says no other
         self._arrived = None        # where the last jump that went to its end left them, on the atlas
         self._near = False          # ... and whether "near" it still holds, until the game names else
         self._jump = None           # the jump under way: ((id, name) of its destination, origin, greatest distance, gone)
@@ -543,13 +554,14 @@ class Tracker:
             # frames without a pilot, like the location, and forgotten with the state.
             self._here = finder.of_location(location.get("hierarchy")) if finder else None
             self._place = place_name(location.get("hierarchy"))
+            self._system = system_of(location.get("hierarchy")) or self._system
             self._armistice = bool(location.get("armistice_zone"))
             try:
                 self._crime_stat = max(0, int(actor_state.get("crime_stat") or 0))
             except (TypeError, ValueError):
                 self._crime_stat = 0
         S.location = self._location
-        S.here = self._here
+        S.here, S.system = self._here, self._system
         S.crime_stat = self._crime_stat
         S.breathable = self._breathable
         S.armistice = self._armistice
