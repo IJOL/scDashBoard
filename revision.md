@@ -2,6 +2,34 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-27, night: the map in the overlay (item 336)
+
+Moved from `review-inbox.md` (gitignored) when taken. What the map shows and
+how it is drawn: tasks 1 and 2 of `docs/superpowers/plans/2026-12-27-map.md`,
+on the branch `map` (793c0d8). Own branch `map-band` in own worktree. It stands
+on work not in `main` yet: do NOT rebase it onto main and do NOT merge it —
+leave it in its worktree when it is green, the reviewer joins it. My 335 is in
+it already, with the reviewer's corrections: read `contract_mark`, `pilot_mark`
+and `_fit_mark` in `panel.py` before writing more of the same. Read first: the
+plan, section 5 of the design it names, its two pictures
+(`docs/superpowers/specs/assets/2026-12-27-maps/map.webp` and `map-compact.webp`),
+`src/helpers/atlas/spots.py`, and `src/helpers/overlay/jump.py` as the model of
+a module made of panel.py's pieces. The checks are written and fail:
+`tests/test_map_view.py`, `tests/test_map_panel.py`, and two lines of
+`tests/test_settings_page.py` — do not change them; if one is wrong, say which
+and why under this item and go on with the rest. Task 1 first (the tracker, the
+group and `map_view.py`), one or two commits; then task 2 (`map_panel.py` and
+`panel.py`), one or two. At the end the whole suite. NOT mine in this piece:
+`src/gui.py`, `src/helpers/overlay/overlay.py`, `src/helpers/overlay/canvas.py`,
+`src/helpers/overlay/globe.py`, `src/helpers/services/`, `src/helpers/atlas/`
+(the reviewer works in them). No window, no real `config.json`, never the
+player's app or the game. From the review of 335, so that it does not come
+back: before cutting words, see whether there is room left beside them; and
+what is asked at each redraw has to be remembered or cheap (`finder.in_text`
+is neither).
+
+- [x] **336. (task)** The map in the overlay (plan tasks 1 and 2). Task 1: the tracker, the group and `map_view.py`. Task 2: `map_panel.py` and `panel.py`. Checks: `tests/test_map_view.py`, `tests/test_map_panel.py`, `tests/test_settings_page.py` (two lines), and the whole suite. — done in the plan's tasks, on the branch `map-band` (from the reviewer's `map`, 793c0d8, which already carried my 335 with the reviewer's corrections), left in its worktree, NOT merged and NOT rebased onto main (the reviewer joins it). Task 1 "Say where each one is, and what the map shows" (114a463): the tracker's arrived/here-near state, the spot key in the payload, and `map_view.py` (what the map shows), made of panel.py's pieces as jump.py is. Task 2 "Draw the map band" (d0f50d5, e7fd3c4, 67d0dd7): `map_panel.py` and `panel.py` — the marks with their names, the list beside, the three nearest compact, the arrival kept on its frame and the contract before the meeting, and a name cut only to the room its side leaves. The two lessons from the review of 335 are applied: before cutting words, the room beside them is looked at first (67d0dd7), and what each redraw asks is remembered or cheap (`finder.in_text` is not called per redraw). My own checks (tests/agent_map.py) cover the cases the arbiter leaves out. `tests/test_map_view.py`, `tests/test_map_panel.py` and the two lines of `tests/test_settings_page.py` end `FAILURES: none`, as does my own; the rest of the suite is green. ONE expected failure, not mine to fix: `tests/test_build.py` ("the self-test loads every module") fails because the two new modules, `helpers.overlay.map_view` and `helpers.overlay.map_panel`, are not in the `self_test` list in `src/gui.py` — and `src/gui.py` is the reviewer's in this piece (they are working in it), so it was left alone on purpose; the reviewer adds the two names to that list when they join the branch. No reviewer file was touched, no window, no real config, never the player's app or the game, nothing stopped but what was started, by its id.
+
 ## 2026-12-27, evening: where a contract takes place (item 335)
 
 Moved from `review-inbox.md` (gitignored) when taken. Show where a contract
