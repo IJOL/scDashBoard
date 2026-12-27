@@ -1,0 +1,43 @@
+# The next session with the game
+
+Done on 2026-12-25: the live test (18:38-19:03) and a recorded flight (19:31-19:44, `captures/20261225-193107.jsonl`,
+reviewed with `tools/flight/`): no fight in it. What both taught is in the designs and in `docs/GUIDE.md`.
+
+Before: stop qwen4 (port 8088; ask if I did not start it) and tell the user that the harness loses its model.
+
+1. **Being targeted, recorded** (CAPTURES > Record): does RADR go red when somebody targets you, before the first hit?
+   Does the side of the shield that the app marks agree with the game's? Spend two or three decoys. Quickest guess:
+   Arena Commander against NPCs (nobody has tried whether it sends telemetry). Read it with
+   `tools/flight/review.py <capture> <out dir>`: lights.txt has RADR, HIT and MISL.
+2. **The chat's box.** In this order; the first one needs no game and cannot fire anything.
+   a. Without the game, a capture playing and Notepad in front: Ctrl+Alt+Home, write `@ # € ~ ñ á ¿`, Enter, go on typing at
+      once: the rest must land in Notepad. Again with Esc.
+   b. On foot in the hangar: the same, then WASD with no click. Does a light strip flash when it opens?
+   c. Keys that were down: hold W, open the line, let W go while writing, Enter: does the pilot stop? In the ship: does it go
+      on strafing (Ctrl and Alt are down when the game loses the keyboard)?
+   d. The mouse in flight: with the line open, does the ship go on turning? With the fire button held?
+   e. A click on the game: the line closes; the key again: the words are back. Alt+Tab, quick and slow: where does it land?
+   f. Win+L and a UAC prompt with the line open: who has the keyboard after it?
+   g. `CHAT` with the mouse; the overlay at the bottom, on the second monitor, at 2x; dragging it with the line open.
+   h. During a loading screen, press the key: does the overlay freeze until the game answers?
+3. **HOLD** in ACTIONS: `Invoke ping`, 2 s, in the ship. Does the answer come at the start or at the end?
+4. **Regenerate** in Options > Comms, FOIP, VR & Head Tracking: the overlay drops and comes back by itself.
+5. **The window:** taskbar icon; the balloon of the first close (X).
+6. **The packaged exe** in the game's folder, once: the balloon, USER.cfg, Start with Windows.
+
+7. **Orders groups.** With nobody else, first: create a private group with ORDERS on, and from main's checkout
+   `.venv\Scripts\python.exe tools\realtime_tester.py --pilots 5 --group "<name>"` (tried live on 2026-12-25 with a made-up
+   creator, and on 2026-12-26 by the user from the menu: five obeyed, 0 ms from their moment; `relay/tools/pilots_for.py Prueba prueba 5 30`
+   waits for the group and puts them in). Then with a friend in the game, who needs the same version of the app: v0.1.5 or later (up to v0.1.4
+   the app only knows Supabase, and from v0.1.5 only our server: both must have the same). The friend puts it in the
+   game's LIVE folder and starts it before the game; the user copies the group's connection with COPY CONNECTION (SETTINGS),
+   the friend pastes it with PASTE CONNECTION:
+   a. JOIN asks; they accept; both overlays have the line, and GROUPS says "You are 2 of 2".
+   b. On foot, `Emote salute` to EVERYBODY: do both do it? How long apart does each one SEE the other (the game's own delay)?
+   c. ONE BY ONE at 0.5 s, and a HOLD.
+   d. Lights in the ship: BLINK at 0.25 s: does the game take a switch each quarter of a second, or does it say "too soon"
+      (RATE_LIMITED, 0.2 s for the same action)? The same on foot with the flashlight.
+   e. Ctrl+Alt+End from the game in the middle of a rhythm: does it stop, with the lights on? And again: does it follow?
+   f. A passenger or a gunner: what do the lights answer (MAP_INACTIVE?), and does LAST SENT say it?
+
+After it: push main and publish the release (the user's decision of 2026-12-25).

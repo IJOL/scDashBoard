@@ -1,0 +1,78 @@
+== Ana joins
+   Ana <- {"ref":"1","event":"phx_reply","payload":{"status":"ok","response":{"postgres_changes":[]}},"topic":"<topic>"}
+   Ana <- {"ref":null,"event":"presence_state","payload":{},"topic":"<topic>"}
+== Ana tracks
+   Ana <- {"ref":null,"event":"presence_diff","payload":{"joins":{"Ana":{"metas":[{"phx_ref":"GPSam-39R-IcnZdB","handle":"Ana","status":"online"}]}},"leaves":{}},"topic":"<topic>"}
+   Ana <- {"ref":"2","event":"phx_reply","payload":{"status":"ok","response":{}},"topic":"<topic>"}
+== Bea joins
+   Bea <- {"ref":"1","event":"phx_reply","payload":{"status":"ok","response":{"postgres_changes":[]}},"topic":"<topic>"}
+   Bea <- {"ref":null,"event":"presence_state","payload":{},"topic":"<topic>"}
+   Bea <- {"ref":null,"event":"presence_diff","payload":{"joins":{"Ana":{"metas":[{"phx_ref":"GPSam-39R-IcnZdB","handle":"Ana","status":"online"}]}},"leaves":{}},"topic":"<topic>"}
+   Ana <- nothing
+== Bea tracks
+   Bea <- {"ref":null,"event":"presence_diff","payload":{"joins":{"Bea":{"metas":[{"phx_ref":"GPSanLQNqQTbC5YL","handle":"Bea","status":"online"}]}},"leaves":{}},"topic":"<topic>"}
+   Bea <- {"ref":"2","event":"phx_reply","payload":{"status":"ok","response":{}},"topic":"<topic>"}
+   Ana <- nothing
+== Ana tracks again, the same
+   Ana <- {"ref":"3","event":"phx_reply","payload":{"status":"ok","response":{}},"topic":"<topic>"}
+   Ana <- {"ref":null,"event":"presence_diff","payload":{"joins":{"Bea":{"metas":[{"phx_ref":"GPSanLQNqQTbC5YL","handle":"Bea","status":"online"}]}},"leaves":{}},"topic":"<topic>"}
+   Bea <- nothing
+== Ana broadcasts (self on, no ack)
+   Ana <- {"ref":null,"event":"broadcast","payload":{"event":"e","payload":{"n":1},"type":"broadcast"},"topic":"<topic>"}
+   Bea <- {"ref":null,"event":"broadcast","payload":{"event":"e","payload":{"n":1},"type":"broadcast"},"topic":"<topic>"}
+== heartbeat
+   Ana <- {"ref":"5","event":"phx_reply","payload":{"status":"ok","response":{}},"topic":"phoenix"}
+== heartbeat with no ref, as the library sends it
+   Ana <- {"ref":null,"event":"phx_reply","payload":{"status":"ok","response":{}},"topic":"phoenix"}
+== access_token
+   Ana <- nothing
+== an event nobody knows
+   Ana <- nothing
+== a broadcast on a topic not joined
+   Ana <- {"ref":"9","event":"phx_reply","payload":{"status":"error","response":{"reason":"unmatched topic"}},"topic":"<topic>-other"}
+== the same key from another PC
+   Ana2 <- {"ref":"1","event":"phx_reply","payload":{"status":"ok","response":{"postgres_changes":[]}},"topic":"<topic>"}
+   Ana2 <- {"ref":null,"event":"presence_state","payload":{"Ana":{"metas":[{"phx_ref":"GPSam-39R-IcnZdB","handle":"Ana","status":"online"}]},"Bea":{"metas":[{"phx_ref":"GPSanLQNqQTbC5YL","handle":"Bea","status":"online"}]}},"topic":"<topic>"}
+   Ana2 <- {"ref":null,"event":"presence_diff","payload":{"joins":{"Ana":{"metas":[{"phx_ref":"GPSanydljhXSa_oE","handle":"Ana","status":"online"}]}},"leaves":{}},"topic":"<topic>"}
+   Ana2 <- {"ref":"2","event":"phx_reply","payload":{"status":"ok","response":{}},"topic":"<topic>"}
+   Bea <- nothing
+   Ana <- nothing
+== with ack and without self
+   Ana2 <- {"ref":"3","event":"phx_reply","payload":{"status":"ok","response":{}},"topic":"<topic>"}
+   Bea <- {"ref":null,"event":"broadcast","payload":{"event":"e","payload":{"n":2},"type":"broadcast"},"topic":"<topic>"}
+   Bea <- {"ref":null,"event":"presence_diff","payload":{"joins":{"Ana":{"metas":[{"phx_ref":"GPSanydljhXSa_oE","handle":"Ana","status":"online"}]}},"leaves":{}},"topic":"<topic>"}
+   Ana <- {"ref":null,"event":"broadcast","payload":{"event":"e","payload":{"n":2},"type":"broadcast"},"topic":"<topic>"}
+   Ana <- {"ref":null,"event":"presence_diff","payload":{"joins":{"Ana":{"metas":[{"phx_ref":"GPSanydljhXSa_oE","handle":"Ana","status":"online"}]}},"leaves":{}},"topic":"<topic>"}
+== that PC goes without a word
+   Bea <- {"ref":null,"event":"presence_diff","payload":{"joins":{},"leaves":{"Ana":{"metas":[{"phx_ref":"GPSanydljhXSa_oE","handle":"Ana","status":"online"}]}}},"topic":"<topic>"}
+   Ana <- {"ref":null,"event":"presence_diff","payload":{"joins":{},"leaves":{"Ana":{"metas":[{"phx_ref":"GPSanydljhXSa_oE","handle":"Ana","status":"online"}]}}},"topic":"<topic>"}
+== Ana untracks
+   Ana <- {"ref":null,"event":"presence_diff","payload":{"joins":{},"leaves":{"Ana":{"metas":[{"phx_ref":"GPSam-39R-IcnZdB","handle":"Ana","status":"online"}]}}},"topic":"<topic>"}
+   Ana <- {"ref":"10","event":"phx_reply","payload":{"status":"ok","response":{}},"topic":"<topic>"}
+   Bea <- {"ref":null,"event":"presence_diff","payload":{"joins":{},"leaves":{"Ana":{"metas":[{"phx_ref":"GPSam-39R-IcnZdB","handle":"Ana","status":"online"}]}}},"topic":"<topic>"}
+== Ana leaves the topic
+   Ana <- {"ref":"11","event":"phx_reply","payload":{"status":"ok","response":{}},"topic":"<topic>"}
+   Ana <- {"ref":"1","event":"phx_close","payload":{},"topic":"<topic>"}
+   Bea <- nothing
+== joins it again on the same socket, twice
+   Ana <- {"ref":"12","event":"phx_reply","payload":{"status":"ok","response":{"postgres_changes":[]}},"topic":"<topic>"}
+   Ana <- {"ref":null,"event":"presence_state","payload":{"Bea":{"metas":[{"phx_ref":"GPSanLQNqQTbC5YL","handle":"Bea","status":"online"}]}},"topic":"<topic>"}
+   Ana <- {"ref":"13","event":"phx_reply","payload":{"status":"ok","response":{"postgres_changes":[]}},"topic":"<topic>"}
+   Ana <- {"ref":"50","event":"phx_close","payload":{},"topic":"<topic>"}
+   Ana <- {"ref":null,"event":"presence_state","payload":{"Bea":{"metas":[{"phx_ref":"GPSanLQNqQTbC5YL","handle":"Bea","status":"online"}]}},"topic":"<topic>"}
+   Bea <- nothing
+== no JSON
+   Ana <- nothing
+== Bea closes well
+   Ana <- nothing
+== a wrong key
+    InvalidStatus: server rejected WebSocket connection: HTTP 401 bytearray(b'{"message":"Invalid API key","hint":"Double check your Supabase `anon` or `service_role` API key."}')
+== no key
+    InvalidStatus: server rejected WebSocket connection: HTTP 401 bytearray(b'{"message":"No API key found in request","hint":"No `apikey` request header or url param was found."}')
+== no version
+   Fay <- {"ref":"1","event":"phx_reply","payload":{"status":"ok","response":{"postgres_changes":[]}},"topic":"<topic>"}
+   Fay <- {"ref":null,"event":"presence_state","payload":{},"topic":"<topic>"}
+== version 2
+   Fay <- nothing
+== private, without leave
+   Gil <- nothing

@@ -5,7 +5,7 @@ The user ordered it (item 323): "a functional clone of Supabase Realtime as a
 Cloudflare Worker with one Durable Object." The user gave the design, the
 checks and the code to the builder to do; the reviewer only reviews. The
 recording of what the real server answers, frame by frame, is
-`_archive/work/relay/probe.txt`; this
+`relay/tests/realtime-recording.txt`; this
 design and the code repeat it. The app changes nothing but an address, and
 that address step is a later one: this branch touches nothing under `src/`,
 `tests/` nor `tools/`.

@@ -37,7 +37,7 @@ break, and what another player's app sends is never trusted.
    derived from game logs. Both are gitignored; keep them that way.
 4. **SCLogAnalyzer: trust its code, not its documents.** The owner says its
    docs and plans are false. The only authoritative map is
-   `_archive/research/sclog-code-map.md` (code-derived, 2026-11-23).
+   `docs/sclog-code-map.md` (code-derived, 2026-11-23).
 5. **Language:** conversation with the user in Spanish (Peninsular: tú,
    vosotros). Every artifact in the repository in English: code, comments,
    docstrings, commit messages, docs. Commit messages are never in Spanish;
@@ -177,7 +177,7 @@ agent's). Its last line is `FAILURES: none`, and its exit code 0.
 
 - One: `.venv\Scripts\python.exe -B tests\test_overlay.py`, from the tree you work in,
   with the main checkout's interpreter.
-- All, on this machine: `bash _archive/work/scripts/run-suite-parallel.sh <tree>
+- All, on this machine: `bash tools/dev/run-suite-parallel.sh <tree>
   <output folder> 6`, half a minute. Its last line is `FAILURES none`.
 - The relay has its own, which starts a local server: `relay/README.md`.
 - Tests use settings of their own: never `src\config.json`, never the game's files.
@@ -258,7 +258,7 @@ Dependencies: `requirements.txt` (pinned, Python 3.12). Schemas: `proto/README.m
 ## 8. SCLogAnalyzer (the porting reference)
 
 - Path: `C:\Users\nacho\git\SCLogAnalyzer` (the user's own app, wxPython).
-- **Read `_archive/research/sclog-code-map.md` before porting anything** —
+- **Read `docs/sclog-code-map.md` before porting anything** —
   the authoritative code-only map.
 - **Ported, in our own style:** the realtime bridge, groups instead of its filters,
   the chat, participants, Game.log following, config with its renewal, the updater
@@ -295,6 +295,8 @@ merge when the item says so.
 - `REVIEWER-TASK.md` — the first live window, done; the procedure for others like it.
 - `proto/README.md` — schema provenance and regeneration command.
 - `relay/README.md` — the group's server: how to run it here and how to put it on Cloudflare.
-- `_archive/research/sclog-code-map.md` — SCLogAnalyzer code map (§8).
-- `_archive/spike/overlays/` — the November spike: ten technology × window
-  combinations, measured.
+- `docs/sclog-code-map.md` — SCLogAnalyzer code map (§8).
+- `docs/TODO.md`, `docs/live-session.md` — everything that is left, and what to try in the game.
+- `docs/superpowers/ledgers/` — how each piece was built, and its reviews.
+- `tools/dev/` (the suite side by side, mutants, the whole app without a window, the README's
+  pictures), `tools/flight/` (reads a recording), `tools/helper/` (the local coding agent).

@@ -2,7 +2,7 @@
 
 Port of the SCLogAnalyzer bridge design (realtime_bridge.py and
 supabase_manager.py patterns; the authoritative map is
-_archive/research/sclog-code-map.md §3) in this project's style:
+docs/sclog-code-map.md §3) in this project's style:
 
 - ONE channel (default ``scdashboard``, deliberately not SCLogAnalyzer's
   ``general``) with presence key = own handle and broadcast self on, and

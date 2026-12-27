@@ -1,6 +1,6 @@
 // A relay of our own: the whole server of scDashBoard, as one Cloudflare
 // Worker with one SQLite-backed Durable Object. It answers the recording
-// (_archive/work/relay/probe.txt) event for event and shape for shape, so
+// (tests/realtime-recording.txt) event for event and shape for shape, so
 // the app's own bridge (helpers/realtime/bridge.py) and its realtime 2.34.3
 // library meet it unchanged — and it keeps the groups and the shared
 // settings too: the rules of the groups live in src/groups.js and stand by

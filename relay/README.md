@@ -41,6 +41,22 @@ A smoke test without the app: ask the address for a socket without a key —
 `https://<address>/realtime/v1/websocket?vsn=1.0.0` must answer HTTP 401
 "No API key found in request", and with a wrong key, "Invalid API key".
 
+## Publish it again
+
+With the first four steps done once, `relay/tools/publish.py` does the rest:
+
+    .venv\Scripts\python.exe relay\tools\publish.py main
+    .venv\Scripts\python.exe relay\tools\publish.py main --new-key
+
+The first publishes the relay of that commit; `--dry-run` only rehearses it. The second also
+changes the key. The address and the key are kept in `relay/connection.txt`, the two lines for
+the players, which git ignores: keep a copy of it somewhere safe.
+
+The others in `relay/tools/` look at the published one with that connection: `live_groups.py`
+and `live_relay.py` (the checks below, with its real times), `ten_pilots.py` (orders among ten
+invented pilots), `clock_truth.py`, `live_passwords.py`, `cpu_time.py`, `after_publish.py`,
+`who_is_there.py`, and `pilots_for.py`, which puts invented pilots in a group of yours.
+
 ## Try it on this PC
 
 No account, no deploy, no window: the checks start their own server on this

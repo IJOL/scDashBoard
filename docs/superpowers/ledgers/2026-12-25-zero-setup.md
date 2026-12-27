@@ -1,0 +1,28 @@
+# SDD ledger — plan: scDashBoard-worktrees\zero-setup\docs\superpowers\plans\2026-12-25-zero-setup.md
+Spec: docs/superpowers/specs/2026-12-25-zero-setup-design.md (approved by the user 2026-12-25; native execution chosen by the user)
+Pre-flight: T1 -> T3: T1 produces process_paths(name) -> list[Path | None] (OSError when unreadable), installs_beside, installs_running, remember_installs; T3 consumes exactly those — names and types match.
+Pre-flight: T2 -> T3: T2 produces switches_off -> tuple | None and turn_on_telemetry -> tuple, both raising only ProfileError; T3 tells an OSError of the process list from a profile failure by the type — match.
+Pre-flight: T3 -> T4: the four notices on GAME_SETUP_CHANNEL (installs/on with names, open, failed with name and reason) are what setup_balloon reads — keys match.
+Pre-flight: T1 and T3 both edit config.json.template (installs and gamelog.enabled; telemetry.auto_enable) — different keys, no clash.
+Plan: Ruling: commits end with "Co-Authored-By: Claude Opus 5.6" — the harness changed the attribution line after the plan was written with 5.5 — cost if wrong: none (metadata).
+Task 1: Ruling: tests/test_settings_page.py and three checks of tests/test_settings_model.py also changed — they took the template's own folders as their example of an installed channel; they now set invented ones — cost if wrong: none (tests only).
+Task 1: complete (commits 913f821..a2cdff3, tests: bash .superpowers/sdd/2026-12-25-zero-setup/tf.sh tests/test_game_finder.py tests/test_game_env.py tests/test_settings_model.py tests/test_settings_page.py → all 4 files: FAILURES none)
+Task 2: complete (commits a2cdff3..bac8484, tests: bash .superpowers/sdd/2026-12-25-zero-setup/tf.sh tests/test_game_profile.py → all 1 files: FAILURES none)
+Task 3: complete (commits bac8484..5d19832, tests: bash .superpowers/sdd/2026-12-25-zero-setup/tf.sh tests/test_game_setup.py tests/test_settings_page.py tests/test_app_services.py → all 3 files: FAILURES none)
+Ruling: the user moved telemetry to USER.cfg and put the passphrase in SETTINGS (2026-12-25) — Tasks 2 and 3 above were the profile version (bac8484, 5d19832) and are REOPENED; the plan is rewritten, tasks now 1-5 (1 stays done, a2cdff3) — nothing lost: the profile code is in git
+Task 2: Ruling: game_profile.py going back to reading only is committed with Task 3, not here — the setup of 5d19832 still imports its switches, and every commit must run — cost if wrong: none.
+Task 2: Ruling: a value the player edits inside the app's own lines is taken as the app's (rewritten or taken out with the rest); the plan said only lines at 1 were — with the plan's rule the edited line and the ones after it stayed behind, an old passphrase among them — cost if wrong: an edit made there by hand does not last (the switch in SETTINGS does).
+Task 2: complete (commits 2f94af3..8e12919, tests: bash .superpowers/sdd/2026-12-25-zero-setup/tf.sh tests/test_game_cfg.py tests/test_game_profile.py → all 2 files: FAILURES none)
+Task 3: complete (commits 8e12919..ab609e0, tests: bash .superpowers/sdd/2026-12-25-zero-setup/tf.sh tests/test_game_setup.py tests/test_settings_model.py tests/test_settings_page.py tests/test_game_profile.py → all 4 files: FAILURES none)
+Task 4: Ruling: a passphrase in USER.cfg that is not printable ASCII counts as none — the SDK does not allow it and gRPC cannot send it, so the app would have stayed on it for ever — cost if wrong: such a line of the player's is overridden by the app's.
+Task 4: complete (commits ab609e0..2af9adf, tests: bash .superpowers/sdd/2026-12-25-zero-setup/tf.sh tests/test_telemetry_passphrase.py tests/test_game_profile.py tests/test_app_services.py tests/test_game_cfg.py → all 4 files: FAILURES none)
+Task 5: complete (commits 2af9adf..fae9fef, tests: bash .superpowers/sdd/2026-12-25-zero-setup/tf.sh tests/test_view_text.py tests/test_main_window.py tests/test_status_page.py tests/test_overlay.py → all 4 files: FAILURES none)
+Final review: fresh opus reviewer, report _archive/work/review-zero-setup/REPORT.md (0 critical, 2 important, 10 minor); 2,734 random USER.cfg files edited without losing a byte.
+Final: fixed I1 (a channel learned later lost the passphrase its running game had read) — tests/test_game_setup.py "a channel found later…" RED→GREEN, suite 76/76, the reviewer's probe_learned_later all good.
+Final: Ruling: I2 (a passphrase the SDK allows but the app would not write, found in the PROFILE, is replaced by a new one) is a Minor, deferred — the SDK's own page says the game's Options only copies or regenerates it, so nobody can type one there; the ones in USER.cfg are respected whatever they are — cost if wrong: somebody who typed one in the game's console loses it for their other program.
+Final: Ruling: M2, M3, M4, M6 and M8 went into the fix pass although they are minors — each left somebody without data or told them something false, and there was time — each with its test RED→GREEN; cost if wrong: none.
+Final: minor (deferred): M1, Regenerate clicked with the app closed is not noticed, and the old passphrase comes back at the next game start (now said in the design and the guide).
+Final: minor (deferred): M3, lines that cannot be taken out because the file is read-only stay, and only the log says so (they are tried again at every lookup).
+Final: minor (deferred): M5, the recorder tool tries one passphrase only.
+Final: minor (deferred): M7, a USER.cfg shared by several channels as a HARD link is split in two (symbolic links are kept).
+Final: minor (deferred): M10, a player's own line with quotes is repeated without them in the app's lines; nobody knows whether the game reads both alike.

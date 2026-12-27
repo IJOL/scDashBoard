@@ -31,3 +31,6 @@ review-inbox.md
 # The relay's own tooling: wrangler and its local server state never commit.
 relay/node_modules/
 relay/.wrangler/
+
+# The address and the key of the group's server: the key is its whole door.
+relay/connection.txt

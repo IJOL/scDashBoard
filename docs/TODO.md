@@ -1,0 +1,47 @@
+# Everything that is left (2026-12-26)
+
+One list for all of it. The steps of the session with the game are in `live-session.md`. Questions go through AskUserQuestion.
+
+## With the user and the game
+
+- [ ] 1. A recorded fight: being targeted and hit, two or three decoys. Confirms LOCK, the sides of the shield, the countermeasures.
+- [ ] 2. The chat's line over the game (Ctrl+Alt+Home): write, send, the keyboard back in the game.
+- [ ] 3. HOLD in ACTIONS (`Invoke ping`, 2 s).
+- [ ] 4. Regenerate in the game's options: the app connects again by itself.
+- [ ] 5. The taskbar icon, the balloon of the first close.
+- [ ] 6. The packaged exe in the game's folder: balloon, USER.cfg, Start with Windows.
+- [ ] 7. Orders groups. Alone with invented pilots, from the menu: DONE 2026-12-26 (flashlight, mobiGlas). Left: inside the game, where
+      one's own is done too; the rhythms of lights; and with a friend, who downloads v0.1.5.
+
+## Needs the user's word
+
+- [x] 8. Push main and publish the release: v0.1.4, 2026-12-26 ("push y release").
+- [x] 8b. v0.1.5 without Supabase: published 2026-12-26, 18:54 ("Sí, publícala").
+
+## Mine, needs nobody
+
+- [x] 9. An exe of today's main (b39cb21), checked, for the session and for the friend. Superseded by the published v0.1.5.
+- [x] 10. The small leftovers of the reviews. Gone through one by one on 2026-12-26: four were still true, fixed by the helper and
+      reviewed (in main, 971540c to b39cb21): the balloon of an update, a pilot's place cut at its end, no overlay when Windows has
+      no room for its zoom, a recorder that went on working after a disk error. The rest was fixed already, or nobody would notice.
+- [x] 11. HANDOVER.md up to today (e4ec5f4). Tell the helper to read it again.
+- [x] 12. The release workflow's actions on Node 24 (f8a42f1). Tried only by GitHub: after the push, `gh workflow run build-on-tag.yml`
+      (it builds and publishes nothing) before the tag.
+
+## Later, when the user says
+
+- [ ] 13. Voice commands (own brainstorm).
+- [x] 14. Supabase out: our own server on the user's Cloudflare does all it did. In main and published as v0.1.5 (2026-12-26, 18:54). The
+      user is on it since 18:39, with the game open; gave two orders to five invented pilots from ACTIONS, done 0 ms from their moment.
+- [ ] 14b. The Supabase project `scDashBoard`: "Déjalo unos días" (2026-12-26). Ask again after they have played some days with the new
+      server; deleting it cannot be undone, and SCLogAnalyzer's is another one. What the CLI kept of it is in `supabase-cli/.temp`: it goes with it.
+- [ ] 15. The rest of SCLogAnalyzer's tools: kill statistics, tournaments, alarms and timers, the shared log of events, RSI profiles,
+      VIP alerts, Discord messages. The user chooses which.
+
+## Ideas on hold
+
+- [ ] 16. The character's equipment and wounds.
+- [ ] 17. Orders: from the chat's line, to some members only, numbers by hand, a script with its times for a film.
+- [ ] 18. ACTIONS favourites on the overlay; a button that gives the keyboard back to the game.
+
+Unconfirmed, to tell and not to ask: Windows' own scale is applied to the overlay (nothing changes at 100 %).
