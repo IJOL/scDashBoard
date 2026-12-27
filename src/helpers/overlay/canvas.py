@@ -16,6 +16,7 @@ from ctypes import POINTER, byref, c_float, c_int, c_uint16, c_uint32, c_void_p,
 gp = ctypes.WinDLL("gdiplus")
 
 PARGB = 0x000E200B  # PixelFormat32bppPARGB
+RGB24 = 0x00021808  # PixelFormat24bppRGB: blue, green and red in memory
 SMOOTHING_ANTIALIAS = 4
 TEXT_HINT_ANTIALIAS = 4
 # Font family per weight; Bahnschrift ships with Windows 10 and later.
@@ -100,15 +101,17 @@ UNIT_PIXEL = 2
 
 class Picture:
     """A picture for `GdipCanvas.image`, made of blue, green, red and alpha bytes, each colour
-    already multiplied by the alpha. GDI+ draws from the copy that it keeps."""
+    already multiplied by the alpha; or, with `each` = 3, of the first three, every line ending
+    at a multiple of four. GDI+ draws from the copy that it keeps."""
 
-    def __init__(self, width: int, height: int, pixels: bytes):
-        if width < 1 or height < 1 or len(pixels) != width * height * 4:
+    def __init__(self, width: int, height: int, pixels: bytes, each: int = 4):
+        stride = (width * each + 3) // 4 * 4
+        if width < 1 or height < 1 or len(pixels) != stride * height:
             raise ValueError(f"no picture of {width} by {height} in {len(pixels)} bytes")
         self.width, self.height = width, height
         self._pixels = (ctypes.c_ubyte * len(pixels)).from_buffer_copy(pixels)
         self.handle = c_void_p()
-        gp.GdipCreateBitmapFromScan0(width, height, width * 4, PARGB, ctypes.cast(self._pixels, c_void_p), byref(self.handle))
+        gp.GdipCreateBitmapFromScan0(width, height, stride, PARGB if each == 4 else RGB24, ctypes.cast(self._pixels, c_void_p), byref(self.handle))
 
     def __del__(self):
         if getattr(self, "handle", None):
