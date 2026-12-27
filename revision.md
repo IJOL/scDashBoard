@@ -2,6 +2,32 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-27, night: made-up pilots on the map (item 338)
+
+Moved from `review-inbox.md` (gitignored) when taken. `tools/realtime_tester.py
+--places`: pilots who are somewhere on a planet, with their contracts and a
+meeting, so that the user can try the map of the overlay alone. Own branch
+`tester-places` from the reviewer's `tester-tests` (947a6a7), own worktree. It
+stands on work not in `main` yet: do NOT rebase it onto main and do NOT merge
+it — leave it in its worktree when it is green, the reviewer joins it. The
+checks are written and fail: the last part of `tests/test_realtime_tester.py`
+— do not change them; if one is wrong, say which and why under this item. All
+in `tools/realtime_tester.py`: `planet_places(file, planet="")` (the places of
+an atlas as `Spot`s with km, of that planet or the one that has most, only the
+ones whose name is there once, spread over the planet; `[]` when none);
+`pilot_states(...)` with places (each pilot at one of theirs — `spot`, none in
+quantum — their contract at another — `goal`, objective `Go to <place>` — their
+`location` the system and planet, and from the twentieth second one calls a
+meeting — `meet`, moment `began`+20, another place each minute; fields via
+`spot_payload`/`meet_payload`; a pilot whose app is older than the PVP mode
+says nothing of it); `--places [FILE]` (default `src/atlas/LIVE.json`) and
+`--planet ID`, an unreadable atlas an error before joining, works with
+`--group` too. The head of the file and `docs/GUIDE.md` "Realtime without the
+group" say it in two or three lines. Do not run it against the real server and
+do not start the app: the tests are enough.
+
+- [x] **338. (task)** `tools/realtime_tester.py --places`: made-up pilots on the map. Checks: the last part of `tests/test_realtime_tester.py`. — done in `tools/realtime_tester.py` (commit b6585c3), on the branch `tester-places` (from the reviewer's `tester-tests`, 947a6a7), left in its worktree, NOT merged and NOT rebased onto main (the reviewer joins it). `planet_places(file, planet="")` reads the atlas (`Atlas.load`) and returns its places as `Spot`s with km — of that planet (id match, any case) or of the one that has most, only the names the atlas has exactly once, km rounded to two decimals so `read_spot` round-trips exactly, body-centre places dropped, ordered by farthest-point sampling to spread them over the planet, `[]` when there is none. `pilot_states` with places: each pilot sits at one of theirs (`spot`, omitted while in quantum travel), its contract at another (`goal`, objective `Go to <place>`), its `location` the system and the planet, and from the twentieth second pilot 1 calls a meeting (`meet`, moment `began + 20 + 60·turn`, another place each minute); the fields are built with `spot_payload`/`meet_payload`, and a pilot whose app is older than the PVP mode says nothing of any of it. The CLI gains `--places [FILE]` (default `src\atlas\LIVE.json`) and `--planet ID`; an unreadable atlas is an error before `load_settings()` and before joining anything (the refused run never creates `src/config.json`), and it works with `--group` too. The file head and `docs/GUIDE.md` "Realtime without the group" say it in two or three lines. My own checks (tests/agent_tester_places.py, 21) cover the km round-trip, repeated names, the planet choice, unreadable atlases, the meeting cadence, the older-app pilot, the quantum pilot, the spread order and the CLI. `tests/test_realtime_tester.py` ends `FAILURES: none` (its last part — the 338 checks — passes, the rest of the file stays green), as do `tests/test_realtime.py`, `tests/agent_tester.py` and my own. No wrong check was found. The tester was never run against the real server and the app was never started. Judgement calls: "whose name is there once" is exactly once in the whole atlas; "the one that has most" is most raw places, ties to the first body in file order; a `Spot` carries no system or planet name, so the system is parsed from the body id's leading letters; `spot`/`goal` keys are omitted when None (as `player_state_payload` does); the spread order is O(n²) farthest-point, run once at startup.
+
 ## 2026-12-27, night: a place to meet (item 337)
 
 Moved from `review-inbox.md` (gitignored) when taken. A place to meet, from one
