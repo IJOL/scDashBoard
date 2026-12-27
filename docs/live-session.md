@@ -40,4 +40,13 @@ Before: stop qwen4 (port 8088; ask if I did not start it) and tell the user that
    e. Ctrl+Alt+End from the game in the middle of a rhythm: does it stop, with the lights on? And again: does it follow?
    f. A passenger or a gunner: what do the lights answer (MAP_INACTIVE?), and does LAST SENT say it?
 
+8. **The map** (2026-12-27, tried only with made-up pilots and with recordings). Inside the game:
+   a. Ctrl+Alt+Page Down: does it open, and does the game do anything with the key?
+   b. Hold Ctrl+Alt over the map: the drag, `−` and `+`, a click on a place, and whether the game lets the wheel through.
+   c. On the ground of Nyx I, `/showlocation`: is the arrow where you are, and how far off?
+   d. On another planet, `/showlocation` at a landing zone that the location line names: from then on, is a second reading
+      elsewhere on that planet right? If the location line names nothing, click where you are and `I AM HERE`.
+   e. A jump to a planet: the strip, and the planet's disc. Get up from the seat and sit down again: does it go on where it was?
+   f. With a friend: `MEET HERE`, and where each one sees the other.
+
 After it: push main and publish the release (the user's decision of 2026-12-25).

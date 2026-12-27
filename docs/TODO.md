@@ -48,8 +48,8 @@ The design is in `superpowers/specs/2026-12-27-maps-and-on-foot-design.md`. Each
 - [x] 20. The atlas: what the game's own files know of its planets, read by each app from its player's game. In main, not published yet;
       the exe has to be built by GitHub and checked before a release (it is the first one with `zstandard` and with `--atlas`).
 - [x] 21. Where the contract is, and the jump drawn. In main, not published yet.
-- [ ] 22. The map in the overlay, with the player's own point after a `/showlocation`.
-- [ ] 23. A place to meet, told to the group.
+- [x] 22. The map in the overlay, with the player's own point after a `/showlocation`. In main, not published yet.
+- [x] 23. A place to meet, told to the group. In main, not published yet: both pilots need the same version.
 - [ ] 24. To see in play, when it happens: what lowers the most that the health can reach (then the overlay can say WOUNDED), an outpost
       in Stanton, and the angles of the other planets, one `/showlocation` at a known place of each.
 

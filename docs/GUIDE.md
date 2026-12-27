@@ -175,6 +175,7 @@ window receiving the mouse messages (the game in front may keep them).
 - **`−` and `+`**, with the zoom between them, make it smaller or larger.
 - **`PVP`** or **`PVE`** changes the mode, see below.
 - **`CHAT`** opens a line to write to your group, see "Chat" below.
+- **`MAP`** opens the map of the planet, and closes it, see "The map" below.
 - **`COMPACT`** or **`FULL`** switches between the full panel and a compact one,
   half as wide with the same font sizes (`overlay.compact`): the own line and
   status, location, mission, one short line per participant (handle, status,
@@ -186,6 +187,51 @@ takes, so it can be clicked again without aiming. Let go, and the overlay goes
 to its place. SETTINGS › OVERLAY has the zoom, the mode and the layout too, and
 follows the buttons while it is on the screen. None of them restarts the
 overlay: the mission, the pilots and the events stay.
+
+### The map
+
+Ctrl+Alt+Page Down, or `MAP` on the overlay held with Ctrl+Alt, opens a map of the planet
+under the pilots, and closes it; the next time that the app starts it is as you left it.
+SETTINGS › OVERLAY › Map key (`overlay.map_key`) has another key, or none. With the map
+open, a zoom that no longer fits the screen is drawn as large as it does, until it closes.
+
+- **Which planet:** the one of the newest meeting; else your contract's; else the one where
+  you are; else where your last jump went; else the last one it showed.
+- **What is on it:** a dot for every place that the game has there, your contract (an amber
+  diamond), your group's pilots, the meetings (green rings) and you. It is seen from as near
+  as shows them all, up to eight times.
+- **The list** beside it says what each one is and how far from you over the ground. Who is
+  on another planet, or in space, is at its foot. The compact layout has the three nearest
+  under the map.
+
+While you hold the overlay with Ctrl+Alt the map takes the mouse: drag it to move it, `−` and
+`+` (or the wheel, when the game lets it through) go farther and nearer, up to 32 times, and
+`‹` and `›` go to the next planet or moon; a click on the planet's name goes back to the one it
+chooses by itself. A click takes your contract, a meeting or yourself, or the nearest place,
+within 12 pixels: it gets a ring and heads the list. What you chose stays when you let go,
+until your contract goes elsewhere, somebody calls a meeting or you arrive on another planet.
+
+**Where you are** is what the telemetry says. On the ground of a planet that is often only its
+name, and then the list says "somewhere on Nyx I"; after a jump to a place, "near" it. To say
+exactly where, type `/showlocation` in the game's chat: the game leaves your spot on the
+clipboard, the app hears it, and your mark goes there, with how long ago that was. It holds
+until you jump, or the game names another place. SETTINGS › OVERLAY › Find me with
+/showlocation (`overlay.point`) turns it off.
+
+- **The clipboard is yours.** The app looks at it only while the game's telemetry comes and
+  only when it has changed, reads its first letters, and the rest only when they are those of
+  a `/showlocation`. Nothing of it is kept, logged or sent: the group sees that spot only if
+  you make it a meeting.
+- **A planet turns**, and `/showlocation` does not turn with it. The app knows how Nyx I turns.
+  On another one, the first reading at a place that the telemetry names teaches it; or the
+  map asks: hold Ctrl+Alt, click the place where you are, and press `I AM HERE`. Once for
+  each planet, for good (`atlas\turns.json`).
+
+**A place to meet.** With a place picked, `MEET HERE` tells your group: it is a line under
+their pilots for fifteen seconds and a green ring on their maps, with the planet and how far
+from each one. One each: a new one takes the place of yours, and `CANCEL MEET` on it takes it
+away, as leaving the group does; and it goes with your row when your game closes. It needs a
+group: Everyone has no meetings.
 
 ### Size and place
 
@@ -699,7 +745,8 @@ on the `realtime.status` bus channel and participant rows on
 The names of the places, where each one is on its planet or moon and the flat maps are
 all in the game's own `Data.p4k`, and none of it is encrypted. The app reads them there,
 of the install in use. Nothing of the game is in this repository, and the list goes
-nowhere: of it the group gets the place of your contract, its name and where it is.
+nowhere: of it the group gets the place of your contract, the one that the telemetry says
+you are at, and the one where you call a meeting: the name and where it is.
 
 - **When:** when there is no list of that install yet, when its `Data.p4k` is another one
   (a minute after the launcher has finished writing it) and when the game's language
@@ -711,8 +758,8 @@ nowhere: of it the group gets the place of your contract, its name and where it 
   needed, in some 50 ms.
 - **After a patch** that renames something, a planet that would lose more than half of its
   places keeps the ones it had. When nothing can be read, the list there was still serves
-  and the log says why; a file in use is tried again later. Deleting `atlas\` makes it
-  start anew.
+  and the log says why; a file in use is tried again later. Deleting `atlas\LIVE.json` makes
+  it start anew.
 
 ### The group's server
 

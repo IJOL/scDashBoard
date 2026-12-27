@@ -350,14 +350,14 @@ def hand_checks():
     mouse.pressed = False
     made._on_tick()
     made._on_tick()
-    check("a click picks the place that is there, which heads the list", made._state.map.rows[0].mark.kind == "place" and made._state.map.rows[0].mark.name == "Padre's Storage", made._state.map.rows[:1])
+    check("a click picks the place that is there, which heads the list", made._state.map.ring == (-600.0, 0.0, -800.0) and made._state.map.rows[0].mark.name == "Padre's Storage", made._state.map.rows[:1])
     check("... and moves nothing", made._window.x == 100 and not made._dragging)
     mouse.at, mouse.pressed = on_the_map(made, 0.02, 0.98), True
     made._on_tick()
     mouse.pressed = False
     made._on_tick()
     made._on_tick()
-    check("a click where there is nothing lets it go", made._state.map.rows[0].mark.kind != "place", made._state.map.rows[:1])
+    check("a click where there is nothing lets it go", made._state.map.ring is None, made._state.map.rows[:1])
 
     # the rest of the overlay is dragged as always
     x, y = made._window.rect()[:2]

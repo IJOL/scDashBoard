@@ -95,7 +95,7 @@ def _argb(color):
     return (int(max(0.0, min(1.0, a)) * 255 + 0.5) << 24) | (int(r) << 16) | (int(g) << 8) | int(b)
 
 
-SMOOTH = 7      # how a picture is stretched; one of its own size stays as it is
+PIXEL_BY_PIXEL, SMOOTH = 5, 7  # how a picture is stretched, or not
 UNIT_PIXEL = 2
 
 
@@ -165,7 +165,6 @@ class GdipCanvas:
         gp.GdipSetSmoothingMode(self.graphics, SMOOTHING_ANTIALIAS)
         gp.GdipSetPixelOffsetMode(self.graphics, 4)  # half-pixel offset, as in the spike
         gp.GdipSetTextRenderingHint(self.graphics, TEXT_HINT_ANTIALIAS)
-        gp.GdipSetInterpolationMode(self.graphics, SMOOTH)
         if abs(scale - 1.0) > 1e-6:
             gp.GdipScaleWorldTransform(self.graphics, scale, scale, 0)
 
@@ -312,8 +311,10 @@ class GdipCanvas:
             gp.GdipDrawEllipse(self.graphics, self._pen(stroke, sw), x, y, d, d)
 
     def image(self, picture, x, y, w, h):
-        """A Picture in that rectangle. It looks best with as many pixels as the rectangle has
-        at this scale: then it is not stretched."""
+        """A Picture in that rectangle: pixel by pixel when it has as many as the rectangle at
+        this scale. It looks best so, and a map costs a tenth of what it takes to smooth it."""
+        same = abs(w * self.scale - picture.width) < 0.01 and abs(h * self.scale - picture.height) < 0.01
+        gp.GdipSetInterpolationMode(self.graphics, PIXEL_BY_PIXEL if same else SMOOTH)
         gp.GdipDrawImageRectRect(self.graphics, picture.handle, x, y, w, h, 0, 0, picture.width, picture.height, UNIT_PIXEL, None, None, None)
 
     def text_width(self, s, size, weight=400):

@@ -52,8 +52,9 @@ class Row(NamedTuple):
 
 class MapShown(NamedTuple):
     """What the map draws: the planet, its name, the frame, the list, who is elsewhere, the
-    picture and, when there is nothing to show, why. `hint` is a line at its foot, and
-    `buttons` its own ones while it is held (map_hand.Button)."""
+    picture and, when there is nothing to show, why. `hint` is a line at its foot, `buttons`
+    its own ones while it is held (map_hand.Button) and `ring` the km of the place that was
+    picked, whose row is then the first."""
 
     body: str = ""
     title: str = ""
@@ -64,6 +65,7 @@ class MapShown(NamedTuple):
     note: str = ""
     hint: str = ""
     buttons: tuple = ()
+    ring: tuple | None = None
 
 
 # --- the geometry -------------------------------------------------------------------

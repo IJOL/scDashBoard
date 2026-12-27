@@ -129,6 +129,10 @@ def spot_checks():
 
 def name_checks():
     atlas = the_atlas()
+    camps = Atlas({"version": VERSION, "archive": {"size": 1, "modified": 2, "build": "9", "language": "english"}, "bodies": [["Nyx1", "Nyx I", "nyx", 1000.0, 2.48, None, "", list(CENTRE)]],
+                   "places": [["", "Padre's Storage", "Site", "", "Nyx1", 600.0, 0.0, 800.0, ""], *(["", "Campsite", "Camp", "", "Nyx1", 580.0 + n, 0.0, 814.6, ""] for n in range(4))]})
+    check("one of two hundred campsites says nothing from afar", name_of(camps, "Nyx1", (579.0, 2.0, 815.3)) == "26 km from Padre's Storage", name_of(camps, "Nyx1", (579.0, 2.0, 815.3)))
+    check("... but on it, it does", name_of(camps, "Nyx1", (580.0, 0.0, 814.6)) == "Campsite")
     check("on a place, its name; near it, how far; far from all, where on the map", [name_of(atlas, "Nyx1", km) for km in ((600.1, 0.1, 799.9), (580.0, 0.0, 814.6), (0.0, -1000.0, 0.0), (0.0, 700.0, -714.1))] ==
           ["Padre's Storage", "25 km from Padre's Storage", "0.0\u00b0 N, 270.0\u00b0 E", "45.6\u00b0 S, 90.0\u00b0 E"],
           [name_of(atlas, "Nyx1", km) for km in ((600.1, 0.1, 799.9), (580.0, 0.0, 814.6), (0.0, -1000.0, 0.0), (0.0, 700.0, -714.1))])

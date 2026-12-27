@@ -7,9 +7,10 @@ the one that is sent to the group.
 """
 
 import math
+from collections import Counter
 from typing import NamedTuple
 
-from ..atlas.spots import Spot, far, surface_km
+from ..atlas.spots import ANYWHERE, Spot, far, surface_km
 from ..atlas.turn import body_at, measure, on_body
 
 AT_KM = 0.3         # nearer than this to a place, one is there
@@ -26,12 +27,13 @@ class Here(NamedTuple):
 
 
 def name_of(atlas, body, km) -> str:
-    """How a spot is called, by the nearest place that the atlas has."""
-    here = Spot(body, "", km)
-    gap, name = min(((surface_km(atlas, here, place), place.name) for place in atlas.places if place.body == body and any(place.km)),
-                    default=(math.inf, ""))
-    if gap <= AT_KM:
-        return name
+    """How a spot is called, by the nearest place that the atlas has. From afar only the ones
+    with a name of their own say anything: there are two hundred campsites on a planet."""
+    here, times = Spot(body, "", km), Counter(place.name for place in atlas.places)
+    near = sorted((surface_km(atlas, here, place), place.name) for place in atlas.places if place.body == body and any(place.km))
+    if near and near[0][0] <= AT_KM:
+        return near[0][1]
+    gap, name = next(((gap, name) for gap, name in near if times[name] < ANYWHERE), (math.inf, ""))
     if gap <= FROM_KM:
         return f"{far(gap)} from {name}"
     longitude, latitude = math.degrees(math.atan2(km[1], km[0])) % 360, math.degrees(math.asin(max(-1.0, min(1.0, km[2] / math.hypot(*km)))))

@@ -259,20 +259,44 @@ def foot_state():
     return S
 
 
-def invented_planet(width=256, height=128):
-    """(width, height, pixels) of a flat map of nowhere: seas, land and ice made of waves."""
+def invented_planet(width=256, height=128, seed=11):
+    """(width, height, pixels) of a flat map of nowhere: seas, land, mountains and ice, made of
+    noise that goes round the back of the map without a seam."""
     import math
+    rng = random.Random(seed)
+    layers = []
+    for many, weight in ((4, 1.0), (8, 0.55), (16, 0.3), (32, 0.16), (64, 0.08)):
+        layers.append((many, weight, [[rng.random() for _ in range(many)] for _ in range(many // 2 + 2)]))
+
+    def smooth(value):
+        return value * value * (3 - 2 * value)
     out = bytearray()
     for row in range(height):
-        north = (0.5 - (row + 0.5) / height) * math.pi
+        north, rows = abs(0.5 - (row + 0.5) / height) * 2, []
+        for many, weight, grid in layers:  # each layer's line at this latitude, once for the whole row
+            at = row / height * (many // 2)
+            up, share = grid[int(at)], smooth(at % 1)
+            down = grid[int(at) + 1]
+            rows.append((many / width, weight, [x + (y - x) * share for x, y in zip(up, down)]))
         for column in range(width):
-            east = column / width * math.tau
-            land = (math.sin(2 * east + 1.3 * math.sin(3 * north)) + 0.7 * math.sin(3 * east - 5 * north) + 0.5 * math.sin(5 * east + 7 * north)
-                    + 0.35 * math.sin(11 * east - 4 * north) + 0.25 * math.sin(17 * north + 6 * east)) * math.cos(north)
-            cold = abs(north) / (math.pi / 2) + 0.05 * math.sin(9 * east)
-            red, green, blue = (226, 232, 238) if cold > 0.78 else (176, 142, 100) if land > 0.55 else (128, 118, 92) if land > 0.05 else (54, 92, 132)
-            shade = 0.96 + 0.04 * math.sin(23 * east + 19 * north)
-            out += bytes((int(blue * shade), int(green * shade), int(red * shade)))
+            high = 0.0
+            for step, weight, line in rows:
+                at = column * step
+                left = int(at)
+                share = smooth(at - left)
+                first = line[left]
+                high += weight * (first + (line[(left + 1) % len(line)] - first) * share)
+            high = high / 2.09 - 0.04 * north
+            if high + 0.55 * north ** 6 > 0.78:
+                red, green, blue = 214, 222, 230
+            elif high > 0.6:
+                red, green, blue = 196, 128, 84
+            elif high > 0.5:
+                red, green, blue = 124, 116, 92
+            else:
+                red, green, blue = 52, 78, 108
+            shade = 0.72 + 0.5 * high
+            out += bytes((min(255, int(blue * shade)), min(255, int(green * shade)), min(255, int(red * shade))))
     return width, height, bytes(out)
 
 
@@ -306,6 +330,51 @@ def jump_state():
         S = tracker.update(frame, 98.0 + n * 0.09)
     S.wall, size = 1_800_000_000.0, DISC_SIZE * SCALE
     S.disc = Picture(size, size, disc(*invented_planet(), size))
+    return S
+
+
+def map_state(compact=False):
+    """The map of an invented planet, with a contract, two pilots, a meeting and me on it."""
+    import math
+
+    from small_atlas import the_atlas
+
+    from helpers.atlas.spots import Finder, Spot
+    from helpers.overlay.flat_map import picture_of
+    from helpers.overlay.map_panel import MAP_SIZE
+    from helpers.overlay.map_view import look
+    from helpers.realtime.payload import Meet
+
+    def km(longitude, latitude):
+        a, b = math.radians(longitude), math.radians(latitude)
+        return 1000 * math.cos(b) * math.cos(a), 1000 * math.cos(b) * math.sin(a), 1000 * math.sin(b)
+    rng = random.Random(5)
+    towns = [(rng.uniform(0, 360), rng.uniform(-60, 60)) for _ in range(24)]
+    places = [(f"Site {n}", km(east + rng.gauss(0, 3), max(-80, min(80, north + rng.gauss(0, 2))))) for n, (east, north) in enumerate(towns * 9)]
+    named = {"Padre's Storage": km(236, 4), "Covalex Hub G7DD04": km(199, -43), "Liberated Stronghold Illyana": km(170, 40), "Drury's Capital": km(120, -30), "Covalex Town W1ZW93": km(292, 32)}
+    finder = Finder(the_atlas(named=[("", name, "Nyx1", spot) for name, spot in [*places, *named.items()]]))
+
+    def at(name):
+        return Spot("Nyx1", name, named[name])
+    group = [dict(p) for p in GROUP[:3]]
+    for row, mission, spot, goal, status, location, meet in zip(
+            group, (("Put a Stop to Tango Oram", "Neutralize Tango Oram"), ("Cargo Haul: Levski", "Deliver 46 SCU"), ("Mining: Quantanium", "Refine the ore")),
+            ("Liberated Stronghold Illyana", "Covalex Town W1ZW93", None), ("Padre's Storage", "Covalex Hub G7DD04", None), ("LANDED", "FLYING", "QUANTUM"),
+            ("Nyx I › Liberated Stronghold Illyana", "Nyx I › Covalex Town W1ZW93", "Nyx"), ("Drury's Capital", None, None)):
+        row.update(mission=mission, status=status, location=location, armistice=False, faces=[1.0] * 4, hull=1.0, spot=at(spot) if spot else None, goal=at(goal) if goal else None,
+                   meet=Meet(at(meet), 1_800_000_000.0) if meet else None)
+    tracker = Tracker(places=lambda: finder)
+    frame = foot_frame(1)
+    actor = frame["actor"]["state"]
+    actor.update(crime_stat=0, location={"hierarchy": [{"id": "Nyx1", "display_name": "Nyx I"}, {"id": "x", "display_name": "Covalex Hub G7DD04"}], "jurisdiction": actor["location"]["jurisdiction"]})
+    actor["tracked_contract"]["details"].update(title="Put a Stop to Tango Oram", current_objective={"text": "Go to Padre's Storage"})
+    tracker.update(frame, 98.0)
+    tracker.set_participants(group)
+    S = tracker.update(frame, 100.6)
+    S.wall, S.view = 1_800_000_000.0, "pve"
+    shown = look(S, "")
+    size = tuple(side * SCALE for side in MAP_SIZE[CW if compact else W])
+    S.map = shown._replace(picture=picture_of(invented_planet(1024, 512), shown.frame, size, [place.km for place in finder.atlas.places if place.body == shown.body]))
     return S
 
 
@@ -581,6 +650,8 @@ if "overlay" in which:
     overlay_shot("overlay.png", combat_state())
 if "jump" in which:
     overlay_shot("overlay-jump.png", jump_state())
+if "map" in which:
+    overlay_shot("overlay-map.png", map_state())
 if "pvp" in which:
     overlay_shot("overlay-pvp.png", pvp_state())
 if "compact" in which:

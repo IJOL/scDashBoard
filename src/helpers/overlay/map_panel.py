@@ -22,6 +22,7 @@ ROWS = 6                           # of them, or one less when there is a line a
 NEAR_Y, NEAR_ROW, NEAR = 222, 18, 3
 BUTTON_H, BUTTON_IN, BUTTON_GAP = 19, 6, 3  # the map's own buttons: how high, how far inside, and between two
 SIDE, TITLE_MIN = 20, 58
+RING = 9                           # around the place that was picked
 
 
 def _color(mark):
@@ -30,8 +31,7 @@ def _color(mark):
 
 def _shape(c, mark, x, y):
     """A mark, by what it is: my contract a diamond, a meeting a ring with its dot, me an
-    arrow, a pilot a disc in the colour of their status, and the place that was picked a ring
-    around whatever is there."""
+    arrow, a pilot a disc in the colour of their status, and any other place a ring."""
     color = A(_color(mark))
     if mark.kind == "contract":
         c.poly([(x, y - 5.5), (x + 5.5, y), (x, y + 5.5), (x - 5.5, y)], color, A(DARK), 1, True)
@@ -39,7 +39,7 @@ def _shape(c, mark, x, y):
         c.circle(x, y, 5, None, color, 1.6)
         c.circle(x, y, 1.6, color)
     elif mark.kind == "place":
-        c.circle(x, y, 8, None, color, 1.6)
+        c.circle(x, y, 4.5, None, color, 1.6)
     elif mark.kind == "me":
         c.poly([(x, y - 6), (x + 5, y + 5), (x, y + 2.4), (x - 5, y + 5)], color, A(DARK), 1, True)
     else:
@@ -104,7 +104,8 @@ def _list(c, shown, y):
 
 
 def _nearest(c, shown, y):
-    for number, (mark, km) in enumerate(nearest(shown.rows, NEAR)):
+    picked = shown.rows[:1] if shown.ring is not None else ()
+    for number, (mark, km) in enumerate((*picked, *nearest(shown.rows[len(picked):], NEAR - len(picked)))):
         base = y + NEAR_Y + number * NEAR_ROW
         _shape(c, mark, 18, base - 4)
         room = CW - 12 - 30
@@ -162,6 +163,9 @@ def draw(c, S, y, width):
     for mark, mark_x, mark_y in reversed(marks):  # my contract over the others
         _shape(c, mark, mark_x, mark_y)
     _names(c, marks, top, wide, tall)
+    at = place_in(shown.frame, shown.ring) if shown.ring is not None else None
+    if at is not None:
+        c.circle(LEFT + at[0] * wide, top + at[1] * tall, RING, None, A(CYAN), 1.6)
     if shown.hint:
         _hint(c, shown, top, wide, tall)
     c.rect(LEFT, top, wide, tall, None, A(CYAN, 0.45), 1)

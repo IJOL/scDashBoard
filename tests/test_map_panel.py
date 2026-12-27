@@ -233,6 +233,34 @@ def list_checks():
     check("... and nobody else", "NYX I" not in drawn.words and not [w for w in drawn.words if w.startswith("Not here")])
 
 
+def hand_checks():
+    """What is drawn while the map is held."""
+    from helpers.overlay.map_hand import Button
+    from helpers.overlay.map_panel import button_rects
+    names = ("map_prev", "map_auto", "map_next", "map_minus", "map_plus", "map_meet", "map_here")
+    for name, draw, width, _tall, (left, w, h) in LAYOUTS:
+        for planet in ("NYX I", "MICROTECH", "A PLANET OF A NAME THAT NOBODY HAS EVER WRITTEN"):
+            says = ("\u2039", planet, "\u203a", "\u2212", "+", "MEET: JOIN A GROUP", "I AM HERE")
+            S = state(shown(buttons=tuple(Button(*one) for one in zip(names, says))))
+            rects, drawn, top = button_rects(S.map, width), Drawn(draw, S), band_top(draw, S)
+            boxes = list(rects.values())
+            check(f"the map's buttons are inside it, over none of the others ({name}, {planet[:9]})", all(left <= x and x + bw <= left + w and 6 <= y and y + bh <= 6 + h for x, y, bw, bh in boxes) and
+                  not [1 for n, a in enumerate(boxes) for b in boxes[n + 1:] if a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]], rects)
+            check(f"... drawn where they are clicked ({name}, {planet[:9]})", all(any(r[:4] == (x, top + y, bw, bh) for r in drawn.rects) for x, y, bw, bh in boxes) and {"MEET: JOIN A GROUP", "I AM HERE", "+"} <= set(drawn.words))
+        S = state(shown(hint="How Daymar turns is not known yet: with Ctrl+Alt, click the place where you are, and I AM HERE"))
+        top = band_top(draw, S) + 6
+        drawn = Drawn(draw, S)
+        lines = [t for t in drawn.texts if t[4] == AMBER and t[5] == 11 and t[2] > top]
+        check(f"the line at its foot is whole, and inside ({name})", " ".join(t[3] for t in lines) == S.map.hint and all(left < t[0] and t[1] < left + w and t[2] < top + h for t in lines), lines)
+        picked = Row(Mark("place", "Rahaman's Survey Site", "Survey site", spot("x", 60, 10)), 5000.0)
+        S = state(shown(rows=(picked, *ROWS), ring=picked.mark.spot.km))
+        drawn = Drawn(draw, S)
+        x, y = left + 60 / 360 * w, top + (0.5 - 10 / 180) * h
+        check(f"the place that was picked has a ring around it and its name, and heads the list ({name})", [c for c in drawn.circles if abs(c[0] - x) < 1 and abs(c[1] - y) < 1 and c[2] == 9] and
+              drawn.words.count("Rahaman's Survey Site") == 2 and (draw is panel or [t[3] for t in sorted((t for t in drawn.texts if t[2] > top + 200), key=lambda t: (t[2], t[0]))][:2] ==
+                                                                  ["Rahaman's Survey Site", "5,000 km"]), drawn.words[-12:])
+
+
 # 4. When it is drawn ------------------------------------------------------------------------------------------------------
 
 def redraw_checks():
@@ -253,6 +281,6 @@ def redraw_checks():
     check("the tallest compact panel and the full one are measured alike", compact_height(state(shown())) == height(state(shown()), compact=True))
 
 
-for title, body in (("the room", height_checks), ("the map", map_checks), ("the list", list_checks), ("the redraws", redraw_checks)):
+for title, body in (("the room", height_checks), ("the map", map_checks), ("the list", list_checks), ("the hand", hand_checks), ("the redraws", redraw_checks)):
     section(title, body)
 finish()

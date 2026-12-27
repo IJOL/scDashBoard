@@ -183,6 +183,11 @@ def picture_checks():
         check(f"a picture as large as its pixels is drawn pixel by pixel (at {scale:g}x)", (at(left, top), at(left + 1, top), at(left, top + 1), at(left + 1, top + 1)) ==
               (red, clear, half, red), [tuple(at(left + n % 2, top + n // 2)) for n in range(4)])
         check(f"... and nowhere else (at {scale:g}x)", sum(data[n + 3] > 0 for n in range(0, len(data), 4)) == 3)
+    canvas = GdipCanvas(10, 8)
+    canvas.begin()
+    canvas.image(picture, 3.5, 2.5, 2, 2)
+    data = bytes(canvas.end())
+    check("... also between two pixels: smoothing a whole map would cost ten times as much", {data[n:n + 4] for n in range(0, len(data), 4)} <= {red, clear, half}, sorted({data[n:n + 4] for n in range(0, len(data), 4)}))
     canvas = GdipCanvas(40, 40)
     canvas.begin()
     canvas.image(Picture(2, 2, red * 4), 0, 0, 40, 40)

@@ -72,8 +72,11 @@ class MapHand:
             return shown
         rows = [self._mine(S, row) for row in shown.rows]
         if self._picked is not None and self._picked.spot.body == shown.body:
-            atlas = S.places.atlas
-            rows = [Row(self._picked, surface_km(atlas, getattr(S, "here", None), self._picked.spot)), *rows]
+            spot = self._picked.spot
+            head = next((row for row in rows if row.mark.kind != "pilot" and row.mark.spot == spot), None)  # my contract's place, say
+            head = head or Row(self._picked, surface_km(S.places.atlas, getattr(S, "here", None), spot))
+            rows = [head, *(row for row in rows if row is not head)]
+            shown = shown._replace(ring=spot.km)
         if self._framed is not None and self._framed[0] == shown.body:
             shown = shown._replace(frame=self._framed[1])
         return shown._replace(rows=tuple(rows), hint=self._hint(S, shown.body))
@@ -144,13 +147,18 @@ class MapHand:
         self._held = None
 
     def pick(self, S, shown, x, y, size):
-        """A click on the map: the nearest mark or place that is within PICK_PX of it, for a map
-        of `size` pixels; none, and nothing is picked."""
+        """A click on the map: the mark that is within PICK_PX of it, else the nearest place,
+        for a map of `size` pixels; none, and nothing is picked. Around a mark there may be
+        places by the dozen: who clicks on it means it."""
         def gap(km):
             at = place_in(shown.frame, km) if km else None
             return math.hypot((at[0] - x) * size[0], (at[1] - y) * size[1]) if at is not None else math.inf
-        found = [(gap(row.mark.spot.km), 0, row.mark) for row in shown.rows if row.mark.kind != "pilot"]
-        found += [(gap(place.km), 1, Mark("place", place.name, ", ".join(word for word in (place.kind, place.area) if word), Spot(place.body, place.name, place.km)))
+        marks = [(gap(row.mark.spot.km), row.mark) for row in shown.rows if row.mark.kind != "pilot"]
+        places = [(gap(place.km), Mark("place", place.name, ", ".join(word for word in (place.kind, place.area) if word), Spot(place.body, place.name, place.km)))
                   for place in S.places.atlas.places if place.body == shown.body]
-        near, _order, mark = min(found, key=lambda one: one[:2], default=(math.inf, 0, None))
-        self._picked = mark._replace(kind="place") if near <= PICK_PX else None
+        self._picked = None
+        for found in (marks, places):
+            near, mark = min(found, key=lambda one: one[0], default=(math.inf, None))
+            if near <= PICK_PX:
+                self._picked = mark
+                return

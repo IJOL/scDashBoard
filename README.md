@@ -116,6 +116,23 @@ times larger, to switch to the compact layout, or to go from PVE to PVP.
 <tr>
 <td valign="top">
 
+**A map of the planet, over the game**<br>
+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Page Down</kbd> opens it: your contract, your
+group and every place the game has, with how far each one is. Type
+`/showlocation` in the game and you are on it to the metre.
+
+</td>
+<td valign="top">
+
+**"Meet here"**<br>
+Click a place on the map and tell your group: everybody sees where, on which
+planet and how far from them, and it stays on their maps.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
 **A proper desktop app**<br>
 STATUS, GROUPS, ACTIONS, SETTINGS and CAPTURES tabs, lives in the tray, one
 copy per Windows session, and updates itself from the GitHub releases (it
@@ -149,6 +166,12 @@ the overlay and the window show it, marked `REPLAY`.
 <td colspan="2" align="center" valign="top">
 <img src="docs/images/overlay-jump.png" width="880" alt="The overlay in a quantum jump: a line from Pyro Gateway to Nyx I with the ship two thirds along it and the planet at its end; under it, the planet of the contract, and on the pilots' rows the place of theirs"><br>
 <sub><b>In a jump</b>: the way and the planet at its end; and where your contract is, and everybody else's.</sub>
+</td>
+</tr>
+<tr>
+<td colspan="2" align="center" valign="top">
+<img src="docs/images/overlay-map.png" width="880" alt="The overlay with its map open: an invented planet with a dot for each place, the contract as an amber diamond, two pilots, a meeting as a green ring and the player as an arrow; beside it, the list of them with how far each one is, and under it the line that says where to meet"><br>
+<sub><b>The map</b>: your contract, your group and the places, and where to meet. The planet of the picture is invented; the app shows the game's own.</sub>
 </td>
 </tr>
 <tr>
@@ -261,7 +284,8 @@ flowchart LR
 - **The game's own files** say what planets and places there are. The app reads them
   from your `Data.p4k`, in a process apart and at the lowest priority, once for each
   patch, and keeps the names and where each one is beside its settings. The list goes
-  nowhere: of it your group gets the place of your contract.
+  nowhere: of it your group gets the place of your contract, yours and where you call
+  a meeting.
 - **Each group** has its own channel on the group's server: when something
   changes, once a second at most, each pilot broadcasts handle, ship, shields, hull, health, status,
   mission and its place, location, shard and tags, and what the PVP mode shows of them:
