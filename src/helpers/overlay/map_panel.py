@@ -93,13 +93,20 @@ def _name(c, word, px, py, left, top, w, h, placed):
             placed.append((x0, baseline - 9, x0 + tw + 6, baseline + 2))
             return x0, baseline, word
     for x0, room, baseline in ((px + NAME_AIR, left + w - px - NAME_AIR - 6, py),
-                               (left + 6, px - NAME_AIR - left - 6, py),
-                               (min(max(px - (tw + 6) / 2, left), left + w - tw - 6), w - 6, py - 9),
-                               (min(max(px - (tw + 6) / 2, left), left + w - tw - 6), w - 6, py + 15)):
+                               (left + 6, px - NAME_AIR - left - 6, py)):
         if room >= 24:
             cut = fit(c, word, NAME_SIZE, room, NAME_WEIGHT)
             cw = c.text_width(cut, NAME_SIZE, NAME_WEIGHT) + 6
             if cw <= room + 6 and free(x0, x0 + cw, baseline):
+                placed.append((x0, baseline - 9, x0 + cw, baseline + 2))
+                return x0, baseline, cut
+    # above or below, centred on the mark with the width the cut leaves, shifted to stay in
+    cut = fit(c, word, NAME_SIZE, w - 6, NAME_WEIGHT)
+    cw = c.text_width(cut, NAME_SIZE, NAME_WEIGHT) + 6
+    if cw <= w:
+        x0 = min(max(px - cw / 2, left), left + w - cw)
+        for baseline in (py - 9, py + 15):
+            if free(x0, x0 + cw, baseline):
                 placed.append((x0, baseline - 9, x0 + cw, baseline + 2))
                 return x0, baseline, cut
     return None
