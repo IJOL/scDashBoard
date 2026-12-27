@@ -8,3 +8,5 @@ wxPython==4.4.0
 realtime==2.34.3
 # The signature of the orders (Ed25519).
 cryptography==51.0.1
+# The game's files are packed with it (helpers.atlas).
+zstandard==0.26.0

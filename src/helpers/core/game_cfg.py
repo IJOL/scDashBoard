@@ -84,6 +84,12 @@ def telemetry_on(install) -> bool:
     return _saved(install, USER_CFG).get(SWITCHES[0]) == ON
 
 
+def language(install) -> str:
+    """The language of the game as its USER.cfg chooses it, which is how the game's own files
+    call it: "english", "spanish_(spain)"... English when it chooses none."""
+    return _saved(install, USER_CFG).get("g_language", "").strip().lower() or "english"
+
+
 def _saved(install, file) -> dict:
     try:
         data = _read(Path(install) / file)

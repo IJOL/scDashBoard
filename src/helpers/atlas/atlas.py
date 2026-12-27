@@ -1,0 +1,78 @@
+"""The atlas that the app asks: the bodies of the game and the places on them.
+
+It comes from one JSON file, which helpers.atlas.build leaves in the app's folder for each
+channel of the game. A file that is not whole, or of another version, is no atlas.
+"""
+
+import json
+import logging
+import math
+from pathlib import Path
+from typing import NamedTuple
+
+log = logging.getLogger(__name__)
+
+VERSION = 1  # of the file: a change in what it holds makes everybody's anew
+
+
+class Body(NamedTuple):
+    """A planet or a moon. The radius in km and the day in hours, None when the game says
+    none; `picture` is where its flat map is inside Data.p4k: (header, pixels), or None."""
+
+    id: str
+    name: str
+    system: str
+    radius: float | None
+    day: float | None
+    picture: tuple | None
+
+
+class Place(NamedTuple):
+    """A named place. `km` counts from the centre of its body on axes that turn with it, so it
+    never changes. `id` is the telemetry's, when the game has one; `english` is its name in
+    that language, when `name` is in another."""
+
+    id: str
+    name: str
+    kind: str
+    area: str
+    body: str
+    km: tuple
+    english: str
+
+
+def _entry(numbers):
+    method, packed, size, offset = numbers
+    return int(method), int(packed), int(size), int(offset)
+
+
+class Atlas:
+    def __init__(self, data: dict):
+        """Raises ValueError, KeyError or TypeError when `data` is not a whole atlas."""
+        if data["version"] != VERSION:
+            raise ValueError("an atlas of another version")
+        self._archive = data["archive"]["size"], data["archive"]["modified"]
+        self.build = str(data["archive"]["build"])
+        self.bodies = {}
+        for ident, name, system, radius, day, picture in data["bodies"]:
+            self.bodies[ident] = Body(ident, name, system, radius, day, tuple(map(_entry, picture)) if picture else None)
+        self.places = []
+        for ident, name, kind, area, body, x, y, z, english in data["places"]:
+            km = float(x), float(y), float(z)
+            if body not in self.bodies or not all(map(math.isfinite, km)):
+                raise ValueError("a place that is nowhere")
+            self.places.append(Place(ident, name, kind, area, body, km, english))
+
+    @classmethod
+    def load(cls, path) -> "Atlas | None":
+        try:
+            return cls(json.loads(Path(path).read_text(encoding="utf-8")))
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            log.info("the atlas on disk is not used: %s", type(exc).__name__)
+            return None
+
+    def fits(self, stamp) -> bool:
+        """Whether it was made of the Data.p4k that has that stamp (build.stamp)."""
+        return bool(stamp) and self._archive == (stamp["size"], stamp["modified"])

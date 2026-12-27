@@ -265,6 +265,11 @@ def _install_excepthook():
 
 
 def main():
+    # The reader of the game's files, which the app starts apart (atlas_keeper). Before the
+    # log: the app has it open, and turns its file over when it is full.
+    if sys.argv[1:2] == ["--atlas"]:
+        from helpers.atlas.build import main as make_atlas
+        sys.exit(make_atlas(sys.argv[2:]))
     configure_logging(is_frozen(), app_dir())
     # The updater copy of the exe only swaps the app's exe and restarts it.
     if is_frozen() and Path(sys.executable).name.lower() == UPDATER_EXE.lower():

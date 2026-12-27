@@ -1,0 +1,273 @@
+r"""Tests for the atlas: the readers of the game's files, the builder and what the app asks
+(helpers.atlas).
+
+Run from the project root:  .venv\Scripts\python.exe tests\test_atlas.py
+
+The game here is a tiny one that tests/game_files.py makes in a temporary folder, in the
+game's own formats. The player's game is never opened.
+"""
+
+import json
+import re
+import struct
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "tests"))
+
+import game_files as game  # noqa: E402
+
+failures = []
+
+
+def check(name, cond, detail=""):
+    line = ("OK   " if cond else "FAIL ") + name + (f"  [{detail}]".replace("\n", " ") if detail != "" else "")
+    print(line.encode("ascii", "backslashreplace").decode("ascii")[:900])
+    if not cond:
+        failures.append(name)
+
+
+def finish():
+    print()
+    if failures:
+        print(f"FAILURES: {len(failures)}: " + ", ".join(failures))
+        sys.exit(1)
+    print("FAILURES: none")
+    sys.exit(0)
+
+
+def section(name, body):
+    """Run one group of checks; an unexpected exception is one FAIL line."""
+    try:
+        body()
+    except Exception as exc:  # reported, never a traceback
+        check(f"{name}: runs without an exception", False, f"{type(exc).__name__}: {exc}")
+
+
+def raised(call, *args):
+    """The name of the error that it raises, or ""."""
+    try:
+        call(*args)
+    except Exception as exc:
+        return type(exc).__name__
+    return ""
+
+
+_TEMPORARY = tempfile.TemporaryDirectory(prefix="scdash-atlas-")
+FOLDER = Path(_TEMPORARY.name)
+ALL = re.compile(rb"(?i)Data\\[^\0]*?\.(?:dds(?:\.\d)?|socpak|ini|dcb|txt)")
+
+
+# 1. The game's formats -----------------------------------------------------------------------------
+
+def archive_checks():
+    from helpers.atlas.archive import Archive, FormatError, read_entry
+    install = game.install(FOLDER / "one")
+    archive = Archive(install / "Data.p4k", ALL)
+    wanted = {name.lower().replace("\\", "/"): data for name, (data, _m) in game.game_files().items()}
+    check("every file is found, in lower case and with one kind of slash", set(archive.files) == set(wanted), sorted(set(archive.files) ^ set(wanted)))
+    wrong = [name for name, data in wanted.items() if archive.read(name) != data]
+    check("... and read whole, stored or packed, wherever its sizes are written", wrong == [], wrong)
+    with open(install / "Data.p4k", "rb") as handle:
+        name = "data/game2.dcb"
+        check("an entry can be read later, with what the index said of it", read_entry(handle, archive.files[name]) == wanted[name])
+    few = Archive(install / "Data.p4k", re.compile(rb"(?i)Data\\Game2\.dcb"))
+    check("only what was asked for is kept", list(few.files) == ["data/game2.dcb"], list(few.files))
+    check("a file that is not there says so", raised(few.read, "data/nothing") == "FormatError")
+    for one in (archive, few):
+        one.close()
+    moved = install / "Data.p4k"
+    moved.rename(install / "moved.p4k")
+    (install / "moved.p4k").rename(moved)
+    check("closed, the file is let go", moved.is_file())
+
+    whole = (install / "Data.p4k").read_bytes()
+    damaged = {
+        "empty": b"", "a stub": whole[:20], "half of it, as while the launcher writes": whole[:len(whole) // 2], "not a ZIP": b"x" * 90000,
+        "without its ZIP64 end": game.zipped(game.game_files()),
+        "with an index that lies further than its end": whole.replace(struct.pack("<4sQ", b"PK\x06\x06", 44)[:12], b"PK\x06\x06" + bytes(8)).replace(
+            whole[whole.rfind(b"PK\x06\x07") + 8:whole.rfind(b"PK\x06\x07") + 16], struct.pack("<Q", 1 << 40)),
+    }
+    for what, data in damaged.items():
+        path = FOLDER / "damaged.p4k"
+        path.write_bytes(data)
+        check(f"a Data.p4k {what}: FormatError", raised(Archive, path, ALL) == "FormatError", raised(Archive, path, ALL))
+    check("one that is not there is the system's error", raised(Archive, FOLDER / "no.p4k", ALL) == "FileNotFoundError")
+    archive = Archive(install / "Data.p4k", ALL)
+    method, size, real, offset = archive.files["data/game2.dcb"]
+    for what, entry in (("packed in another way", (55, size, real, offset)), ("cut", (method, size // 2, real, offset)), ("of another length", (method, size, real + 1, offset)),
+                        ("somewhere else", (method, size, real, offset + 7)), ("past the end", (method, size, real, 1 << 45))):
+        archive.files["bad"] = entry
+        check(f"a file {what}: FormatError", raised(archive.read, "bad") == "FormatError", raised(archive.read, "bad"))
+    archive.close()
+    check("FormatError is a ValueError", issubclass(FormatError, ValueError))
+
+
+def container_checks():
+    from helpers.atlas.archive import Container, read_xml
+    box = Container(game.nyx1())
+    check("a container's files are found whatever its slashes", "nyx1/entdata/1.entxml" in box.files and len(box.files) == 13, sorted(box.files)[:4])
+    tag, attributes, _children = read_xml(box.read("nyx1/entdata/1.entxml"))
+    check("a sheet in the game's binary XML", (tag, attributes["EntityClass"], attributes["Pos"]) ==
+          ("Entity", "MissionLocationTemplate", "-559609.5,-829849.5,-33587.5"), attributes)
+    check("... with its children", read_xml(box.read("nyx1.xml"))[2][1][2][0][1]["entityName"] == "nyx1_sky")
+    moon = Container(game.stanton2b())
+    plain = read_xml(moon.read("stanton2b.xml"))
+    check("a plain XML reads the same", plain[0] == "ObjectContainer" and [c[1].get("pos") for c in plain[2][0][2]][:2] == ["295000,0,0", "0,0,-295000"], plain[:2])
+    tree = ("a", {"\u00e1": "\u20ac"}, [("b", {}, [("c", {"n": "1"}, [])]), ("b", {"x": ""}, [])])
+    check("a tree comes back as it was, signs included", read_xml(game.binary_xml(tree)) == tree)
+    good = game.binary_xml(tree)
+    for what, data in (("empty", b""), ("cut", good[:60]), ("cut at its words", good[:-6]), ("nonsense", b"<a><b></a>"), ("only the name", b"CryXmlB\0"),
+                       ("with a node that has a million attributes", good[:52] + struct.pack("<H", 65535) + good[54:])):
+        check(f"an XML {what}: FormatError", raised(read_xml, data) == "FormatError", raised(read_xml, data))
+    check("a container that is no ZIP: FormatError", raised(Container, b"nothing") == "FormatError", raised(Container, b"nothing"))
+    check("... and a file it does not have", raised(box.read, "nyx1/none.xml") == "FormatError")
+
+
+def tables_checks():
+    from helpers.atlas.tables import read_names, star_map
+    got = star_map(game.tables(game.RECORDS))
+    check("the star map's records, by their guid", got == {guid: (ident, key, icon) for guid, ident, key, icon in game.RECORDS}, got)
+    for what, data in (("of another version", game.tables(game.RECORDS, version=9)), ("longer than they say", game.tables(game.RECORDS, spoil=b"more")),
+                       ("cut", game.tables(game.RECORDS)[:-3]), ("empty", b""), ("of nothing", bytes(300))):
+        check(f"tables {what}: FormatError", raised(star_map, data) == "FormatError", raised(star_map, data))
+    names = read_names(game.ENGLISH.encode("utf-8") + b"Bad=\xff\xfe\r\n")
+    check("the words of a language, by their key in lower case", (names["nyx1"], names["stanton2b"]) == ("Nyx I", "Daymar"), names)
+    check("... with the marks of a key left out, and the odd spaces of a word", (names["shubin_name"], names["cave_name"]) == ("Shubin Mining SCD-1", "Old Cave"), names)
+    check("... and bytes that are no text do no harm", "bad" in names)
+
+
+# 2. The atlas ----------------------------------------------------------------------------------------
+
+def built(name, **more):
+    from helpers.atlas.build import gather
+    install = game.install(FOLDER / name, **more)
+    return install, gather(install)
+
+
+def build_checks():
+    from helpers.atlas.atlas import Atlas
+    from helpers.atlas.build import gather, stamp
+    install, data = built("atlas")
+    atlas = Atlas(json.loads(json.dumps(data)))
+    check("it says of which game it is", atlas.build == "9.9.9.123", atlas.build)
+    check("its bodies, with their name, radius and day", [(b.id, b.name, b.system, b.radius, round(b.day or 0, 2)) for b in atlas.bodies.values()] ==
+          [("Nyx1", "Nyx I", "nyx", 1000.0, 2.48), ("Stanton2b", "Daymar", "stanton", 295.0, 0)], list(atlas.bodies.values()))
+    check("a day of 0 is none", atlas.bodies["Stanton2b"].day is None)
+    places = {(p.body, p.name): p for p in atlas.places}
+    padre = places.get(("Nyx1", "Padre's Storage"))
+    check("a place of the newest planet, in kilometres", padre and padre.km == (-559.6095, -829.8495, -33.5875), padre)
+    check("... with its kind and the area it is in, the nearest that reaches it", (padre.kind, padre.area) == ("Outlaw cache", "Liar's Ford"), padre)
+    check("... and no area where none reaches", places[("Nyx1", "Covalex Hub")].area == "", places[("Nyx1", "Covalex Hub")])
+    check("a sector is too large to be an area", "Western Expanse" not in {p.area for p in atlas.places})
+    check("an area is no place", ("Nyx1", "Liar's Ford") not in places)
+    check("nobody's territory is left out", not [p for p in atlas.places if "Unoccupied" in p.name])
+    check("the parts of a site are one place", sum(p.name == "Covalex Hub" for p in atlas.places) == 1)
+    twins = [p.km for p in atlas.places if p.name == "Moraine Dig Site"]
+    check("... but two sites of one name are two", twins == [(0.0, 999.999, 0.01), (0.0, -999.999, 0.01)], twins)
+    check("a kind that the game adds later is a Site; a sheet without a place, nothing", ("Nyx1", "Nowhere") not in places)
+    outpost = places.get(("Stanton2b", "Shubin Mining SCD-1"))
+    check("a place that is a child, named by the tables", outpost and (outpost.id, outpost.kind, outpost.km) == ("Stanton2b_Shubin", "Outpost", (295.0, 0.0, 0.0)), outpost)
+    check("... whose icon says nothing is a Site", places[("Stanton2b", "Old Cave")].kind == "Site", places[("Stanton2b", "Old Cave")])
+    check("a record without words, or none at all, is no place", len([p for p in atlas.places if p.body == "Stanton2b"]) == 2, atlas.places)
+    check("in English there is no other name", {p.english for p in atlas.places} == {""})
+
+    _install, spanish = built("spanish", language="spanish_(spain)")
+    cave = next(p for p in Atlas(spanish).places if p.id == "Stanton2b_Cave")
+    check("in the game's language, with the English name beside", (cave.name, cave.english) == ("Cueva vieja", "Old Cave"), cave)
+    check("... and in English what that language does not have", "Shubin Mining SCD-1" in {p.name for p in Atlas(spanish).places})
+    _install, odd = built("klingon", language="klingon_(qo'nos)")
+    check("a language that the game has not is English", "Old Cave" in {p.name for p in Atlas(odd).places})
+
+    # the file it is kept in
+    path = FOLDER / "atlas.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    kept = Atlas.load(path)
+    check("kept in a file it comes back the same", (kept.build, kept.bodies, kept.places) == (atlas.build, atlas.bodies, atlas.places))
+    check("it fits the game it was made of", kept.fits(stamp(install)))
+    for what, text in (("cut short", json.dumps(data)[:-40]), ("of another version", json.dumps(dict(data, version=99))), ("that is something else", "[1, 2]"),
+                       ("empty", ""), ("without its places", json.dumps({k: v for k, v in data.items() if k != "places"})),
+                       ("with a place of no body", json.dumps(dict(data, places=[["x", "y", "z", "", "Mars", 1, 2, 3, ""]])))):
+        path.write_text(text, encoding="utf-8")
+        check(f"a file {what} is no atlas", Atlas.load(path) is None)
+    check("nor one that is not there", Atlas.load(FOLDER / "none.json") is None)
+
+    before = stamp(install)
+    check("a stamp has the size, the date and the build", set(before) == {"size", "modified", "build"} and before["build"] == "9.9.9.123", before)
+    with open(install / "Data.p4k", "ab") as handle:
+        handle.write(b" ")
+    check("a Data.p4k of another size does not fit", not kept.fits(stamp(install)))
+    check("no Data.p4k, no stamp", stamp(FOLDER) is None)
+    (install / "build_manifest.id").write_text("not json", encoding="utf-8")
+    check("a manifest that says nothing leaves the build out", stamp(install)["build"] == "")
+    check("... and does not matter for the fit", Atlas(dict(data, archive=dict(data["archive"], size=stamp(install)["size"], modified=stamp(install)["modified"]))).fits(stamp(install)))
+
+    # what may be missing in a patch
+    def lacking(name, *gone, **changed):
+        files = {k: v for k, v in game.game_files().items() if not k.lower().endswith(gone)} if gone else game.game_files()
+        files.update(changed.get("files", {}))
+        return game.install(FOLDER / name, files=files)
+    trial = lacking("trial", files={"Data\\ObjectContainers\\PU\\system\\green\\green1.socpak": (game.zipped({"green1.xml": (b"<a/>", 0)}), 0)})
+    check("a planet of the makers' trials, with neither places nor map, is not in it", list(Atlas(gather(trial)).bodies) == ["Nyx1", "Stanton2b"],
+          list(Atlas(gather(trial)).bodies))
+    moonless = Atlas(gather(lacking("moonless", "stanton2b.socpak")))
+    check("a body without its container is not there, and the others are", list(moonless.bodies) == ["Nyx1"], list(moonless.bodies))
+    check("... nor a body without its picture lacks its places", (lambda a: (a.bodies["Nyx1"].picture, len(a.places) > 3))(Atlas(gather(lacking("blind", "nyx_1.dds")))) == (None, True))
+    broken = lacking("broken", files={"Data\\objectcontainers\\pu\\System\\stanton\\stanton2b\\stanton2b.socpak": (b"nonsense", 0)})
+    check("a container that cannot be read leaves out that body alone", list(Atlas(gather(broken)).bodies) == ["Nyx1"])
+    for what, gone in (("tables", "game2.dcb"), ("words", "english\\global.ini")):
+        check(f"without the {what} there is no atlas", raised(gather, lacking(f"no-{what}", gone)) == "FormatError")
+    both = lacking("bare", ".socpak")
+    check("... nor without a single body", raised(gather, both) == "FormatError", raised(gather, both))
+
+
+def picture_checks():
+    from helpers.atlas.atlas import Atlas
+    from helpers.atlas.picture import read_picture
+    install, data = built("pictures")
+    atlas = Atlas(data)
+    got = read_picture(install, atlas, "Nyx1")
+    check("the flat map comes out in its own size", got and got[:2] == (16, 8) and len(got[2]) == 16 * 8 * 3, got and got[:2])
+    width, height, pixels = got
+    colors = [tuple(pixels[(y * width + x) * 3:(y * width + x) * 3 + 3][::-1]) for y in (0, height - 1) for x in (0, 3, 4, 7, 8, 11, 12, 15)]
+    near = [[abs(a - b) <= 8 for a, b in zip(c, w)] for c, w in zip(colors, [game.WHITE, game.WHITE, game.RED, game.RED, game.GREEN, game.GREEN, game.BLUE, game.BLUE] * 2)]
+    check("... turned a quarter: what the game has three quarters along is longitude 0", all(map(all, near)), colors[:8])
+    check("one that is stored, too", read_picture(install, atlas, "Stanton2b")[:2] == (16, 8))
+    check("a body that is not there: None", read_picture(install, atlas, "Mars") is None)
+    with open(install / "Data.p4k", "ab") as handle:
+        handle.write(b" ")
+    check("when Data.p4k has changed: None, until there is an atlas of it", read_picture(install, atlas, "Nyx1") is None)
+    (install / "Data.p4k").unlink()
+    check("... nor when it is gone", read_picture(install, atlas, "Nyx1") is None)
+    files = game.game_files()
+    files["Data\\UI\\starmap\\textures\\Nyx\\ui_sm_nyx_1.dds.7"] = (b"no picture at all", 0)
+    spoilt = game.install(FOLDER / "spoilt", files=files)
+    from helpers.atlas.build import gather
+    check("a picture that Windows cannot open: None", read_picture(spoilt, Atlas(gather(spoilt)), "Nyx1") is None)
+
+
+def command_checks():
+    import subprocess
+    from helpers.atlas.atlas import Atlas
+    install = game.install(FOLDER / "command")
+    out = FOLDER / "deep" / "er" / "LIVE.json"
+    def run(*args):
+        return subprocess.run([sys.executable, "-B", str(ROOT / "src" / "gui.py"), "--atlas", *map(str, args)], capture_output=True, text=True, timeout=60)
+    done = run(install, out)
+    check("gui.py --atlas <install> <file> leaves the atlas there", done.returncode == 0 and Atlas.load(out) is not None, (done.returncode, done.stderr[-300:]))
+    check("... and nothing else beside it", [p.name for p in out.parent.iterdir()] == ["LIVE.json"])
+    good = out.read_bytes()
+    (install / "Data.p4k").write_bytes(b"half")
+    done = run(install, out)
+    check("a game that cannot be read: exit 1, its reason, and the old atlas stays", done.returncode == 1 and "FormatError" in done.stderr and out.read_bytes() == good, (done.returncode, done.stderr[-300:]))
+    check("... in one line and without a path of the player", len(done.stderr.strip().splitlines()) == 1 and str(FOLDER) not in done.stderr, done.stderr[-300:])
+    check("without its two paths: exit 2", run(install).returncode == 2)
+
+
+for title, body in (("the archive", archive_checks), ("the containers", container_checks), ("the tables", tables_checks), ("the atlas", build_checks),
+                    ("the pictures", picture_checks), ("the command", command_checks)):
+    section(title, body)
+finish()
