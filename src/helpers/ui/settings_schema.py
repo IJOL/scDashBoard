@@ -127,8 +127,8 @@ SCHEMA = {
 
     # GROUP (REALTIME)
     "realtime.enabled": Field(
-        "Share with the group", "Sends your state, your ship's, your mission, location, shard, tags and chat to "
-                                "the group, and shows theirs.", kind="bool"),
+        "Share with the group", "Sends your state, your ship's, your mission and its place, location, shard, tags "
+                                "and chat to the group, and shows theirs.", kind="bool"),
     "realtime.server_url": Field(
         "Server", "The address of the group's server, https://...", kind="text", accepts=usable_address,
         refusal="An address like https://name.example.dev, and nothing after it."),

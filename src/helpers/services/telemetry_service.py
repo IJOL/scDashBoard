@@ -17,6 +17,11 @@ USER.cfg, so once the game accepts the new one it goes to SETTINGS, and from the
 to USER.cfg.
 
 A passphrase is a secret: it is never logged, only passed to the client.
+
+The game sends the details of the tracked contract once for each of its revisions. They go
+back into every frame that comes without them: the group looks at ten frames a second out of
+twenty, and missed half of the objectives; and a part that is switched on later knew none
+(2026-12-27).
 """
 
 import logging
@@ -28,6 +33,7 @@ from ..core.game_cfg import REPLACED, cfg_passphrase, sendable, usable_passphras
 from ..core.game_env import PROFILE, GameEnvironment
 from ..core.game_profile import read_passphrase
 from ..core.telemetry_client import NOT_CONNECTED, ActionCallError, TelemetryClient
+from .capture import KEPT_KEY
 from .game_setup import PASSPHRASE_KEY
 
 log = logging.getLogger(__name__)
@@ -42,6 +48,7 @@ class TelemetryService:
         self._accepted = None      # the last passphrase a game accepted while the app runs
         self._streaming = False    # the game is sending frames
         self._regenerated = False  # it ended a running stream over its passphrase
+        self._contract = None      # the last tracked contract that came with its details
 
     def _passphrases(self) -> list:
         """The ones worth trying, best first and each once: the environment
@@ -105,10 +112,18 @@ class TelemetryService:
         return client
 
     def _on_frame(self, frame: dict):
+        tracked = ((frame.get("actor") or {}).get("state") or {}).get("tracked_contract")
+        if tracked:
+            if tracked.get("details") is not None:
+                self._contract = tracked
+            elif self._contract is not None and self._contract.get("revision") == tracked.get("revision"):
+                tracked["details"], frame[KEPT_KEY] = self._contract["details"], True
         self._bus.publish(FRAME_CHANNEL, frame)
 
     def _on_status(self, state: str, **details):
         client = self._client
+        if state != "connected":
+            self._contract = None  # the next stream may be another game's, with its own revisions
         if client is not None and state == "connected":
             self._accept(client.passphrase)
         elif client is not None and state == "error":

@@ -314,6 +314,7 @@ class MissionCache:
     def __init__(self):
         self.mission = None
         self.ends = None          # the contract's end in unix seconds, or None
+        self.ident = ""           # the game's own name for it, "" when it has none
 
     def update(self, frame: dict):
         """Update from one telemetry frame.
@@ -340,6 +341,7 @@ class MissionCache:
             self.mission = None
             self.ends = None
             return self.mission
+        self.ident = details.get("contract_id") or ""
         completed = int(details.get("objectives_completed") or 0)
         current = details.get("current_objective") or {}
         objective = current.get("text") or ""
@@ -465,6 +467,7 @@ class Tracker:
             self._shard = ""
             self._location, self._crime_stat, self._armistice = "", 0, False
             self._here, self._place = None, ""  # another state of the game forgets where they are
+            self._jump = None
             self._vitals = None  # a death never outlives the game state it happened in
             self._crew, self._seated = "", False  # nor does a seat or a role
         finder = self._places() if self._places is not None else None
@@ -596,8 +599,8 @@ class Tracker:
         S.qt = {
             "state": qt_state,
             "dest": (quantum.get("destination") or {}).get("display_name") or "",
-            "eta": real(quantum.get("eta_seconds")),
-            "dist": real(quantum.get("remaining_distance_m")),
+            "eta": figure(quantum.get("eta_seconds")),
+            "dist": figure(quantum.get("remaining_distance_m")),
         } if qt_state else None
 
         S.jump = self._track_jump(S, quantum.get("destination") or {}, finder, t)
@@ -642,7 +645,7 @@ class Tracker:
         )
         S.mission = self._mission_cache.update(frame)
         if S.mission is not None:  # the contract's time left rides on the state
-            S.mission = {**S.mission, "ends": self._mission_cache.ends}
+            S.mission = {**S.mission, "ends": self._mission_cache.ends, "id": self._mission_cache.ident}
         S.places = finder
         S.goal = self._contract.update(S.mission, finder)
         S.participants = self._participants
@@ -714,14 +717,16 @@ class Tracker:
     def _track_jump(self, S, destination, finder, t):
         """The jump under way, or None. How much has gone is what is left against the most that
         there has been: the game does not say how long the way is."""
-        if not S.ship or S.qt is None or S.qt["state"] != QT_TRAVELING:
+        if not S.ship:
+            return None  # out of the seat, and the ship goes on: the jump is not forgotten
+        if S.qt is None or S.qt["state"] != QT_TRAVELING:
             self._jump = None
             return None
         to = destination.get("id"), S.qt["dest"]
         if self._jump is None or self._jump[0] != to or (self._last_t is not None and t < self._last_t):
             self._jump = to, self._place, 0.0, 0.0
         _to, origin, most, gone = self._jump
-        left = figure(S.qt["dist"])
+        left = S.qt["dist"]
         if left is not None:
             most = max(most, left)
             gone = min(1.0, max(0.0, 1 - left / most)) if most > 0 else gone

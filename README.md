@@ -99,7 +99,7 @@ salutes in time, and lights that blink or run along a formation.
 **Missions and events**<br>
 The tracked contract with every objective and its done mark, the time it has
 left and where it takes place: the app knows the places of the game's own files,
-and says the planet and how far. Plus kills, lost ships, hangar requests and
+and says the planet, and how far when the game names the place where you are. Plus kills, lost ships, hangar requests and
 contract notices read from `Game.log`.
 
 </td>
@@ -260,11 +260,11 @@ flowchart LR
   hangar requests and the mission's objective list.
 - **The game's own files** say what planets and places there are. The app reads them
   from your `Data.p4k`, in a process apart and at the lowest priority, once for each
-  patch, and keeps the names and where each one is beside its settings. They are
-  published nowhere.
+  patch, and keeps the names and where each one is beside its settings. The list goes
+  nowhere: of it your group gets the place of your contract.
 - **Each group** has its own channel on the group's server: when something
   changes, once a second at most, each pilot broadcasts handle, ship, shields, hull, health, status,
-  mission, location, shard and tags, and what the PVP mode shows of them:
+  mission and its place, location, shard and tags, and what the PVP mode shows of them:
   flight mode, speed, boost, countermeasures and alarms, or without a ship of
   their own the air, EVA and seat. What you write in the chat goes the same way
   and is stored nowhere. Nothing a peer sends is trusted: texts are cut to one

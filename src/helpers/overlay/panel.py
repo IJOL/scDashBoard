@@ -882,8 +882,8 @@ def _ring(c, x, y, color):
 
 def _row_place(c, x, y, title, place, planet, width, size=11.5):
     """A pilot's contract with the place where its objective was: `title (o) place, planet`."""
-    title_width = min(c.text_width(title, size, 600), width * ROW_TITLE_PART - MARK_AIR)
-    words = _fit_mark(c, place, planet, "", size, width - MARK_AIR - title_width)
+    least = c.text_width(fit(c, title, size, width * ROW_TITLE_PART - MARK_AIR, 600), size, 600)
+    words = _fit_mark(c, place, planet, "", size, width - MARK_AIR - least)
     title = fit(c, title, size, width - MARK_AIR - c.text_width(words, size, 600), 600)
     c.text(x, y, title, size, A(ROW_TITLE), "l", 600)
     x += c.text_width(title, size, 600) + MARK_AIR
@@ -1173,7 +1173,7 @@ def _grab_marks(c, panel_height, width, view, grab, cut=9):
     minus, number, plus = zoom_button_rects(width, panel_height)
     chat = chat_button_rect(width, panel_height)
     left = (chat if grab.chat else minus)[0] - 6
-    c.rect(left, 4, width - 8 - left, 24, A(DARK))  # what is under them does not show around
+    c.rect(left, 4, width - 8 - left, 22, A(DARK))  # what is under them does not show around
     c.poly(_outline(panel_height, width, cut), None, A(CYAN, 1.0), 2, True)
     x, y, w, h = number
     c.rect(x, y, w, h, None, A(CYAN, 0.35), 1)

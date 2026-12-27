@@ -376,6 +376,11 @@ def row_checks():
             check(f"in its column, with the planet whole ({goal.name[:12]}, {title[:8]})", mark is not None and 354 <= mark[0] and mark[1] <= 354 + 220, mark)
             check(f"... and nothing touches ({goal.name[:12]}, {title[:8]})", all(a[1] <= b[0] for a, b in zip(line, line[1:])) and
                   mark and ring_of(drawn, mark[0], y)[0] and [t for t in line if 354 <= t[0] < mark[0]][-1][1] <= mark[0] - 12, [(round(t[0]), round(t[1]), t[3]) for t in line])
+    names = [f"Facility {'x' * n} S1-{n}" for n in range(1, 30)]
+    cut = [mark for title in ("Put a Stop to Tango Oram", "Orange Lvl. Contract", "WWWWWWWWWW") for name in names
+           for line in [row_of(pilot(Spot("Nyx1", name, None), (title, "Go")))[1]] for mark in [next(t for t in line if t[3].endswith(", Nyx I"))]
+           if "..." in mark[3] and mark[1] - mark[0] + drawn.text_width(name, 11.5, 600) - drawn.text_width(mark[3].removesuffix(", Nyx I"), 11.5, 600) <= 354 + 220 - mark[0]]
+    check("no place is cut that would have fitted", cut == [], cut[:3])
     S, T = seen(frame(title=""), pilots=[pilot(PADRE)]), seen(frame(title=""), pilots=[pilot()], places=None)
     check("the compact rows, that have no mission, are as they were", Drawn(compact_panel, S).strokes == Drawn(compact_panel, T).strokes)
 

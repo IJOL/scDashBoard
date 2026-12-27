@@ -138,6 +138,10 @@ def contract_checks():
     check("it stays while the next ones name none", where.update(mission("Neutralize Tango Oram"), finder).name == "Padre's Storage" and where.update(mission(""), finder).name == "Padre's Storage")
     check("... and moves when one names another", where.update(mission("Deliver it to Lorville"), finder).name == "Lorville")
     check("another contract forgets it", where.update(mission("Neutralize Clint Lake", "Another"), finder) is None)
+    first = ContractSpot()
+    first.update({**mission("Go to Padre's Storage"), "id": "a", "ends": None}, finder)
+    check("... also one with the same title: the game's name for it, or its end, is another", first.update({**mission("Wait"), "id": "b", "ends": None}, finder) is None and
+          first.update({**mission("Go to Padre's Storage"), "id": "b", "ends": None}, finder) is not None and first.update({**mission("Wait"), "id": "b", "ends": 5.0}, finder) is None)
     check("the title serves when no objective does", where.update(mission("Wait", "Retake The Yard"), finder).name == "The Yard")
     check("... and an objective goes before it", where.update(mission("Go to Lorville", "Retake The Yard"), finder).name == "Lorville")
     check("the contract's end ends it", where.update(None, finder) is None and where.update(mission("Wait"), finder) is None)

@@ -22,7 +22,7 @@ The realtime layer is built (December 2026), ported from
 SCLogAnalyzer's bridge design in this project's style: one channel with
 broadcast + presence, own player state broadcast when it changes, once a second at
 most (handle, shard, ship
-class, shield faces, hull, health, status, current mission, location, CrimeStat,
+class, shield faces, hull, health, status, current mission and its place, location, CrimeStat,
 armistice, game mode and what the PVP mode shows, see "PVE and PVP" below),
 heartbeat and peer-silence reconnect, all network work on its own thread so the
 message bus is never stalled. The shard rides on GameDebugInfo, so it only
@@ -156,8 +156,8 @@ planets and places" below) and looks for them there:
   after "to", "at", "near"…, and one that the game has in many places ("Derelict Outpost")
   counts for nothing. A contract that says "Go to the marked location" has no mark.
 
-While the ship travels, the own block shows the way: the last place with a name, how far
-along the ship is, and the destination with its planet, if it has one, from the game's own
+While the ship travels, the own block shows the way: the place where the jump began, when it
+had a name, how far along the ship is, and the destination with its planet, if it has one, from the game's own
 map. How far along is what is left against the most that there has been in this jump. The
 compact layout shows the way alone, after the words of the status line, when they leave
 room for it.
@@ -698,8 +698,8 @@ on the `realtime.status` bus channel and participant rows on
 
 The names of the places, where each one is on its planet or moon and the flat maps are
 all in the game's own `Data.p4k`, and none of it is encrypted. The app reads them there,
-of the install in use, and nothing of the game is in this repository nor goes to the
-group's server.
+of the install in use. Nothing of the game is in this repository, and the list goes
+nowhere: of it the group gets the place of your contract, its name and where it is.
 
 - **When:** when there is no list of that install yet, when its `Data.p4k` is another one
   (a minute after the launcher has finished writing it) and when the game's language

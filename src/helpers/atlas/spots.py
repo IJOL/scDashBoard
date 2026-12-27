@@ -171,15 +171,16 @@ class ContractSpot:
     the objectives that have gone by."""
 
     def __init__(self):
-        self._title = None
+        self._which = None    # its title, the game's name for it and its end: two may be called alike
         self._texts = []      # the objectives there have been
         self._finder = None   # the one that found `_spot`
         self._spot = None
 
     def update(self, mission, finder) -> "Spot | None":
         title = mission["title"] if mission else None
-        if title != self._title:
-            self._title, self._texts, self._finder, self._spot = title, [], None, None
+        which = (title, mission.get("id"), mission.get("ends")) if mission else None
+        if which != self._which:
+            self._which, self._texts, self._finder, self._spot = which, [], None, None
         if not title:
             return None
         text = next((words for words, done in reversed(mission["objectives"]) if not done), "")

@@ -104,9 +104,15 @@ def tracker_checks():
     for what, odd in (("none", None), ("no number", "NaN"), ("without end", 3.4e38)):
         got = seen(frame(), frame(left=FAR / 4), frame(left=odd)).jump
         check(f"with a distance that is {what} it stays where it was", round(got.gone, 6) == 0.75, got)
+        S = seen(frame(), frame(left=odd, eta=odd))
+        check(f"... and it is drawn all the same ({what})", [Changes().visible(S), Drawn(panel, S).words, Drawn(compact_panel, S).words] != [])
     for state in (IDLE, COOLDOWN, ALIGNING):
         check(f"{state[22:].lower()}: no jump", seen(frame(), frame(state=state)).jump is None, seen(frame(), frame(state=state)).jump)
     check("without a ship none", seen(frame(), frame(vehicle=False)).jump is None)
+    back = seen(frame(), frame(left=FAR * 0.6, at=SPACE), frame(vehicle=False, at=SPACE), frame(vehicle=False, at=SPACE), frame(left=FAR * 0.3, at=SPACE)).jump
+    check("... but who gets up and sits down again finds it where it is", (back.origin, round(back.gone, 6)) == ("Pyro Gateway", 0.7), back)
+    gone = seen(frame(), frame(vehicle=False), {"game": {"state": "GAME_STATE_LOADING"}}, frame(left=FAR / 2, at=SPACE)).jump
+    check("... unless the game has gone elsewhere meanwhile", (gone.origin, gone.gone) == ("", 0.0), gone)
     again = seen(frame(), frame(left=10.0), frame(state=IDLE, at=SPACE), frame(left=FAR / 10, to={"id": "Stanton1_Lorville", "display_name": "Villa Lor"}, at=SPACE))
     check("the next one is another: from nowhere with a name, and from its beginning", (again.jump.origin, again.jump.to, again.jump.gone) == ("", "Villa Lor", 0.0), again.jump)
     check("... to a place, which knows its planet", again.jump.spot.body == "Stanton1", again.jump.spot)

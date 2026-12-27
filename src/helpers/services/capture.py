@@ -33,6 +33,9 @@ from ..core.paths import app_dir, is_frozen
 log = logging.getLogger(__name__)
 
 REPLAY_KEY = "_replay"
+# On a frame to which the telemetry service gave back the details of the tracked contract,
+# which the game sends once for each revision: a recording leaves them out again.
+KEPT_KEY = "_details_kept"
 SPEEDS = (1.0, 2.0, 4.0)
 DEFAULT_GAP_S = 0.05      # between two records with the same timestamp
 STATUS_EVERY_S = 0.25     # how often the position reaches the time bar
@@ -132,6 +135,17 @@ def first_in_game(records) -> int:
 
 # --- recording ----------------------------------------------------------------------
 
+def as_it_came(frame: dict) -> dict:
+    """A live frame as the game sent it. It copies only what it changes: the frame is
+    everybody's."""
+    if not frame.get(KEPT_KEY):
+        return frame
+    actor = dict(frame["actor"])
+    state = actor["state"] = dict(actor["state"])
+    state["tracked_contract"] = {key: value for key, value in state["tracked_contract"].items() if key != "details"}
+    return {**{key: value for key, value in frame.items() if key != KEPT_KEY}, "actor": actor}
+
+
 class CaptureRecorder:
     """Writes every live frame the bus carries to a capture file."""
 
@@ -192,7 +206,7 @@ class CaptureRecorder:
         if self._handle is None:
             return  # nothing to write (e.g. a disk error stopped the recording):
             # no JSON work at all, twenty times a second (review item 329.4)
-        line = json.dumps({"t": self._clock(), "frame": frame}, separators=(",", ":"))
+        line = json.dumps({"t": self._clock(), "frame": as_it_came(frame)}, separators=(",", ":"))
         with self._lock:
             if self._handle is None:
                 return  # the stop happened between the check above and the lock
