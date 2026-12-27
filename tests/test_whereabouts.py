@@ -200,9 +200,14 @@ def learn_checks():
     going["vehicle"]["state"]["quantum_travel"]["remaining_distance_m"] = 10.0
     near.tracker.update(going, 5.0)
     near.t = 6.0
-    near.where.heard(far)
+    near.where.heard(reading((0.0, 295.0, 0.0), truth, centre=DAYMAR))
     S = near.frame(ON_DAYMAR)
-    check("... and one near where a jump ended does not: near is not there", S.exact is not None and S.exact.known is False, (S.here, S.exact))
+    check("... and one near where a jump ended does not: near is not there", S.here.name == "near Shubin SCD-1" and S.exact.known is False, (S.here, S.exact))
+    turns = Turns()
+    turns.learn("Stanton2b", truth)
+    sure = Player(turns)
+    sure.where.heard(reading((294.985, 3.0, 0.0), truth, centre=DAYMAR))
+    check("nor is one learnt again by itself, where it is known well", sure.frame(SHUBIN).here.name == "3.0 km from Shubin SCD-1" and turns.of("Stanton2b") == truth, (sure.frame(SHUBIN).here, turns.of("Stanton2b")))
     check("a turn of the app is not learnt again by itself", (lambda turns: (turns.of("Nyx1"), turns._learnt))(Turns()) == (KNOWN["Nyx1"], {}))
 
     logging.disable(logging.CRITICAL)

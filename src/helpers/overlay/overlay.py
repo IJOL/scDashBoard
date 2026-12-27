@@ -875,12 +875,12 @@ class Overlay:
         return False
 
     def _press_on_the_map(self, name):
-        """Do what that button of the map says; nothing, when it is dim."""
+        """Do what that button of the map says. One that is dim does nothing: there is no step
+        beyond the last, and the meeting refuses out of a group."""
         hand, shown, places = self._hand, self._map, self._seen.places
-        if any(button.name == name and button.works for button in shown.buttons):
-            {"map_prev": lambda: hand.turn(places.atlas, shown, -1), "map_next": lambda: hand.turn(places.atlas, shown, 1), "map_auto": hand.let_go,
-             "map_minus": lambda: hand.nearer(shown, False), "map_plus": lambda: hand.nearer(shown, True),
-             "map_meet": lambda: self._meeting.set(hand.picked), "map_here": lambda: hand.say(self._whereabouts.i_am_at(places, hand.picked.km))}[name]()
+        {"map_prev": lambda: hand.turn(places.atlas, shown, -1), "map_next": lambda: hand.turn(places.atlas, shown, 1), "map_auto": hand.let_go,
+         "map_minus": lambda: hand.nearer(shown, False), "map_plus": lambda: hand.nearer(shown, True),
+         "map_meet": lambda: self._meeting.set(hand.picked), "map_here": lambda: hand.say(self._whereabouts.i_am_at(places, hand.picked.km))}[name]()
 
     def _hold_the_map(self, x, y) -> bool:
         """A press on the map, in client pixels, holds it: moved, it goes with the mouse, and let

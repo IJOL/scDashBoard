@@ -247,8 +247,12 @@ def picture_checks():
     check("... but not on another planet", made._state.map.body == "Stanton1" and made._state.map.picture is None, made._state.map)
     made._hand.let_go()
     made._maps.of = real
-    check("... and then both change", until(lambda: made._state.map.picture is not first, made) and made._state.map.frame != framed, made._state.map.frame)
+    check("... and then both change", settled(made) and made._state.map.picture is not first and made._state.map.frame != framed, made._state.map.frame)
     config["overlay.compact"] = True
+    real, made._maps.of = made._maps.of, lambda *_args: None
+    made._on_tick()
+    check("in another layout, the picture that there was, until there is one of its size", made._state.map.picture is not None and made._state.map.picture.width == 720, made._state.map.picture)
+    made._maps.of = real
     until(lambda: made._state.map.picture is not None and made._state.map.picture.width == 600, made)
     check("the compact layout has its own size", (made._state.map.picture.width, made._state.map.picture.height) == (600, 300))
     config["overlay.map"] = False
@@ -503,8 +507,8 @@ def dim_checks():
 def closing_checks():
     from helpers.overlay.grab import hit
     from helpers.overlay.place import parse
-    def at_the_bottom():
-        made, config, mouse = overlay(overlay_map=True)
+    def at_the_bottom(opened=True):
+        made, config, mouse = overlay(overlay_map=opened)
         made._hold, made._drawn = parse("2536,1416,br"), None
         made._on_tick()
         mouse.at, mouse.held = (made._window.x + 100, made._window.y + 40), True
@@ -521,6 +525,19 @@ def closing_checks():
     mouse.held = False
     made._on_tick()
     check("let go, the overlay is at its corner", abs(made._window.y + settled_height(made._state) - 1416) <= 1, made._window.rect())
+
+    made, config, mouse = at_the_bottom(opened=False)
+    press_at(made, mouse, middle(made, "map"))
+    check("opened with its button it goes at once where all of it is on the screen: the button does not hold it", made._state.map is not None and abs(made._window.y + settled_height(made._state) - 1416) <= 1, made._window.rect())
+
+    # where the zoom had given way, it is all of it larger when the map closes
+    made, config, mouse = overlay(overlay_zoom=4, overlay_map=True, monitors=((0, 0, 3840, 1440),))
+    mouse.at, mouse.held = (made._window.x + 100, made._window.y + 40), True
+    made._on_tick()
+    made._on_tick()
+    press_at(made, mouse, middle(made, "map"))
+    (x, y, w, h), (left, top) = made._buttons()["map"], made._window.rect()[:2]
+    check("also when the overlay is larger once the map is closed", made._zoom == 4 and hit((left + x * 4, top + y * 4, w * 4, h * 4), *mouse.at), (made._zoom, (left + x * 4, top + y * 4, w * 4, h * 4), mouse.at))
 
     made, config, mouse = at_the_bottom()
     top = made._window.y
