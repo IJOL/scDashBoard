@@ -610,9 +610,9 @@ class Tracker:
         # Where one came to, and whether one is still near it (design of 2026-12-27, §5): once
         # at least 99 % of a jump has gone, its destination on the atlas is where one arrived,
         # and "near" it holds while the game names no place and no other planet.
-        S.arrived = self._arrived
         if S.jump is not None and S.jump.gone >= 0.99 and S.jump.spot is not None:
             self._arrived, self._near = S.jump.spot, True
+        S.arrived = self._arrived
         if self._near and self._arrived is not None:
             told = self._here  # what the telemetry says this frame
             if told is not None and finder is not None:

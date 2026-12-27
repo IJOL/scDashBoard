@@ -204,7 +204,8 @@ def rows_of(S, marks) -> tuple:
         Row(mark, None if mark.kind == "me" or not atlas else surface_km(atlas, here, mark.spot))
         for mark in marks
     )
-    head = tuple(row for row in rows if row.mark.kind in ("contract", "meet"))
+    head = tuple(sorted((row for row in rows if row.mark.kind in ("contract", "meet")),
+                        key=lambda row: 0 if row.mark.kind == "contract" else 1))
     pilots = tuple(sorted((row for row in rows if row.mark.kind == "pilot"),
                           key=lambda row: row.km if row.km is not None else math.inf))
     tail = tuple(row for row in rows if row.mark.kind == "me")
