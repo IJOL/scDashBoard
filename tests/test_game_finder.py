@@ -8,6 +8,7 @@ named after its channel with an empty Bin64\StarCitizen.exe. The process list
 is read for real, but only this test's own process is looked at.
 """
 
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -45,7 +46,8 @@ try:
     from helpers.core.game_finder import (
         GAME_EXE, holds_game, installs_beside, installs_running, remember_installs,
     )
-    from helpers.core.game_process import process_paths
+    from helpers.core import game_process
+    from helpers.core.game_process import in_front, process_paths
 except ImportError as exc:
     check("game_finder and game_process import", False, f"{type(exc).__name__}: {exc}")
     finish()
@@ -209,6 +211,29 @@ def process_checks():
         same = [path for path in paths if path is not None and str(path).lower() == str(own).lower()]
         check(f"process_paths({name!r}) finds this process's own exe", bool(same), f"{len(paths)} processes of that name")
     check("a process that does not run gives an empty list", process_paths("no-such-game-7f3a.exe") == [])
+
+    # the program that the player is at
+    check("the window in front, of whoever it is, is looked at with no error", in_front("no-such-game-7f3a.exe") is False)
+    real, me = game_process._user32, os.getpid()
+
+    def desk(window, pid):
+        class User32:
+            GetForegroundWindow = staticmethod(lambda: window)
+
+            @staticmethod
+            def GetWindowThreadProcessId(_window, where):
+                where._obj.value = pid
+                return 7 if pid else 0
+        return User32
+    try:
+        name = game_process._image_path(me).name
+        answers = []
+        for window, pid, asked in ((1, me, name), (1, me, name.upper()), (1, me, "StarCitizen.exe"), (None, me, name), (1, 0, name), (1, 0xFFFFFFF0, name)):
+            game_process._user32 = desk(window, pid)
+            answers.append(in_front(asked))
+    finally:
+        game_process._user32 = real
+    check("the program in front is known by its exe, in any letter case; no window, or one of nobody, is none", answers == [True, True, False, False, False, False], answers)
 
 
 section("the process list", process_checks)

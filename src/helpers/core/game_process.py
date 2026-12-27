@@ -1,4 +1,4 @@
-"""The processes of a given name, and where their exe is.
+"""The processes of a given name, where their exe is, and whether one has the window in front.
 
 The one Win32 read behind finding the running game (helpers.core.game_finder):
 a snapshot of the process list, then each match's image path, asked with
@@ -11,8 +11,9 @@ import ctypes
 from ctypes import wintypes
 from pathlib import Path
 
-# An own WinDLL: argtypes set on the shared ctypes.windll would reach every module.
+# Own WinDLLs: argtypes set on the shared ctypes.windll would reach every module.
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+_user32 = ctypes.WinDLL("user32")
 
 TH32CS_SNAPPROCESS = 0x00000002
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
@@ -49,6 +50,9 @@ _kernel32.QueryFullProcessImageNameW.argtypes = [
 _kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
 _kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
 _kernel32.CloseHandle.restype = wintypes.BOOL
+_user32.GetForegroundWindow.restype = wintypes.HWND
+_user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+_user32.GetWindowThreadProcessId.restype = wintypes.DWORD
 
 
 def process_paths(name: str) -> list:
@@ -56,6 +60,15 @@ def process_paths(name: str) -> list:
     of its exe, or None when Windows does not give it. Raises OSError when the
     process list itself cannot be read."""
     return [_image_path(pid) for pid in _process_ids(name.lower())]
+
+
+def in_front(name: str) -> bool:
+    """Whether the window that has the keyboard is of a process called `name` (any letter case)."""
+    window, pid = _user32.GetForegroundWindow(), wintypes.DWORD()
+    if not window or not _user32.GetWindowThreadProcessId(window, ctypes.byref(pid)):
+        return False
+    path = _image_path(pid.value)
+    return path is not None and path.name.lower() == name.lower()
 
 
 def _process_ids(name: str) -> list:

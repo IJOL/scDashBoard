@@ -11,6 +11,7 @@ import copy
 import random
 import sys
 import tempfile
+import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -261,6 +262,29 @@ def hand_checks():
                                                                   ["Rahaman's Survey Site", "5,000 km"]), drawn.words[-12:])
 
 
+def crowd_checks():
+    """A line of peers' names may be thousands of letters long: it is cut without measuring each letter."""
+    from helpers.overlay.canvas import GdipCanvas
+    from helpers.overlay.panel import fit
+    canvas, asked = GdipCanvas(100, 20), []
+    measured = types.SimpleNamespace(text_width=lambda words, size, weight=400: asked.append(words) or canvas.text_width(words, size, weight))
+    long = ", ".join(f"{'Wm' * 30}{n:02} (somewhere far away)" for n in range(63))
+    cut = fit(measured, long, 10.5, 320, 600)
+    check("a line of five thousand letters is cut with a few looks", len(asked) <= 20 and cut.endswith("...") and canvas.text_width(cut, 10.5, 600) <= 320 < canvas.text_width(long[:len(cut) - 2] + "...", 10.5, 600), (len(asked), cut))
+    rng, wrong = random.Random(3), []
+    for _ in range(300):
+        words = "".join(rng.choice("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ  .,'-\u00e1\u00f1") for _ in range(rng.randint(0, 40)))
+        width, size, weight = rng.uniform(0, 260), rng.choice((10, 10.5, 12, 13)), rng.choice((400, 600, 700))
+        plain = words
+        if canvas.text_width(words, size, weight) > width:
+            while plain and canvas.text_width(plain + "...", size, weight) > width:
+                plain = plain[:-1]
+            plain = plain.rstrip() + "..."
+        if fit(canvas, words, size, width, weight) != plain:
+            wrong.append((words, fit(canvas, words, size, width, weight), plain))
+    check("... at the same letter as looking at them one by one", not wrong, (len(wrong), wrong[:2]))
+
+
 # 4. When it is drawn ------------------------------------------------------------------------------------------------------
 
 def redraw_checks():
@@ -281,6 +305,6 @@ def redraw_checks():
     check("the tallest compact panel and the full one are measured alike", compact_height(state(shown())) == height(state(shown()), compact=True))
 
 
-for title, body in (("the room", height_checks), ("the map", map_checks), ("the list", list_checks), ("the hand", hand_checks), ("the redraws", redraw_checks)):
+for title, body in (("the room", height_checks), ("the map", map_checks), ("the list", list_checks), ("the hand", hand_checks), ("a crowd", crowd_checks), ("the redraws", redraw_checks)):
     section(title, body)
 finish()

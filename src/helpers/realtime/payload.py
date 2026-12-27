@@ -383,8 +383,8 @@ def _km(value):
 
 # A place to meet (plan 2026-12-27-meeting): a spot with its km on the ground and the moment
 # it was set, by its author's clock. It travels inside its author's state, as the spot does.
-AFTER_2020 = 1_577_836_800.0  # the unix time of 2020-01-01: a moment before it is no moment
 MEET_AHEAD_S = 600.0  # no more than ten minutes ahead of this PC's clock
+MEET_LASTS_S = 12 * 3600.0  # nor older than a long day of playing: everybody's map goes to it
 
 
 class Meet(NamedTuple):
@@ -402,20 +402,18 @@ def meet_payload(meet) -> dict | None:
 
 def read_meet(value, now=None):
     """A peer's meeting, or None: a spot with its km on the ground (one meets at a place), and
-    a moment that is a finite number, after 2020 and no more than MEET_AHEAD_S ahead of `now`,
-    or of this PC's clock when there is none."""
+    a moment that is a number, no older than MEET_LASTS_S and no more than MEET_AHEAD_S ahead
+    of `now`, or of this PC's clock when there is none."""
     spot = read_spot(value)
     if spot is None or spot.km is None:
         return None
     at = value.get("at")
     if isinstance(at, bool) or not isinstance(at, (int, float)):
         return None
-    at = float(at)
-    if not math.isfinite(at) or at <= AFTER_2020:
+    now = time.time() if now is None else now
+    if not now - MEET_LASTS_S <= at <= now + MEET_AHEAD_S:  # as it comes: it may have hundreds of digits, and NaN is in no range
         return None
-    if at > (time.time() if now is None else now) + MEET_AHEAD_S:
-        return None
-    return Meet(spot, at)
+    return Meet(spot, float(at))
 
 
 def participant_from_envelope(handle: str, event_data: dict) -> dict:

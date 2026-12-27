@@ -170,11 +170,15 @@ def until_checks():
     S = state(meets=[called("Vexa_Nova", PADRE, NOW)])
     for what, later, holds in (("nothing new", state(meets=S.meets), True), ("another place of the contract", state(goal=HUB, meets=S.meets), False), ("the contract ends", state(goal=None, meets=S.meets), False),
                                ("somebody else's meeting", state(meets=[called("Vexa_Nova", HUB, NOW + 5), *S.meets]), False), ("a meeting of my own", state(meets=[called("Me", HUB, NOW + 5, own=True), *S.meets]), True),
+                               ("a meeting that is taken away", state(), True), ("one of before, of a pilot who comes back", state(meets=[*S.meets, called("Ana", HUB, NOW - 500)]), True),
                                ("I leave the planet", state(here=None, meets=S.meets), True), ("I walk to another place of it", state(here=PADRE, meets=S.meets), True),
                                ("I come to another", state(here=Spot("Stanton1", "Hurston", None), meets=S.meets), False)):
         hand = chosen(S)
         body = hand.look(S, "").body
         check(f"{what}: what was chosen {'holds' if holds else 'is let go'}", (hand.look(later, "").body == body) is holds, hand.look(later, "").body)
+    hand = chosen(S)
+    body = hand.look(S, "").body
+    check("a meeting that comes and goes is nothing new", [hand.look(state(meets=meets), "").body for meets in ((), S.meets, (), S.meets)] == [body] * 4)
     hand = chosen(S)
     hand.look(state(here=None, meets=S.meets), "")
     check("leaving a planet and coming back to it is nothing new", hand.look(S, "").body != "Nyx1")

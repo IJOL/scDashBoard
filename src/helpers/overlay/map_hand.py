@@ -61,11 +61,10 @@ class MapHand:
 
     def _settle(self, S):
         goal, here = getattr(S, "goal", None), getattr(S, "here", None)
-        called = next((one for one in getattr(S, "meets", ()) if not one.own), None)
-        before = self._news
-        news = (goal and (goal.body, goal.name), called and (called.handle, called.meet.at),
-                here.body if here else before and before[2])  # between two planets one is still coming from the first
-        if before is not None and news != before:
+        _goal, last, body = self._news or (None, 0.0, None)
+        news = (goal and (goal.body, goal.name), max([last, *(one.meet.at for one in getattr(S, "meets", ()) if not one.own)]),  # one that is taken away is no news
+                here.body if here else body)  # between two planets one is still coming from the first
+        if self._news is not None and news != self._news:
             self.let_go()
         self._news = news
 

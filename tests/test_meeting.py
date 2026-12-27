@@ -10,6 +10,7 @@ import copy
 import json
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -91,6 +92,28 @@ def own_checks():
     mine.clear()
     check("it can be taken away", mine.meet is None)
 
+    # the group ends, in the bridge's thread, just while the button is being pressed in the window's
+    asked, go = threading.Event(), threading.Event()
+
+    def slow():
+        asked.set()
+        go.wait(5)
+        return NOW
+    for what, then in (("ends", ""), ("is another", "h")):
+        asked.clear()
+        go.clear()
+        mine = Meeting(clock=slow)
+        mine.entered("g")
+        pressed = threading.Thread(target=mine.set, args=(PADRE,))
+        pressed.start()
+        asked.wait(5)
+        began = time.monotonic()
+        mine.entered(then)
+        waited = time.monotonic() - began
+        go.set()
+        pressed.join(5)
+        check(f"a group that {what} while the meeting is being set does not get it", mine.meet is None and mine.told() == {} and waited < 1.0, (mine.meet, waited))
+
 
 # 2. What travels ------------------------------------------------------------------------------------------
 
@@ -101,7 +124,8 @@ def travel_checks():
     check("a meeting travels as a spot does, with its moment", sent == {"body": "Nyx1", "name": "Padre's Storage", "km": [-600.12, 0.0, -799.99], "at": NOW + 0.5}, sent)
     check("it comes back", read_meet(sent, NOW + 5) == Meet(Spot("Nyx1", "Padre's Storage", (-600.12, 0.0, -799.99)), NOW + 0.5), read_meet(sent, NOW + 5))
     check("... though the clock of its author is a few minutes ahead", read_meet(sent, NOW - 200) is not None)
-    for what, change in (("no moment", {"at": None}), ("a moment in text", {"at": "now"}), ("one that is no number", {"at": float("nan")}), ("one without end", {"at": float("inf")}), ("a yes", {"at": True}),
+    check("one of this morning holds, and one of yesterday does not", read_meet(sent, NOW + 11 * 3600) is not None and read_meet(sent, NOW + 13 * 3600) is None)
+    for what, change in (("no moment", {"at": None}), ("a moment of four hundred digits", {"at": 10 ** 400}), ("one as large, the other way", {"at": -10 ** 400}), ("a moment in text", {"at": "now"}), ("one that is no number", {"at": float("nan")}), ("one without end", {"at": float("inf")}), ("a yes", {"at": True}),
                          ("one of next week", {"at": NOW + 7 * 86400}), ("one of before anybody was born", {"at": -5}), ("no body", {"body": ""}), ("no name", {"name": " "})):
         check(f"with {what} it is none", read_meet({**sent, **change}, NOW + 5) is None, read_meet({**sent, **change}, NOW + 5))
     check("without a spot on the ground too: one meets at a place", read_meet({**sent, "km": None}, NOW + 5) is None)
@@ -165,6 +189,50 @@ def pilot(handle, meet=None):
             "armistice": False, "game_mode": "SC_Default", "combat": None, "follow": "", "did": (), "goal": None, "spot": None, "meet": meet}
 
 
+def crowd_checks():
+    """Everybody's meetings are not taken as they come: Everyone has none, and a pilot says one now and then."""
+    from helpers.core.channels import PARTICIPANTS_CHANNEL
+    from realtime_fakes import Member, Pilot, Server, wait
+    for what, group, comes in (("a group", ("g", "Parade", "grp-g"), True), ("Everyone", ("", "Everyone", "scdashboard"), False)):
+        server, mine = Server(), Meeting()
+        mine.entered("g")  # an app that was changed says one wherever it is
+        mine.set(PADRE)
+        ana, bea = Pilot(server, "Ana", member=Member(*group), how={"meeting": mine}), Pilot(server, "Bea", member=Member(*group))
+        try:
+            bea.join()
+            ana.join()
+            rows = lambda: [row for content in bea.bus.on(PARTICIPANTS_CHANNEL)[-1:] for row in content if row["handle"] == "Ana"]  # noqa: E731
+            wait(lambda: rows() and server.of_kind("player_state", "Ana"))
+            time.sleep(0.3)
+            check(f"in {what} a meeting that somebody sends is {'taken' if comes else 'not'}", len(rows()) == 1 and (rows()[0]["meet"] is not None) is comes and "meet" in server.of_kind("player_state", "Ana")[-1][2],
+                  [row["meet"] for row in rows()])
+        finally:
+            ana.leave()
+            bea.leave()
+
+    tracker, places = Tracker(places=lambda: FINDER), (PADRE, YARD, LORVILLE)
+    S, taken = None, []
+    for n in range(200):  # twenty seconds, with a new one every tenth of a second
+        tracker.set_participants([pilot("Vexa_Nova", Meet(places[n % 3], NOW + n)), pilot("IronKestrel")])
+        S = tracker.update(frame(), 100.0 + n / 10)
+        if S.meets[0].meet not in taken:
+            taken.append(S.meets[0].meet)
+    check("a pilot who calls another meeting all the time calls one each ten seconds", [meet.at - NOW for meet in taken] == [0.0, 100.0] and len(S.meet_lines) == 2, ([meet.at - NOW for meet in taken], len(S.meet_lines)))
+    tracker.set_participants([pilot("Vexa_Nova", Meet(YARD, NOW + 500)), pilot("IronKestrel", Meet(LORVILLE, NOW + 501))])
+    S = tracker.update(frame(), 121.0)
+    check("... and the others' is taken at once", [(one.handle, one.meet.at - NOW) for one in S.meets] == [("IronKestrel", 501.0), ("Vexa_Nova", 500.0)], S.meets)
+    blinks, seen = Tracker(places=lambda: FINDER), []
+    for n in range(200):  # one that comes and goes
+        blinks.set_participants([pilot("Vexa_Nova", Meet(PADRE, NOW) if n % 2 else None)])
+        seen.append(len(blinks.update(frame(), 100.0 + n / 10).meets))
+    check("... nor does one that comes and goes come back before", 1 <= sum(before < after for before, after in zip(seen, seen[1:])) <= 2, sum(before < after for before, after in zip(seen, seen[1:])))
+    mine = [Meet(PADRE, NOW)]
+    own = Tracker(places=lambda: FINDER, meeting=lambda: mine[0])
+    own.update(frame(), 1.0)
+    mine[0] = Meet(YARD, NOW + 1)
+    check("my own is wherever I say, at once", [one.meet.spot for one in own.update(frame(), 1.1).meets] == [YARD])
+
+
 def line_checks():
     from drawn import Drawn
     from helpers.overlay.panel import CHAT_TEXT_X, CYAN, GREEN, AMBER, CW, W, chat_lines, compact_panel, panel
@@ -186,12 +254,12 @@ def line_checks():
     tracker.set_participants([pilot("Vexa_Nova", Meet(PADRE, NOW)), pilot("IronKestrel")])
     check("a pilot who comes back says nothing new", len(chat_lines(tracker.update(frame(), 13.0))) == 1)
     tracker.set_participants([pilot("Vexa_Nova", Meet(YARD, NOW + 60)), pilot("IronKestrel")])
-    S = tracker.update(frame(), 14.0)
+    S = tracker.update(frame(), 20.5)
     check("another place is told", chat_lines(S)[-1][2] == "meet at The Yard, Nyx I, 1,571 km from you" and len(chat_lines(S)) == 2, chat_lines(S))
     mine[0] = Meet(PADRE, NOW + 90)
-    S = tracker.update(frame(), 15.0)
+    S = tracker.update(frame(), 21.0)
     check("mine is told too, as my own words are", chat_lines(S)[-1][1:4] == ("Demo_Pilot", "meet at Padre's Storage, Nyx I, 1,571 km from you", True), chat_lines(S)[-1])
-    check("... once", len(chat_lines(tracker.update(frame(), 15.1))) == 3)
+    check("... once", len(chat_lines(tracker.update(frame(), 21.1))) == 3)
     away = Tracker(places=lambda: FINDER)
     away.set_participants([pilot("Vexa_Nova", Meet(LORVILLE, NOW)), pilot("Ghost", Meet(Spot("Pyro99", "Nowhere", (1.0, 2.0, 3.0)), NOW))])
     said = [line[2] for line in chat_lines(away.update(frame(), 1.0))]
@@ -253,6 +321,6 @@ def map_checks():
     check("one on a planet that this atlas does not have is not gone to", planet_of(S, "") == "Nyx1")
 
 
-for title, body in (("my own", own_checks), ("what travels", travel_checks), ("the bridge", bridge_checks), ("the line", line_checks), ("the map", map_checks)):
+for title, body in (("my own", own_checks), ("what travels", travel_checks), ("the bridge", bridge_checks), ("a crowd", crowd_checks), ("the line", line_checks), ("the map", map_checks)):
     section(title, body)
 finish()

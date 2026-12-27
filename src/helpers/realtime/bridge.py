@@ -886,7 +886,10 @@ class RealtimeBridge:
             self._last_ping[handle] = now
             return
         if kind == PLAYER_STATE_TYPE:
-            self._states[handle] = (now, participant_from_envelope(handle, event_data))
+            row = participant_from_envelope(handle, event_data)
+            if not self._chat_group and not self._channel_override:
+                row["meet"] = None  # Everyone has no meetings, though an app that was changed may send them
+            self._states[handle] = (now, row)
             self._dirty = True
         elif kind == CHAT_TYPE:
             self._receive_chat(handle, event_data, now)

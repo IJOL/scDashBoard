@@ -162,12 +162,18 @@ def hull_color(value):
 
 
 def fit(canvas, s, size, width, weight=400):
-    """Ellipsize `s` so it fits `width` pixels."""
+    """Ellipsize `s` so it fits `width` pixels. The letter where it is cut is looked for by
+    halves: a line of everybody's names may have thousands."""
     if canvas.text_width(s, size, weight) <= width:
         return s
-    while s and canvas.text_width(s + "...", size, weight) > width:
-        s = s[:-1]
-    return s.rstrip() + "..."
+    fits, over = 0, len(s)
+    while over - fits > 1:
+        middle = (fits + over) // 2
+        if canvas.text_width(s[:middle] + "...", size, weight) <= width:
+            fits = middle
+        else:
+            over = middle
+    return s[:fits].rstrip() + "..."
 
 
 def fit_place(canvas, place, size, width, weight=400):

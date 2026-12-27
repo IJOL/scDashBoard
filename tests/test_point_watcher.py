@@ -55,6 +55,7 @@ class Clipboard:
 
     def __init__(self):
         self.now, self.words, self.numbers, self.reads = 7, SECRET, 0, 0
+        self.game = True  # the game is the window in front
 
     def put(self, words):
         self.now, self.words = self.now + 1, words
@@ -89,8 +90,12 @@ class Message:
 
 def watcher(**settings):
     bus, clipboard, moments = Bus(), Clipboard(), iter(range(1000, 9999))
-    made = PointWatcher(bus, settings, clipboard, clock=lambda: float(next(moments)))
+    made = PointWatcher(bus, settings, clipboard, clock=lambda: float(next(moments)), playing=lambda: clipboard.game)
     return made, bus, clipboard
+
+
+def point(x):
+    return f"Coordinates: x:{x}.5 y:-3813503950.390166 z:5890.061702"
 
 
 def look_checks():
@@ -109,15 +114,26 @@ def look_checks():
     check("a showlocation goes out, with its moment", bus.said == [(POINT_CHANNEL, {"at": 1001.0, "point": (6448258183.142506, -3813503950.390166, 5890.061702)})], bus.said)
     made.look()
     check("... once", len(bus.said) == 1)
+    clipboard.put(point(1))
+    made.look()
+    check("another one is another reading", len(bus.said) == 2 and bus.said[-1] == (POINT_CHANNEL, {"at": 1002.0, "point": (1.5, -3813503950.390166, 5890.061702)}), bus.said[-1])
     clipboard.put(POINT)
     made.look()
-    check("the same words again are another reading", len(bus.said) == 2 and bus.said[-1][1]["at"] == 1002.0, bus.said[-1])
+    check("the same figures as before are an old one that is copied again: the ground has moved, and nobody is there", len(bus.said) == 2, bus.said[2:])
     for words in (SECRET, "", "Coordinates: nowhere", "x" * 5000):
         clipboard.put(words)
         made.look()
     check("any other text goes nowhere", len(bus.said) == 2, bus.said[2:])
+    reads, clipboard.game = clipboard.reads, False
+    for words in (SECRET, point(2)):
+        clipboard.put(words)
+        made.look()
+    check("what is copied in another program is not even opened", clipboard.reads == reads and len(bus.said) == 2, (clipboard.reads, reads))
+    clipboard.game = True
+    made.look()
+    check("... nor when one is back in the game", clipboard.reads == reads and len(bus.said) == 2)
     made._heard -= 60
-    clipboard.put(POINT)
+    clipboard.put(point(3))
     check("when the game goes quiet nobody looks", made.look() is False and len(bus.said) == 2)
     made._on_frame(Message({}))
     made.look()
@@ -152,7 +168,7 @@ def thread_checks():
     bus, clipboard, heard = MessageBus(), Clipboard(), []
     bus.start()
     bus.subscribe(POINT_CHANNEL, lambda message: heard.append((time.time(), message.content)))
-    made = PointWatcher(bus, {}, clipboard)
+    made = PointWatcher(bus, {}, clipboard, playing=lambda: True)
     made.start()
     made.start()
     bus.publish(FRAME_CHANNEL, {"game": {}})
@@ -160,9 +176,9 @@ def thread_checks():
     while made._number is None and time.monotonic() < until:
         time.sleep(0.01)
     late = []
-    for _ in range(5):
+    for number in range(5):
         put = time.time()
-        clipboard.put(POINT)
+        clipboard.put(point(number))
         many = len(heard)
         while len(heard) == many and time.time() < put + 2:
             time.sleep(0.001)

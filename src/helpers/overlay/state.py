@@ -15,6 +15,7 @@ Participants (the other half of the panel design) arrive from the
 realtime layer, which does not exist yet; set_participants() is the hook.
 """
 
+import math
 import re
 import time
 from collections import deque
@@ -50,6 +51,7 @@ NEAR_ONE = re.compile(r"(near|about) |\d[\d.,]* k?m from ")  # a spot that is on
 SYSTEM_ID = re.compile(r"(\w+?)(?:SolarSystem|Star)")
 
 CHAT_LINES = 3  # the group's last messages that show, and so the ones to keep
+MEET_EVERY_S = 10.0  # another meeting of the same pilot counts so long after the one before
 QT_ALIGNING = "QUANTUM_TRAVEL_STATE_ALIGNING"
 
 LOCO_ON_FOOT = "ACTOR_LOCOMOTION_STATE_ON_FOOT"
@@ -436,6 +438,7 @@ class Tracker:
         self._meeting = meeting     # the function that gives my own meeting, or None
         self._exact = exact         # the one that knows the player's exact spot, or None
         self._known_moments = {}    # handle -> the last meeting moment it knows of
+        self._taken = {}            # handle -> (when, the pilot's meeting that counts, or None: it is no longer said)
         self._meet_lines = deque(maxlen=CHAT_LINES)  # the meetings once told, for the chat's lines
         self._contract = ContractSpot()  # where the contract takes place, while it lasts
         self._here = None           # where the player is, from the telemetry's place
@@ -743,9 +746,21 @@ class Tracker:
     # -- internals -----------------------------------------------------------
 
     def _collect_meets(self, S) -> tuple:
-        """The meetings the state knows of, the newest first: the pilots' rows' and mine."""
-        out = [Called(str(p.get("handle", "")), p["meet"], False)
-               for p in S.participants if isinstance(p, dict) and p.get("meet") is not None]
+        """The meetings the state knows of, the newest first: the pilots' rows' and mine. Of
+        one pilot, another one, or the same that is back, counts MEET_EVERY_S after the last:
+        a stream of them would take the lines of the chat and everybody's map."""
+        said = {str(p.get("handle", "")): p["meet"] for p in S.participants if isinstance(p, dict) and p.get("meet") is not None}
+        out = []
+        for handle, meet in said.items():
+            since, held = self._taken.get(handle, (-math.inf, None))
+            if meet != held and S.t - since >= MEET_EVERY_S:
+                since, held = self._taken[handle] = S.t, meet
+            if held is not None:
+                out.append(Called(handle, held, False))
+        for handle in [handle for handle in self._taken if handle not in said]:
+            since, _held = self._taken.pop(handle)
+            if S.t - since < MEET_EVERY_S:
+                self._taken[handle] = since, None
         if self._meeting is not None:
             mine = self._meeting()
             if mine is not None:

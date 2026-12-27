@@ -85,8 +85,8 @@ def pilot(handle, meet=None):
 def moment_checks():
     check("a moment of exactly ten minutes ahead of the clock is taken", read_meet({**SENT, "at": NOW + 600}, NOW) is not None)
     check("... and one a second over it is none", read_meet({**SENT, "at": NOW + 601}, NOW) is None)
-    check("one of 2020 itself is none", read_meet({**SENT, "at": 1_577_836_800.0}, 1_577_836_801.0) is None)
-    check("one just after 2020 is taken", read_meet({**SENT, "at": 1_577_836_801.0}, 1_577_836_801.0) is not None)
+    check("one of twelve hours ago is taken", read_meet({**SENT, "at": NOW - 12 * 3600}, NOW) is not None)
+    check("... and one a second older is over", read_meet({**SENT, "at": NOW - 12 * 3600 - 1}, NOW) is None)
     check("a meeting of only the body travels without km", meet_payload(Meet(Spot("Nyx1", "Nyx I", None), NOW)) == {"body": "Nyx1", "name": "Nyx I", "at": NOW})
     check("... and one of only the body is none", read_meet({"body": "Nyx1", "name": "Nyx I", "at": NOW}, NOW + 5) is None)
 
@@ -129,7 +129,7 @@ def told_checks():
     check("a capture that plays says nothing of the ones that there were", chat_lines(first) == [])
     check("... and not again with each state", chat_lines(plays.update(frame(True), 2.0)) == [])
     plays.set_participants([pilot("Vexa_Nova", Meet(PADRE, NOW + 60))])
-    check("a later moment in a capture is still news", len(chat_lines(plays.update(frame(True), 3.0))) == 1)
+    check("a later moment in a capture is still news", len(chat_lines(plays.update(frame(True), 13.0))) == 1)
 
     back = tracker()
     back.update(frame(), 1.0)
