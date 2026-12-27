@@ -186,6 +186,10 @@ def figures_checks():
     check("... and the long name is cut there too",
           any(w.startswith("D_") and w.endswith("...") for w in Drawn(compact_panel, seen(frame(name="D_" * 60))).words),
           "the name")
+    drawn = Drawn(panel, person(law="Crusader Industries Security Zone"))
+    law = next(t for t in drawn.texts if t[3].startswith("Crusader"))
+    check("a law that does not fit is cut with fit, at its size",
+          law[3].endswith("...") and law[5] == 14, law)
 
 
 # 3. The chips, the line and the heart -------------------------------------------

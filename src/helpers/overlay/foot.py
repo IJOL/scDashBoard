@@ -152,10 +152,13 @@ def _figures(c, S):
         if label == "HEART" and value != "--":
             _heart(c, x, LABEL_Y[row] + FIG_DY - 5)
             left = x + HEART_W
-        room = CELL_W[col] - (left - x)
         size = FIG_SIZE
-        while value != "--" and c.text_width(value, size, 600) > room:
-            size -= 2
+        if label == "LAW":
+            value = fit(c, value, size, CELL_W[col] - (left - x), 600)  # a word is cut
+        else:
+            room = CELL_W[col] - (left - x)
+            while value != "--" and c.text_width(value, size, 600) > room:
+                size -= 2  # a figure is never cut: it goes smaller
         c.text(left, LABEL_Y[row] + FIG_DY, value, size, A(color), "l", 600)
 
 
