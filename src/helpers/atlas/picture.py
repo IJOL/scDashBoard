@@ -24,6 +24,7 @@ DDS_HEADER = 128
 LEVELS_AT = 28   # how many sizes the file has: only the largest is given to Windows
 LARGEST = 8192   # pixels of a side; the game's are 4096 by 2048
 BGR = 3          # bytes of a pixel
+AVERAGED = 3     # how Windows makes a picture smaller: each pixel is the mean of what it was
 
 _ole32 = ctypes.WinDLL("ole32")
 
@@ -84,8 +85,9 @@ class _Com:
         return made
 
 
-def decode(data) -> tuple:
-    """(width, height, pixels) of a picture file, three bytes each: blue, green, red."""
+def decode(data, width=None) -> tuple:
+    """(width, height, pixels) of a picture file, three bytes each: blue, green, red. With a
+    `width` it comes out as wide, when it is wider."""
     kept = ctypes.create_string_buffer(data, len(data))  # the stream reads from it until the end
     with _Com() as com:
         factory = com.factory()
@@ -95,13 +97,19 @@ def decode(data) -> tuple:
         frame = com.new(decoder, 13, 0, types=(c_uint,))
         plain = com.new(factory, 10)
         com.call(plain, 8, frame, byref(PIXELS_BGR), 0, None, 0.0, 0, types=(c_void_p, c_void_p, c_int, c_void_p, ctypes.c_double, c_int))
-        width, height = c_uint(), c_uint()
-        com.call(plain, 3, byref(width), byref(height), types=(c_void_p, c_void_p))
-        if not (0 < width.value <= LARGEST and 0 < height.value <= LARGEST):
+        wide, tall = c_uint(), c_uint()
+        com.call(plain, 3, byref(wide), byref(tall), types=(c_void_p, c_void_p))
+        wide, tall = wide.value, tall.value
+        if not (0 < wide <= LARGEST and 0 < tall <= LARGEST):
             raise FormatError("a picture of no known size")
-        pixels = ctypes.create_string_buffer(width.value * height.value * BGR)
-        com.call(plain, 7, None, width.value * BGR, len(pixels), pixels, types=(c_void_p, c_uint, c_uint, c_void_p))
-        return width.value, height.value, pixels.raw
+        if width is not None and width < wide:
+            small = com.new(factory, 11)
+            wide, tall = width, max(1, round(tall * width / wide))
+            com.call(small, 8, plain, wide, tall, AVERAGED, types=(c_void_p, c_uint, c_uint, c_int))
+            plain = small
+        pixels = ctypes.create_string_buffer(wide * tall * BGR)
+        com.call(plain, 7, None, wide * BGR, len(pixels), pixels, types=(c_void_p, c_uint, c_uint, c_void_p))
+        return wide, tall, pixels.raw
 
 
 def turned(width, height, pixels) -> bytes:
@@ -110,9 +118,10 @@ def turned(width, height, pixels) -> bytes:
     return b"".join(pixels[at + cut:at + row] + pixels[at:at + cut] for at in range(0, height * row, row))
 
 
-def read_picture(install, atlas, body_id) -> tuple | None:
-    """(width, height, pixels) of that body's flat map, longitude 0 at the left; None when there
-    is none, or when the game's file is not the one the atlas was made of."""
+def read_picture(install, atlas, body_id, width=None) -> tuple | None:
+    """(width, height, pixels) of that body's flat map, longitude 0 at the left, `width` pixels
+    wide (a multiple of four) when that is less than it has; None when there is none, or when
+    the game's file is not the one the atlas was made of."""
     body = atlas.bodies.get(body_id)
     if body is None or body.picture is None or not atlas.fits(stamp(install)):
         return None
@@ -121,7 +130,7 @@ def read_picture(install, atlas, body_id) -> tuple | None:
             head, pixels = (read_entry(file, entry) for entry in body.picture)
         one = bytearray(head[:DDS_HEADER])
         struct.pack_into("<I", one, LEVELS_AT, 1)
-        width, height, pixels = decode(bytes(one) + pixels)
+        width, height, pixels = decode(bytes(one) + pixels, width)
     except (FormatError, OSError, struct.error) as exc:
         log.warning("the map of %s could not be read: %s", body_id, exc if isinstance(exc, FormatError) else type(exc).__name__)
         return None

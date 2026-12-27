@@ -29,6 +29,7 @@ from pathlib import Path
 from ..atlas.atlas import Atlas
 from ..atlas.build import DONE, UNREADABLE, stamp
 from ..atlas.picture import read_picture
+from ..atlas.spots import Finder
 from ..core.channels import ATLAS_CHANNEL
 from ..core.game_env import GameEnvironment
 from ..core.paths import is_frozen
@@ -90,6 +91,7 @@ class AtlasKeeper:
     def __init__(self, bus, config, folder, popen=subprocess.Popen, clock=time.monotonic):
         self.atlas = None    # the one of the install in use; None while there is none
         self.install = None  # its folder
+        self.finder = None   # who finds places in it (helpers.atlas.spots)
         self._bus = bus
         self._environment = GameEnvironment(config)
         self._folder = Path(folder)
@@ -107,11 +109,12 @@ class AtlasKeeper:
         self._ending = threading.Event()
         self._thread = None
 
-    def picture(self, body_id):
-        """(width, height, pixels) of a body's flat map (helpers.atlas.picture), or None. It
-        takes some 50 ms: never from the window's thread."""
+    def picture(self, body_id, width=None):
+        """(width, height, pixels) of a body's flat map (helpers.atlas.picture), as wide as is
+        asked when that is less than it has, or None. It takes some 50 ms: never from the
+        window's thread."""
         atlas, install = self.atlas, self.install
-        return read_picture(install, atlas, body_id) if atlas is not None and install is not None else None
+        return read_picture(install, atlas, body_id, width) if atlas is not None and install is not None else None
 
     # -- the thread ------------------------------------------------------------------
 
@@ -149,10 +152,11 @@ class AtlasKeeper:
         if real != self._real:
             self._end_builder()
             self._real, self.atlas, self.install, self._said, self._on_disk = real, None, None, None, False
+            self.finder = None
         now = stamp(folder) if folder else None
         if now is None:
             self._end_builder()
-            self.atlas = self.install = None
+            self.atlas = self.install = self.finder = None
             self._say("none")
             return
         if self._process is not None:
@@ -173,6 +177,7 @@ class AtlasKeeper:
         found = Atlas.load(self._file())
         if found is None:
             return False
+        self.finder = Finder(found)  # some milliseconds, here and not where it is asked
         self.atlas, self.install = found, folder
         if found.fits(stamp(folder)):
             self._say("ready", build=found.build)

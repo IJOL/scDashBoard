@@ -45,6 +45,7 @@ MODES = {
     "VEHICLE_MASTER_MODE_SCM": "SCM",
 }
 QT_TRAVELING = "QUANTUM_TRAVEL_STATE_TRAVELING"
+NOWHERE = ("SolarSystem", "Star")  # how the ids end of a location that is no place
 
 CHAT_LINES = 3  # the group's last messages that show, and so the ones to keep
 QT_ALIGNING = "QUANTUM_TRAVEL_STATE_ALIGNING"
@@ -134,6 +135,17 @@ class Person(NamedTuple):
     balance: int | None = None
 
 
+class Jump(NamedTuple):
+    """The jump under way: from the place where it began, "" for nowhere with a name; to
+    where, "" when the game does not say; how much of it has gone, from 0 to 1; and the
+    destination on the atlas (helpers.atlas.spots.Spot), or None."""
+
+    origin: str
+    to: str
+    gone: float
+    spot: tuple | None
+
+
 def figure(value):
     """A real figure the game wrote, or None. Bools, texts, NaN, Infinity and
     FLT_MAX are not figures: protobuf's JSON writes them so, and an int64
@@ -216,6 +228,14 @@ def read_person(actor: dict, before: Person) -> Person:
         balance = state.get("uec_balance")
         p = p._replace(balance=0 if balance is None else money(balance))
     return p
+
+
+def place_name(hierarchy) -> str:
+    """The innermost name of a location, "" when it is only a system or its star."""
+    level = next((level for level in reversed(hierarchy or []) if isinstance(level, dict)), {})
+    if str(level.get("id") or "").endswith(NOWHERE):
+        return ""
+    return (level.get("display_name") or level.get("name") or "").strip()
 
 
 def location_text(location) -> str:
@@ -363,6 +383,8 @@ class Tracker:
         self._places = places       # the function that gives the finder there is, or None
         self._contract = ContractSpot()  # where the contract takes place, while it lasts
         self._here = None           # where the player is, from the telemetry's place
+        self._place = ""            # ... and its name, when it is one
+        self._jump = None           # the jump under way: ((id, name) of its destination, origin, greatest distance, gone)
         self._history = deque()   # (t, f0, f1, f2, f3, hull, hit)
         self._hit_face = None
         self._hit_at = -1e9
@@ -442,7 +464,7 @@ class Tracker:
                 self._session_name = name
             self._shard = ""
             self._location, self._crime_stat, self._armistice = "", 0, False
-            self._here = None  # another state of the game forgets where they are
+            self._here, self._place = None, ""  # another state of the game forgets where they are
             self._vitals = None  # a death never outlives the game state it happened in
             self._crew, self._seated = "", False  # nor does a seat or a role
         finder = self._places() if self._places is not None else None
@@ -475,6 +497,7 @@ class Tracker:
             # Where they are, from the names the telemetry gives; kept over the
             # frames without a pilot, like the location, and forgotten with the state.
             self._here = finder.of_location(location.get("hierarchy")) if finder else None
+            self._place = place_name(location.get("hierarchy"))
             self._armistice = bool(location.get("armistice_zone"))
             try:
                 self._crime_stat = max(0, int(actor_state.get("crime_stat") or 0))
@@ -576,6 +599,8 @@ class Tracker:
             "eta": real(quantum.get("eta_seconds")),
             "dist": real(quantum.get("remaining_distance_m")),
         } if qt_state else None
+
+        S.jump = self._track_jump(S, quantum.get("destination") or {}, finder, t)
 
         weapons = get("weapons") or {}
         countermeasures = weapons.get("countermeasures") or []
@@ -685,6 +710,24 @@ class Tracker:
             if zeroed and S.mode == "SCM":
                 self._hit_face, self._hit_at = zeroed[0], t
         S.hit_face = self._hit_face if S.under_fire and t - self._hit_at < 3.0 else None
+
+    def _track_jump(self, S, destination, finder, t):
+        """The jump under way, or None. How much has gone is what is left against the most that
+        there has been: the game does not say how long the way is."""
+        if not S.ship or S.qt is None or S.qt["state"] != QT_TRAVELING:
+            self._jump = None
+            return None
+        to = destination.get("id"), S.qt["dest"]
+        if self._jump is None or self._jump[0] != to or (self._last_t is not None and t < self._last_t):
+            self._jump = to, self._place, 0.0, 0.0
+        _to, origin, most, gone = self._jump
+        left = figure(S.qt["dist"])
+        if left is not None:
+            most = max(most, left)
+            gone = min(1.0, max(0.0, 1 - left / most)) if most > 0 else gone
+        self._jump = to, origin, most, gone
+        spot = finder.of_id(to[0]) if finder else None
+        return Jump(origin, to[1] or (spot.name if spot else ""), gone, spot)
 
     def _track_tunnel(self, S, fuel, t) -> bool:
         """Whether the ship is in the tunnel of a jump gate."""

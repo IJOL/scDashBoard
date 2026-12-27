@@ -638,6 +638,7 @@ class Changes:
             S.location, S.shard, S.crime_stat, S.armistice, S.missile,
             time_left(S),
             self._of_the_marks(S),
+            self._of_the_jump(S),
             S.replay, S.replay_speed, S.replay_paused,
             tuple(
                 (p["handle"], p["ship"],
@@ -658,6 +659,14 @@ class Changes:
             return None
         from .orders_line import says  # made of this module's pieces
         return says(S, self.compact)
+
+    @staticmethod
+    def _of_the_jump(S):
+        """Where the ship is along its jump, by steps, and whether the planet is there."""
+        if getattr(S, "jump", None) is None:
+            return None
+        from .jump import steps  # made of this module's pieces
+        return steps(S), getattr(S, "disc", None) is not None
 
     @staticmethod
     def _of_the_place(S):
@@ -786,6 +795,9 @@ def _own(c, S):
         x_right, 59, f"{g_text(S)}   CM {S.decoy}/{S.noise}", 11,
         A(DIM if S.decoy > 8 else AMBER), "r", 600,
     )
+    if getattr(S, "jump", None) is not None:
+        from . import jump  # made of this module's pieces
+        jump.draw(c, S)
     text, color = status_line(S)
     urgent = color == RED
     c.text(
@@ -1032,8 +1044,12 @@ def _compact_own(c, S):
     text, color = status_line(S)
     urgent = color == RED
     weight = 700 if urgent else 600
-    c.text(12, 41, fit(c, text, 12.5, CW - 24, weight), 12.5,
+    text = fit(c, text, 12.5, CW - 24, weight)
+    c.text(12, 41, text, 12.5,
            A(color, 1.0 if not urgent or blink(t, 2.2, 0.75) else 0.55), "l", weight)
+    if getattr(S, "jump", None) is not None:
+        from . import jump  # made of this module's pieces
+        jump.draw_compact(c, S, 12 + c.text_width(text, 12.5, weight))
 
 
 def _outline(panel_height, width, cut):

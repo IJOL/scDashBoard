@@ -189,6 +189,7 @@ def making_checks():
     made[0].end()
     one.look()
     check("made: the app has it, and which install it is of", one.atlas is not None and one.install == live and len(one.atlas.places) > 3)
+    check("... with a finder of its places, which there was not before", one.finder.atlas is one.atlas and one.finder.of_id("Nyx1").name == "Nyx I" and keeper(LIVE=live)[0].finder is None)
     check("... and everybody hears", bus.states == ["making", "ready"] and bus.said[-1][1]["build"] == "9.9.9.123", bus.said)
     for _ in range(3):
         one.look()
@@ -211,7 +212,7 @@ def making_checks():
     (live / "USER.cfg").unlink()
     one._file().write_text(json.dumps(gather(live)), encoding="utf-8")
 
-    check("it gives a planet's map, and none of one that is not there, whoever asks", one.picture("Nyx1")[:2] == (16, 8) and one.picture("Mars") is None and
+    check("it gives a planet's map, and none of one that is not there, whoever asks", one.picture("Nyx1")[:2] == (16, 8) and one.picture("Nyx1", 8)[:2] == (8, 4) and one.picture("Mars") is None and
           keeper(LIVE=live)[0].picture("Nyx1") is None)
     old = one.atlas
     with open(live / "Data.p4k", "ab") as handle:
@@ -361,7 +362,7 @@ def install_checks():
     one.look()
     settings.values["game.installs"] = {}
     one.look()
-    check("with no install there is none", one.atlas is None and one.install is None and bus.states[-1] == "none", bus.states)
+    check("with no install there is none", one.atlas is None and one.finder is None and one.install is None and bus.states[-1] == "none", bus.states)
     one.look()
     check("... and it is said once", bus.states.count("none") == 1, bus.states)
 

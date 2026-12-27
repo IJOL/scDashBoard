@@ -144,11 +144,13 @@ def fresh(frame=FRAME):
     return frame
 
 
-def overlay(live=True, pilots=2, monitors=(BIG, SMALL), windows=1.0, at=(100, 100), orders=None, **values):
+def overlay(live=True, pilots=2, monitors=(BIG, SMALL), windows=1.0, at=(100, 100), orders=None, places=None, maps=None, **values):
     """An overlay on a made-up window, held by its top left corner; `windows` is
-    Windows' own scale, and `orders()` the state of the desk of the orders."""
+    Windows' own scale, and `orders()` the state of the desk of the orders, `places()` the
+    finder of the game's places and `maps` who reads its maps."""
     config, mouse = Config({key.replace("_", ".", 1): value for key, value in values.items()}), Mouse(monitors)
-    made = Overlay(MessageBus(), config, inputs=mouse, **({"orders": orders} if orders is not None else {}))
+    more = {name: what for name, what in (("orders", orders), ("places", places), ("maps", maps)) if what is not None}
+    made = Overlay(MessageBus(), config, inputs=mouse, **more)
     made._dpi = made._scale = windows
     made._window = Window(*at, round(W * windows), round(BITMAP_H * windows))
     made._hold = Hold(*at, "tl")

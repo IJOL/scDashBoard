@@ -271,6 +271,11 @@ def picture_checks():
     near = [[abs(a - b) <= 8 for a, b in zip(c, w)] for c, w in zip(colors, [game.WHITE, game.WHITE, game.RED, game.RED, game.GREEN, game.GREEN, game.BLUE, game.BLUE] * 2)]
     check("... turned a quarter: what the game has three quarters along is longitude 0", all(map(all, near)), colors[:8])
     check("one that is stored, too", read_picture(install, atlas, "Stanton2b")[:2] == (16, 8))
+    width, height, small = read_picture(install, atlas, "Nyx1", 8)
+    check("... and smaller when that is enough", (width, height, len(small)) == (8, 4, 96), (width, height, len(small)))
+    ends = [tuple(small[n * 3:n * 3 + 3][::-1]) for n in (0, 7)]
+    check("... with the same at its ends", all(abs(a - b) <= 40 for got, wanted in zip(ends, (game.WHITE, game.BLUE)) for a, b in zip(got, wanted)), ends)
+    check("... and never larger than it is", read_picture(install, atlas, "Nyx1", 4000)[:2] == (16, 8))
     check("a body that is not there: None", read_picture(install, atlas, "Mars") is None)
     with open(install / "Data.p4k", "ab") as handle:
         handle.write(b" ")

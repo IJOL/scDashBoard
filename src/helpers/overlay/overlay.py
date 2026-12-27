@@ -86,7 +86,9 @@ from ..core.game_env import GameEnvironment
 from ..realtime.groups import DEFAULT_GROUP_NAME, current_group
 from ..services.capture import REPLAY_KEY
 from .canvas import GdipCanvas
+from .globe import Globes
 from .grab import CHAT_KEYS, Win32Input, combination, drag_position, hit, is_drag, orders_key, wants_grab
+from .jump import DISC_SIZE
 from .layered_window import LayeredWindow
 from .panel import (
     BITMAP_H,
@@ -154,15 +156,18 @@ class _Tick(wx.Timer):
 class Overlay:
     """Owns the overlay window; one instance per application. `say(text, group)` is the
     group's door (AppServices.say); without one there is nothing to write in. `orders()`
-    is how the group's orders are (helpers.services.orders_desk), read as it draws."""
+    is how the group's orders are (helpers.services.orders_desk), read as it draws;
+    `places()` gives the finder of the game's places and `maps(body, width)` a planet's map
+    (helpers.services.atlas_keeper): both None while there is no atlas."""
 
     def __init__(self, bus, config: ConfigManager | None = None, inputs=None, say=None, orders=lambda: None,
-                 places=lambda: None):
+                 places=lambda: None, maps=None):
         self._bus = bus
         self._config = config or ConfigManager.get_instance()
         self._input = inputs or Win32Input()  # modifier keys, cursor, virtual screen
         self._orders = orders
-        self._places = places  # the function that gives the finder there is, for both trackers
+        self._places = places  # gives the finder of the game's places that there is, or None
+        self._globes = Globes(maps)
         self._compact = bool(self._config.get("overlay.compact", False))
         self._grabbing = False
         self._stay = False           # held by Ctrl+Alt and not dropped: it stays where it is
@@ -553,6 +558,7 @@ class Overlay:
         # player's own business and never leaves the PC.
         state.wall = None if replaying else unix_time()
         state.show_balance = bool(self._config.get("overlay.balance", True))
+        state.disc = self._disc(state)
         state.orders = self._orders()
         state.orders_keys = combination(orders_key(self._config)) if orders_height(state) else ""
         opens, self._asked = self._asked and not box.writing and not self._dragging, False
@@ -585,6 +591,12 @@ class Overlay:
             box.open(self._words_rect(), self._scale, *whose)
         elif state.writing:
             box.place(self._words_rect(), self._scale)
+
+    def _disc(self, state):
+        """The planet of the jump's destination, in the pixels of this screen, when there is
+        one to draw; it comes some redraws after it is asked."""
+        spot = state.jump.spot if state.jump is not None and not self._compact else None
+        return self._globes.of(state.places, spot.body, round(DISC_SIZE * self._scale)) if spot is not None else None
 
     def _words_rect(self):
         """Where the words being written go, on the screen."""

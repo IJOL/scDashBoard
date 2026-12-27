@@ -197,10 +197,11 @@ def wiring_checks():
     try:
         class Service:
             is_running = False
-        services = AppServices(MessageBus(), Settings(), Service(), None, places=lambda: FINDER)
+        services = AppServices(MessageBus(), Settings(), Service(), None, places=lambda: FINDER, maps=given.get)
         for part in ("overlay", "realtime"):
             services.start(part)
             check(f"the {part} is given the places", given.get(part, {}).get("places", lambda: None)() is FINDER, (given.get(part), services.last_error(part)))
+        check("... and the overlay, who reads the maps", given["overlay"].get("maps") == given.get)
         AppServices(MessageBus(), Settings(), Service(), None).start("overlay")
         check("without anybody to give them there are none", given["overlay"]["places"]() is None, given["overlay"])
     finally:

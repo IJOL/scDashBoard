@@ -46,6 +46,8 @@ _API = {
     "GdipGetImageGraphicsContext": [c_void_p, POINTER(c_void_p)],
     "GdipDeleteGraphics": [c_void_p],
     "GdipDisposeImage": [c_void_p],
+    "GdipSetInterpolationMode": [c_void_p, c_int],
+    "GdipDrawImageRectRect": [c_void_p, c_void_p, _F, _F, _F, _F, _F, _F, _F, _F, c_int, c_void_p, c_void_p, c_void_p],
     "GdipSetSmoothingMode": [c_void_p, c_int],
     "GdipSetTextRenderingHint": [c_void_p, c_int],
     "GdipSetPixelOffsetMode": [c_void_p, c_int],
@@ -92,11 +94,32 @@ def _argb(color):
     return (int(max(0.0, min(1.0, a)) * 255 + 0.5) << 24) | (int(r) << 16) | (int(g) << 8) | int(b)
 
 
+PIXEL_BY_PIXEL, SMOOTH = 5, 7  # how a picture is stretched
+UNIT_PIXEL = 2
+
+
+class Picture:
+    """A picture for `GdipCanvas.image`, made of blue, green, red and alpha bytes, each colour
+    already multiplied by the alpha. GDI+ draws from the copy that it keeps."""
+
+    def __init__(self, width: int, height: int, pixels: bytes):
+        if width < 1 or height < 1 or len(pixels) != width * height * 4:
+            raise ValueError(f"no picture of {width} by {height} in {len(pixels)} bytes")
+        self.width, self.height = width, height
+        self._pixels = (ctypes.c_ubyte * len(pixels)).from_buffer_copy(pixels)
+        self.handle = c_void_p()
+        gp.GdipCreateBitmapFromScan0(width, height, width * 4, PARGB, ctypes.cast(self._pixels, c_void_p), byref(self.handle))
+
+    def __del__(self):
+        if getattr(self, "handle", None):
+            gp.GdipDisposeImage(self.handle)
+
+
 class GdipCanvas:
     """Immediate-mode canvas drawing into a flat BGRA buffer.
 
-    `buffer` is a writable flat ctypes byte array of width*stride bytes
-    (stride >= width*4); when omitted the canvas allocates its own.
+    `buffer` is a writable flat ctypes byte array of height*stride bytes, both in
+    device pixels (stride >= width*4); when omitted the canvas allocates its own.
     `scale` maps logical pixels (the panel design's coordinates) to
     device pixels via the world transform.
     """
@@ -105,9 +128,9 @@ class GdipCanvas:
 
     def __init__(self, width: int, height: int, scale: float = 1.0, buffer=None, stride: int | None = None):
         self.width, self.height = width, height
-        stride = stride if stride is not None else width * 4
+        stride = stride if stride is not None else int(round(width * scale)) * 4
         if buffer is None:
-            buffer = (ctypes.c_ubyte * (stride * height))()
+            buffer = (ctypes.c_ubyte * (stride * int(round(height * scale))))()
         self._open(scale, buffer, stride)
 
         base = c_void_p()
@@ -282,6 +305,13 @@ class GdipCanvas:
             gp.GdipFillEllipse(self.graphics, self._brush(fill), x, y, d, d)
         if stroke:
             gp.GdipDrawEllipse(self.graphics, self._pen(stroke, sw), x, y, d, d)
+
+    def image(self, picture, x, y, w, h):
+        """A Picture in that rectangle: pixel by pixel when it has as many as the rectangle at
+        this scale, which is how it looks best."""
+        same = abs(w * self.scale - picture.width) < 0.01 and abs(h * self.scale - picture.height) < 0.01
+        gp.GdipSetInterpolationMode(self.graphics, PIXEL_BY_PIXEL if same else SMOOTH)
+        gp.GdipDrawImageRectRect(self.graphics, picture.handle, x, y, w, h, 0, 0, picture.width, picture.height, UNIT_PIXEL, None, None, None)
 
     def text_width(self, s, size, weight=400):
         key = (s, size, weight)

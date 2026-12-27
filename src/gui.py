@@ -132,7 +132,7 @@ def self_test(out_path) -> int:
             "helpers.core.config_utils", "helpers.core.message_bus", "helpers.services.telemetry_service",
             "helpers.core.app_services", "helpers.ui.view_text", "wxhud", "wxhud.icons",
             "helpers.ui.main_window", "helpers.ui.actions_page", "helpers.overlay.overlay", "helpers.overlay.pvp",
-            "helpers.overlay.foot",
+            "helpers.overlay.foot", "helpers.overlay.jump", "helpers.overlay.globe", "helpers.atlas.spots",
             "helpers.overlay.orders_line", "helpers.overlay.chat_box", "helpers.ui.chat_field",
             "helpers.realtime.bridge", "helpers.realtime.orders", "helpers.realtime.clock",
             "helpers.realtime.pace",
@@ -310,10 +310,14 @@ def main():
     service = TelemetryService(bus, config)
     # Recording and playing captures in the app (2026-12-19, user).
     captures = CaptureController(bus, service)
+    # The game's planets and places, read from its files apart from the app (2026-12-27):
+    # the overlay and the group ask it where things are.
+    atlas = AtlasKeeper(bus, config, app_dir() / "atlas")
     # AppServices owns the app's parts (telemetry, group, Game.log, overlay);
     # the switches in the config decide what runs now.
     services = AppServices(bus, config, service, captures,
-                           channel_override=realtime_channel_override(sys.argv))
+                           channel_override=realtime_channel_override(sys.argv),
+                           places=lambda: atlas.finder, maps=atlas.picture)
     # The window drawn with wxhud, and its tray icon (plan 4), built before the
     # parts start: it hears their first messages (the group's state, the
     # Game.log's mission), which some of them send only once.
@@ -324,8 +328,6 @@ def main():
     setup = GameSetup(bus, config, exe_dir=app_dir() if is_frozen() else None)
     setup.start()
     services.start_configured()
-    # The game's planets and places, read from its files apart from the app (2026-12-27).
-    atlas = AtlasKeeper(bus, config, app_dir() / "atlas")
     atlas.start()
     # Only the overlay at start (2026-12-22, user): the window waits in the
     # tray, and its icon or menu shows it. The updater's question is the
