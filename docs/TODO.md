@@ -21,8 +21,10 @@ One list for all of it. The steps of the session with the game are in `live-sess
 
 - [x] 8. Push main and publish the release: v0.1.4, 2026-12-26 ("push y release").
 - [x] 8b. v0.1.5 without Supabase: published 2026-12-26, 18:54 ("Sí, publícala").
-- [ ] 8c. Push main and publish the next release: the maps and the pilot on foot (19 to 23). It also mends that v0.1.5 loses about half
-      of the objectives of the group's contracts. The exe that GitHub builds is checked first: it is the first with `zstandard` and `--atlas`.
+- [x] 8c. v0.1.6, with the maps and the pilot on foot (19 to 23): published 2026-12-27, 20:17 ("publica lo que tenemos ya"). It also mends that
+      v0.1.5 lost about half of the objectives of the group's contracts. The exe that GitHub built was checked before the tag (its own
+      test, and the atlas of the real game, the same as from the source), and the published one after it. The user's v0.1.5 in LIVE offered it at its next
+      start, changed itself, and made the atlas of their game in 4.1 s.
 - [x] 8d. `tools/atlas/read_game.py`, the proof of the atlas, deleted on 2026-12-27 ("Sí, bórralo"): all that it did is in `src/helpers/atlas`.
 
 ## Mine, needs nobody
@@ -49,12 +51,12 @@ One list for all of it. The steps of the session with the game are in `live-sess
 
 The design is in `superpowers/specs/2026-12-27-maps-and-on-foot-design.md`. Each piece is joined to main and shown by itself.
 
-- [x] 19. The pilot on foot, and the time that a contract has left. In main, not published yet.
-- [x] 20. The atlas: what the game's own files know of its planets, read by each app from its player's game. In main, not published yet.
+- [x] 19. The pilot on foot, and the time that a contract has left. In v0.1.6.
+- [x] 20. The atlas: what the game's own files know of its planets, read by each app from its player's game. In v0.1.6.
       An exe built on this PC on 2026-12-27 passed its own test and read the real game in 4.9 s, the same atlas as from the source.
-- [x] 21. Where the contract is, and the jump drawn. In main, not published yet.
-- [x] 22. The map in the overlay, with the player's own point after a `/showlocation`. In main, not published yet.
-- [x] 23. A place to meet, told to the group. In main, not published yet: both pilots need the same version.
+- [x] 21. Where the contract is, and the jump drawn. In v0.1.6.
+- [x] 22. The map in the overlay, with the player's own point after a `/showlocation`. In v0.1.6.
+- [x] 23. A place to meet, told to the group. In v0.1.6: both pilots need it.
 - [ ] 24. To see in play, when it happens: what lowers the most that the health can reach (then the overlay can say WOUNDED), an outpost
       in Stanton, and the angles of the other planets, one `/showlocation` at a known place of each.
 

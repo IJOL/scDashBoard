@@ -141,14 +141,15 @@ come on the bus's thread and hop to wx with `wx.CallAfter`; no network nor wait 
 the game on the wx thread; no singletons beyond `ConfigManager.get_instance()`; no
 `__getattr__` magic.
 
-## 5. Current state (2026-12-26)
+## 5. Current state (2026-12-27)
 
-- **Released:** v0.1.5 (2026-12-26), the first one that knows only the server of our
-  own; up to v0.1.4 the app talked to a Supabase project. Nobody but the user has the
-  app yet.
+- **Released:** v0.1.6 (2026-12-27), with the map of the planet, the pilot on foot, the
+  jump, `/showlocation` and the meetings. From v0.1.5 on the app knows only the server of
+  our own; up to v0.1.4 it talked to a Supabase project. Nobody but the user has the app yet.
 - **Tried in the game** by the user: telemetry, the overlay and dragging it, the zero
-  setup, one action, a whole flight. **Not yet:** a fight (`LOCK`), writing in the chat
-  from the game, a held action, the orders, the packaged exe in the game's folder.
+  setup, one action, a whole flight, the packaged exe in the game's folder. **Not yet:** a
+  fight (`LOCK`), writing in the chat from the game, a held action, the orders, and all that
+  v0.1.6 brings (`docs/live-session.md`).
 - **Review:** nothing open. `revision.md` holds what was found and how it was fixed.
 
 ## 6. How to run
