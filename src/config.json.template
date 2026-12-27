@@ -24,7 +24,8 @@
     "chat_key": "home",
     "orders_key": "end",
     "compact": false,
-    "refresh_hz": 10
+    "refresh_hz": 10,
+    "balance": true
   },
   "gamelog": {
     "enabled": true,

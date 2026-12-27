@@ -358,10 +358,23 @@ def own_bars(S):
 def own_chips(S):
     """[(text, color)] for the own block's chip row on foot: NO AIR where the
     air cannot be breathed, so the helmet is needed (the API says nothing about
-    whether it is on). In a ship the alarms use that row."""
-    if S.ship or S.dead or getattr(S, "breathable", True):
+    whether it is on), the blood's oxygen once it is under 95 (the design of
+    2026-12-27: it reads 100 nearly always, so it gets no cell), and the
+    intoxication, amber at 1 and red over it. In a ship none of them shows, as
+    NO AIR does not."""
+    if S.ship or S.dead:
         return []
-    return [("NO AIR", AMBER)]
+    out = []
+    if not getattr(S, "breathable", True):
+        out.append(("NO AIR", AMBER))
+    person = getattr(S, "person", None)
+    oxygen = getattr(person, "oxygen", None)
+    if oxygen is not None and oxygen < 95:
+        out.append((f"O2 {round(oxygen)}", AMBER))
+    drunk = getattr(person, "drunk", 0) or 0
+    if drunk:
+        out.append(("INTOXICATED", AMBER if drunk == 1 else RED))
+    return out
 
 
 def participant_tags(p):
@@ -393,7 +406,11 @@ def status_line(S):
     if S.dead:
         return "PILOT DOWN", RED
     if not S.ship:
-        return "SEATED" if S.seated else "EVA" if S.loco == 2 else "ON FOOT", DIM
+        word = "SEATED" if S.seated else "EVA" if S.loco == 2 else "ON FOOT"
+        ceiling = getattr(getattr(S, "person", None), "ceiling", 100.0)
+        if ceiling < 100:  # the health's ceiling, said in amber (the design)
+            return f"{word} - MAX HEALTH {ceiling:g}", AMBER
+        return word, DIM
     if S.disabled:
         return "SHIP DISABLED - POWER PLANT OFFLINE", RED
     if S.missile:
@@ -543,6 +560,7 @@ class Changes:
             self.held = (
                 round(S.speed), g_text(S),
                 round(S.boost * 100), round(S.h2 * 100),
+                self._figures(S),
             )
             self.held_at = t
         any_fire = any(p["status"] in ALERT_STATUSES for p in S.participants)
@@ -561,6 +579,10 @@ class Changes:
             round(S.hull * 100),
             tuple(round(v * 50) for v in S.faces),
             self.held, round(S.health), S.decoy, S.noise,
+            getattr(S, "handle", ""),
+            getattr(getattr(S, "person", None), "ceiling", 100.0),
+            tuple(own_chips(S)),
+            getattr(S, "show_balance", True),
             status_line(S),
             tuple(alarms(S)) if S.ship else (
                 round(S.hunger), round(S.thirst), S.breathable
@@ -595,6 +617,15 @@ class Changes:
         from .orders_line import says  # made of this module's pieces
         return says(S, self.compact)
 
+    @staticmethod
+    def _figures(S):
+        """The numbers that move all the time, as the eye reads them; in a ship
+        there are none, and foot.py draws the pilot's."""
+        if S.ship:
+            return ()
+        from . import foot  # made of this module's pieces
+        return foot.figures(S)
+
     def _of_the_mode(self, S):
         """What only one of the two modes shows."""
         if in_pvp(S):
@@ -606,17 +637,10 @@ class Changes:
 # --- drawing --------------------------------------------------------------------
 
 def _compass(c, S, cx, cy):
-    """Shield compass around the hull number; health ring on foot."""
+    """Shield compass around the hull number. On foot there is a health ring
+    instead, and foot.py draws it."""
     t = S.t
     radius, stroke = 27, 6
-    if not S.ship:
-        c.arc(cx, cy, radius, 0, 359.9, A(GREEN, 0.15), stroke)
-        value = S.health / 100
-        if value > 0:
-            c.arc(cx, cy, radius, 0, min(359.9, 360 * value), A(hull_color(value)), stroke)
-        c.text(cx, cy + 6, f"{S.health:.0f}", 17, A(WHITE if value else RED), "c", 700)
-        return
-
     shields_off = S.nav_shields_off or S.disabled
     if S.n == 4:
         sectors = [(FACE_ANGLE[k], 76, S.faces[k], k) for k in range(4)]
@@ -657,22 +681,26 @@ def _compass(c, S, cx, cy):
 
 
 def _own(c, S):
-    """Own ship block: compass, name, mode, speed, bars, alarms, status."""
+    """Own ship block: compass, name, mode, speed, bars, alarms, status. On
+    foot the block is the pilot's, and foot.py draws it."""
+    if not S.ship:
+        from . import foot  # made of this module's pieces
+        foot.own(c, S)
+        return
     t = S.t
     x0 = 82
     x_right = W - 12
     _compass(c, S, 41, 42)
-    c.text(x0, 21, S.name if S.ship else "PILOT", 13, A(TEXT), "l", 600)
-    if S.ship:
-        mode = "QT" if S.in_quantum else (S.mode or "-")
-        mode_color = AMBER if S.mode == "NAV" and not S.in_quantum else CYAN
-        c.rect(x_right - 31, 10, 31, 14, A(mode_color, 0.16), A(mode_color, 0.75), 1, 2)
-        c.text(x_right - 15.5, 21, mode, 11, A(mode_color), "c", 600)
-        c.text(
-            x_right - 38, 21,
-            "--" if S.in_quantum else f"{S.speed:.0f} m/s",
-            12, A(AMBER if S.boost_on else TEXT), "r", 600,
-        )
+    c.text(x0, 21, S.name, 13, A(TEXT), "l", 600)
+    mode = "QT" if S.in_quantum else (S.mode or "-")
+    mode_color = AMBER if S.mode == "NAV" and not S.in_quantum else CYAN
+    c.rect(x_right - 31, 10, 31, 14, A(mode_color, 0.16), A(mode_color, 0.75), 1, 2)
+    c.text(x_right - 15.5, 21, mode, 11, A(mode_color), "c", 600)
+    c.text(
+        x_right - 38, 21,
+        "--" if S.in_quantum else f"{S.speed:.0f} m/s",
+        12, A(AMBER if S.boost_on else TEXT), "r", 600,
+    )
     for i, (label, value, color) in enumerate(own_bars(S)):
         x = x0 + i * 95
         c.text(x, 36, label, 10, A(DIM), "l", 600)
@@ -681,33 +709,26 @@ def _own(c, S):
         if value > 0.005:
             c.rect(x, 40, 86 * min(1, value), 3, A(color))
     x = x0
-    if S.ship:
-        for name, level, flashing in alarms(S):
-            color = AMBER if level == "minor" else RED
-            width = 29 if len(name) < 4 else 33
-            if x + width > x_right - 92:
-                break
-            # RADR is not a damage light: it says somebody has you targeted, so
-            # it is written LOCK, in both halves of its flash; the others keep
-            # their names.
-            word = "LOCK" if name == "radr" else name.upper()
-            if not flashing or blink(t, 2.2):
-                c.rect(x, 49, width, 13, A(color, 0.92), None, 0, 2)
-                c.text(x + width / 2, 59, word, 10, A(DARK), "c", 700)
-            else:
-                c.rect(x, 49, width, 13, None, A(color, 0.7), 1, 2)
-                c.text(x + width / 2, 59, word, 10, A(color, 0.7), "c", 700)
-            x += width + 3
-        c.text(
-            x_right, 59, f"{g_text(S)}   CM {S.decoy}/{S.noise}", 11,
-            A(DIM if S.decoy > 8 else AMBER), "r", 600,
-        )
-    else:
-        for name, color in own_chips(S):
-            width = c.text_width(name, 10, 700) + 10
+    for name, level, flashing in alarms(S):
+        color = AMBER if level == "minor" else RED
+        width = 29 if len(name) < 4 else 33
+        if x + width > x_right - 92:
+            break
+        # RADR is not a damage light: it says somebody has you targeted, so
+        # it is written LOCK, in both halves of its flash; the others keep
+        # their names.
+        word = "LOCK" if name == "radr" else name.upper()
+        if not flashing or blink(t, 2.2):
             c.rect(x, 49, width, 13, A(color, 0.92), None, 0, 2)
-            c.text(x + width / 2, 59, name, 10, A(DARK), "c", 700)
-            x += width + 3
+            c.text(x + width / 2, 59, word, 10, A(DARK), "c", 700)
+        else:
+            c.rect(x, 49, width, 13, None, A(color, 0.7), 1, 2)
+            c.text(x + width / 2, 59, word, 10, A(color, 0.7), "c", 700)
+        x += width + 3
+    c.text(
+        x_right, 59, f"{g_text(S)}   CM {S.decoy}/{S.noise}", 11,
+        A(DIM if S.decoy > 8 else AMBER), "r", 600,
+    )
     text, color = status_line(S)
     urgent = color == RED
     c.text(
@@ -861,39 +882,34 @@ def _compact_row(c, S, p, y):
 
 def _compact_own(c, S):
     """The compact own block: hull (or health), name, shield and hull bars, mode
-    and speed on one line, the status line under it."""
+    and speed on one line, the status line under it. On foot the block is the
+    pilot's, and foot.py draws it."""
+    if not S.ship:
+        from . import foot  # made of this module's pieces
+        foot.compact_own(c, S)
+        return
     t = S.t
     x_right = CW - 12
-    if S.ship:
-        number = f"{S.hull * 100:.0f}"
-        number_color = RED if S.disabled else (TEXT if S.hull > 0.9 else hull_color(S.hull))
-    else:
-        number = f"{S.health:.0f}"
-        number_color = hull_color(S.health / 100) if S.health > 0 else RED
+    number = f"{S.hull * 100:.0f}"
+    number_color = RED if S.disabled else (TEXT if S.hull > 0.9 else hull_color(S.hull))
     c.text(12, 21, number, 13, A(number_color), "l", 700)
-    c.text(46, 21, fit(c, S.name if S.ship else "PILOT", 13, 146, 600), 13, A(TEXT), "l", 600)
+    c.text(46, 21, fit(c, S.name, 13, 146, 600), 13, A(TEXT), "l", 600)
     x, width = COMPACT_BARS
-    if S.ship:
-        faces = list(S.faces) or [0.0]
-        segment = (width - 2 * (len(faces) - 1)) / len(faces)
-        for k, value in enumerate(faces):
-            face_x = x + k * (segment + 2)
-            c.rect(face_x, 9, segment, 4, A(CYAN, 0.18))
-            if value > 0.01:
-                c.rect(face_x, 9, segment * min(1.0, value), 4, A(level_color(value)))
-        c.rect(x, 15, width, 3, A(GREEN, 0.18))
-        c.rect(x, 15, width * min(1.0, S.hull), 3, A(hull_color(S.hull)))
-        mode = "QT" if S.in_quantum else (S.mode or "-")
-        mode_color = AMBER if S.mode == "NAV" and not S.in_quantum else CYAN
-        c.rect(x_right - 31, 10, 31, 14, A(mode_color, 0.16), A(mode_color, 0.75), 1, 2)
-        c.text(x_right - 15.5, 21, mode, 11, A(mode_color), "c", 600)
-        c.text(x_right - 38, 21, "--" if S.in_quantum else f"{S.speed:.0f} m/s", 12,
-               A(AMBER if S.boost_on else TEXT), "r", 600)
-    else:
-        value = S.health / 100
-        c.rect(x, 12, width, 4, A(GREEN, 0.18))
-        if value > 0.005:
-            c.rect(x, 12, width * min(1.0, value), 4, A(hull_color(value)))
+    faces = list(S.faces) or [0.0]
+    segment = (width - 2 * (len(faces) - 1)) / len(faces)
+    for k, value in enumerate(faces):
+        face_x = x + k * (segment + 2)
+        c.rect(face_x, 9, segment, 4, A(CYAN, 0.18))
+        if value > 0.01:
+            c.rect(face_x, 9, segment * min(1.0, value), 4, A(level_color(value)))
+    c.rect(x, 15, width, 3, A(GREEN, 0.18))
+    c.rect(x, 15, width * min(1.0, S.hull), 3, A(hull_color(S.hull)))
+    mode = "QT" if S.in_quantum else (S.mode or "-")
+    mode_color = AMBER if S.mode == "NAV" and not S.in_quantum else CYAN
+    c.rect(x_right - 31, 10, 31, 14, A(mode_color, 0.16), A(mode_color, 0.75), 1, 2)
+    c.text(x_right - 15.5, 21, mode, 11, A(mode_color), "c", 600)
+    c.text(x_right - 38, 21, "--" if S.in_quantum else f"{S.speed:.0f} m/s", 12,
+           A(AMBER if S.boost_on else TEXT), "r", 600)
     text, color = status_line(S)
     urgent = color == RED
     weight = 700 if urgent else 600

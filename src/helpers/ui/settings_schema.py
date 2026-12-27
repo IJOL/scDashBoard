@@ -98,6 +98,9 @@ SCHEMA = {
         "Refresh rate (Hz)", "How many times a second the overlay redraws at most, unless you move it or write on it. "
                              "Below 5 a quick chat key may be missed.", kind="int",
         minimum=1, maximum=30, advanced=True),
+    "overlay.balance": Field(
+        "Show my balance", "Your money, among the figures of the overlay when you are on foot. It is never sent to the group.",
+        kind="bool"),
 
     # TELEMETRY AND GAME.LOG
     "telemetry.auto_connect": Field(
