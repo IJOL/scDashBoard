@@ -135,6 +135,14 @@ def person_checks():
     kept = seen(frame(), frame(environment=None)).person
     check("a frame without the environment keeps the last one, as the air does", (kept.outside, kept.radiation) == (-12.3, 4.6), kept)
 
+    def blood(gauge):
+        return seen(frame(vitals=dict(without(FULL, "oxygen"), **({"oxygen": gauge} if gauge is not None else {})))).person.oxygen
+    check("the blood's oxygen is measured by its own gauge", [round(blood({"current": c, "max": m}), 1) for c, m in ((0.949, 1.0), (64.0, 100.0), (45.0, 90.0))] == [94.9, 64.0, 50.0],
+          [blood({"current": c, "max": m}) for c, m in ((0.949, 1.0), (64.0, 100.0), (45.0, 90.0))])
+    check("... whose missing figure is a zero, but which is unknown when the game sends none", (blood({"max": 1.0}), blood(None)) == (0, None), (blood({"max": 1.0}), blood(None)))
+    check("... and without a maximum it cannot be told", blood({"current": 0.5}) is None and blood({"current": 0.5, "max": 0.0}) is None)
+    check("a body without its gauge is unknown too", seen(frame(vitals=without(FULL, "body_temperature"))).person.heat is None)
+
     for bad in (3.4028235e38, "NaN", "Infinity", "-Infinity", "what", [], True):
         odd = seen(frame(vitals=dict(FULL, heart_rate=bad, gravity=bad), environment=dict(OUTSIDE, external_temperature=bad),
                          balance=bad)).person
@@ -185,7 +193,7 @@ class Drawn:
         self.canvas.rect(x, y, w, h, fill, stroke, sw, r, **more)
 
     def arc(self, cx, cy, radius, start, span, color, sw=1, **more):
-        self.arcs.append((cx, cy, radius, start, span, tuple(color[:3])))
+        self.arcs.append((cx, cy, radius, start, span, tuple(color[:3]), color[3]))
         self.canvas.arc(cx, cy, radius, start, span, color, sw, **more)
 
     def __getattr__(self, name):
@@ -267,6 +275,17 @@ def block_checks():
         dead = Drawn(draw, seen(frame(vitals=dict(FULL, health={"max": 95.2}))))
         check(f"a pilot down is a pilot down, whatever the ceiling ({name})", "PILOT DOWN" in dead.words and not [w for w in dead.words if "MAX HEALTH" in w])
 
+    odd = seen(frame(vitals=dict(FULL, health={"current": 78.0, "max": 95.161})))
+    near = seen(frame(vitals=dict(FULL, health={"current": 78.0, "max": 99.7})))
+    for name, draw, _width, _tall in LAYOUTS:
+        check(f"the ceiling reads without decimals ({name})", "ON FOOT - MAX HEALTH 95" in Drawn(draw, odd).words, Drawn(draw, odd).words[:12])
+        check(f"... and one that reads 100 is none ({name})", "ON FOOT" in Drawn(draw, near).words and not [r for r in Drawn(draw, near).rects if r[4] and tuple(r[4][:3]) == RED])
+        low = Drawn(draw, seen(frame(vitals=dict(FULL, health={"current": 31.0, "max": 70.0}))))
+        reds = sorted((r[0], r[4][3]) for r in low.rects if r[4] and tuple(r[4][:3]) == RED and r[3] in (3, 4) and r[4][3] > 0.2)
+        check(f"a low health, red itself, is not taken for what is out of reach: that is fainter ({name})", len(reds) == 2 and reds[0][1] == 1.0 and reds[1][1] <= 0.5, reds)
+    ring = sorted((a[3], a[6]) for a in Drawn(panel, seen(frame(vitals=dict(FULL, health={"current": 31.0, "max": 70.0})))).arcs if a[5] == RED)
+    check("... in the ring as well, where the two would meet at the top", len(ring) == 2 and ring[0][1] == 1.0 and ring[1][1] <= 0.5, ring)
+
     # the chips
     for name, draw, _width, _tall in LAYOUTS:
         words = Drawn(draw, S).words
@@ -320,6 +339,10 @@ def redraw_checks():
         changes = Changes()
         changes.visible(Tracker().update(frame(vitals=dict(FULL, heart_rate=119.0)), 50.0))
         check(f"{what} changing redraws at once", changes.visible(Tracker().update(other, 50.01)))
+    for what, other in (("whose law it is", dict(law=("UEE", "UEE"))), ("the balance", dict(balance="1204501"))):
+        changes = Changes()
+        changes.visible(Tracker().update(frame(), 50.0))
+        check(f"{what} changing redraws too", changes.visible(Tracker().update(frame(**other), 50.3)))
     S, changes = seen(frame()), Changes()
     changes.visible(S)
     S.show_balance = False
@@ -438,7 +461,7 @@ def overlay_checks():
         made._on_tick()
         check(f"the overlay asks the settings for the balance ({values or 'nothing saved'})", made._state.show_balance is shows)
         check("... and has the time of day for the contract", abs((made._state.wall or 0) - time.time()) < 5, made._state.wall)
-    made._playback = {"state": "playing", "speed": 1.0}
+    made._replay_tracker, made._playback = made._tracker, {"state": "playing", "speed": 1.0}
     made._state.replay = True
     made._on_tick()
     check("a capture being played has none", made._state.wall is None, made._state.wall)

@@ -34,7 +34,7 @@ much more, and all of this is in it already:
   has been seen with an injury, the words can be WOUNDED.
 - **The player's own name** goes where the word PILOT is now (the user, on approving the
   design: "pon ahí el nick que nos da la telemetría"). The state (ON FOOT, EVA, SEATED)
-  stays in the status line. The picture still has it in the name's place.
+  stays in the status line.
 - **Colours:** OUTSIDE, PRESSURE and GRAVITY never alarm by themselves, for the
   telemetry does not say what the suit bears. BODY is amber under 35.5 or over 38.5 °C
   and red under 34 or over 40. RADIATION is amber over 0. LAW is amber where nobody's

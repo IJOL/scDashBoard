@@ -39,8 +39,9 @@ leaves the game its focus. It is the successor of
 
 **Your ship at a glance**<br>
 Shield compass per face, hull, flight mode, speed, boost, hydrogen, G-load
-and countermeasures. `MISSILE LOCK` blinks red. On foot: health, food and
-drink, and a `NO AIR` chip where the helmet is needed.
+and countermeasures. `MISSILE LOCK` blinks red. On foot: health, food, drink
+and pulse, what is outside your suit, whose law applies, your money, and a
+`NO AIR` chip where the helmet is needed.
 
 </td>
 <td width="50%" valign="top">
@@ -137,8 +138,8 @@ the overlay and the window show it, marked `REPLAY`.
 <sub><b>Compact layout</b>: half the width, the same font sizes.</sub>
 </td>
 <td align="center" valign="top">
-<img src="docs/images/overlay-on-foot.png" width="560" alt="The overlay on foot: health, food and drink bars, a NO AIR chip and a CrimeStat tag"><br>
-<sub><b>On foot</b>: health, food and drink, <code>NO AIR</code> and your CrimeStat.</sub>
+<img src="docs/images/overlay-on-foot.png" width="560" alt="The overlay on foot: health, food and drink bars, a NO AIR chip, eight figures and a CrimeStat tag"><br>
+<sub><b>On foot</b>: your body, what is outside the suit, the law and your money.</sub>
 </td>
 </tr>
 <tr>

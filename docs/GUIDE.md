@@ -72,14 +72,14 @@ values change). Top to bottom:
   reads 0 m/s there and up to 200 G. It does not name the tunnel either; the app
   knows it by the quantum fuel, which goes down with the drive idle. Sitting
   without a ship of your own (in somebody else's, or while you take the seat) it
-  says `SEATED`. On foot the bars are health, food and drink, and a `NO AIR` chip
-  shows where the air cannot be breathed (the helmet is needed there; the API
-  does not say whether it is on);
+  says `SEATED`. Out of your ship it is another block, see "On foot" below;
 - a location line: the player's position as its two innermost levels
   (`Nyx › People's Service Station Alpha`), an `ARMISTICE` tag in green,
   a `CS n` CrimeStat tag (amber for 1-2, red for 3 or more), and the shard
   on the right, shortened from `pub_euw1b_13459838_230` to `euw1b-230`;
-- the player's tracked mission;
+- the player's tracked mission, with the time it has left when it has a limit:
+  `42:10`, amber under ten minutes and red under two. It is counted with this PC's
+  clock, so there is none while a capture plays;
 - one line per participant: handle, ship, shield and hull bars, status
   (`MISSILE` blinks like `UNDER FIRE`; `TUNNEL` is a jump gate's; `MENU` or
   `LOADING` in grey, without bars, for one at the main menu or loading), mission,
@@ -116,6 +116,27 @@ were live: `CONNECTING TO 127.0.0.1:2942`, or the last error in red with
 the client's hint, e.g. `GAME NOT REACHABLE (UNAVAILABLE)` or
 `WRONG OR MISSING PASSPHRASE (UNAUTHENTICATED)`. A retry keeps the error on
 screen; the first frame brings the live panel back.
+
+### On foot
+
+Out of your ship the own block is about you, and all of it comes from the
+telemetry:
+
+- your health in the ring, with your name beside it, and the bars of health, food
+  and drink. When the game lowers the most that your health can reach, the part out
+  of reach is red in the ring and in the bar, and the status line says so:
+  `ON FOOT - MAX HEALTH 88`;
+- chips, only while they matter: `NO AIR` where the air cannot be breathed (the
+  helmet is needed there; the API does not say whether it is on), `O2 64` when the
+  oxygen in your blood is under 95, and `INTOXICATED`, in red from the second level;
+- eight figures: the temperature outside your suit, the pressure, the gravity, the
+  radiation (amber over 0), the temperature of your body (amber under 35.5 or over
+  38.5 °C, red under 34 or over 40), your pulse, whose law applies where you are
+  (amber where nobody's does) and your money. `--` is what the game did not send.
+
+SETTINGS › OVERLAY › Show my balance (`overlay.balance`) leaves your money out. It is
+never sent to the group, whatever that switch says. The compact layout keeps the
+health, the name, the chips, the pulse and the three figures of outside.
 
 Hold Ctrl+Alt with the cursor over the overlay to grab it: it takes the mouse
 (it still never takes focus from the game), shows a bright edge and its buttons

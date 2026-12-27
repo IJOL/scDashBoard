@@ -1,4 +1,4 @@
-# Everything that is left (2026-12-26)
+# Everything that is left (2026-12-27)
 
 One list for all of it. The steps of the session with the game are in `live-session.md`. Questions go through AskUserQuestion.
 
@@ -40,9 +40,21 @@ One list for all of it. The steps of the session with the game are in `live-sess
 - [ ] 15. The rest of SCLogAnalyzer's tools: kill statistics, tournaments, alarms and timers, the shared log of events, RSI profiles,
       VIP alerts, Discord messages. The user chooses which.
 
+## The maps and the pilot on foot (approved 2026-12-27)
+
+The design is in `superpowers/specs/2026-12-27-maps-and-on-foot-design.md`. Each piece is joined to main and shown by itself.
+
+- [x] 19. The pilot on foot, and the time that a contract has left. In main, not published yet.
+- [ ] 20. The atlas: what the game's own files know of its planets, read by each app from its player's game.
+- [ ] 21. Where the contract is, and the jump drawn.
+- [ ] 22. The map in the overlay, with the player's own point after a `/showlocation`.
+- [ ] 23. A place to meet, told to the group.
+- [ ] 24. To see in play, when it happens: what lowers the most that the health can reach (then the overlay can say WOUNDED), an outpost
+      in Stanton, and the angles of the other planets, one `/showlocation` at a known place of each.
+
 ## Ideas on hold
 
-- [ ] 16. The character's equipment and wounds.
+- [ ] 16. The character's equipment and wounds, from the Game.log. The user, 2026-12-27: nothing new from the log for now.
 - [ ] 17. Orders: from the chat's line, to some members only, numbers by hand, a script with its times for a film.
 - [ ] 18. ACTIONS favourites on the overlay; a button that gives the keyboard back to the game.
 

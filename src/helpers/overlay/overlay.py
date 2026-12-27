@@ -543,8 +543,7 @@ class Overlay:
         # the pause do: while the capture is paused no frame comes, and a message
         # that arrives would not show until Play goes on (review item 309). Each
         # shows once after Stop: the state is the one tracker's, never both.
-        replay_tracker = self._replay_tracker if state.replay else None
-        state.chat = (replay_tracker if replay_tracker is not None else self._tracker).chat()
+        state.chat = (self._replay_tracker if state.replay else self._tracker).chat()
         state.install = self._install_name(now)  # LIVE in `LIVE · MENU`
         state.view = self._view()
         # The time of day, for the contract's time left (none in a capture

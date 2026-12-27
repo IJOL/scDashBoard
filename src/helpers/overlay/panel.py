@@ -401,15 +401,21 @@ def replay_tag(S) -> str:
 PAUSE_W = 9  # the two pause bars after the REPLAY tag
 
 
+def health_ceiling(S) -> int:
+    """The most that the pilot's health can reach, as it reads: 100 when nothing
+    keeps it down."""
+    return round(getattr(getattr(S, "person", None), "ceiling", 100.0))
+
+
 def status_line(S):
     """The one sentence that matters right now, and its colour."""
     if S.dead:
         return "PILOT DOWN", RED
     if not S.ship:
         word = "SEATED" if S.seated else "EVA" if S.loco == 2 else "ON FOOT"
-        ceiling = getattr(getattr(S, "person", None), "ceiling", 100.0)
-        if ceiling < 100:  # the health's ceiling, said in amber (the design)
-            return f"{word} - MAX HEALTH {ceiling:g}", AMBER
+        ceiling = health_ceiling(S)
+        if ceiling < 100:  # what lowers it has not been seen in play yet: it says what the game says
+            return f"{word} - MAX HEALTH {ceiling}", AMBER
         return word, DIM
     if S.disabled:
         return "SHIP DISABLED - POWER PLANT OFFLINE", RED
@@ -602,9 +608,9 @@ class Changes:
             tuple(round(v * 50) for v in S.faces),
             self.held, round(S.health), S.decoy, S.noise,
             getattr(S, "handle", ""),
-            getattr(getattr(S, "person", None), "ceiling", 100.0),
+            health_ceiling(S),
             tuple(own_chips(S)),
-            getattr(S, "show_balance", True),
+            self._of_the_place(S),
             status_line(S),
             tuple(alarms(S)) if S.ship else (
                 round(S.hunger), round(S.thirst), S.breathable
@@ -639,6 +645,15 @@ class Changes:
             return None
         from .orders_line import says  # made of this module's pieces
         return says(S, self.compact)
+
+    @staticmethod
+    def _of_the_place(S):
+        """What the pilot's cells say that changes seldom: whose law it is, and the
+        balance when it shows."""
+        person = getattr(S, "person", None)
+        if S.ship or person is None:
+            return None
+        return person.law, person.lawless, person.balance if getattr(S, "show_balance", True) else None
 
     @staticmethod
     def _figures(S):

@@ -173,14 +173,19 @@ def foot_frame(seq):
         "header": {"sequence": str(seq)},
         "game": {"state": "GAME_STATE_IN_GAME", "game_mode": "SC_Default", "debug": {"shard_id": SHARD}},
         "actor": {
-            "vitals": {"health": {"current": 78.0, "max": 100.0}, "hunger": {"current": 64.0},
-                       "thirst": {"current": 24.0}},
-            "environment": {"breathable_atmosphere": False},
+            "vitals": {"health": {"current": 78.0, "max": 88.0}, "hunger": {"current": 64.0},
+                       "thirst": {"current": 24.0}, "oxygen": {"current": 1.0, "max": 1.0}, "body_temperature": {"current": 36.5},
+                       "heart_rate": 128.0, "gravity": 0.42, "pressure": 0.31},
+            "environment": {"breathable_atmosphere": False, "external_temperature": -12.0},
             "state": {
                 "locomotion": "ACTOR_LOCOMOTION_STATE_ON_FOOT", "player_name": "Demo_Pilot",
                 "location": {"hierarchy": [{"display_name": "Pyro"}, {"display_name": "Pyro I"},
-                                           {"display_name": "Stanhope's Claim"}]},
-                "crime_stat": 2,
+                                           {"display_name": "Stanhope's Claim"}],
+                             "jurisdiction": {"id": "UnclaimedSpace", "display_name": "Ungoverned"}},
+                "crime_stat": 2, "uec_balance": "1204500",
+                "tracked_contract": {"revision": 1, "details": {
+                    "title": "Recover the Lost Cargo", "current_objective": {"text": "Go to Stanhope's Claim"},
+                    "objectives_total": 2, "ends_at_unix_ms": "1800002530000"}},
             },
         },
     }
@@ -248,7 +253,9 @@ def foot_state():
     tracker.set_participants(GROUP[:3])
     tracker.add_event("contract_accepted", "Recover the Lost Cargo", 48.6)
     tracker.update(foot_frame(1), 48.0)
-    return tracker.update(foot_frame(2), 50.6)
+    S = tracker.update(foot_frame(2), 50.6)
+    S.wall = 1_800_000_000.0  # 42:10 before the contract ends
+    return S
 
 
 # -- overlay shots ------------------------------------------------------------------------------

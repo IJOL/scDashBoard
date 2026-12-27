@@ -14,8 +14,8 @@ sent to the group, and `overlay.balance` leaves its cell out.
 """
 
 from .panel import (
-    A, AMBER, CW, DARK, DIM, GREEN, OWN_H, RED, TEXT, WHITE, COMPACT_BARS, W, blink, fit, hull_color, own_bars,
-    own_chips, status_line,
+    A, AMBER, CW, DARK, DIM, GREEN, OWN_H, RED, TEXT, WHITE, COMPACT_BARS, blink, fit, health_ceiling, hull_color,
+    own_bars, own_chips, status_line,
 )
 from .state import Person
 
@@ -30,6 +30,7 @@ LINE_X = 388     # the thin line parts the cells from the bars
 NAME_X = 82      # the name begins where the ship's name does
 NAME_W = 300     # and ends before the line
 HEART_W = 12     # the small red heart before the pulse and the HEART figure
+OUT_OF_REACH = 0.4  # fainter than a low health, which is red too and meets it at the ring's top
 
 
 def _person(S) -> Person:
@@ -126,7 +127,7 @@ def _heart(c, x, y):
 def _ceiling_rect(c, x, y, width, height, ceiling):
     """The part of a health bar out of reach: red from the ceiling to the end."""
     if ceiling < 100:
-        c.rect(x + width * ceiling / 100, y, width * (100 - ceiling) / 100, height, A(RED))
+        c.rect(x + width * ceiling / 100, y, width * (100 - ceiling) / 100, height, A(RED, OUT_OF_REACH))
 
 
 def _ring(c, S, cx, cy, ceiling):
@@ -137,7 +138,7 @@ def _ring(c, S, cx, cy, ceiling):
     if value > 0:
         c.arc(cx, cy, radius, 0, min(359.9, 360 * value), A(hull_color(value)), stroke)
     if ceiling < 100:
-        c.arc(cx, cy, radius, 360 * ceiling / 100, 360 * (100 - ceiling) / 100, A(RED), stroke)
+        c.arc(cx, cy, radius, 360 * ceiling / 100, 360 * (100 - ceiling) / 100, A(RED, OUT_OF_REACH), stroke)
     c.text(cx, cy + 6, f"{S.health:.0f}", 17, A(WHITE if value else RED), "c", 700)
 
 
@@ -165,9 +166,8 @@ def _figures(c, S):
 def own(c, S):
     """The own block on foot: the ring, the name, the bars, the chips, the
     status and the cells."""
-    x0 = 82
-    p = _person(S)
-    _ring(c, S, 41, 42, p.ceiling)
+    x0 = NAME_X
+    _ring(c, S, 41, 42, health_ceiling(S))
     c.line(LINE_X, 10, LINE_X, OWN_H - 10, A(DIM, 0.35), 1)
     c.text(x0, 21, fit(c, S.handle or "PILOT", 13, NAME_W, 600), 13, A(TEXT), "l", 600)
     for i, (label, value, color) in enumerate(own_bars(S)):
@@ -178,7 +178,7 @@ def own(c, S):
         if value > 0.005:
             c.rect(x, 40, 86 * min(1, value), 3, A(color))
         if label == "HEALTH":
-            _ceiling_rect(c, x, 40, 86, 3, p.ceiling)
+            _ceiling_rect(c, x, 40, 86, 3, health_ceiling(S))
     x = x0
     for name, color in own_chips(S):
         width = c.text_width(name, 10, 700) + 10
@@ -206,7 +206,7 @@ def compact_own(c, S):
     c.rect(x, 12, width, 4, A(GREEN, 0.18))
     if value > 0.005:
         c.rect(x, 12, width * min(1.0, value), 4, A(hull_color(value)))
-    _ceiling_rect(c, x, 12, width, 4, p.ceiling)
+    _ceiling_rect(c, x, 12, width, 4, health_ceiling(S))
     pulse = "--" if p.heart is None else f"{round(p.heart)}"
     pulse_w = c.text_width(pulse, 13, 700)
     c.text(x_right, 21, pulse, 13, A(TEXT), "r", 700)

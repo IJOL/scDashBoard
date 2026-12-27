@@ -165,12 +165,17 @@ def money(value):
 def _reading(message, key):
     """A key of a message that is there: the figure, 0 when proto3 leaves it
     out, None when what comes is no figure."""
-    if message is None:
-        return 0
-    value = message.get(key) if isinstance(message, dict) else None
-    if value is None:
-        return 0
-    return figure(value)
+    value = message.get(key)
+    return 0 if value is None else figure(value)
+
+
+def _gauge(vitals, key):
+    """(what a gauge reads, its maximum). A gauge that the game did not send is
+    unknown, and not a zero: that would be a pilot without blood."""
+    gauge = vitals.get(key)
+    if not isinstance(gauge, dict):
+        return None, None
+    return _reading(gauge, "current"), figure(gauge.get("max"))
 
 
 def read_person(actor: dict, before: Person) -> Person:
@@ -184,19 +189,13 @@ def read_person(actor: dict, before: Person) -> Person:
     has_env = "environment" in actor and isinstance(environment, dict)
     p = before
     if has_vitals:
-        health = vitals.get("health")
-        ceiling = 100.0
-        if isinstance(health, dict):
-            maximum = figure(health.get("max"))
-            if maximum is not None and 0 < maximum <= 100:
-                ceiling = maximum
-        oxygen = _reading(vitals.get("oxygen"), "current")
-        oxygen = None if oxygen is None else round(oxygen * 100)
+        maximum = _gauge(vitals, "health")[1]
+        blood, full = _gauge(vitals, "oxygen")
         p = Person(
-            ceiling=ceiling,
-            oxygen=oxygen,
+            ceiling=maximum if maximum is not None and 0 < maximum <= 100 else 100.0,
+            oxygen=100 * blood / full if blood is not None and full and full > 0 else None,
             heart=_reading(vitals, "heart_rate"),
-            heat=_reading(vitals.get("body_temperature"), "current"),
+            heat=_gauge(vitals, "body_temperature")[0],
             outside=p.outside, radiation=p.radiation,
             pressure=_reading(vitals, "pressure"), gravity=_reading(vitals, "gravity"),
             drunk=vitals.get("intoxication_level") if isinstance(vitals.get("intoxication_level"), int)
