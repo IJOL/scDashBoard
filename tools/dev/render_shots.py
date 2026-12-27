@@ -23,6 +23,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 WORK = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "packages" / "wxhud" / "src"))
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.append(str(ROOT / "tests"))  # small_atlas: a few places, their spots invented
 
 import wx  # noqa: E402
 
@@ -255,6 +256,56 @@ def foot_state():
     tracker.update(foot_frame(1), 48.0)
     S = tracker.update(foot_frame(2), 50.6)
     S.wall = 1_800_000_000.0  # 42:10 before the contract ends
+    return S
+
+
+def invented_planet(width=256, height=128):
+    """(width, height, pixels) of a flat map of nowhere: seas, land and ice made of waves."""
+    import math
+    out = bytearray()
+    for row in range(height):
+        north = (0.5 - (row + 0.5) / height) * math.pi
+        for column in range(width):
+            east = column / width * math.tau
+            land = (math.sin(2 * east + 1.3 * math.sin(3 * north)) + 0.7 * math.sin(3 * east - 5 * north) + 0.5 * math.sin(5 * east + 7 * north)
+                    + 0.35 * math.sin(11 * east - 4 * north) + 0.25 * math.sin(17 * north + 6 * east)) * math.cos(north)
+            cold = abs(north) / (math.pi / 2) + 0.05 * math.sin(9 * east)
+            red, green, blue = (226, 232, 238) if cold > 0.78 else (176, 142, 100) if land > 0.55 else (128, 118, 92) if land > 0.05 else (54, 92, 132)
+            shade = 0.96 + 0.04 * math.sin(23 * east + 19 * north)
+            out += bytes((int(blue * shade), int(green * shade), int(red * shade)))
+    return width, height, bytes(out)
+
+
+def jump_state():
+    """Two thirds of a jump, with the places of everybody's contracts."""
+    from small_atlas import the_atlas
+
+    from helpers.atlas.spots import Finder, Spot
+    from helpers.overlay.canvas import Picture
+    from helpers.overlay.globe import disc
+    from helpers.overlay.jump import DISC_SIZE
+    finder, group = Finder(the_atlas()), [dict(p) for p in GROUP[:3]]
+    for row, mission, name, status, location in zip(
+            group, (("Put a Stop to Tango Oram", "Neutralize Tango Oram"), ("Cargo Haul: Levski", "Deliver 46 SCU"), ("Mining: Quantanium", "Refine the ore")),
+            ("Padre's Storage", "Covalex Hub G7DD04", None), ("LANDED", "QUANTUM", "FLYING"), ("Nyx › Nyx I", "Nyx", "Pyro › Pyro I")):
+        row.update(mission=mission, status=status, location=location, armistice=False, faces=[1.0] * 4, hull=1.0, goal=Spot("Nyx1", name, None) if name else None)
+    tracker = Tracker(places=lambda: finder)
+    tracker.set_participants(group)
+    whole = 30.7e9
+    for n in range(30):
+        frame = own_frame(n, [1.0] * 4, speed=0.0)
+        actor, ship = frame["actor"]["state"], frame["vehicle"]["state"]
+        ship.update(name="RSI Constellation Taurus", health=1.0, master_mode={"mode": "VEHICLE_MASTER_MODE_NAV"}, quantum_travel={
+            "state": "QUANTUM_TRAVEL_STATE_TRAVELING", "destination": {"id": "Nyx1", "display_name": "Nyx I"}, "eta_seconds": 48.0, "remaining_distance_m": whole * (1 - n / 44)})
+        ship["flight"]["instruments"]["g_meter"]["current"] = 1.0
+        actor["location"]["hierarchy"] = [{"id": "NyxStar", "display_name": "Nyx"}] + ([{"id": "RR_JP_NyxPyro", "display_name": "Pyro Gateway"}] if n < 3 else [])
+        actor["tracked_contract"]["details"].update(title="Put a Stop to Tango Oram", current_objective={"text": "Go to Padre's Storage"}, objectives_completed=0,
+                                                    objectives_total=2, ends_at_unix_ms="1800002530000")
+        for one in frame["weapons"]["countermeasures"]:
+            one["amount"] = 24
+        S = tracker.update(frame, 98.0 + n * 0.09)
+    S.wall, size = 1_800_000_000.0, DISC_SIZE * SCALE
+    S.disc = Picture(size, size, disc(*invented_planet(), size))
     return S
 
 
@@ -528,6 +579,8 @@ if "logo" in which:
     logo_shot("logo.png")
 if "overlay" in which:
     overlay_shot("overlay.png", combat_state())
+if "jump" in which:
+    overlay_shot("overlay-jump.png", jump_state())
 if "pvp" in which:
     overlay_shot("overlay-pvp.png", pvp_state())
 if "compact" in which:

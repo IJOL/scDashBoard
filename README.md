@@ -39,7 +39,8 @@ leaves the game its focus. It is the successor of
 
 **Your ship at a glance**<br>
 Shield compass per face, hull, flight mode, speed, boost, hydrogen, G-load
-and countermeasures. `MISSILE LOCK` blinks red. On foot: health, food, drink
+and countermeasures. `MISSILE LOCK` blinks red. In a jump: where from, how far
+along, and the planet at its end. On foot: health, food, drink
 and pulse, what is outside your suit, whose law applies, your money, and a
 `NO AIR` chip where the helmet is needed.
 
@@ -96,8 +97,10 @@ salutes in time, and lights that blink or run along a formation.
 <td valign="top">
 
 **Missions and events**<br>
-The tracked contract with every objective and its done mark, plus kills,
-lost ships, hangar requests and contract notices read from `Game.log`.
+The tracked contract with every objective and its done mark, the time it has
+left and where it takes place: the app knows the places of the game's own files,
+and says the planet and how far. Plus kills, lost ships, hangar requests and
+contract notices read from `Game.log`.
 
 </td>
 <td valign="top">
@@ -140,6 +143,12 @@ the overlay and the window show it, marked `REPLAY`.
 <td align="center" valign="top">
 <img src="docs/images/overlay-on-foot.png" width="560" alt="The overlay on foot: health, food and drink bars, a NO AIR chip, eight figures and a CrimeStat tag"><br>
 <sub><b>On foot</b>: your body, what is outside the suit, the law and your money.</sub>
+</td>
+</tr>
+<tr>
+<td colspan="2" align="center" valign="top">
+<img src="docs/images/overlay-jump.png" width="880" alt="The overlay in a quantum jump: a line from Pyro Gateway to Nyx I with the ship two thirds along it and the planet at its end; under it, the planet of the contract, and on the pilots' rows the place of theirs"><br>
+<sub><b>In a jump</b>: the way and the planet at its end; and where your contract is, and everybody else's.</sub>
 </td>
 </tr>
 <tr>

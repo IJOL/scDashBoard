@@ -72,17 +72,20 @@ values change). Top to bottom:
   reads 0 m/s there and up to 200 G. It does not name the tunnel either; the app
   knows it by the quantum fuel, which goes down with the drive idle. Sitting
   without a ship of your own (in somebody else's, or while you take the seat) it
-  says `SEATED`. Out of your ship it is another block, see "On foot" below;
+  says `SEATED`. In a quantum jump the free half shows the way, see "Where a contract
+  is, and the jump" below. Out of your ship it is another block, see "On foot";
 - a location line: the player's position as its two innermost levels
   (`Nyx › People's Service Station Alpha`), an `ARMISTICE` tag in green,
   a `CS n` CrimeStat tag (amber for 1-2, red for 3 or more), and the shard
   on the right, shortened from `pub_euw1b_13459838_230` to `euw1b-230`;
 - the player's tracked mission, with the time it has left when it has a limit:
   `42:10`, amber under ten minutes and red under two. It is counted with this PC's
-  clock, so there is none while a capture plays;
+  clock, so there is none while a capture plays. Before it, after an amber ring, where
+  it takes place;
 - one line per participant: handle, ship, shield and hull bars, status
   (`MISSILE` blinks like `UNDER FIRE`; `TUNNEL` is a jump gate's; `MENU` or
-  `LOADING` in grey, without bars, for one at the main menu or loading), mission,
+  `LOADING` in grey, without bars, for one at the main menu or loading), mission, with
+  the place where it is instead of the objective when the app knows it,
   location, `ARM` and `CS n` tags, and shard, in amber when it differs from the
   player's own (compared only in game);
 - in a group made for orders, one line about them: whose you follow and which
@@ -137,6 +140,27 @@ telemetry:
 SETTINGS › OVERLAY › Show my balance (`overlay.balance`) leaves your money out. It is
 never sent to the group, whatever that switch says. The compact layout keeps the
 health, the name, the chips, the pulse and the three figures of outside.
+
+### Where a contract is, and the jump
+
+The telemetry says where a contract takes place only in the words of its objective, "Go
+to Padre's Storage". The app knows the places of the game's own files (see "The game's
+planets and places" below) and looks for them there:
+
+- your line says what the objective does not: the planet, or the place and the planet,
+  and how far it is over the ground when the game says where you are. It stays while the
+  contract does, for "Neutralize Tango Oram" names nothing and is in the same place;
+- a pilot's row says the place where the objective was. Each app works out its own and
+  sends it to the group, with the position, for each player has the game in a language;
+- better none than a wrong one: a name that is also a word, or a company's, counts only
+  after "to", "at", "near"…, and one that the game has in many places ("Derelict Outpost")
+  counts for nothing. A contract that says "Go to the marked location" has no mark.
+
+While the ship travels, the own block shows the way: the last place with a name, how far
+along the ship is, and the destination with its planet, if it has one, from the game's own
+map. How far along is what is left against the most that there has been in this jump. The
+compact layout shows the way alone, after the words of the status line, when they leave
+room for it.
 
 Hold Ctrl+Alt with the cursor over the overlay to grab it: it takes the mouse
 (it still never takes focus from the game), shows a bright edge and its buttons
