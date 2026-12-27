@@ -43,6 +43,7 @@ def section(name, body):
 
 
 from helpers.atlas.spots import Finder  # noqa: E402
+from helpers.overlay.map_view import Frame  # noqa: E402
 from small_atlas import R, the_atlas  # noqa: E402
 
 try:
@@ -129,6 +130,38 @@ def dot_checks():
     check("on a larger screen they are as large to the eye", dots(many) / 860 > 12, dots(many) / 860)
 
 
+def canvas_checks():
+    """Each picture has a canvas of its own: what Windows made for it goes back."""
+    from helpers.overlay import canvas as module
+    real, called = module.gp, []
+
+    class Spy:
+        def __getattr__(self, name):
+            def call(*args):
+                called.append(name)
+                return getattr(real, name)(*args)
+            return call
+    module.gp = Spy()
+    try:
+        one = module.GdipCanvas(60, 40)
+        one.begin()
+        one.rect(1, 1, 30, 20, (9, 9, 9, 1), (8, 8, 8, 1), 1, 3)
+        one.circle(20, 20, 5, (7, 7, 7, 1), (6, 6, 6, 1), 2)
+        one.text(2, 20, "words", 12, (5, 5, 5, 1))
+        one.text(2, 30, "words", 12, (5, 5, 5, 1), weight=700)
+        one.end()
+        one.close()
+        made = {name: called.count(name) for name in ("GdipCreateBitmapFromScan0", "GdipGetImageGraphicsContext", "GdipCloneStringFormat", "GdipCreateSolidFill", "GdipCreatePen1", "GdipCreateFont",
+                                                      "GdipGetCellAscent", "GdipCreatePath")}  # the ascent is asked of each family
+        back = {name: called.count(name) for name in ("GdipDisposeImage", "GdipDeleteGraphics", "GdipDeleteStringFormat", "GdipDeleteBrush", "GdipDeletePen", "GdipDeleteFont", "GdipDeleteFontFamily", "GdipDeletePath")}
+        check("a canvas that is closed gives back all that it had", list(made.values()) == list(back.values()) and min(made.values()) > 0, (made, back))
+        called.clear()
+        picture = picture_of(flat([RED]), WHOLE, (480, 240), [(1.0, 2.0, 3.0)])
+        check("... and the one of each picture is closed", called.count("GdipGetImageGraphicsContext") == called.count("GdipDeleteGraphics") == 1 and picture.width == 480, called.count("GdipDeleteGraphics"))
+    finally:
+        module.gp = real
+
+
 # 3. Who makes it ------------------------------------------------------------------------------------------------
 
 def maker_checks():
@@ -170,6 +203,26 @@ def maker_checks():
     check("while the frame changes all the time one is made at a time, and the last one in the end", wait(lambda: maps.of(places, "Nyx1", (19.0, 0.0, 5.0), size) is not None) and
           threading.active_count() <= 3, threading.active_count())
     check("... and few are kept", len(maps._made) <= 6, len(maps._made))
+    # what there is while the one that is asked for is made
+    late, now = FlatMaps(read), Frame(10.0, 0.0, 4.0)
+    check("before the first one there is none, and the frame is the one that is asked for", late.nearest(places, "Nyx1", now, size) == (now, None))
+    wait(lambda: not late._busy)
+    frame, picture = late.nearest(places, "Nyx1", now, size)
+    check("made, it is that one", frame == now and picture is late.of(places, "Nyx1", now, size) and picture is not None)
+    go.clear()
+    late._flat = None  # reading it takes its time
+    moved = Frame(20.0, 0.0, 4.0)
+    check("until the next one is made there is the last one, in its own frame", late.nearest(places, "Nyx1", moved, size) == (now, picture))
+    check("... for that planet and that size alone", late.nearest(places, "Stanton1", moved, size) == (moved, None) and late.nearest(places, "Nyx1", moved, (400, 200)) == (moved, None))
+    go.set()
+    wait(lambda: not late._busy)
+    further = Frame(30.0, 0.0, 4.0)
+    check("... and the last one is the last that was made, asked for or not", late.nearest(places, "Nyx1", further, size)[0] == moved, late.nearest(places, "Nyx1", further, size)[0])
+    wait(lambda: not late._busy)
+    late.close()
+    check("closed, there is no last one", late.nearest(places, "Nyx1", moved, size) == (moved, None))
+    wait(lambda: not late._busy)
+
     before = len(asked)
     maps.of(places, "Mars", WHOLE, size)
     wait(lambda: len(asked) > before)
@@ -196,6 +249,6 @@ def maker_checks():
     logging.disable(logging.NOTSET)
 
 
-for title, body in (("the cut", cut_checks), ("the dots", dot_checks), ("who makes it", maker_checks)):
+for title, body in (("the cut", cut_checks), ("the dots", dot_checks), ("the canvas", canvas_checks), ("who makes it", maker_checks)):
     section(title, body)
 finish()

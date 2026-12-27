@@ -425,11 +425,15 @@ class Tracker:
     `meeting` is the function that gives my own meeting (helpers.services.
     Meeting.meet), or None: with it the state also knows of the meetings,
     `S.meets`, and tells the ones it did not know once to its chat's lines.
+
+    `exact` (Whereabouts.place) puts the player's exact spot on a state, or
+    None: only the overlay's own tracker has it, never the group's.
     """
 
-    def __init__(self, places=None, meeting=None):
+    def __init__(self, places=None, meeting=None, exact=None):
         self._places = places       # the function that gives the finder there is, or None
         self._meeting = meeting     # the function that gives my own meeting, or None
+        self._exact = exact         # the one that knows the player's exact spot, or None
         self._known_moments = {}    # handle -> the last meeting moment it knows of
         self._meet_lines = deque(maxlen=CHAT_LINES)  # the meetings once told, for the chat's lines
         self._contract = ContractSpot()  # where the contract takes place, while it lasts
@@ -724,6 +728,8 @@ class Tracker:
         S.replay = bool(get(REPLAY_KEY))
         S.replay_speed = 1.0
         S.replay_paused = False
+        if self._exact is not None:
+            self._exact(S)  # before the meetings: their lines say how far they are
         # The meetings, newest first, and the ones whose moment is later than the last one
         # known of that pilot, told once to the chat's lines (plan 2026-12-27-meeting).
         S.meets = self._collect_meets(S)

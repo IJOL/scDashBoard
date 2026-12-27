@@ -44,6 +44,7 @@ class MapHand:
     def __init__(self):
         self._body = ""       # the planet that was asked for, "" for the map's own choice
         self._framed = None   # (planet, Frame) that was set by hand
+        self._asked = None    # ... and the one of the last look, by hand or not
         self._picked = None   # the Mark that was clicked
         self._held = None     # the frame when a drag began
         self._news = None     # what was known the last time
@@ -79,6 +80,7 @@ class MapHand:
             shown = shown._replace(ring=spot.km)
         if self._framed is not None and self._framed[0] == shown.body:
             shown = shown._replace(frame=self._framed[1])
+        self._asked = shown.body, shown.frame
         return shown._replace(rows=tuple(rows), hint=self._hint(S, shown.body))
 
     @staticmethod
@@ -125,16 +127,23 @@ class MapHand:
         self.let_go()
         self._body = order[(order.index(shown.body) + way) % len(order)] if shown.body in order else order[0]
 
+    def _frame(self, shown) -> Frame:
+        """The frame that was asked for last. The one that is drawn may still be another, for
+        its picture takes a while to make: a step or a drag from that one would undo what was
+        done meanwhile."""
+        body, frame = self._framed or self._asked or (shown.body, shown.frame)
+        return frame if body == shown.body else shown.frame
+
     def nearer(self, shown, up):
         """One step nearer, or farther, keeping what is in the middle."""
-        zoom = shown.frame.zoom
-        steps = [step for step in STEPS if (step > zoom + 0.01 if up else step < zoom - 0.01)]
+        frame = self._frame(shown)
+        steps = [step for step in STEPS if (step > frame.zoom + 0.01 if up else step < frame.zoom - 0.01)]
         if steps:
-            self._framed = shown.body, _within(shown.frame.longitude, shown.frame.latitude, steps[0] if up else steps[-1])
+            self._framed = shown.body, _within(frame.longitude, frame.latitude, steps[0] if up else steps[-1])
 
     def hold(self, shown):
         """A drag begins."""
-        self._held = shown.body, shown.frame
+        self._held = shown.body, self._frame(shown)
 
     def drag(self, across, down):
         """The mouse has gone so far from where it held the map: what it held goes with it."""

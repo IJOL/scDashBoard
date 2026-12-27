@@ -212,13 +212,14 @@ class Overlay:
         self._pin = None              # (button, where in it, the mouse) of the last click, till Ctrl+Alt goes up
         self._drawn = None            # what the bitmap holds: ("live"|"status", ...), None = redraw
         self._rows = HMAX             # the height of what is drawn, in logical pixels
-        self._tracker = Tracker(places=places, meeting=self._my_meeting)
+        self._tracker = Tracker(places=places, meeting=self._my_meeting, exact=self._whereabouts.place)
         # A capture played in the app gets its own tracker, so a replay never
         # leaves its mission, shard or location in the live caches.
         self._replay_tracker = None
         self._participants = []
         self._changes = Changes(self._compact)
         self._state = None            # latest PanelState, main thread only
+        self._seen = None             # the one that was drawn last: it is what the player clicks on
         self._last_sequence = None    # duplicate-delivery key (header.sequence)
         self._started_at = None       # perf_counter of the first frame
         self._last_frame_at = None    # perf_counter of the last frame
@@ -329,6 +330,7 @@ class Overlay:
             self._timer.Stop()
             self._timer = None
         if self._window is not None:
+            self._canvas.close()
             self._window.destroy()
             self._window = None
             self._canvas = None
@@ -456,9 +458,8 @@ class Overlay:
     def _map_buttons(self, width) -> dict:
         if self._map is None or not self._map_marked or not self._map.buttons:
             return {}
-        top = map_top(self._state, self._compact)
-        works = {button.name for button in self._map.buttons if button.works}
-        return {name: (x, top + y, w, h) for name, (x, y, w, h) in button_rects(self._map, width).items() if name in works}
+        top = map_top(self._seen, self._compact)
+        return {name: (x, top + y, w, h) for name, (x, y, w, h) in button_rects(self._map, width).items()}
 
     def _on_the_map(self, x, y):
         """Where on the map a point of the window is, from 0 to 1 across and down, or None."""
@@ -466,7 +467,7 @@ class Overlay:
             return None
         wide, tall = MAP_SIZE[CW if self._compact else W]
         across = (x / self._scale - LEFT) / wide
-        down = (y / self._scale - map_top(self._state, self._compact) - DOWN) / tall
+        down = (y / self._scale - map_top(self._seen, self._compact) - DOWN) / tall
         return (across, down) if 0 <= across < 1 and 0 <= down < 1 else None
 
     def _under_the_mouse(self):
@@ -592,8 +593,6 @@ class Overlay:
                     self._replay_tracker.add_chat(handle, text, at, own, lost)
             tracker = self._replay_tracker
         self._state = tracker.update(frame, now - self._started_at)
-        if tracker is self._tracker:
-            self._whereabouts.place(self._state)
         if self._window is not None and not self._window_shown:
             self._window.show()
             self._window_shown = True
@@ -649,6 +648,7 @@ class Overlay:
         opens, self._asked = self._asked and not box.writing and not self._dragging, False
         state.writing = opens or (box is not None and box.writing)
         state.chat_note = box.note if box is not None else ""
+        self._seen = state
         marks = self._marks(live=True)
         drawn = ("live", self._compact, marks)
         if self._drawn != drawn:
@@ -685,8 +685,8 @@ class Overlay:
 
     def _look_at_the_map(self, state):
         """The map as it is drawn, or None while it is closed. Until the picture of what it
-        has to show is there, it goes on in the frame of the one before, with the marks
-        where they are now."""
+        has to show is there, it is drawn in the frame of the last one that is, with the marks
+        where they are now: so it goes with the mouse in a drag, some hundredths behind."""
         was = self._map
         if not self._map_open():
             if was is not None:
@@ -699,11 +699,10 @@ class Overlay:
             return shown._replace(note=self._no_atlas() or shown.note) if state.places is None else shown
         self._planet = shown.body
         size = tuple(round(side * self._scale) for side in MAP_SIZE[CW if self._compact else W])
-        picture = self._maps.of(state.places, shown.body, shown.frame, size)
+        frame, picture = self._maps.nearest(state.places, shown.body, shown.frame, size)
         if picture is None and was is not None and was.picture is not None and was.body == shown.body:
-            shown = shown._replace(frame=was.frame, picture=was.picture)
-        else:
-            shown = shown._replace(picture=picture)
+            frame, picture = was.frame, was.picture  # in another size, until there is one in this
+        shown = shown._replace(frame=frame, picture=picture)
         atlas = state.places.atlas
         build = atlas.bodies[shown.body].build
         return shown if build == atlas.build else shown._replace(title=f"{shown.title} - places of {build}")
@@ -739,10 +738,14 @@ class Overlay:
 
     def _draw_status(self):
         """Draw the telemetry status panel, only when what it shows changed. There is
-        no game to write from: a line that was open (a capture has stopped) closes."""
+        no game to write from: a line that was open (a capture has stopped) closes. Nor is
+        there a map: its pictures are 25 MB that nobody looks at."""
         self._asked = False
         if self._box is not None:
             self._box.close()
+        if self._map is not None:
+            self._map = None
+            self._maps.close()
         view, marks = self._view(), self._marks(live=False)
         drawn = ("status", telemetry_status_lines(self._status), self._compact, marks, view)
         if drawn == self._drawn:
@@ -818,10 +821,16 @@ class Overlay:
                 self._timer.Start(FAST_POLL_MS if fast else self._interval_ms)
 
     def _toggle_map(self):
-        """Open the map, or close it. The corner decides at once where the overlay goes, also
-        while it is held: with its top where it was, the map would open below the screen."""
-        self._config.set("overlay.map", not self._map_open())
-        self._stay, self._pin, self._drawn = False, None, None
+        """Open the map, or close it. Opened, the corner decides at once where the overlay goes,
+        also while it is held: with its top where it was, the map would open below the screen.
+        Closed, a held overlay stays where it is, with its button under the mouse: from its
+        corner it would leave the mouse outside, and the next click would be the game's."""
+        opens = not self._map_open()
+        self._config.set("overlay.map", opens)
+        self._stay = self._grabbing and not opens
+        if opens:
+            self._pin = None
+        self._drawn = None
 
     def _ask_for_the_box(self):
         self._asked = True
@@ -850,22 +859,23 @@ class Overlay:
                 self._used = True
                 left, top = self._window.rect()[:2]
                 self._pin = name, ((x / s - bx) / bw, (y / s - by) / bh), (left + x, top + y)
-                {"view": self._toggle_view, "layout": self._toggle_compact, "minus": lambda: self._step_zoom(False),
-                 "plus": lambda: self._step_zoom(True), "number": lambda: None, "chat": self._ask_for_the_box,
-                 "map": self._toggle_map, **self._map_does}[name]()
-                if name in self._map_does:
-                    self._pin = None  # its buttons change with what it shows, and the window does not
+                if name.startswith("map_"):
+                    self._pin = None  # the map's change with what it shows, and the window does not
+                    self._press_on_the_map(name)
+                else:
+                    {"view": self._toggle_view, "layout": self._toggle_compact, "minus": lambda: self._step_zoom(False),
+                     "plus": lambda: self._step_zoom(True), "number": lambda: None, "chat": self._ask_for_the_box,
+                     "map": self._toggle_map}[name]()
             return True
         return False
 
-    @property
-    def _map_does(self) -> dict:
-        """What each button of the map does."""
-        hand, shown = self._hand, self._map
-        return {"map_prev": lambda: hand.turn(self._state.places.atlas, shown, -1), "map_next": lambda: hand.turn(self._state.places.atlas, shown, 1),
-                "map_auto": hand.let_go, "map_minus": lambda: hand.nearer(shown, False), "map_plus": lambda: hand.nearer(shown, True),
-                "map_meet": lambda: self._meeting.set(hand.picked),
-                "map_here": lambda: self._whereabouts.i_am_at(self._state.places, hand.picked.km)}
+    def _press_on_the_map(self, name):
+        """Do what that button of the map says; nothing, when it is dim."""
+        hand, shown, places = self._hand, self._map, self._seen.places
+        if any(button.name == name and button.works for button in shown.buttons):
+            {"map_prev": lambda: hand.turn(places.atlas, shown, -1), "map_next": lambda: hand.turn(places.atlas, shown, 1), "map_auto": hand.let_go,
+             "map_minus": lambda: hand.nearer(shown, False), "map_plus": lambda: hand.nearer(shown, True),
+             "map_meet": lambda: self._meeting.set(hand.picked), "map_here": lambda: self._whereabouts.i_am_at(places, hand.picked.km)}[name]()
 
     def _hold_the_map(self, x, y) -> bool:
         """A press on the map, in client pixels, holds it: moved, it goes with the mouse, and let
@@ -890,7 +900,7 @@ class Overlay:
             left, top = self._window.rect()[:2]
             at = self._on_the_map(x - left, y - top)
             if not self._moved and at is not None:
-                self._hand.pick(self._state, self._map, *at, MAP_SIZE[CW if self._compact else W])
+                self._hand.pick(self._seen, self._map, *at, MAP_SIZE[CW if self._compact else W])
 
     def _step_zoom(self, up: bool):
         """One step from the zoom that it has, not from one that did not fit."""

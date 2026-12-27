@@ -101,7 +101,7 @@ def frame_of(marks):
     seen = sorted((angles(mark.spot.km) for mark in marks if mark.spot and mark.spot.km))
     if not seen:
         return WHOLE
-    longitudes = [longitude for longitude, _ in seen]
+    longitudes = sorted({longitude for longitude, _ in seen})  # each once: between two equal ones there is no gap
     latitudes = [latitude for _, latitude in seen]
     # The smallest arc that holds them, round the back of the map when that is shorter: the
     # complement of the greatest gap between two of them.

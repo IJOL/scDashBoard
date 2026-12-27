@@ -11,6 +11,7 @@ import copy
 import sys
 import tempfile
 import time
+import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -92,6 +93,11 @@ def until(what, made):
         made._on_tick()
         time.sleep(0.01)
     return what()
+
+
+def settled(made):
+    """The picture of what the map has to show is there, and not only the one of before."""
+    return until(lambda: made._state.map.picture is not None and made._state.map.frame == made._hand._asked[1], made)
 
 
 # 1. The key ----------------------------------------------------------------------------------------------------
@@ -227,7 +233,7 @@ def picture_checks():
         asked.append((body, width))
         return flat(body)
     made, config, _mouse = overlay(maps=maps, windows=1.5, overlay_map=True)
-    check("the picture comes some redraws after the map", until(lambda: made._state.map.picture is not None, made) and asked == [("Nyx1", None)], asked)
+    check("the picture comes some redraws after the map", settled(made) and asked == [("Nyx1", None)], asked)
     check("... in the pixels of the screen", (made._state.map.picture.width, made._state.map.picture.height) == (720, 360), (made._state.map.picture.width, made._state.map.picture.height))
     first, framed = made._state.map.picture, made._state.map.frame
     real, made._maps.of = made._maps.of, lambda *_args: None  # the next one takes its time
@@ -251,7 +257,7 @@ def picture_checks():
 
     # another planet, by itself
     made, config, _mouse = overlay(overlay_map=True)
-    until(lambda: made._state.map.picture is not None, made)
+    settled(made)
     away = copy.deepcopy(FRAME)
     away["actor"]["state"].pop("tracked_contract")
     away["actor"]["state"]["location"] = {"hierarchy": [{"id": "StantonStar", "display_name": "Stanton"}]}
@@ -298,7 +304,7 @@ def without_checks():
 def held(**more):
     """An overlay with its map open, held with the mouse over the map."""
     made, config, mouse = overlay(overlay_map=True, **more)
-    until(lambda: made._state.map.picture is not None, made)
+    settled(made)
     mouse.at, mouse.held = on_the_map(made, 0.5, 0.5), True
     made._on_tick()
     made._on_tick()
@@ -385,7 +391,161 @@ def hand_checks():
     check("... and does nothing out of it", made._hand._framed[1].zoom > frame.zoom)
 
 
-# 7. Exactly where I am ----------------------------------------------------------------------------------------------------------
+# 7. Between one redraw and the next -----------------------------------------------------------------------------------------
+
+PADRE = (-600.0, 0.0, -800.0)
+
+
+def orders():
+    """The desk of the orders, for a member who has none to do now."""
+    return types.SimpleNamespace(role="member", order="", did="", following=True, group="Parade", by="", place=None, count=0, followers=[], others=0, in_s=lambda: -99, past_s=lambda: 99)
+
+
+def middle(made, name):
+    """The middle of that button, on the screen."""
+    from helpers.overlay.map_panel import button_rects
+    from helpers.overlay.panel import map_top
+    x, y, w, h = made._buttons()[name] if not name.startswith("map_") else button_rects(made._state.map, CW if made._compact else W)[name]
+    left, top = made._window.rect()[:2]
+    y += map_top(made._state, made._compact) if name.startswith("map_") else 0
+    return round(left + (x + w / 2) * made._scale), round(top + (y + h / 2) * made._scale)
+
+
+def press_at(made, mouse, at, between=False):
+    """The mouse is pressed there and let go; with `between`, a frame of the game comes just before each of the two."""
+    mouse.at = at
+    for pressed in (True, False):
+        if between:
+            made._on_frame(overlay_fakes.fresh(FRAME))
+        mouse.pressed = pressed
+        made._on_tick()
+    made._on_tick()
+
+
+def between_checks():
+    from helpers.overlay.map_view import place_in
+    for name, more in (("in a group with orders", dict(orders=orders)), ("the same, compact", dict(orders=orders, overlay_compact=True)), ("in PVP with nobody else", dict(overlay_mode="pvp", pilots=0))):
+        made, _config, mouse = held(**more)
+        press_at(made, mouse, on_the_map(made, *place_in(made._state.map.frame, PADRE)), between=True)
+        check(f"a click takes the place that was drawn there, though the game says something new in between ({name})", made._hand.picked is not None and made._hand.picked.name == "Padre's Storage", made._hand.picked)
+        zoom = made._state.map.frame.zoom
+        press_at(made, mouse, middle(made, "map_plus"), between=True)
+        check(f"... and a button that was drawn there ({name})", made._hand._framed is not None and made._hand._framed[1].zoom > zoom, made._hand._framed)
+
+    box = [FINDER]
+    made, _config, mouse = held(places=lambda: box[0])
+    there = middle(made, "map_next")
+    box[0] = None
+    press_at(made, mouse, there, between=True)
+    check("an atlas that goes away in between breaks nothing", made._state.map.body == "" and made._state.map.note != "")
+
+
+def stop_checks():
+    from helpers.services.capture import REPLAY_KEY
+    made, _config, mouse = held()
+    made._on_playback({"state": "playing", "speed": 1.0})
+    made._on_frame({**overlay_fakes.fresh(FRAME), REPLAY_KEY: True})
+    made._on_tick()
+    settled(made)
+    mouse.at, mouse.pressed = on_the_map(made, 0.5, 0.5), True
+    made._on_tick()
+    made._on_playback({"state": "stopped"})
+    mouse.pressed = False
+    made._on_tick()
+    check("a capture that stops while the map is held breaks nothing", made._state is None and made._map_held is None)
+    made._hand.let_go()
+    press_at(made, mouse, mouse.at)
+    check("... nor does a click where it was", made._hand.picked is None and made._state is None)
+
+
+def slow_checks():
+    from helpers.overlay.map_hand import STEPS
+    made, _config, mouse = held()
+    zoom = made._state.map.frame.zoom
+    quick, made._maps.of = made._maps.of, lambda *_args: None  # its pictures take their time
+    for _ in range(3):
+        press_at(made, mouse, middle(made, "map_plus"))
+    check("three quick presses of + are three steps, though the picture is still the one of before", made._hand._framed[1].zoom == STEPS[STEPS.index(zoom) + 3], (zoom, made._hand._framed))
+    mouse.at, mouse.pressed = on_the_map(made, 0.5, 0.5), True
+    made._on_tick()
+    mouse.at = on_the_map(made, 0.6, 0.5)
+    made._on_tick()
+    check("... and a drag just after goes on from there", made._hand._framed[1].zoom == STEPS[STEPS.index(zoom) + 3], made._hand._framed)
+    mouse.pressed = False
+    made._on_tick()
+    made._maps.of = quick
+
+    made, _config, mouse = held()
+    mouse.at, mouse.pressed = on_the_map(made, 0.3, 0.5), True
+    made._on_tick()
+    drawn = [made._state.map.frame]
+    for _ in range(40):
+        mouse.at = mouse.at[0] + 4, mouse.at[1]
+        made._on_tick()
+        if made._state.map.frame != drawn[-1]:
+            drawn.append(made._state.map.frame)
+        time.sleep(0.01)
+    check("a map that is dragged goes with the mouse, and does not wait until it stops", len(drawn) > 10 and all(before.longitude > after.longitude for before, after in zip(drawn, drawn[1:])) and
+          made._state.map.picture is not None, (len(drawn), drawn[:3]))
+    mouse.pressed = False
+    made._on_tick()
+
+
+def dim_checks():
+    from helpers.overlay.map_view import place_in
+    from helpers.services.meeting import Meeting
+    made, _config, mouse = held(meeting=Meeting())
+    press_at(made, mouse, on_the_map(made, *place_in(made._state.map.frame, PADRE)))
+    press_at(made, mouse, middle(made, "map_meet"))
+    check("a button that does nothing now does nothing, and nor does the map under it", made._hand.picked is not None and [button.works for button in made._state.map.buttons if button.name == "map_meet"] == [False], made._hand.picked)
+
+
+def closing_checks():
+    from helpers.overlay.grab import hit
+    from helpers.overlay.place import parse
+    def at_the_bottom():
+        made, config, mouse = overlay(overlay_map=True)
+        made._hold, made._drawn = parse("2536,1416,br"), None
+        made._on_tick()
+        mouse.at, mouse.held = (made._window.x + 100, made._window.y + 40), True
+        made._on_tick()
+        made._on_tick()
+        return made, config, mouse
+    made, config, mouse = at_the_bottom()
+    press_at(made, mouse, middle(made, "map"))
+    x, y, w, h = made._buttons()["map"]
+    left, top = made._window.rect()[:2]
+    check("closed with its button, the button stays under the mouse", made._state.map is None and hit((left + x, top + y, w, h), *mouse.at), ((left + x, top + y, w, h), mouse.at))
+    press_at(made, mouse, mouse.at)
+    check("... and a second click opens it again, and does not go to the game", made._state.map is not None and config.get("overlay.map") is True)
+    mouse.held = False
+    made._on_tick()
+    check("let go, the overlay is at its corner", abs(made._window.y + settled_height(made._state) - 1416) <= 1, made._window.rect())
+
+    made, config, mouse = at_the_bottom()
+    top = made._window.y
+    mouse.down.add(PAGE_DOWN)
+    made._on_tick()
+    mouse.down.clear()
+    made._on_tick()
+    check("closed with the key while it is held, it stays where it is", made._state.map is None and made._window.y == top, (made._window.y, top))
+    mouse.held = False
+    made._on_tick()
+    check("... until it is let go", abs(made._window.y + settled_height(made._state) - 1416) <= 1, made._window.rect())
+
+
+def gone_checks():
+    made, _config, _mouse = overlay(overlay_map=True)
+    settled(made)
+    made._last_frame_at -= 60
+    made._on_tick()
+    check("with the game gone nothing of the pictures is kept", made._maps._flat is None and not made._maps._made)
+    made._on_frame(overlay_fakes.fresh(FRAME))
+    made._on_tick()
+    check("... and they are back when it is", until(lambda: made._state.map is not None and made._state.map.picture is not None, made))
+
+
+# 8. Exactly where I am ----------------------------------------------------------------------------------------------------------
 
 def spot_checks():
     import math
@@ -404,6 +564,10 @@ def spot_checks():
     me = next(row.mark for row in made._state.map.rows if row.mark.kind == "me")
     check("after a showlocation my mark is where it says", me.spot.km is not None and math.dist(me.spot.km, (0.0, -1000.0, 0.0)) < 0.001 and me.note == "you, just now", me)
     check("... and my contract is so far from there", [round(row.km) for row in made._state.map.rows if row.mark.kind == "contract"] == [1571], made._state.map.rows)
+    from helpers.realtime.payload import Meet
+    made.set_participants([dict(overlay_fakes.pilot(1), spot=None, goal=None, meet=Meet(Spot("Nyx1", "Padre's Storage", PADRE), now))])
+    made._on_frame(overlay_fakes.fresh(FRAME))
+    check("... and so far says the line of a meeting there", [line.text for line in made._state.meet_lines] == ["meet at Padre's Storage, Nyx I, 1,571 km from you"], made._state.meet_lines)
     playing = {**overlay_fakes.fresh(FRAME), "replay": True}
     from helpers.services.capture import REPLAY_KEY
     playing[REPLAY_KEY] = True
@@ -421,7 +585,7 @@ def spot_checks():
     made._whereabouts.heard({"at": now, "point": (centre[0] - 6.0e5, centre[1], -8.0e5)})
     made._on_frame(overlay_fakes.fresh(there))
     made._on_tick()
-    until(lambda: made._state.map.picture is not None, made)
+    settled(made)
     check("where the turn is not known the map says so, and what to do", "Pyro IX" in made._state.map.hint and "I AM HERE" in made._state.map.hint, made._state.map.hint)
     from helpers.overlay.map_view import place_in
     at = place_in(made._state.map.frame, (-600.0, 0.0, -800.0))
@@ -442,6 +606,7 @@ def spot_checks():
 
 
 for title, body in (("the key", key_checks), ("the button", button_checks), ("the room", room_checks), ("the picture", picture_checks), ("without an atlas", without_checks),
-                    ("the hand", hand_checks), ("my spot", spot_checks)):
+                    ("the hand", hand_checks), ("in between", between_checks), ("a capture that stops", stop_checks), ("slow pictures", slow_checks), ("a dim button", dim_checks),
+                    ("closing it", closing_checks), ("the game gone", gone_checks), ("my spot", spot_checks)):
     section(title, body)
 finish()

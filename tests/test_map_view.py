@@ -192,6 +192,9 @@ def frame_checks():
     one = frame_of(marks(at(40, 20), None))
     check("one alone: in the middle, three times nearer", close(one, (40, 20, 3)), one)
     check("two at the same place are as one", frame_of(marks(at(40, 20), at(40.05, 20.01))).zoom == 3, frame_of(marks(at(40, 20), at(40.05, 20.01))))
+    check("... and so are two on the very same spot, as my contract's and a meeting there", frame_of(marks(at(40, 20), at(40, 20))) == frame_of(marks(at(40, 20), at(40, 20), at(40, 20))) == one,
+          frame_of(marks(at(40, 20), at(40, 20))))
+    check("two on one meridian are framed as two on one parallel", abs(frame_of(marks(at(40, 10), at(40, 30))).zoom - 7.2) < 1e-6, frame_of(marks(at(40, 10), at(40, 30))))
     top = frame_of(marks(at(40, 88)))
     check("... but the frame never leaves the map", abs(top.latitude) + 90 / top.zoom <= 90 + 1e-9 and place_in(top, at(40, 88)) is not None, top)
     across = frame_of(marks(at(350, 0), at(15, 5)))

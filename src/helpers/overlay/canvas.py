@@ -47,6 +47,11 @@ _API = {
     "GdipGetImageGraphicsContext": [c_void_p, POINTER(c_void_p)],
     "GdipDeleteGraphics": [c_void_p],
     "GdipDisposeImage": [c_void_p],
+    "GdipDeleteBrush": [c_void_p],
+    "GdipDeletePen": [c_void_p],
+    "GdipDeleteFont": [c_void_p],
+    "GdipDeleteFontFamily": [c_void_p],
+    "GdipDeleteStringFormat": [c_void_p],
     "GdipSetInterpolationMode": [c_void_p, c_int],
     "GdipDrawImageRectRect": [c_void_p, c_void_p, _F, _F, _F, _F, _F, _F, _F, _F, c_int, c_void_p, c_void_p, c_void_p],
     "GdipSetSmoothingMode": [c_void_p, c_int],
@@ -178,6 +183,22 @@ class GdipCanvas:
         self._open(scale, buffer, stride)
         self._widths.clear()  # measured with the surface that is gone
 
+    def close(self):
+        """Give back all that Windows made for it: it draws no more. Who makes one canvas for
+        the whole app needs none of this, and who makes one for each picture does."""
+        for back, held in ((gp.GdipDeleteBrush, self._brushes), (gp.GdipDeletePen, self._pens), (gp.GdipDeletePath, self._round_paths)):
+            for handle in held.values():
+                back(handle)
+            held.clear()
+        for handle, _ascent in self._fonts.values():
+            gp.GdipDeleteFont(handle)
+        self._fonts.clear()
+        if self.graphics is not None:
+            gp.GdipDeleteStringFormat(self.format)
+            gp.GdipDeleteGraphics(self.graphics)
+            gp.GdipDisposeImage(self.bitmap)
+            self.format = self.graphics = self.bitmap = None
+
     # -- frame -----------------------------------------------------------
 
     def begin(self):
@@ -223,6 +244,7 @@ class GdipCanvas:
             ascent, em = c_uint16(), c_uint16()
             gp.GdipGetCellAscent(family, style, byref(ascent))
             gp.GdipGetEmHeight(family, style, byref(em))
+            gp.GdipDeleteFontFamily(family)  # the font has its own hold of it
             # (font handle, ascent in em-fraction for baseline placement)
             font = self._fonts[key] = (font_handle, size * ascent.value / max(1, em.value))
         return font

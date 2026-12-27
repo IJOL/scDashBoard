@@ -60,7 +60,9 @@ def picture_of(flat, frame, size, spots) -> Picture:
         high = math.degrees(math.asin(max(-1.0, min(1.0, up / (math.hypot(east, north, up) or 1.0))))) - latitude
         if abs(off) * zoom <= 180 and abs(high) * zoom <= 90:
             canvas.circle(wide * (0.5 + off / 360 * zoom), tall * (0.5 - high / 180 * zoom), radius, DOT)
-    return Picture(wide, tall, bytes(canvas.end()))
+    made = Picture(wide, tall, bytes(canvas.end()))
+    canvas.close()
+    return made
 
 
 class FlatMaps:
@@ -72,8 +74,20 @@ class FlatMaps:
         self._places = None   # the atlas they are of
         self._flat = None     # (body, its map), the last one that was read
         self._made = {}       # (body, frame, size): its Picture
+        self._last = None     # (that key, its Picture) of the last one that was made or shown
         self._none = set()    # the bodies whose map cannot be read
         self._busy = False
+
+    def nearest(self, places, body, frame, size):
+        """(frame, picture): the one that is asked for or, until it is made, the last one there
+        is of that planet in that size, with the frame that it has. (frame, None) without any.
+        In a drag each look asks for another frame, and none of them would ever be there."""
+        picture = self.of(places, body, frame, size)
+        if picture is not None:
+            self._last = (body, frame, tuple(size)), picture
+        elif self._last is not None and (self._last[0][0], self._last[0][2]) == (body, tuple(size)):
+            return self._last[0][1], self._last[1]
+        return frame, picture
 
     def of(self, places, body, frame, size):
         """The picture, or None: there is none, or not yet. While one is being made nothing
@@ -83,7 +97,7 @@ class FlatMaps:
             self.close()
         if not body or places is None or self._read is None or body in self._none:
             return None
-        key = body, tuple(frame), tuple(size)
+        key = body, frame, tuple(size)
         made = self._made.get(key)
         if made is None and not self._busy:
             self._busy = True
@@ -92,7 +106,7 @@ class FlatMaps:
 
     def close(self):
         """Let go of all of it: the map is closed, or the atlas is another."""
-        self._flat, self._made, self._none = None, {}, set()
+        self._flat, self._made, self._last, self._none = None, {}, None, set()
 
     def _make(self, places, key):
         """In the thread. What it makes for an atlas that is no longer there nobody asks for."""
@@ -112,6 +126,8 @@ class FlatMaps:
             while len(made) >= KEPT:
                 del made[next(iter(made))]
             made[key] = picture
+            if made is self._made:
+                self._last = key, picture
         except Exception:
             none.add(body)
             log.exception("the map of a planet could not be drawn")
