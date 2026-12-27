@@ -250,7 +250,7 @@ Dependencies: `requirements.txt` (pinned, Python 3.12). Schemas: `proto/README.m
   game file before editing it, but keep only one backup per file — the state before
   the latest change — and delete the older ones.
 - **Official SDK:** https://github.com/cig-oss/starcitizen-sdk (Alpha 5.0.0,
-  published 2026-12-18; a copy in `_archive/research/sdk-full`). Look in its
+  published 2026-12-18). Look in its
   `docs/telemetry-service.md` before saying what the game cannot do. Schemas can
   change between game patches and each SDK release matches one game version.
   License: source-available, **non-commercial Star Citizen projects only**.
