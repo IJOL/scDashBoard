@@ -18,8 +18,8 @@ by the user on 2026-12-27 with one change: their own name where it says PILOT.
 
 ## Global Constraints
 
-- Worktree `C:\Users\nacho\git\scDashBoard-worktrees\maps`, branch `maps`; absolute paths, `git -C`; rebase onto `main` after every commit.
-- Tests: `PYTHONDONTWRITEBYTECODE=1 C:\Users\nacho\git\scDashBoard\.venv\Scripts\python.exe -B tests\<file>.py`; a file passes when its last line is `FAILURES: none`. Suite: `tools/dev/run-suite-parallel.sh <worktree> <out dir>`, through `tools/dev/quiet.py` while the user plays.
+- Worktree `..\scDashBoard-worktrees\maps`, branch `maps`; absolute paths, `git -C`; rebase onto `main` after every commit.
+- Tests: `PYTHONDONTWRITEBYTECODE=1 <the main checkout>\.venv\Scripts\python.exe -B tests\<file>.py`; a file passes when its last line is `FAILURES: none`. Suite: `tools/dev/run-suite-parallel.sh <worktree> <out dir>`, through `tools/dev/quiet.py` while the user plays.
 - Only telemetry: nothing here reads the Game.log.
 - In a ship nothing changes but the contract's time left; the heights of the panel stay.
 - The balance never leaves the PC: not in the group's state, not in a log.
