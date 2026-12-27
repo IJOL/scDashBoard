@@ -462,6 +462,28 @@ def g_text(S) -> str:
     return "G --" if S.in_tunnel else f"G {S.g:.1f}"
 
 
+def time_left(S):
+    """How long the contract has left, (text, color), or None: a contract
+    without a limit, one whose end has gone, one over a hundred hours away, a
+    capture played later (no time of day) and PVP, which shows no mission, all
+    say nothing. Amber under ten minutes, red under two."""
+    if in_pvp(S):
+        return None
+    ends = (getattr(S, "mission", None) or {}).get("ends")
+    wall = getattr(S, "wall", None)
+    if ends is None or wall is None:
+        return None
+    left = ends - wall
+    if left <= 0 or left > 360000:
+        return None
+    total = int(left)
+    hours, rest = divmod(total, 3600)
+    minutes, seconds = divmod(rest, 60)
+    text = f"{hours}:{minutes:02d}:{seconds:02d}" if hours else f"{minutes}:{seconds:02d}"
+    color = RED if left < 120 else AMBER if left < 600 else DIM
+    return text, color
+
+
 # --- telemetry status, drawn while there is no live data ------------------------
 # 2026-12-19 (user): with the game closed the overlay stayed empty and the
 # connection error only reached the log. Without live data the overlay shows
@@ -596,6 +618,7 @@ class Changes:
             self._of_the_orders(S),
             tuple((line, _chat_alpha(S, line[0])) for line in chat_lines(S)), writing(S), getattr(S, "chat_note", ""),
             S.location, S.shard, S.crime_stat, S.armistice, S.missile,
+            time_left(S),
             S.replay, S.replay_speed, S.replay_paused,
             tuple(
                 (p["handle"], p["ship"],
@@ -938,8 +961,9 @@ def _frame(c, S, panel_height, width):
 
 
 def _mission_line(c, S, y, width):
-    """My tracked mission, `title > objective` with its progress on the right.
-    Returns the y under it."""
+    """My tracked mission, `title > objective` with its progress on the right
+    and, when the contract has a limit and the day is known, the time that has
+    left standing at the end, after the progress. Returns the y under it."""
     c.line(10, y, width - 10, y, A(CYAN, 0.22), 1)
     c.poly(
         [(14, y + 5.5), (18, y + 9.5), (14, y + 13.5), (10, y + 9.5)],
@@ -954,11 +978,19 @@ def _mission_line(c, S, y, width):
         if objectives:
             done = sum(1 for o in objectives if o[1])
             progress = f"{done}/{S.mission.get('total') or len(objectives)}"
+    left = time_left(S)
+    right = width - 12
+    if left:
+        c.text(right, y + 13.5, left[0], 11, A(left[1]), "r", 600)
+        right -= c.text_width(left[0], 11, 600) + 10
     if progress:
-        c.text(width - 12, y + 13.5, progress, 11, A(DIM), "r", 600)
+        c.text(right, y + 13.5, progress, 11, A(DIM), "r", 600)
+        right -= c.text_width(progress, 11, 600) + 20
+    # without a time left the words keep the room they always had
+    mission_width = (right - 25) if left else width - 25 - (40 if progress else 12)
     _mission_text(
         c, 25, y + 13.5, title, objective,
-        width - 25 - (40 if progress else 12), 12, AMBER, TEXT,
+        max(mission_width, 0), 12, AMBER, TEXT,
     )
     y += MISSION_H
     c.line(10, y, width - 10, y, A(CYAN, 0.22), 1)
