@@ -106,6 +106,17 @@ CHAT_FADE_S = 2.0
 CHAT_LINE_H = 19
 CHAT_GAP_H = 4
 BOX_H = 30
+# The map band (design of 2026-12-27, section 5): under the pilots and the orders, above the
+# messages; map_panel.py draws what is in it while `S.map` says there is one.
+MAP_H = 252      # the band, the full layout
+CMAP_H = 262     # ... the compact one
+
+
+def map_height(S, compact: bool = False) -> int:
+    """The band the map takes when it is open, and none when it is closed."""
+    if getattr(S, "map", None) is None:
+        return 0
+    return CMAP_H if compact else MAP_H
 CHAT_MAX_H = CHAT_GAP_H + CHAT_LINES * CHAT_LINE_H + BOX_H
 BITMAP_H = HMAX + ORDERS_H + CHAT_MAX_H
 CHAT_NAME = (25, 96)
@@ -307,7 +318,7 @@ def box_rect(S, compact: bool = False):
     window covers."""
     width, (x, tall) = CW if compact else W, BOX_WORDS
     top = (own_block_height(S, compact) + LOCATION_H + _above_rows(S) + ROW_H * len(shown_pilots(S)) + orders_height(S)
-           + _said_height(S))
+           + map_height(S, compact) + _said_height(S))
     return x, top + 5, width - 28 - math.ceil(_box_says(S, width)[2]) - x, tall
 
 
@@ -315,7 +326,7 @@ def height(S, compact: bool = False):
     """Panel height in logical pixels for the current state."""
     return (
         own_block_height(S, compact) + LOCATION_H + _above_rows(S) + ROW_H * len(shown_pilots(S))
-        + orders_height(S) + chat_height(S) + (EVENT_H if event_line(S) else NO_EVENT_H)
+        + orders_height(S) + map_height(S, compact) + chat_height(S) + (EVENT_H if event_line(S) else NO_EVENT_H)
     )
 
 
@@ -639,6 +650,7 @@ class Changes:
             time_left(S),
             self._of_the_marks(S),
             self._of_the_jump(S),
+            self._of_the_map(S),
             S.replay, S.replay_speed, S.replay_paused,
             tuple(
                 (p["handle"], p["ship"],
@@ -667,6 +679,19 @@ class Changes:
             return None
         from .jump import steps  # made of this module's pieces
         return steps(S), getattr(S, "disc", None) is not None
+
+    @staticmethod
+    def _of_the_map(S):
+        """What the map band shows, so that the overlay draws again when anything in it
+        changes; none when the map is closed. It is a value and its parts are values: cheap
+        to ask at every redraw."""
+        shown = getattr(S, "map", None)
+        if shown is None:
+            return None
+        return (shown.body, shown.title, shown.frame, shown.note, shown.picture,
+                tuple((row.mark.kind, row.mark.name, row.mark.note, row.mark.spot, row.mark.status, row.km)
+                      for row in shown.rows),
+                tuple(shown.elsewhere))
 
     @staticmethod
     def _of_the_place(S):
@@ -1218,6 +1243,9 @@ def _rows(c, S, y, width, compact):
         from . import orders_line  # made of this module's pieces
         orders_line.draw(c, S, y, width)
         y += ORDERS_H
+    if getattr(S, "map", None) is not None:
+        from . import map_panel  # made of this module's pieces
+        y = map_panel.draw(c, S, S.map, y, compact)
     return _chat(c, S, y, width)
 
 
