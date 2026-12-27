@@ -301,4 +301,7 @@ merge when the item says so.
 - `docs/TODO.md`, `docs/live-session.md` — everything that is left, and what to try in the game.
 - `docs/superpowers/ledgers/` — how each piece was built, and its reviews.
 - `tools/dev/` (the suite side by side, mutants, the whole app without a window, the README's
-  pictures), `tools/flight/` (reads a recording), `tools/helper/` (the local coding agent).
+  pictures; `fuzz_overlay.py` and `fuzz_peers.py`, the held overlay and what a peer sends in any
+  order; `play_overlay.py`, a recording through the overlay and what it costs; `before_push.py`,
+  what must not be public), `tools/flight/` (reads a recording), `tools/helper/` (the local
+  coding agent).

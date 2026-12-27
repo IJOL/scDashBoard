@@ -55,7 +55,8 @@ the players, which git ignores: keep a copy of it somewhere safe.
 The others in `relay/tools/` look at the published one with that connection: `live_groups.py`
 and `live_relay.py` (the checks below, with its real times), `ten_pilots.py` (orders among ten
 invented pilots), `clock_truth.py`, `live_passwords.py`, `cpu_time.py`, `after_publish.py`,
-`who_is_there.py`, and `pilots_for.py`, which puts invented pilots in a group of yours.
+`who_is_there.py`, `live_places.py` (invented pilots on a planet, with their meetings, and an app
+that hears them), and `pilots_for.py`, which puts invented pilots in a group of yours.
 
 ## Try it on this PC
 
