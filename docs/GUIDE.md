@@ -611,7 +611,11 @@ keep changing; `--malformed` also sends broken broadcasts. With `--pilots 5`
 there is one of each case of the overlay's PVP mode: a ship under fire, one in
 NAV, somebody on foot who runs out of air, a gunner, and an app older than the
 mode. With `--talk` each pilot also says something in the chat every 30 s. The
-tester prints what the app broadcasts, so both directions are proven.
+tester prints what the app broadcasts, so both directions are proven. With
+`--places` they are somewhere on a planet of the atlas (`src\atlas\LIVE.json` by
+default, or `--planet ID`), each at a place of its own with its contract at
+another, and one calls a meeting from the twentieth second at another place each
+minute: the map can be tried alone.
 
 1. With the game closed, give the app frames to broadcast:
    `.venv\Scripts\python.exe tools\replay_server.py --capture captures\session-02.jsonl`
