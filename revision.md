@@ -2,6 +2,32 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-27, evening: where a contract takes place (item 335)
+
+Moved from `review-inbox.md` (gitignored) when taken. Show where a contract
+takes place: plan tasks 2 and 3 of
+`docs/superpowers/plans/2026-12-27-contract-place.md`, on the branch `places`
+(ded8ff1). Own branch `contract-place` in own worktree. It stands on work not
+in `main` yet: do NOT rebase it onto main and do NOT merge it — leave it in its
+worktree when it is green, the reviewer joins it. Read first: the plan,
+sections 3, 4 and 7 of the design it names, `src/helpers/atlas/spots.py` (done,
+tested, not to be changed) and the picture
+`docs/superpowers/specs/assets/2026-12-27-maps/map-ship.webp`. The checks are
+written and fail: `tests/test_contract_place.py` and two lines of
+`tests/test_settings_page.py` — do not change them; if one is wrong, say which
+and why under this item and go on with the rest. Task 2 first (tracker, group,
+who gives the places, SETTINGS and the guide), one commit; then task 3 (the
+mark on my line and on the rows), one or two commits. `tests/test_spots.py`,
+`test_overlay.py`, `test_on_foot.py`, `test_realtime.py`, `test_combat.py`,
+`test_app_services.py` stay green, and at the end the whole suite. NOT mine in
+this piece: `src/gui.py`, `src/helpers/services/atlas_keeper.py`,
+`src/helpers/atlas/`, `src/helpers/overlay/canvas.py` (the reviewer works in
+them). No window, no real `config.json`, never the player's app or the game.
+Mind the redraws: `Changes.visible` runs up to 30 times a second, so what a
+mark says is asked to `finder.mark`, which remembers.
+
+- [x] **335. (task)** Show where a contract takes place (plan tasks 2 and 3). Task 2: tracker, group, who gives the places, SETTINGS and the guide. Task 3: the mark on my line and on the rows. Checks: `tests/test_contract_place.py`, `tests/test_settings_page.py` (two lines), the stay-green list and the whole suite. — done in the plan's tasks, on the branch `contract-place` (from the reviewer's `places`, ded8ff1), left in its worktree, NOT merged and NOT rebased onto main (the reviewer joins it). Task 2 "Say where the contract takes place, from the tracker to the group" (15f095e): the `Tracker` takes a `places` function and per frame sets `S.places`, `S.goal` (a `ContractSpot` updated with `S.mission`, kept while the contract does, a late atlas serving it) and `S.here` (`finder.of_location` of the hierarchy, kept over actor-less frames, forgotten with the game state); `player_state_payload` sends `goal` only when there is one and `participant_from_envelope` reads it back with `read_spot` (nonsense and older versions are None); the overlay and the bridge hand `places=lambda: None` to their trackers and `AppServices` passes it to the factories; the SETTINGS page and the GUIDE say the mission's place goes to the group. Task 3 "Show where the contract takes place on my line and on the pilots' rows" (755ac24): a ring (r 3.6, stroke 1.3, dot 1.3, 9 px left and 4 px above the baseline) and, on my line, `finder.mark(goal, objective)` plus the `surface_km`/`far` distance before the progress and the time — distance first to go, then the place cut, the planet whole — words keeping 330/200 px and more when there is room, the mark taking the rest; on the rows, the title plus the ring plus `finder.mark(goal, "")` in the objective's place, at most 60 % of the column, the planet whole; `Changes.visible` gained `_of_the_marks`, asked to `finder.mark` (which remembers) and `surface_km` only, nothing else worked out from the sentences; nothing in PVP, nothing extra in compact; a line with no mark is stroke-for-stroke the old one. My own checks (tests/agent_contract_place.py, fd9f8dc) cover: a title serving objectives that name none, a body-only goal travelling without km, the ring geometry and colour on my line and on a row, cross-planet distance unknown, two pilots' own marks and the redraws. Three judgement calls: `test_app_services.py` pins the Overlay factory kwargs to `{say, orders}` when no places were given, so `AppServices` passes `places` to the overlay only when a caller provided one (its default is a module-level `_no_places()`, behaviourally the plan's `lambda: None`); a body-only goal whose row objective names the same body shows the objective with no mark; and the progress-to-mark gap on a marked line is 16 px instead of 20 (unmarked lines are stroke-identical). `tests/test_contract_place.py` and `tests/test_settings_page.py` end `FAILURES: none`, the stay-green list passes, my own checks pass and the whole suite (`run-suite-parallel.sh`) ends `121/121 FAILURES none`. No reviewer file was touched (`src/gui.py`, `atlas_keeper.py`, `helpers/atlas/`, `overlay/canvas.py`, `spots.py`), no window, no real config, never the player's app or the game, nothing stopped but what was started, by its id.
+
 ## 2026-12-27, evening: the pilot on foot (item 334)
 
 Moved from `review-inbox.md` (gitignored) when taken. Build the pilot's block on
