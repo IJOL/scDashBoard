@@ -23,6 +23,8 @@
     "zoom": 1,
     "chat_key": "home",
     "orders_key": "end",
+    "map_key": "pagedown",
+    "map": false,
     "compact": false,
     "refresh_hz": 10,
     "balance": true

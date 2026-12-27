@@ -621,6 +621,7 @@ class Tracker:
                     self._near = False  # it names a place, or another planet
             if self._near and self._arrived.km:
                 S.here = Spot(self._arrived.body, f"near {self._arrived.name}", self._arrived.km)
+        S.named = S.here is not None and S.here is self._here and S.here.km is not None  # the game itself says the place
 
         weapons = get("weapons") or {}
         countermeasures = weapons.get("countermeasures") or []

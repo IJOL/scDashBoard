@@ -562,8 +562,8 @@ def chat_key_checks():
     shown, row = texts(env.page.sections["OVERLAY"]), env.row("overlay.chat_key")
     check("SETTINGS > OVERLAY has the chat's key", "Chat key" in shown and row.control.options == ["HOME", "END", "INSERT", "PAGEUP", "PAGEDOWN", "OFF"] and row.control.index == 0
           and "With Ctrl+Alt it opens a line to write to your group. The game does not get your keys until Enter or Esc." in shown, (row.control.options, shown))
-    click_option(env.surface, row.control, "PAGEDOWN")
-    check("another one is saved and restarts nothing", env.config.sets == [("overlay.chat_key", "pagedown")] and env.services.calls == [], (env.config.sets, env.services.calls))
+    click_option(env.surface, row.control, "PAGEUP")
+    check("another one is saved and restarts nothing", env.config.sets == [("overlay.chat_key", "pageup")] and env.services.calls == [], (env.config.sets, env.services.calls))
     env.surface.resize(558, 3200)
     check("the six fit in the smallest window", row.control.rect[0] + row.control.rect[2] <= 558, row.control.rect)
     from helpers.overlay.grab import CHAT_KEYS
@@ -576,23 +576,41 @@ def orders_key_checks():
     shown, row = texts(env.page.sections["OVERLAY"]), env.row("overlay.orders_key")
     check("SETTINGS > OVERLAY has the orders' key", "Orders key" in shown and row.control.options == env.row("overlay.chat_key").control.options and row.control.index == 1
           and "With Ctrl+Alt it stops or follows the orders of your group." in shown, (row.control.options, row.control.index, shown))
-    click_option(env.surface, row.control, "PAGEDOWN")
-    check("another one is saved and restarts nothing", env.config.sets == [("overlay.orders_key", "pagedown")] and env.services.calls == [], (env.config.sets, env.services.calls))
+    click_option(env.surface, row.control, "PAGEUP")
+    check("another one is saved and restarts nothing", env.config.sets == [("overlay.orders_key", "pageup")] and env.services.calls == [], (env.config.sets, env.services.calls))
     env.config.sets.clear()
     click_option(env.surface, row.control, "HOME")
-    check("the chat's is refused, and the one that there was stays", env.config.sets == [] and row.control.options[row.control.index] == "PAGEDOWN" and shown_error(row) == "Not saved: The chat key uses it.", (env.config.sets, row.control.index, shown_error(row)))
+    check("the chat's is refused, and the one that there was stays", env.config.sets == [] and row.control.options[row.control.index] == "PAGEUP" and shown_error(row) == "Not saved: The chat key uses it.", (env.config.sets, row.control.index, shown_error(row)))
     chat = env.row("overlay.chat_key")
-    click_option(env.surface, chat.control, "PAGEDOWN")
+    click_option(env.surface, chat.control, "PAGEUP")
     check("... and the other way round", env.config.sets == [] and chat.control.options[chat.control.index] == "HOME" and shown_error(chat) == "Not saved: The orders key uses it.", (env.config.sets, chat.control.index, shown_error(chat)))
     click_option(env.surface, row.control, "INSERT")
-    click_option(env.surface, chat.control, "PAGEDOWN")
-    check("one that is free is taken, and says nothing more", env.config.sets == [("overlay.orders_key", "insert"), ("overlay.chat_key", "pagedown")] and shown_error(row) == shown_error(chat) == "", (env.config.sets, shown_error(row), shown_error(chat)))
+    click_option(env.surface, chat.control, "PAGEUP")
+    check("one that is free is taken, and says nothing more", env.config.sets == [("overlay.orders_key", "insert"), ("overlay.chat_key", "pageup")] and shown_error(row) == shown_error(chat) == "", (env.config.sets, shown_error(row), shown_error(chat)))
     click_option(env.surface, row.control, "OFF")
     click_option(env.surface, chat.control, "OFF")
     check("both may be off", env.config.sets[-2:] == [("overlay.orders_key", "off"), ("overlay.chat_key", "off")], env.config.sets)
     env.surface.resize(558, 3200)
     check("the six fit in the smallest window", row.control.rect[0] + row.control.rect[2] <= 558, row.control.rect)
 
+
+
+def map_key_checks():
+    """What opens the map (2026-12-27): three keys that cannot be the same one."""
+    env = Env(running=("telemetry", "overlay"))
+    shown, row = texts(env.page.sections["OVERLAY"]), env.row("overlay.map_key")
+    check("SETTINGS > OVERLAY has the map's key", "Map key" in shown and row.control.options == env.row("overlay.chat_key").control.options and
+          row.control.options[row.control.index] == "PAGEDOWN" and any("map" in text and "Ctrl+Alt" in text for text in shown), (row.control.options, row.control.index))
+    check("whether it is open is nobody's setting", "overlay.map" not in env.page.rows and SCHEMA["overlay.map"].hidden and TEMPLATE["overlay"]["map"] is False)
+    for other, word in (("HOME", "chat"), ("END", "orders")):
+        click_option(env.surface, row.control, other)
+        check(f"the {word}'s is refused", env.config.sets == [] and row.control.options[row.control.index] == "PAGEDOWN" and shown_error(row) == f"Not saved: The {word} key uses it.", (env.config.sets, shown_error(row)))
+    chat = env.row("overlay.chat_key")
+    click_option(env.surface, chat.control, "PAGEDOWN")
+    check("... and the map's to them", env.config.sets == [] and shown_error(chat) == "Not saved: The map key uses it.", (env.config.sets, shown_error(chat)))
+    click_option(env.surface, row.control, "INSERT")
+    check("one that is free is saved, restarts nothing, and clears what was said of the others", env.config.sets == [("overlay.map_key", "insert")] and env.services.calls == [] and
+          shown_error(row) == shown_error(chat) == "", (env.config.sets, env.services.calls, shown_error(chat)))
 
 def shown_error(row):
     return row.error.text if row.error.visible else ""
@@ -609,7 +627,7 @@ def following_checks():
     check("in the tray, or on another tab, it reads nothing", env.row("overlay.zoom").control.index == 0)
     env.page.tick(visible=True)
     shown = [index for _options, index in selectors(env)["OVERLAY"]], env.row("overlay.compact").control.value
-    check("on the screen, the mode, the zoom and the layout follow the overlay", shown == ([1, 4, 0, 1], True), shown)  # and the two keys stay
+    check("on the screen, the mode, the zoom and the layout follow the overlay", shown == ([1, 4, 0, 1, 4], True), shown)  # and the three keys stay
     check("... saving and restarting nothing, and the field being edited is left alone", env.config.sets == [] and env.services.calls == []
           and field_of(env.row("realtime.server_url")).text.endswith("https://half"), (env.config.sets, field_of(env.row("realtime.server_url")).text))
     click_option(env.surface, env.row("overlay.mode").control, "PVE")
@@ -886,6 +904,7 @@ section("the overlay's mode", mode_checks)
 section("the overlay's zoom", zoom_checks)
 section("the chat's key", chat_key_checks)
 section("the orders' key", orders_key_checks)
+section("the map's key", map_key_checks)
 section("following the overlay's buttons", following_checks)
 section("chooser", chooser_checks)
 section("locked", locked_checks)

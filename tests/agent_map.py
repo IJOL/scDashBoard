@@ -1,7 +1,7 @@
 r"""My own checks of the map band (the lead's review item 336): the edges the arbiter of
 tests/test_map_view.py and tests/test_map_panel.py leaves out — a jump whose destination the
 atlas does not have, the meetings in the list, names placed whole when there is room beside
-them and cut only when there is not, and what the panel redraws for.
+them, and what the panel redraws for.
 
 Run from the project root:  .venv\Scripts\python.exe tests\agent_map.py
 """
@@ -147,7 +147,8 @@ def drawing_checks():
     long_name = "A Very Long Name Indeed That Will Not Fit In Any Side Of This Map At All And Then Some More On Top Of That Again And Again"
     crowded = whole._replace(rows=(Row(Mark("contract", long_name, "your contract", pad), 1.0),))
     drawn = Drawn(panel, state(crowded))
-    check("... and cut only when no side holds it whole", any(t.endswith("...") for t in map_names(drawn)), map_names(drawn))
+    check("... and one longer than the map is not there: the list has it, cut", not [t for t in map_names(drawn) if t.startswith("A Very")] and
+          any(t.startswith("A Very Long") and t.endswith("...") for t in drawn.words), map_names(drawn))
     closed, opened = state(), state(whole)
     check("the written line goes under the band", box_rect(opened)[1] - box_rect(closed)[1] == 252, (box_rect(closed), box_rect(opened)))
 

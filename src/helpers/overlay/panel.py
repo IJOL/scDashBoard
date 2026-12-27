@@ -106,21 +106,11 @@ CHAT_FADE_S = 2.0
 CHAT_LINE_H = 19
 CHAT_GAP_H = 4
 BOX_H = 30
-# The map band (design of 2026-12-27, section 5): under the pilots and the orders, above the
-# messages; map_panel.py draws what is in it while `S.map` says there is one.
-MAP_H = 252      # the band, the full layout
-CMAP_H = 262     # ... the compact one
-
-
-def map_height(S, compact: bool = False) -> int:
-    """The band the map takes when it is open, and none when it is closed."""
-    if getattr(S, "map", None) is None:
-        return 0
-    return CMAP_H if compact else MAP_H
 CHAT_MAX_H = CHAT_GAP_H + CHAT_LINES * CHAT_LINE_H + BOX_H
 BITMAP_H = HMAX + ORDERS_H + CHAT_MAX_H
 CHAT_NAME = (25, 96)
 CHAT_TEXT_X = 126
+MAP_H = {W: 252, CW: 262}   # the map, in each layout, while it is open
 # The line being written: its frame and what its keys do are drawn here, and the words go in
 # a window of their own over box_rect (chat_box.py), for it has the keyboard.
 BOX_WORDS = (31, 18)        # x, height
@@ -252,6 +242,12 @@ def chat_height(S) -> int:
 def orders_height(S) -> int:
     """The line about the orders: only while one is in a group that takes them."""
     return ORDERS_H if getattr(getattr(S, "orders", None), "role", "") else 0
+
+
+def map_height(S, compact: bool = False) -> int:
+    """The map's band, under the pilots and the orders and above the messages: only while it
+    is open. map_panel.py draws what is in it."""
+    return MAP_H[CW if compact else W] if getattr(S, "map", None) is not None else 0
 
 
 def _chat_alpha(S, at) -> float:
@@ -650,7 +646,7 @@ class Changes:
             time_left(S),
             self._of_the_marks(S),
             self._of_the_jump(S),
-            self._of_the_map(S),
+            getattr(S, "map", None),  # a value: the same one is not drawn again
             S.replay, S.replay_speed, S.replay_paused,
             tuple(
                 (p["handle"], p["ship"],
@@ -679,19 +675,6 @@ class Changes:
             return None
         from .jump import steps  # made of this module's pieces
         return steps(S), getattr(S, "disc", None) is not None
-
-    @staticmethod
-    def _of_the_map(S):
-        """What the map band shows, so that the overlay draws again when anything in it
-        changes; none when the map is closed. It is a value and its parts are values: cheap
-        to ask at every redraw."""
-        shown = getattr(S, "map", None)
-        if shown is None:
-            return None
-        return (shown.body, shown.title, shown.frame, shown.note, shown.picture,
-                tuple((row.mark.kind, row.mark.name, row.mark.note, row.mark.spot, row.mark.status, row.km)
-                      for row in shown.rows),
-                tuple(shown.elsewhere))
 
     @staticmethod
     def _of_the_place(S):
@@ -1161,6 +1144,7 @@ class Grab(NamedTuple):
     zoom: float = 1
     largest: float = 4
     chat: bool = False  # whether one can write to the group from here
+    map: bool = False   # whether there is a map to open
 
 
 def mode_button_rect(width, height=HMAX):
@@ -1189,21 +1173,27 @@ def chat_button_rect(width, height=HMAX):
     return x - 50, y, 44, h
 
 
+def map_button_rect(width, height=HMAX, chat=True):
+    """(x, y, w, h) of MAP, at the left of CHAT, or in its place when there is none."""
+    x, y, w, h = chat_button_rect(width, height)
+    return (x - 44 if chat else x + w - 40), y, 40, h
+
+
 def _grab_marks(c, panel_height, width, view, grab, cut=9):
     """While Ctrl+Alt grabs the overlay: a bright edge and its buttons. The zoom's
     two are at the sides of the one there is, dim when there is no further; CHAT opens
-    the line to write in; the others say what they change to: the other mode, and the
-    other layout."""
+    the line to write in and MAP the map; the others say what they change to: the
+    other mode, and the other layout."""
     grab = grab if isinstance(grab, Grab) else Grab()
     minus, number, plus = zoom_button_rects(width, panel_height)
-    chat = chat_button_rect(width, panel_height)
-    left = (chat if grab.chat else minus)[0] - 6
+    chat, planet = chat_button_rect(width, panel_height), map_button_rect(width, panel_height, grab.chat)
+    left = (planet if grab.map else chat if grab.chat else minus)[0] - 6
     c.rect(left, 4, width - 8 - left, 22, A(DARK))  # what is under them does not show around
     c.poly(_outline(panel_height, width, cut), None, A(CYAN, 1.0), 2, True)
     x, y, w, h = number
     c.rect(x, y, w, h, None, A(CYAN, 0.35), 1)
     c.text(x + w / 2, y + h - 5, f"{grab.zoom:g}×", 12, A(TEXT), "c", 700)
-    for (x, y, w, h), text, size, works in (*([(chat, "CHAT", 12, True)] if grab.chat else []),
+    for (x, y, w, h), text, size, works in (*([(planet, "MAP", 12, True)] if grab.map else []), *([(chat, "CHAT", 12, True)] if grab.chat else []),
                                             (minus, "−", 15, grab.zoom > 1), (plus, "+", 15, grab.zoom < grab.largest),
                                             (view_button_rect(width, panel_height), PVE.upper() if view == PVP else PVP.upper(), 12, True),
                                             (mode_button_rect(width, panel_height), "FULL" if width < W else "COMPACT", 12, True)):
@@ -1245,7 +1235,7 @@ def _rows(c, S, y, width, compact):
         y += ORDERS_H
     if getattr(S, "map", None) is not None:
         from . import map_panel  # made of this module's pieces
-        y = map_panel.draw(c, S, S.map, y, compact)
+        y = map_panel.draw(c, S, y, width)
     return _chat(c, S, y, width)
 
 

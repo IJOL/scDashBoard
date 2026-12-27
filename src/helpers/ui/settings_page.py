@@ -83,6 +83,8 @@ RESTARTS = {
     "overlay.compact": (),
     "overlay.chat_key": (),
     "overlay.orders_key": (),
+    "overlay.map_key": (),
+    "overlay.map": (),
     "overlay": ("overlay",),
     "realtime": ("realtime",),
     "gamelog": ("gamelog",),
@@ -91,11 +93,8 @@ RESTARTS = {
 }
 
 
-# Two keys that cannot be the same one: each, the other, and what is said of it.
-TWO_KEYS = {
-    "overlay.chat_key": ("overlay.orders_key", "The orders key uses it."),
-    "overlay.orders_key": ("overlay.chat_key", "The chat key uses it."),
-}
+# The keys that cannot be the same one, and whose each is.
+KEYS = {"overlay.chat_key": "chat", "overlay.orders_key": "orders", "overlay.map_key": "map"}
 # What the overlay's own buttons change: SETTINGS follows them while it is on the screen.
 FOLLOWED = ("overlay.zoom", "overlay.mode", "overlay.compact")
 
@@ -307,13 +306,14 @@ class SettingsPage:
     def _chosen(self, key, value):
         """A toggle flipped: saved at once."""
         ok, parsed, message = parse_value(self._settings[key], value)
-        other, taken = TWO_KEYS.get(key, (None, ""))
-        if ok and other is not None and parsed != "off" and parsed == self._settings[other].value:
-            ok, message = False, taken
+        others = [other for other in KEYS if key in KEYS and other != key]
+        taken = next((KEYS[other] for other in others if parsed != "off" and parsed == self._settings[other].value), "")
+        if ok and taken:
+            ok, message = False, f"The {taken} key uses it."
             self.rows[key].control.set_index(_index(self._settings[key].field.choices, self._settings[key].value))
         if ok:
             self._save(key, parsed)
-            if other is not None:
+            for other in others:
                 self._hide_error(other)  # it may have been about this one
         else:
             self._show_error(key, message)

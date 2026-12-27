@@ -552,6 +552,9 @@ class NoKeys:
     def keys(self):
         return False, False
 
+    def key(self, _vk):  # ... and the key that opens the map
+        return False
+
     def button(self):  # the poll reads the primary button on every tick
         return False
 

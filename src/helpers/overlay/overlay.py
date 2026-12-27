@@ -44,6 +44,12 @@ Threading and rates, after review items 10-12:
   a key (`overlay.chat_key`), or the CHAT button, open a line to answer there, the only
   moment in which the app has the keyboard (helpers.overlay.chat_box). The key is looked
   at in the poll, for the game lets nobody else's hotkey through.
+- 2026-12-27 (user): a map of the planet, "part of the overlay", under the pilots.
+  Ctrl+Alt and a key (`overlay.map_key`), or the MAP button, open and close it, and it
+  is open the next time if it was. It asks for a larger bitmap, and for a smaller zoom
+  where it does not fit; the corner decides at once where it grows, also while the
+  overlay is held. What it shows is helpers.overlay.map_view's; its picture is made
+  aside (flat_map), and until it is there the map stays as it was, marks and all.
 - 2026-12-21 (user): the move arrows showed but the overlay did not move.
   While grabbed the poll runs every 15 ms and drives the drag itself (press,
   follow the cursor, release), so it no longer needs the window's mouse
@@ -70,6 +76,8 @@ Configuration (src/config.json.template):
                         of the orders looks at it, with the overlay off too)
     overlay.chat_key    with Ctrl+Alt, opens the line to write to the group: "home"
                         (default), "end", "insert", "pageup", "pagedown" or "off"
+    overlay.map_key     with Ctrl+Alt, opens and closes the map: "pagedown" (default)
+    overlay.map         whether it is open; the key and the button write it
     overlay.refresh_hz  redraw rate cap, 1..30 (default 10)
 """
 
@@ -80,21 +88,25 @@ from time import time as unix_time  # the PC's clock, whatever the overlay's own
 
 import wx
 
-from ..core.channels import FRAME_CHANNEL, PLAYBACK_CHANNEL, STATUS_CHANNEL
+from ..core.channels import ATLAS_CHANNEL, FRAME_CHANNEL, PLAYBACK_CHANNEL, STATUS_CHANNEL
 from ..core.config_utils import ConfigManager
 from ..core.game_env import GameEnvironment
 from ..realtime.groups import DEFAULT_GROUP_NAME, current_group
 from ..services.capture import REPLAY_KEY
 from .canvas import GdipCanvas
+from .flat_map import FlatMaps
 from .globe import Globes
-from .grab import CHAT_KEYS, Win32Input, combination, drag_position, hit, is_drag, orders_key, wants_grab
+from .grab import CHAT_KEYS, Win32Input, combination, drag_position, hit, is_drag, map_key, orders_key, wants_grab
 from .jump import DISC_SIZE
 from .layered_window import LayeredWindow
+from .map_panel import MAP_SIZE
+from .map_view import look
 from .panel import (
     BITMAP_H,
     CHMAX,
     CW,
     HMAX,
+    MAP_H,
     ORDERS_H,
     PVE,
     PVP,
@@ -106,6 +118,7 @@ from .panel import (
     compact_height,
     compact_panel,
     height,
+    map_button_rect,
     mode_button_rect,
     orders_height,
     panel,
@@ -168,6 +181,12 @@ class Overlay:
         self._orders = orders
         self._places = places  # gives the finder of the game's places that there is, or None
         self._globes = Globes(maps)
+        self._maps = FlatMaps(maps)
+        self._map = None              # what the map showed last, or None: it is closed
+        self._planet = ""             # ... and the last planet that it showed
+        self._atlas_says = {}         # the last word of the keeper of the atlas
+        self._bitmap_rows = BITMAP_H  # the height of the window's bitmap, in logical pixels
+        self._map_key_was = False     # the map's key was down at the last look
         self._compact = bool(self._config.get("overlay.compact", False))
         self._grabbing = False
         self._stay = False           # held by Ctrl+Alt and not dropped: it stays where it is
@@ -206,6 +225,7 @@ class Overlay:
         self._key_was = False         # the chat's key was down at the last look
         self._asked = False           # the player has asked for the line
         self._chat_marked = False     # CHAT is among the buttons that are drawn
+        self._map_marked = False      # ... and MAP
         self._fast = False            # the poll runs every FAST_POLL_MS
         self._timer = None
         self._window_shown = False
@@ -219,6 +239,7 @@ class Overlay:
         self._subscription = bus.subscribe(FRAME_CHANNEL, self._on_frame_message)
         self._status_subscription = bus.subscribe(STATUS_CHANNEL, self._on_status_message)
         self._playback_subscription = bus.subscribe(PLAYBACK_CHANNEL, self._on_playback_message)
+        self._atlas_subscription = bus.subscribe(ATLAS_CHANNEL, self._on_atlas_message)
 
     # -- lifecycle -----------------------------------------------------------
 
@@ -239,8 +260,9 @@ class Overlay:
         x, y = self._hold.x, self._hold.y  # until the first tick, which knows its size
         scale = self._dpi * self._zoom
         try:
+            self._bitmap_rows = self._tall()
             self._window = LayeredWindow(
-                x, y, int(round(W * scale)), int(round(BITMAP_H * scale))
+                x, y, int(round(W * scale)), int(round(self._bitmap_rows * scale))
             )
         except OSError as exc:
             if self._zoom == 1:
@@ -249,7 +271,7 @@ class Overlay:
             self._refused = self._zoom
             try:
                 self._window = LayeredWindow(
-                    x, y, int(round(W * self._dpi)), int(round(BITMAP_H * self._dpi))
+                    x, y, int(round(W * self._dpi)), int(round(self._bitmap_rows * self._dpi))
                 )
             except OSError:
                 self._drop_listeners()
@@ -258,7 +280,7 @@ class Overlay:
             self._zoom = 1
         self._scale = scale = self._dpi * self._zoom
         self._canvas = GdipCanvas(
-            W, BITMAP_H, scale, buffer=self._window.bits, stride=self._window.stride
+            W, self._bitmap_rows, scale, buffer=self._window.bits, stride=self._window.stride
         )
         self._window.on_mouse = self._on_mouse
         self._timer = _Tick(self._on_tick)
@@ -314,6 +336,9 @@ class Overlay:
         if self._playback_subscription is not None:
             self._bus.unsubscribe(self._playback_subscription)
             self._playback_subscription = None
+        if self._atlas_subscription is not None:
+            self._bus.unsubscribe(self._atlas_subscription)
+            self._atlas_subscription = None
 
     # -- placement -----------------------------------------------------------
 
@@ -343,7 +368,16 @@ class Overlay:
         width, rows = (CW, CHMAX) if self._compact else (W, HMAX)
         if getattr(self._orders(), "role", ""):
             rows += ORDERS_H
+        if self._map_open():
+            rows += MAP_H[width]
         return width * self._dpi, rows * self._dpi
+
+    def _map_open(self) -> bool:
+        return bool(self._config.get("overlay.map", False))
+
+    def _tall(self) -> int:
+        """The height of the bitmap that is needed: the map's is taken only while it is open."""
+        return BITMAP_H + (max(MAP_H.values()) if self._map_open() else 0)
 
     def _monitor(self):
         """The monitor where the overlay is held; the nearest one when that is gone."""
@@ -401,8 +435,9 @@ class Overlay:
         width = CW if self._compact else W
         minus, number, plus = zoom_button_rects(width, self._rows)
         chat = {"chat": chat_button_rect(width, self._rows)} if self._chat_marked else {}
+        planet = {"map": map_button_rect(width, self._rows, self._chat_marked)} if self._map_marked else {}
         return {"minus": minus, "number": number, "plus": plus, "view": view_button_rect(width, self._rows),
-                "layout": mode_button_rect(width, self._rows), **chat}
+                "layout": mode_button_rect(width, self._rows), **chat, **planet}
 
     def _under_the_mouse(self):
         """Where the window goes for the button that was clicked to stay under the
@@ -422,17 +457,17 @@ class Overlay:
         return x - cx, y - cy
 
     def _marks(self, live: bool):
-        """What the buttons say of the zoom, and whether CHAT is one of them, or None when
-        the overlay is not grabbed. One writes over the game's own panel only."""
-        self._chat_marked = live and self._box is not None
-        return Grab(self._zoom, self._fitting(STEPS[-1]), self._chat_marked) if self._grabbing else None
+        """What the buttons say of the zoom, and whether CHAT and MAP are two of them, or
+        None when the overlay is not grabbed. Both are of the game's own panel only."""
+        self._chat_marked, self._map_marked = live and self._box is not None, live
+        return Grab(self._zoom, self._fitting(STEPS[-1]), self._chat_marked, self._map_marked) if self._grabbing else None
 
     def _refit(self):
-        """Take the layout and the zoom of the config, where SETTINGS and the overlay's
-        buttons only save them, and look at the monitor again, which may have gone or
-        changed under a panel that is still. The window stays, with all that the
+        """Take the layout, the zoom and the map of the config, where SETTINGS and the
+        overlay's buttons only save them, and look at the monitor again, which may have
+        gone or changed under a panel that is still. The window stays, with all that the
         overlay knows: only its bitmap is another one. If Windows does not give it, the
-        size does not change."""
+        size does not change, and the map does not open."""
         compact, asked = bool(self._config.get("overlay.compact", False)), zoom_of(self._config.get("overlay.zoom", 1))
         if compact != self._compact:
             self._change_layout(compact)
@@ -440,21 +475,25 @@ class Overlay:
             self._hold_corner()
         if self._monitor() != self._screen:
             self._drawn = None
-        zoom = self._fitting(asked)
-        if zoom == self._zoom:
+        zoom, rows = self._fitting(asked), self._tall()
+        if zoom == self._zoom and rows == self._bitmap_rows:
             self._refused = None
             return
-        if zoom == self._refused:
+        if zoom == self._refused and rows == self._bitmap_rows:
             return  # said already
         scale = self._dpi * zoom
         try:
-            self._window.resize(int(round(W * scale)), int(round(BITMAP_H * scale)))
+            self._window.resize(int(round(W * scale)), int(round(rows * scale)))
         except OSError as exc:
+            if rows > self._bitmap_rows:
+                log.warning("overlay: no room for the map: %s", exc)
+                self._config.set("overlay.map", False)
+                return
             self._refused = zoom
             log.warning("overlay: no zoom of %g: %s", zoom, exc)
             return
-        self._canvas.resize(scale, self._window.bits, self._window.stride)
-        self._zoom, self._scale, self._refused = zoom, scale, None
+        self._canvas.resize(scale, self._window.bits, self._window.stride, rows)
+        self._zoom, self._scale, self._refused, self._bitmap_rows = zoom, scale, None, rows
         self._drawn = None  # the new bitmap is empty
 
     # -- bus callback (worker thread -> wx main thread) ------------------------
@@ -467,6 +506,13 @@ class Overlay:
 
     def _on_playback_message(self, message):
         wx.CallAfter(self._on_playback, message.content)
+
+    def _on_atlas_message(self, message):
+        wx.CallAfter(self._on_atlas, message.content)
+
+    def _on_atlas(self, says: dict):
+        """What the keeper of the atlas is at: the map says it while it has none."""
+        self._atlas_says = says or {}
 
     def _on_playback(self, status: dict):
         """Keep the capture player's state. Stopping takes the replay off the
@@ -559,6 +605,7 @@ class Overlay:
         state.wall = None if replaying else unix_time()
         state.show_balance = bool(self._config.get("overlay.balance", True))
         state.disc = self._disc(state)
+        state.map = self._map = self._look_at_the_map(state)
         state.orders = self._orders()
         state.orders_keys = combination(orders_key(self._config)) if orders_height(state) else ""
         opens, self._asked = self._asked and not box.writing and not self._dragging, False
@@ -597,6 +644,38 @@ class Overlay:
         one to draw; it comes some redraws after it is asked."""
         spot = state.jump.spot if state.jump is not None and not self._compact else None
         return self._globes.of(state.places, spot.body, round(DISC_SIZE * self._scale)) if spot is not None else None
+
+    def _look_at_the_map(self, state):
+        """The map as it is drawn, or None while it is closed. Until the picture of what it
+        has to show is there, it goes on in the frame of the one before, with the marks
+        where they are now."""
+        was = self._map
+        if not self._map_open():
+            if was is not None:
+                self._maps.close()
+            return None
+        shown = look(state, self._planet)
+        if not shown.body:
+            return shown._replace(note=self._no_atlas() or shown.note) if state.places is None else shown
+        self._planet = shown.body
+        size = tuple(round(side * self._scale) for side in MAP_SIZE[CW if self._compact else W])
+        picture = self._maps.of(state.places, shown.body, shown.frame, size)
+        if picture is None and was is not None and was.picture is not None and was.body == shown.body:
+            shown = shown._replace(frame=was.frame, picture=was.picture)
+        else:
+            shown = shown._replace(picture=picture)
+        atlas = state.places.atlas
+        build = atlas.bodies[shown.body].build
+        return shown if build == atlas.build else shown._replace(title=f"{shown.title} - places of {build}")
+
+    def _no_atlas(self) -> str:
+        """Why there is no map, from what the keeper of the atlas said last; "" when nothing."""
+        says = self._atlas_says.get("state")
+        if says == "making":
+            return "Reading the planets of the game's files\u2026"
+        if says == "failed":
+            return f"The game's files could not be read: {self._atlas_says.get('reason') or 'no reason given'}"
+        return "No game is known yet: SETTINGS \u203a GAME" if says == "none" else ""
 
     def _words_rect(self):
         """Where the words being written go, on the screen."""
@@ -670,12 +749,13 @@ class Overlay:
         self._pressed = pressed
         if not pressed:
             self._used = False
-        self._poll_chat(ctrl and alt)
+        self._poll_keys(ctrl and alt)
 
-    def _poll_chat(self, both: bool):
+    def _poll_keys(self, both: bool):
         """With Ctrl+Alt down (`both`), the chat's key going down asks for the line to
-        write in; and look after the one that is open. While any of this may happen the
-        poll is a fast one: a key is down for less than a redraw."""
+        write in, and the map's opens or closes it; and look after the line that is open.
+        While any of this may happen the poll is a fast one: a key is down for less than
+        a redraw."""
         vk = None
         if self._box is not None:
             self._box.tick()
@@ -684,11 +764,22 @@ class Overlay:
         if down and both and not self._key_was:
             self._asked = True
         self._key_was = down
-        fast = self._grabbing or (both and vk is not None) or (self._box is not None and self._box.writing)
+        map_vk = CHAT_KEYS.get(map_key(self._config))
+        down = map_vk is not None and self._input.key(map_vk)
+        if down and both and not self._map_key_was:
+            self._toggle_map()
+        self._map_key_was = down
+        fast = self._grabbing or (both and (vk is not None or map_vk is not None)) or (self._box is not None and self._box.writing)
         if fast != self._fast:
             self._fast = fast
             if self._timer is not None:
                 self._timer.Start(FAST_POLL_MS if fast else self._interval_ms)
+
+    def _toggle_map(self):
+        """Open the map, or close it. The corner decides at once where the overlay goes, also
+        while it is held: with its top where it was, the map would open below the screen."""
+        self._config.set("overlay.map", not self._map_open())
+        self._stay, self._pin, self._drawn = False, None, None
 
     def _ask_for_the_box(self):
         self._asked = True
@@ -718,7 +809,8 @@ class Overlay:
                 left, top = self._window.rect()[:2]
                 self._pin = name, ((x / s - bx) / bw, (y / s - by) / bh), (left + x, top + y)
                 {"view": self._toggle_view, "layout": self._toggle_compact, "minus": lambda: self._step_zoom(False),
-                 "plus": lambda: self._step_zoom(True), "number": lambda: None, "chat": self._ask_for_the_box}[name]()
+                 "plus": lambda: self._step_zoom(True), "number": lambda: None, "chat": self._ask_for_the_box,
+                 "map": self._toggle_map}[name]()
             return True
         return False
 

@@ -169,10 +169,11 @@ class GdipCanvas:
         if abs(scale - 1.0) > 1e-6:
             gp.GdipScaleWorldTransform(self.graphics, scale, scale, 0)
 
-    def resize(self, scale, buffer, stride):
-        """Draw from now on at another scale and into another buffer. The brushes,
-        pens, fonts and paths are in logical pixels: they stay, and changing the
-        zoom leaves nothing behind."""
+    def resize(self, scale, buffer, stride, height=None):
+        """Draw from now on at another scale and into another buffer, as many logical
+        pixels high as `height` says. The brushes, pens, fonts and paths are in logical
+        pixels: they stay, and changing the zoom leaves nothing behind."""
+        self.height = height or self.height
         gp.GdipDeleteGraphics(self.graphics)
         gp.GdipDisposeImage(self.bitmap)
         self._open(scale, buffer, stride)

@@ -1,0 +1,292 @@
+r"""Tests for the map in the overlay's own hands (helpers.overlay.overlay): the key and the button
+that open it, the room that it asks for, the corner that decides where it grows, and the
+picture that comes some redraws after it is asked.
+
+Run from the project root:  .venv\Scripts\python.exe tests\test_overlay_map.py
+
+The window is a made-up one that is only its memory (tests/overlay_fakes.py).
+"""
+
+import copy
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "packages" / "wxhud" / "src"))
+sys.path.insert(0, str(ROOT / "src"))
+
+from helpers.core import config_utils  # noqa: E402
+
+_OWN = tempfile.TemporaryDirectory(prefix="scdash-settings-")
+config_utils.CONFIG_PATH = Path(_OWN.name) / "config.json"  # never the player's own settings
+
+failures = []
+
+
+def check(name, cond, detail=""):
+    line = ("OK   " if cond else "FAIL ") + name + (f"  [{detail}]".replace("\n", " ") if detail != "" else "")
+    print(line.encode("ascii", "backslashreplace").decode("ascii")[:900])
+    if not cond:
+        failures.append(name)
+
+
+def finish():
+    print()
+    if failures:
+        print(f"FAILURES: {len(failures)}: " + ", ".join(failures))
+        sys.exit(1)
+    print("FAILURES: none")
+    sys.exit(0)
+
+
+def section(name, body):
+    """Run one group of checks; an unexpected exception is one FAIL line."""
+    try:
+        body()
+    except Exception as exc:  # reported, never a traceback
+        check(f"{name}: runs without an exception", False, f"{type(exc).__name__}: {exc}")
+
+
+import overlay_fakes  # noqa: E402
+from helpers.atlas.atlas import VERSION, Atlas  # noqa: E402
+from helpers.atlas.spots import Finder, Spot  # noqa: E402
+from helpers.overlay.grab import CHAT_KEYS  # noqa: E402
+from helpers.overlay.panel import BITMAP_H, CW, HMAX, W, settled_height  # noqa: E402
+from small_atlas import the_atlas  # noqa: E402
+
+FINDER = Finder(the_atlas())
+PAGE_DOWN = CHAT_KEYS["pagedown"]
+FRAME = copy.deepcopy(overlay_fakes.FRAME)
+FRAME["actor"]["state"].update(location={"hierarchy": [{"id": "Nyx1", "display_name": "Nyx I"}]})
+FRAME["actor"]["state"]["tracked_contract"]["details"]["current_objective"]["text"] = "Go to Padre's Storage"
+
+
+def flat(_body, _width=None):
+    return 64, 32, bytes((60, 60, 60)) * 64 * 32
+
+
+def overlay(maps=flat, places=lambda: FINDER, frame=FRAME, **more):
+    made, config, mouse = overlay_fakes.overlay(places=places, maps=maps, **more)
+    made._on_frame(overlay_fakes.fresh(frame))
+    made._on_tick()
+    return made, config, mouse
+
+
+def press(made, mouse, vk=PAGE_DOWN, held=True):
+    """That key goes down and up, with Ctrl+Alt or without."""
+    mouse.held = held
+    made._on_tick()
+    mouse.down.add(vk)
+    made._on_tick()
+    mouse.down.discard(vk)
+    made._on_tick()
+    mouse.held = False
+    made._on_tick()
+
+
+def until(what, made):
+    end = time.monotonic() + 5
+    while not what() and time.monotonic() < end:
+        made._on_tick()
+        time.sleep(0.01)
+    return what()
+
+
+# 1. The key ----------------------------------------------------------------------------------------------------
+
+def key_checks():
+    made, config, mouse = overlay()
+    check("at first there is no map", made._state.map is None)
+    press(made, mouse)
+    check("Ctrl+Alt+Page Down opens it", made._state.map is not None and made._state.map.body == "Nyx1" and config.get("overlay.map") is True, made._state.map)
+    press(made, mouse)
+    check("... and closes it", made._state.map is None and config.get("overlay.map") is False)
+    press(made, mouse, held=False)
+    check("the key alone is the game's", made._state.map is None)
+    mouse.held = True
+    mouse.down.add(PAGE_DOWN)
+    for _ in range(6):
+        made._on_tick()
+    check("held down it does it once", config.saved.count(("overlay.map", True)) == 2 and made._state.map is not None, config.saved)
+    mouse.down.clear()
+    mouse.held = False
+
+    made, config, mouse = overlay(overlay_map=True)
+    check("one that was open is open the next time", made._state.map is not None)
+    made, config, mouse = overlay(overlay_map_key="insert")
+    press(made, mouse)
+    check("another key is another key", made._state.map is None)
+    press(made, mouse, CHAT_KEYS["insert"])
+    check("... of SETTINGS", made._state.map is not None)
+    for what, more in (("off", dict(overlay_map_key="off")), ("the chat's too", dict(overlay_chat_key="pagedown")), ("the orders' too", dict(overlay_orders_key="PageDown"))):
+        made, config, mouse = overlay(**more)
+        press(made, mouse)
+        check(f"a key that is {what} opens nothing", made._state.map is None)
+    both, config, mouse = overlay(overlay_map=True)
+    mouse.held = True
+    both._on_tick()
+    check("while Ctrl+Alt is down it looks quickly: a key is down for less than a redraw", both._fast)
+
+
+# 2. The button ----------------------------------------------------------------------------------------------------
+
+def click(made, mouse, name):
+    x, y, w, h = made._buttons()[name]
+    left, top = made._window.rect()[:2]
+    s = made._scale
+    mouse.at = round(left + (x + w / 2) * s), round(top + (y + h / 2) * s)
+    mouse.pressed = True
+    made._on_tick()
+    mouse.pressed = False
+    made._on_tick()
+
+
+def button_checks():
+    for compact in (False, True):
+        name = "compact" if compact else "full"
+        made, config, mouse = overlay(overlay_compact=compact)
+        mouse.at, mouse.held = (150, 150), True
+        made._on_tick()
+        buttons = made._buttons()
+        rects = sorted(buttons.values())
+        check(f"held, the overlay has a MAP button beside the others, over none of them ({name})", "map" in buttons and all(a[0] + a[2] <= b[0] for a, b in zip(rects, rects[1:])) and
+              rects[0][0] >= 4 and rects[-1][0] + rects[-1][2] <= (CW if compact else W), rects)
+        click(made, mouse, "map")
+        check(f"... that opens the map ({name})", made._state.map is not None and config.get("overlay.map") is True)
+        click(made, mouse, "map")
+        check(f"... and closes it ({name})", made._state.map is None)
+    quiet, _config, mouse = overlay_fakes.overlay(live=False)
+    mouse.at, mouse.held = (150, 110), True
+    quiet._on_tick()
+    check("with no game to show there is none", "map" not in quiet._buttons(), sorted(quiet._buttons()))
+
+
+# 3. The room it asks for, and the corner -----------------------------------------------------------------------------
+
+def room_checks():
+    made, config, mouse = overlay()
+    small = made._window.sizes[-1][1]
+    config["overlay.map"] = True
+    made._on_tick()
+    check("open, the window has a bitmap with room for it", made._window.sizes[-1] == (W, BITMAP_H + 262) and small == BITMAP_H, made._window.sizes)
+    drawn = made._window.drawn()
+    check("... and it is drawn whole", drawn[1] >= settled_height(made._state) - 20 and made._window.presented[-1][1] > 300, (drawn, made._window.presented[-1]))
+    config["overlay.map"] = False
+    made._on_tick()
+    check("closed, the bitmap is as it was", made._window.sizes[-1] == (W, BITMAP_H), made._window.sizes)
+    many = len(made._window.sizes)
+    for _ in range(5):
+        made._on_tick()
+    check("... and it is made once", len(made._window.sizes) == many)
+
+    made, config, mouse = overlay(overlay_zoom=4, monitors=((0, 0, 3840, 1440),))
+    before = made._zoom
+    config["overlay.map"] = True
+    made._on_tick()
+    check("where it does not fit, all of it is as large as fits", before == 4 and made._zoom == 2.5 and (HMAX + 252) * 2.5 <= 1440 and config.get("overlay.zoom") == 4, (before, made._zoom))
+    config["overlay.map"] = False
+    made._on_tick()
+    check("... and goes back when it closes", made._zoom == 4)
+
+    # from the bottom of the screen it grows upwards
+    made, config, mouse = overlay(overlay_position="2536,1416,br")
+    from helpers.overlay.place import parse
+    made._hold = parse("2536,1416,br")
+    made._drawn = None
+    made._on_tick()
+    bottom = made._window.y + settled_height(made._state)
+    mouse.at, mouse.held = (made._window.x + 100, made._window.y + 40), True
+    made._on_tick()
+    press_at = made._window.y
+    mouse.down.add(PAGE_DOWN)
+    made._on_tick()
+    mouse.down.clear()
+    made._on_tick()
+    x, y, w, h = made._window.rect()
+    check("held at the bottom of the screen it grows upwards, also with Ctrl+Alt down", made._state.map is not None and y == press_at - 252 and abs(y + settled_height(made._state) - bottom) <= 1 and y + h <= 1440, (y, press_at, y + h))
+
+    refused, config, mouse = overlay()
+    refused._window.refuses = True
+    config["overlay.map"] = True
+    import logging
+    logging.disable(logging.CRITICAL)
+    refused._on_tick()
+    refused._on_tick()
+    logging.disable(logging.NOTSET)
+    check("a bitmap that Windows does not give leaves the map closed, and the overlay as it was", refused._state.map is None and config.get("overlay.map") is False and refused._zoom == 1, (refused._state.map, config.get("overlay.map")))
+
+
+# 4. The picture --------------------------------------------------------------------------------------------------------
+
+def picture_checks():
+    asked = []
+
+    def maps(body, width=None):
+        asked.append((body, width))
+        return flat(body)
+    made, config, _mouse = overlay(maps=maps, windows=1.5, overlay_map=True)
+    check("the picture comes some redraws after the map", until(lambda: made._state.map.picture is not None, made) and asked == [("Nyx1", None)], asked)
+    check("... in the pixels of the screen", (made._state.map.picture.width, made._state.map.picture.height) == (720, 360), (made._state.map.picture.width, made._state.map.picture.height))
+    first, framed = made._state.map.picture, made._state.map.frame
+    made.set_participants([dict(overlay_fakes.pilot(1), spot=Spot("Nyx1", "The Yard", (0.0, 0.0, 1000.0)), goal=None)])
+    made._on_frame(overlay_fakes.fresh(FRAME))
+    made._on_tick()
+    now = made._state.map
+    check("while the picture of a new frame is made the map stays in the one before, marks and all", (now.picture is first and now.frame == framed and len(now.rows) == 3) or now.frame != framed, (now.frame, framed))
+    check("... and then both change", until(lambda: made._state.map.picture is not first, made) and made._state.map.frame != framed, made._state.map.frame)
+    config["overlay.compact"] = True
+    until(lambda: made._state.map.picture is not None and made._state.map.picture.width == 600, made)
+    check("the compact layout has its own size", (made._state.map.picture.width, made._state.map.picture.height) == (600, 300))
+    config["overlay.map"] = False
+    made._on_tick()
+    check("closed, nothing of the pictures is kept", made._maps._flat is None and not made._maps._made)
+
+    # another planet, by itself
+    made, config, _mouse = overlay(overlay_map=True)
+    until(lambda: made._state.map.picture is not None, made)
+    away = copy.deepcopy(FRAME)
+    away["actor"]["state"].pop("tracked_contract")
+    away["actor"]["state"]["location"] = {"hierarchy": [{"id": "StantonStar", "display_name": "Stanton"}]}
+    made._on_frame(overlay_fakes.fresh(away))
+    made._on_tick()
+    check("in space, with no contract, it goes on with the last planet", made._state.map.body == "Nyx1", made._state.map.body)
+    away["actor"]["state"]["location"] = {"hierarchy": [{"id": "Stanton1", "display_name": "Hurston"}]}
+    made._on_frame(overlay_fakes.fresh(away))
+    made._on_tick()
+    check("... until I am on another, whose map is not the one before", made._state.map.body == "Stanton1" and (made._state.map.picture is None or until(lambda: made._state.map.picture is not None, made)))
+
+
+# 5. When there is no atlas -------------------------------------------------------------------------------------------------
+
+def without_checks():
+    made, config, _mouse = overlay(places=lambda: None, overlay_map=True)
+    check("without an atlas the map says why", made._state.map is not None and made._state.map.body == "" and "game" in made._state.map.note.lower(), made._state.map)
+    said = {}
+    for state in ({"state": "making", "build": "5.0", "reason": ""}, {"state": "failed", "build": "5.0", "reason": "the tables are of another version"}, {"state": "none", "build": "", "reason": ""}):
+        made._on_atlas(state)
+        made._on_tick()
+        said[state["state"]] = made._state.map.note
+    check("... that it is being read", "reading" in said["making"].lower(), said)
+    check("... that it could not be, and why", "the tables are of another version" in said["failed"], said)
+    check("... or that no game is known", "SETTINGS" in said["none"] and len(set(said.values())) == 3, said)
+
+    # an atlas with places of an older build
+    data = {"version": VERSION, "archive": {"size": 1, "modified": 2, "build": "5.1.0", "language": "english"},
+            "bodies": [["Nyx1", "Nyx I", "nyx", 1000.0, 2.48, None, "5.0.205", None]], "places": [["", "Padre's Storage", "Site", "", "Nyx1", -600.0, 0.0, -800.0, ""]]}
+    old = Finder(Atlas(data))
+    made, config, _mouse = overlay(places=lambda: old, overlay_map=True)
+    check("places of an older game say of which", made._state.map.title == "Nyx I - places of 5.0.205", made._state.map.title)
+    made, config, _mouse = overlay(overlay_map=True)
+    check("... and the others nothing", made._state.map.title == "Nyx I", made._state.map.title)
+    made, config, _mouse = overlay(maps=lambda *_a: None, overlay_map=True)
+    for _ in range(5):
+        made._on_tick()
+        time.sleep(0.02)
+    check("a planet without a picture has its map all the same", made._state.map.picture is None and made._state.map.body == "Nyx1" and len(made._state.map.rows) == 2)
+
+
+for title, body in (("the key", key_checks), ("the button", button_checks), ("the room", room_checks), ("the picture", picture_checks), ("without an atlas", without_checks)):
+    section(title, body)
+finish()

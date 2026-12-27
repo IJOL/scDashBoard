@@ -94,6 +94,10 @@ SCHEMA = {
     "overlay.orders_key": Field(
         "Orders key", "With Ctrl+Alt it stops or follows the orders of your group.",
         kind="choice", choices=("home", "end", "insert", "pageup", "pagedown", "off")),
+    "overlay.map_key": Field(
+        "Map key", "With Ctrl+Alt it opens and closes the map of the planet, under the pilots.",
+        kind="choice", choices=("home", "end", "insert", "pageup", "pagedown", "off")),
+    "overlay.map": Field("Map", "Whether the map is open.", hidden=True),
     "overlay.refresh_hz": Field(
         "Refresh rate (Hz)", "How many times a second the overlay redraws at most, unless you move it or write on it. "
                              "Below 5 a quick chat key may be missed.", kind="int",

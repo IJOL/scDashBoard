@@ -24,8 +24,8 @@ MONITOR_DEFAULTTONEAREST = 2
 DRAG_PX = 4
 
 # With Ctrl+Alt, what opens the line to write to the group (`overlay.chat_key`; anything else
-# is off), and what stops the orders of a group (`overlay.orders_key`). The game does nothing
-# with any of them (tried with it open, 2026-12-25).
+# is off), what stops the orders of a group (`overlay.orders_key`) and what opens the map
+# (`overlay.map_key`). The game does nothing with any of them (tried with it open, 2026-12-25).
 CHAT_KEYS = {"home": 0x24, "end": 0x23, "insert": 0x2D, "pageup": 0x21, "pagedown": 0x22}
 KEY_WORDS = {"home": "Home", "end": "End", "insert": "Insert", "pageup": "Page Up", "pagedown": "Page Down"}
 
@@ -39,6 +39,12 @@ def orders_key(config) -> str:
     is the chat's too: SETTINGS does not let it, but the chat may have had END from before."""
     key, chat = (str(config.get(name, default)).lower() for name, default in (("overlay.orders_key", "end"), ("overlay.chat_key", "home")))
     return key if key in CHAT_KEYS and key != chat else ""
+
+
+def map_key(config) -> str:
+    """The one of CHAT_KEYS that opens the map, "" when it is off, or another thing's too."""
+    key, chat = (str(config.get(name, default)).lower() for name, default in (("overlay.map_key", "pagedown"), ("overlay.chat_key", "home")))
+    return key if key in CHAT_KEYS and key not in (chat, orders_key(config)) else ""
 
 
 def combination(key) -> str:

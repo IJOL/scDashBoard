@@ -13,7 +13,6 @@ jump's or the last jump's, the last one shown.
 """
 
 import math
-from functools import lru_cache
 from typing import NamedTuple
 
 from ..atlas.spots import surface_km
@@ -66,10 +65,10 @@ class MapShown(NamedTuple):
 
 # --- the geometry -------------------------------------------------------------------
 
-SPOT_EPS = 0.06      # two marks within a hundredth of the way are at the same place
+SPOT_EPS = 0.06      # degrees: marks that are this near are at the same place
 ONE_ALONE = 3.0      # a mark alone, or all at one spot, is seen three times nearer
 NEAREST = 8.0        # ... and never nearer than eight times
-AIR = 0.46           # of a half the marks keep: some air around them, not to the edge
+HALF = 0.4           # of the frame, from its middle: the marks go so far, and the rest is air for their names
 
 
 def angles(km):
@@ -117,10 +116,10 @@ def frame_of(marks):
     if across <= SPOT_EPS and span_lat <= SPOT_EPS:
         return Frame(middle, _clamped(mid_lat, ONE_ALONE), ONE_ALONE)
     # The widest of the two ways, kept inside the air on both sides.
-    want = AIR * 360.0 / across if across > SPOT_EPS else math.inf
-    want = min(want, AIR * 180.0 / (span_lat / 2) if span_lat > SPOT_EPS else math.inf)
-    zoom = max(1.0, min(NEAREST, want))
-    return Frame(middle, _clamped(mid_lat, zoom), zoom)
+    want = HALF * 360.0 / across if across > SPOT_EPS else math.inf
+    want = min(want, HALF * 180.0 / (span_lat / 2) if span_lat > SPOT_EPS else math.inf)
+    zoom = min(NEAREST, want)
+    return Frame(middle, _clamped(mid_lat, zoom), zoom) if zoom > 1.0 else WHOLE
 
 
 def _clamped(latitude, zoom):
