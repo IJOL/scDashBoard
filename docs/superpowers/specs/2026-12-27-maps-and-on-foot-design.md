@@ -30,9 +30,11 @@ much more, and all of this is in it already:
   applies here) and BALANCE (the player's money).
 - **The health's ceiling.** The game sends a maximum with the health. Below 100, the
   part out of reach is red in the ring and in the bar, and the status line says
-  `WOUNDED - 88 AT MOST`. Seen once so far, at 95.2 and with the pilot down, so what
-  lowers it has to be looked at with the user before the word WOUNDED ships.
-- The state (ON FOOT, EVA, SEATED) takes the place of the word PILOT.
+  `ON FOOT - MAX HEALTH 88`. Seen once so far, at 95.2 and with the pilot down: once it
+  has been seen with an injury, the words can be WOUNDED.
+- **The player's own name** goes where the word PILOT is now (the user, on approving the
+  design: "pon ahí el nick que nos da la telemetría"). The state (ON FOOT, EVA, SEATED)
+  stays in the status line. The picture still has it in the name's place.
 - **Colours:** OUTSIDE, PRESSURE and GRAVITY never alarm by themselves, for the
   telemetry does not say what the suit bears. BODY is amber under 35.5 or over 38.5 °C
   and red under 34 or over 40. RADIATION is amber over 0. LAW is amber where nobody's
@@ -44,7 +46,7 @@ much more, and all of this is in it already:
   SETTINGS > OVERLAY has a switch for it (`overlay.balance`, on). With it off the cell
   is left out.
 
-Compact: the wounds or the state, and the three figures of outside.
+Compact: the name, the state in the second line, and the three figures of outside.
 
 ![On foot, compact](assets/2026-12-27-maps/foot-compact.webp)
 
