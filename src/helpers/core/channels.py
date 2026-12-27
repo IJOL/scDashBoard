@@ -30,3 +30,6 @@ PLAYBACK_CHANNEL = "playback.status"
 # Zero setup (helpers.services.game_setup): installs learned, another passphrase
 # in SETTINGS, and the game's telemetry switched on or not.
 GAME_SETUP_CHANNEL = "game.setup"
+
+# The atlas of the game in use (helpers.services.atlas_keeper): being made, ready, failed.
+ATLAS_CHANNEL = "atlas.state"

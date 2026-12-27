@@ -1,0 +1,228 @@
+"""Keeps the atlas of the game in use (helpers.atlas): makes it when there is none, and anew
+when the game's launcher has changed Data.p4k.
+
+The builder is the app's own program in another process, at the lowest priority: it takes some
+seconds and half a gigabyte. One thread looks every few seconds which install is in use and
+whether its atlas is the one of its files; the rest of the app reads `atlas` and `install`,
+which change together and are never half made. While a new one is made, or when a patch cannot
+be read, the old one serves.
+
+What happens goes out on ATLAS_CHANNEL:
+
+    {"state": "making" | "ready" | "failed" | "none", "build": ..., "reason": ...}
+
+`none` is that no install is known, or that it does not hold the game's files.
+"""
+
+import ctypes
+import logging
+import subprocess
+import sys
+import threading
+import time
+from ctypes import wintypes
+from pathlib import Path
+
+from ..atlas.atlas import Atlas
+from ..atlas.build import stamp
+from ..core.channels import ATLAS_CHANNEL
+from ..core.game_env import GameEnvironment
+from ..core.paths import is_frozen
+
+log = logging.getLogger(__name__)
+
+EVERY_S = 5.0          # between two looks
+EVERY_MAKING_S = 0.5   # ... while the builder runs
+SETTLED_S = 60.0       # a Data.p4k that was written later than this may not be whole yet
+LONGEST_S = 300.0      # what the builder is given; it takes some five seconds
+AGAIN_S = 60.0         # after a failure, before the only other try
+TRIES = 2
+STOP_WAIT_S = 3.0
+
+_kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+_kernel32.CreateJobObjectW.restype = wintypes.HANDLE
+_kernel32.CreateJobObjectW.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
+_kernel32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+_kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+_kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+EXTENDED_LIMITS, KILL_ON_CLOSE = 9, 0x2000
+
+
+class _Limits(ctypes.Structure):
+    """JOBOBJECT_EXTENDED_LIMIT_INFORMATION; only the flags are set."""
+
+    _fields_ = [("times", ctypes.c_int64 * 2), ("flags", wintypes.DWORD), ("sets", ctypes.c_size_t * 2), ("active", wintypes.DWORD),
+                ("affinity", ctypes.c_size_t), ("priority", wintypes.DWORD), ("scheduling", wintypes.DWORD), ("io", ctypes.c_uint64 * 6),
+                ("memory", ctypes.c_size_t * 4)]
+
+
+def launch(command, popen):
+    """(the process, its job). Windows ends whatever is in the job when the app is gone, also
+    when it was killed: an update must find the exe free. The caller closes the job."""
+    process = popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                    errors="replace", creationflags=subprocess.IDLE_PRIORITY_CLASS | subprocess.CREATE_NO_WINDOW)
+    handle = getattr(process, "_handle", None)
+    if handle is None:
+        return process, None  # a false one, in the tests
+    job, limits = _kernel32.CreateJobObjectW(None, None), _Limits(flags=KILL_ON_CLOSE)
+    if job:
+        _kernel32.SetInformationJobObject(job, EXTENDED_LIMITS, ctypes.byref(limits), ctypes.sizeof(limits))
+        if not _kernel32.AssignProcessToJobObject(job, int(handle)):
+            log.warning("the builder of the atlas is on its own: it ends by itself")
+    return process, job
+
+
+def _program() -> list:
+    """The app's own program, as it was started."""
+    return [sys.executable] if is_frozen() else [sys.executable, str(Path(__file__).resolve().parents[2] / "gui.py")]
+
+
+class AtlasKeeper:
+    """`folder` is where the atlases are kept, one file for each install; `popen` and `clock`
+    are the tests' way in."""
+
+    def __init__(self, bus, config, folder, popen=subprocess.Popen, clock=time.monotonic):
+        self.atlas = None    # the one of the install in use; None while there is none
+        self.install = None  # its folder
+        self._bus = bus
+        self._environment = GameEnvironment(config)
+        self._folder = Path(folder)
+        self._popen = popen
+        self._clock = clock
+        self._every = EVERY_S
+        self._real = None      # the install in use, whatever name leads to it
+        self._process = self._job = None
+        self._made_of = None   # the stamp that the builder is at
+        self._began = 0.0
+        self._failures = {}    # (folder, size, date): how many times, and when the last was
+        self._said = None
+        self._logged = set()
+        self._ending = threading.Event()
+        self._thread = None
+
+    # -- the thread ------------------------------------------------------------------
+
+    def start(self):
+        if self._thread is None:
+            self._ending.clear()
+            self._thread = threading.Thread(target=self._run, name="atlas-keeper", daemon=True)
+            self._thread.start()
+
+    def stop(self):
+        """End the thread, and the builder with it."""
+        self._ending.set()
+        thread, self._thread = self._thread, None
+        if thread is not None:
+            thread.join(STOP_WAIT_S)
+        self._end_builder()
+
+    def _run(self):
+        while not self._ending.is_set():
+            try:
+                self.look()
+            except Exception as exc:  # one bad look must not end the thread, nor fill the log
+                error = f"{type(exc).__name__}: {exc}"
+                if error not in self._logged:
+                    self._logged.add(error)
+                    log.exception("the keeper of the atlas failed (said once)")
+            self._ending.wait(EVERY_MAKING_S if self._process is not None and self._every > EVERY_MAKING_S else self._every)
+
+    # -- one look --------------------------------------------------------------------
+
+    def look(self):
+        active = self._environment.active()
+        folder = active[1] if active else None
+        real = folder.resolve() if folder else None
+        if real != self._real:
+            self._end_builder()
+            self._real, self.atlas, self.install, self._said = real, None, None, None
+        now = stamp(folder) if folder else None
+        if now is None:
+            self._end_builder()
+            self.atlas = self.install = None
+            self._say("none")
+            return
+        if self._process is not None:
+            self._mind_builder(folder)
+        elif self.atlas is None:
+            self._take(folder)
+        if self.atlas is not None and self.install != folder:
+            self.install = folder  # the same one, by another name
+        if self._process is None and not (self.atlas is not None and self.atlas.fits(now)) and self._due(now):
+            self._begin(folder, now)
+
+    def _file(self) -> Path:
+        return self._folder / f"{self._real.name}.json"
+
+    def _take(self, folder) -> bool:
+        """The atlas on disk, if there is a whole one: an old one serves until there is another."""
+        found = Atlas.load(self._file())
+        if found is None:
+            return False
+        self.atlas, self.install = found, folder
+        if found.fits(stamp(folder)):
+            self._say("ready", build=found.build)
+        return True
+
+    def _due(self, now) -> bool:
+        """Whether it is time to make it: the file has settled, and it has not failed too much."""
+        written = time.time() - now["modified"] / 1e9
+        if 0 <= written < SETTLED_S:
+            return False
+        times, last = self._failures.get(self._key(now), (0, 0.0))
+        return times == 0 or (times < TRIES and self._clock() - last > AGAIN_S)
+
+    def _key(self, now):
+        return self._real, now["size"], now["modified"]
+
+    def _begin(self, folder, now):
+        self._made_of, self._began = now, self._clock()
+        self._say("making", build=now["build"])
+        try:
+            self._process, self._job = launch([*_program(), "--atlas", str(folder), str(self._file())], self._popen)
+        except OSError as exc:
+            self._fail(exc.strerror or type(exc).__name__)
+
+    def _mind_builder(self, folder):
+        code = self._process.poll()
+        if code is None:
+            if self._clock() - self._began > LONGEST_S:
+                self._end_builder()
+                self._fail("it took too long")
+            return
+        said = (self._process.communicate()[1] or "").strip().splitlines()
+        self._let_go()
+        if code != 0:
+            self._fail(said[-1] if said else f"exit {code}")
+        elif Atlas.load(self._file()) is None:
+            self._fail("it left no atlas")
+        elif self._take(folder):
+            log.info("the atlas of %s was made in %.1f s: %d planets and moons, %d places", self.atlas.build or "the game",
+                     self._clock() - self._began, len(self.atlas.bodies), len(self.atlas.places))
+
+    def _fail(self, reason):
+        times, _ = self._failures.get(self._key(self._made_of), (0, 0.0))
+        self._failures[self._key(self._made_of)] = times + 1, self._clock()
+        log.warning("the atlas of the game could not be made: %s", reason)
+        self._said = None  # each failure is said
+        self._say("failed", build=self._made_of["build"], reason=reason)
+
+    def _end_builder(self):
+        if self._process is not None:
+            self._process.kill()
+            try:
+                self._process.wait(STOP_WAIT_S)
+            except subprocess.TimeoutExpired:
+                pass  # its job ends it
+        self._let_go()
+
+    def _let_go(self):
+        job, self._job, self._process = self._job, None, None
+        if job:
+            _kernel32.CloseHandle(job)
+
+    def _say(self, state, build="", reason=""):
+        said = state, build, reason
+        if said != self._said:
+            self._said = said
+            self._bus.publish(ATLAS_CHANNEL, {"state": state, "build": build, "reason": reason})

@@ -136,6 +136,7 @@ def self_test(out_path) -> int:
             "helpers.overlay.orders_line", "helpers.overlay.chat_box", "helpers.ui.chat_field",
             "helpers.realtime.bridge", "helpers.realtime.orders", "helpers.realtime.clock",
             "helpers.realtime.pace",
+            "helpers.atlas.build", "helpers.atlas.picture", "helpers.services.atlas_keeper",
             "helpers.gamelog.service", "helpers.services.updater", "helpers.services.game_setup", "helpers.services.orders_desk",
         ):
             importlib.import_module(module)
@@ -286,6 +287,7 @@ def main():
     from helpers.core.app_services import AppServices
     from helpers.core.config_utils import ConfigManager
     from helpers.core.message_bus import MessageBus
+    from helpers.services.atlas_keeper import AtlasKeeper
     from helpers.services.capture import CaptureController
     from helpers.services.game_setup import GameSetup
     from helpers.services.telemetry_service import TelemetryService
@@ -322,6 +324,9 @@ def main():
     setup = GameSetup(bus, config, exe_dir=app_dir() if is_frozen() else None)
     setup.start()
     services.start_configured()
+    # The game's planets and places, read from its files apart from the app (2026-12-27).
+    atlas = AtlasKeeper(bus, config, app_dir() / "atlas")
+    atlas.start()
     # Only the overlay at start (2026-12-22, user): the window waits in the
     # tray, and its icon or menu shows it. The updater's question is the
     # app's own dialog, which goes where the window would be — on the
@@ -334,6 +339,7 @@ def main():
     # the cleanup runs once: pages, services, captures, the tray and the
     # frame. quit() does nothing the second time.
     window.quit()
+    atlas.stop()
     setup.stop()
     bus.stop()
 

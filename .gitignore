@@ -6,6 +6,9 @@ __pycache__/
 # Local config (machine-specific values; created from the template on first save)
 src/config.json
 
+# The atlas of the player's own game, from source (helpers.atlas): the game's, never commit
+/src/atlas/
+
 # Packaging
 build/
 dist/
