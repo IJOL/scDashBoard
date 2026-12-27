@@ -8,33 +8,38 @@ while there is an `S.map`, which map_view.py makes.
 
 from ..atlas.spots import far
 from .map_view import nearest, place_in
-from .panel import A, AMBER, CW, CYAN, DARK, DIM, GREEN, MAP_H, STATUS_COLORS, TEXT, W, fit, hint_lines
+from .panel import A, AMBER, CW, CYAN, DARK, DIM, GREEN, MAP_H, STATUS_COLORS, TEXT, W, _measure, fit, hint_lines
 
 LEFT, DOWN = 10, 6                 # the map in its band
 MAP_SIZE = {W: (480, 240), CW: (400, 200)}
 GRID = 30                          # degrees between two lines, when there is no picture
 NAME_SIZE = 10.5
 NAME_X, NAME_H = 6, 14             # the ground of a name: so far from the middle of its mark, and so high
-NAMES_FIRST = {"contract": 0, "meet": 1, "me": 2}
+NAMES_FIRST = {"place": -1, "contract": 0, "meet": 1, "me": 2}
 SAYS = {"me": "YOU", "meet": "MEET"}  # on the map; the list says which
 LIST_X, LIST_Y, ROW = 508, 39, 35  # the list: its left, the first name's line in the band, and between two
 ROWS = 6                           # of them, or one less when there is a line at the foot
 NEAR_Y, NEAR_ROW, NEAR = 222, 18, 3
+BUTTON_H, BUTTON_IN, BUTTON_GAP = 19, 6, 3  # the map's own buttons: how high, how far inside, and between two
+SIDE, TITLE_MIN = 20, 58
 
 
 def _color(mark):
-    return {"contract": AMBER, "meet": GREEN, "me": TEXT}.get(mark.kind) or STATUS_COLORS.get(mark.status, DIM)
+    return {"contract": AMBER, "meet": GREEN, "me": TEXT, "place": CYAN}.get(mark.kind) or STATUS_COLORS.get(mark.status, DIM)
 
 
 def _shape(c, mark, x, y):
     """A mark, by what it is: my contract a diamond, a meeting a ring with its dot, me an
-    arrow, and a pilot a disc in the colour of their status."""
+    arrow, a pilot a disc in the colour of their status, and the place that was picked a ring
+    around whatever is there."""
     color = A(_color(mark))
     if mark.kind == "contract":
         c.poly([(x, y - 5.5), (x + 5.5, y), (x, y + 5.5), (x - 5.5, y)], color, A(DARK), 1, True)
     elif mark.kind == "meet":
         c.circle(x, y, 5, None, color, 1.6)
         c.circle(x, y, 1.6, color)
+    elif mark.kind == "place":
+        c.circle(x, y, 8, None, color, 1.6)
     elif mark.kind == "me":
         c.poly([(x, y - 6), (x + 5, y + 5), (x, y + 2.4), (x - 5, y + 5)], color, A(DARK), 1, True)
     else:
@@ -109,6 +114,38 @@ def _nearest(c, shown, y):
         c.text(30, base, fit(c, mark.name, 11.5, room, 600), 11.5, A(TEXT), "l", 600)
 
 
+def button_rects(shown, width) -> dict:
+    """{name: (x, y, w, h)} of the map's own buttons, from the top left of the panel's column
+    and of the band."""
+    measure, right, (wide, tall) = _measure(), LEFT + MAP_SIZE[width][0] - BUTTON_IN, MAP_SIZE[width]
+    top, foot = DOWN + BUTTON_IN, DOWN + tall - BUTTON_IN - BUTTON_H
+    widths = {button.name: measure.text_width(button.says, 11, 700) + 16 for button in shown.buttons}
+    name = min(max(TITLE_MIN, widths.get("map_auto", 0)), wide / 2 - 60)
+    where = {"map_prev": (LEFT + BUTTON_IN, top, SIDE), "map_auto": (LEFT + BUTTON_IN + SIDE + BUTTON_GAP, top, name),
+             "map_next": (LEFT + BUTTON_IN + SIDE + 2 * BUTTON_GAP + name, top, SIDE),
+             "map_minus": (right - 2 * SIDE - BUTTON_GAP, foot, SIDE), "map_plus": (right - SIDE, foot, SIDE),
+             "map_meet": (right - widths.get("map_meet", 0), top, widths.get("map_meet", 0)),
+             "map_here": (right - widths.get("map_here", 0), top + (BUTTON_H + BUTTON_GAP if "map_meet" in widths else 0), widths.get("map_here", 0))}
+    return {button.name: (*where[button.name], BUTTON_H) for button in shown.buttons}
+
+
+def _buttons(c, shown, y, width):
+    rects = button_rects(shown, width)
+    for button in shown.buttons:
+        x, down, wide, tall = rects[button.name]
+        c.rect(x, y + down, wide, tall, A(DARK, 0.92), A(CYAN, 1.0 if button.works else 0.3), 1, 3)
+        c.text(x + wide / 2, y + down + tall - 5.5, fit(c, button.says, 11, wide - 8, 700), 11, A(CYAN, 1.0 if button.works else 0.5), "c", 700)
+
+
+def _hint(c, shown, top, wide, tall):
+    """The line at the foot of the map, on a dark ground, beside its two buttons."""
+    lines = hint_lines(c, shown.hint, wide - 2 * SIDE)
+    height = 15 * len(lines) + 5
+    c.rect(LEFT, top + tall - height, wide, height, A(DARK, 0.8))
+    for number, line in enumerate(lines):
+        c.text(LEFT + 6, top + tall - height + 14 + 15 * number, line, 11, A(AMBER), "l", 400)
+
+
 def draw(c, S, y, width):
     """The band at `y`; returns the y under it."""
     shown, top, (wide, tall) = S.map, y + DOWN, MAP_SIZE[width]
@@ -125,7 +162,10 @@ def draw(c, S, y, width):
     for mark, mark_x, mark_y in reversed(marks):  # my contract over the others
         _shape(c, mark, mark_x, mark_y)
     _names(c, marks, top, wide, tall)
+    if shown.hint:
+        _hint(c, shown, top, wide, tall)
     c.rect(LEFT, top, wide, tall, None, A(CYAN, 0.45), 1)
+    _buttons(c, shown, y, width)
     lines = hint_lines(c, shown.note, wide) if shown.note else ()
     for number, line in enumerate(lines):
         c.text(LEFT + wide / 2, top + tall / 2 + 4 + (number - (len(lines) - 1) / 2) * 16, line, 11, A(DIM), "c", 400)

@@ -50,6 +50,9 @@ Threading and rates, after review items 10-12:
   where it does not fit; the corner decides at once where it grows, also while the
   overlay is held. What it shows is helpers.overlay.map_view's; its picture is made
   aside (flat_map), and until it is there the map stays as it was, marks and all.
+  While the overlay is held the map takes the mouse too: its buttons, a drag of its own,
+  a click on a place (map_hand). After a `/showlocation` I am where it says
+  (whereabouts), which goes on this state and never to the group.
 - 2026-12-21 (user): the move arrows showed but the overlay did not move.
   While grabbed the poll runs every 15 ms and drives the drag itself (press,
   follow the cursor, release), so it no longer needs the window's mouse
@@ -88,7 +91,8 @@ from time import time as unix_time  # the PC's clock, whatever the overlay's own
 
 import wx
 
-from ..core.channels import ATLAS_CHANNEL, FRAME_CHANNEL, PLAYBACK_CHANNEL, STATUS_CHANNEL
+from ..atlas.turn import Turns
+from ..core.channels import ATLAS_CHANNEL, FRAME_CHANNEL, PLAYBACK_CHANNEL, POINT_CHANNEL, STATUS_CHANNEL
 from ..core.config_utils import ConfigManager
 from ..core.game_env import GameEnvironment
 from ..realtime.groups import DEFAULT_GROUP_NAME, current_group
@@ -99,8 +103,8 @@ from .globe import Globes
 from .grab import CHAT_KEYS, Win32Input, combination, drag_position, hit, is_drag, map_key, orders_key, wants_grab
 from .jump import DISC_SIZE
 from .layered_window import LayeredWindow
-from .map_panel import MAP_SIZE
-from .map_view import look
+from .map_hand import MapHand
+from .map_panel import DOWN, LEFT, MAP_SIZE, button_rects
 from .panel import (
     BITMAP_H,
     CHMAX,
@@ -119,6 +123,7 @@ from .panel import (
     compact_panel,
     height,
     map_button_rect,
+    map_top,
     mode_button_rect,
     orders_height,
     panel,
@@ -131,6 +136,7 @@ from .panel import (
 )
 from .place import STEPS, Hold, fitting, nearest, parse, step, top_left, zoom_of
 from .state import PanelState, Tracker
+from .whereabouts import Whereabouts
 
 log = logging.getLogger(__name__)
 
@@ -174,7 +180,7 @@ class Overlay:
     (helpers.services.atlas_keeper): both None while there is no atlas."""
 
     def __init__(self, bus, config: ConfigManager | None = None, inputs=None, say=None, orders=lambda: None,
-                 places=lambda: None, maps=None):
+                 places=lambda: None, maps=None, turns=None, meeting=None):
         self._bus = bus
         self._config = config or ConfigManager.get_instance()
         self._input = inputs or Win32Input()  # modifier keys, cursor, virtual screen
@@ -187,6 +193,10 @@ class Overlay:
         self._atlas_says = {}         # the last word of the keeper of the atlas
         self._bitmap_rows = BITMAP_H  # the height of the window's bitmap, in logical pixels
         self._map_key_was = False     # the map's key was down at the last look
+        self._hand = MapHand()        # what the player has chosen on the map
+        self._map_held = None         # where the mouse holds the map, in screen pixels
+        self._meeting = meeting       # my own place to meet, or None: no group part
+        self._whereabouts = Whereabouts(turns if turns is not None else Turns())
         self._compact = bool(self._config.get("overlay.compact", False))
         self._grabbing = False
         self._stay = False           # held by Ctrl+Alt and not dropped: it stays where it is
@@ -240,6 +250,7 @@ class Overlay:
         self._status_subscription = bus.subscribe(STATUS_CHANNEL, self._on_status_message)
         self._playback_subscription = bus.subscribe(PLAYBACK_CHANNEL, self._on_playback_message)
         self._atlas_subscription = bus.subscribe(ATLAS_CHANNEL, self._on_atlas_message)
+        self._point_subscription = bus.subscribe(POINT_CHANNEL, self._on_point_message)
 
     # -- lifecycle -----------------------------------------------------------
 
@@ -339,6 +350,9 @@ class Overlay:
         if self._atlas_subscription is not None:
             self._bus.unsubscribe(self._atlas_subscription)
             self._atlas_subscription = None
+        if self._point_subscription is not None:
+            self._bus.unsubscribe(self._point_subscription)
+            self._point_subscription = None
 
     # -- placement -----------------------------------------------------------
 
@@ -437,7 +451,23 @@ class Overlay:
         chat = {"chat": chat_button_rect(width, self._rows)} if self._chat_marked else {}
         planet = {"map": map_button_rect(width, self._rows, self._chat_marked)} if self._map_marked else {}
         return {"minus": minus, "number": number, "plus": plus, "view": view_button_rect(width, self._rows),
-                "layout": mode_button_rect(width, self._rows), **chat, **planet}
+                "layout": mode_button_rect(width, self._rows), **chat, **planet, **self._map_buttons(width)}
+
+    def _map_buttons(self, width) -> dict:
+        if self._map is None or not self._map_marked or not self._map.buttons:
+            return {}
+        top = map_top(self._state, self._compact)
+        works = {button.name for button in self._map.buttons if button.works}
+        return {name: (x, top + y, w, h) for name, (x, y, w, h) in button_rects(self._map, width).items() if name in works}
+
+    def _on_the_map(self, x, y):
+        """Where on the map a point of the window is, from 0 to 1 across and down, or None."""
+        if self._map is None or not self._map.body or not self._map_marked:
+            return None
+        wide, tall = MAP_SIZE[CW if self._compact else W]
+        across = (x / self._scale - LEFT) / wide
+        down = (y / self._scale - map_top(self._state, self._compact) - DOWN) / tall
+        return (across, down) if 0 <= across < 1 and 0 <= down < 1 else None
 
     def _under_the_mouse(self):
         """Where the window goes for the button that was clicked to stay under the
@@ -510,6 +540,9 @@ class Overlay:
     def _on_atlas_message(self, message):
         wx.CallAfter(self._on_atlas, message.content)
 
+    def _on_point_message(self, message):
+        wx.CallAfter(self._whereabouts.heard, message.content)
+
     def _on_atlas(self, says: dict):
         """What the keeper of the atlas is at: the map says it while it has none."""
         self._atlas_says = says or {}
@@ -556,6 +589,8 @@ class Overlay:
                     self._replay_tracker.add_chat(handle, text, at, own, lost)
             tracker = self._replay_tracker
         self._state = tracker.update(frame, now - self._started_at)
+        if tracker is self._tracker:
+            self._whereabouts.place(self._state)
         if self._window is not None and not self._window_shown:
             self._window.show()
             self._window_shown = True
@@ -654,7 +689,9 @@ class Overlay:
             if was is not None:
                 self._maps.close()
             return None
-        shown = look(state, self._planet)
+        shown = self._hand.look(state, self._planet)
+        if self._grabbing:
+            shown = shown._replace(buttons=self._hand.buttons(state, shown, self._meeting))
         if not shown.body:
             return shown._replace(note=self._no_atlas() or shown.note) if state.places is None else shown
         self._planet = shown.body
@@ -729,6 +766,8 @@ class Overlay:
         of the primary button starts it, the cursor moves it, the release
         ends it. A button already held when the grab began starts nothing."""
         pressed = self._input.button()
+        if self._map_held is not None:
+            self._follow_on_the_map(pressed)
         if self._dragging and not pressed:
             # The release never reached the window (another process took the
             # mouse, a desktop switch): end the drag as the release would.
@@ -736,7 +775,7 @@ class Overlay:
         elif self._dragging:
             self._follow_cursor()
         ctrl, alt = self._input.keys()
-        grab = wants_grab(ctrl, alt, self._input.cursor(), self._window.rect(), self._dragging)
+        grab = wants_grab(ctrl, alt, self._input.cursor(), self._window.rect(), self._dragging or self._map_held is not None)
         if grab != self._grabbing:
             self._grabbing = grab
             self._stay = grab  # held: it stays where it is until dropped or let go
@@ -744,7 +783,7 @@ class Overlay:
             self._window.grab_cursor = grab
             self._pin = None  # let go, it is back at its corner
             self._drawn = None  # draw or remove the grab marks now
-        if self._grabbing and not self._dragging and pressed and not self._pressed:
+        if self._grabbing and not self._dragging and self._map_held is None and pressed and not self._pressed:
             self._start_polled_drag()
         self._pressed = pressed
         if not pressed:
@@ -791,7 +830,7 @@ class Overlay:
         cx, cy = self._input.cursor()
         left, top, _w, _h = self._window.rect()
         offset = (cx - left, cy - top)
-        if self._click_button(*offset):
+        if self._click_button(*offset) or self._hold_the_map(*offset):
             return
         self._drag_offset, self._drag_from = offset, (cx, cy)
         self._dragging, self._moved = True, False
@@ -810,9 +849,45 @@ class Overlay:
                 self._pin = name, ((x / s - bx) / bw, (y / s - by) / bh), (left + x, top + y)
                 {"view": self._toggle_view, "layout": self._toggle_compact, "minus": lambda: self._step_zoom(False),
                  "plus": lambda: self._step_zoom(True), "number": lambda: None, "chat": self._ask_for_the_box,
-                 "map": self._toggle_map}[name]()
+                 "map": self._toggle_map, **self._map_does}[name]()
+                if name in self._map_does:
+                    self._pin = None  # its buttons change with what it shows, and the window does not
             return True
         return False
+
+    @property
+    def _map_does(self) -> dict:
+        """What each button of the map does."""
+        hand, shown = self._hand, self._map
+        return {"map_prev": lambda: hand.turn(self._state.places.atlas, shown, -1), "map_next": lambda: hand.turn(self._state.places.atlas, shown, 1),
+                "map_auto": hand.let_go, "map_minus": lambda: hand.nearer(shown, False), "map_plus": lambda: hand.nearer(shown, True),
+                "map_meet": lambda: self._meeting.set(hand.picked),
+                "map_here": lambda: self._whereabouts.i_am_at(self._state.places, hand.picked.km)}
+
+    def _hold_the_map(self, x, y) -> bool:
+        """A press on the map, in client pixels, holds it: moved, it goes with the mouse, and let
+        go where it was pressed it is a click on a place. False anywhere else."""
+        if self._on_the_map(x, y) is None:
+            return False
+        left, top = self._window.rect()[:2]
+        self._map_held = left + x, top + y
+        self._hand.hold(self._map)
+        self._moved = False
+        return True
+
+    def _follow_on_the_map(self, pressed: bool):
+        cursor, (x, y) = self._input.cursor(), self._map_held
+        wide, tall = (side * self._scale for side in MAP_SIZE[CW if self._compact else W])
+        if pressed and (self._moved or is_drag((x, y), cursor)):
+            self._moved = True
+            self._hand.drag((cursor[0] - x) / wide, (cursor[1] - y) / tall)
+        if not pressed:
+            self._map_held = None
+            self._hand.drop()
+            left, top = self._window.rect()[:2]
+            at = self._on_the_map(x - left, y - top)
+            if not self._moved and at is not None:
+                self._hand.pick(self._state, self._map, *at, MAP_SIZE[CW if self._compact else W])
 
     def _step_zoom(self, up: bool):
         """One step from the zoom that it has, not from one that did not fit."""
@@ -839,7 +914,10 @@ class Overlay:
     def _on_mouse(self, kind: str, x: int, y: int):
         """Mouse on the grabbed window, in client pixels: a click on a button
         does what it says, a click anywhere else starts a drag."""
-        if kind == "down":
+        if kind in ("nearer", "farther"):
+            if self._grabbing and self._on_the_map(x, y) is not None:
+                self._hand.nearer(self._map, kind == "nearer")
+        elif kind == "down":
             if self._dragging:
                 return  # the poll saw the press first and drags already: keep its offset
             # This press is the message's: the next poll must not start a drag for
@@ -853,7 +931,7 @@ class Overlay:
                 # later clicks reach the game (review items 42 and 50).
                 self._poll_grab()
                 return
-            if self._used or self._click_button(x, y):
+            if self._used or self._map_held is not None or self._click_button(x, y) or self._hold_the_map(x, y):
                 return
             left, top = self._window.rect()[:2]
             self._drag_offset, self._drag_from = (x, y), (left + x, top + y)

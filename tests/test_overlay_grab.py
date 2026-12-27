@@ -65,6 +65,10 @@ check("coordinates left of or above the window decode as negative (mouse capture
 check("the button release decodes", decode_mouse(WM_LBUTTONUP, 0)[0] == "up")
 check("losing the mouse capture decodes", decode_mouse(WM_CAPTURECHANGED, 0) == ("lost", 0, 0))
 check("other messages are left to Windows", decode_mouse(0x0100, 0) is None)
+from helpers.overlay.layered_window import WM_MOUSEWHEEL, decode_wheel  # noqa: E402
+check("the wheel says which way it turned, and where on the screen",
+      decode_wheel(WM_MOUSEWHEEL, 120 << 16, (300 << 16) | 2000) == ("nearer", 2000, 300)
+      and decode_wheel(WM_MOUSEWHEEL, (0x10000 - 120) << 16, ((0x10000 - 7) << 16) | 5) == ("farther", 5, -7) and decode_wheel(WM_MOUSEMOVE, 120 << 16, 0) is None)
 
 # 3. a real (never shown) window: styles, moving, presenting and the procedure ----
 from helpers.overlay import layered_window as lw  # noqa: E402
@@ -134,6 +138,9 @@ class FakeInput:
 
     def keys(self):
         return self.ctrl, self.alt
+
+    def key(self, _vk):
+        return False
 
     def button(self):
         return self.pressed

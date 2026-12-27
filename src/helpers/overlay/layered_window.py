@@ -47,12 +47,23 @@ WM_MOUSEACTIVATE = 0x0021
 WM_MOUSEMOVE = 0x0200
 WM_LBUTTONDOWN = 0x0201
 WM_LBUTTONUP = 0x0202
+WM_MOUSEWHEEL = 0x020A
 WM_CAPTURECHANGED = 0x0215
 MA_NOACTIVATE = 3
 HTCLIENT = 1
 IDC_SIZEALL = 32646
 
 _MOUSE_KINDS = {WM_LBUTTONDOWN: "down", WM_MOUSEMOVE: "move", WM_LBUTTONUP: "up", WM_CAPTURECHANGED: "lost"}
+
+
+def decode_wheel(msg: int, wparam: int, lparam: int):
+    """("nearer" or "farther", x, y) for the wheel, which tells where it is on the screen and
+    not in the window; None for other messages. It comes only when the game lets it through."""
+    if msg != WM_MOUSEWHEEL:
+        return None
+    turned = ctypes.c_short((wparam >> 16) & 0xFFFF).value
+    x, y = ctypes.c_short(lparam & 0xFFFF).value, ctypes.c_short((lparam >> 16) & 0xFFFF).value
+    return ("nearer" if turned > 0 else "farther"), x, y
 
 
 def decode_mouse(msg: int, lparam: int):
@@ -311,6 +322,9 @@ class LayeredWindow:
             user32.SetCursor(user32.LoadCursorW(None, IDC_SIZEALL))
             return 1
         event = decode_mouse(msg, lparam)
+        wheel = decode_wheel(msg, wparam, lparam)
+        if wheel is not None:
+            event = wheel[0], wheel[1] - self._screen_point.x, wheel[2] - self._screen_point.y
         if event is not None and self.on_mouse is not None:
             self.on_mouse(*event)
             return 0

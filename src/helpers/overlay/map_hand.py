@@ -1,0 +1,156 @@
+"""What the player's hand does on the map while Ctrl+Alt holds the overlay: nearer and farther,
+moving it, another planet, and a place that is picked.
+
+What it chose stays when the overlay is let go, until something new happens: another place for
+the contract, somebody else's meeting, or arriving on another planet (the maps' design,
+section 5). Then the map chooses by itself again. No canvas and no mouse in it: the overlay
+says where on the map things happen, from 0 to 1 across and down.
+"""
+
+import math
+from typing import NamedTuple
+
+from ..atlas.spots import Spot, surface_km
+from .map_view import Frame, Mark, Row, look, place_in
+
+STEPS = (1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0)
+PICK_PX = 12           # how near a click has to be to a place
+MEET, CANCEL, NO_GROUP, I_AM_HERE = "MEET HERE", "CANCEL MEET", "MEET: JOIN A GROUP", "I AM HERE"
+
+
+class Button(NamedTuple):
+    """A button on the map: its name, where it goes from the map's corners, and what it says.
+    `works`: whether a click on it does anything."""
+
+    name: str
+    says: str
+    works: bool = True
+
+
+def ago(seconds) -> str:
+    """How long ago, as it reads."""
+    if seconds < 60:
+        return "just now"
+    return f"{int(seconds // 60)} min ago" if seconds < 3600 else f"{int(seconds // 3600)} h ago"
+
+
+def _within(longitude, latitude, zoom) -> Frame:
+    """That frame without leaving the map at the poles."""
+    edge = 90.0 - 90.0 / zoom
+    return Frame(longitude % 360.0, max(-edge, min(edge, latitude)), zoom)
+
+
+class MapHand:
+    def __init__(self):
+        self._body = ""       # the planet that was asked for, "" for the map's own choice
+        self._framed = None   # (planet, Frame) that was set by hand
+        self._picked = None   # the Mark that was clicked
+        self._held = None     # the frame when a drag began
+        self._news = None     # what was known the last time
+
+    def let_go(self):
+        """The map chooses by itself again."""
+        self._body, self._framed, self._picked, self._held = "", None, None, None
+
+    def _settle(self, S):
+        goal, here = getattr(S, "goal", None), getattr(S, "here", None)
+        called = next((one for one in getattr(S, "meets", ()) if not one.own), None)
+        before = self._news
+        news = (goal and (goal.body, goal.name), called and (called.handle, called.meet.at),
+                here.body if here else before and before[2])  # between two planets one is still coming from the first
+        if before is not None and news != before:
+            self.let_go()
+        self._news = news
+
+    # -- what shows ----------------------------------------------------------------------
+
+    def look(self, S, last):
+        """map_view.look, with what the hand has chosen: a MapShown."""
+        self._settle(S)
+        shown = look(S, last, body=self._body)
+        if not shown.body:
+            return shown
+        rows = [self._mine(S, row) for row in shown.rows]
+        if self._picked is not None and self._picked.spot.body == shown.body:
+            atlas = S.places.atlas
+            rows = [Row(self._picked, surface_km(atlas, getattr(S, "here", None), self._picked.spot)), *rows]
+        if self._framed is not None and self._framed[0] == shown.body:
+            shown = shown._replace(frame=self._framed[1])
+        return shown._replace(rows=tuple(rows), hint=self._hint(S, shown.body))
+
+    @staticmethod
+    def _mine(S, row):
+        """My own row, with how long ago my exact spot was read."""
+        exact, wall = getattr(S, "exact", None), getattr(S, "wall", None)
+        if row.mark.kind != "me" or exact is None or not exact.known or wall is None:
+            return row
+        return row._replace(mark=row.mark._replace(note=f"you, {ago(wall - exact.at)}"))
+
+    @staticmethod
+    def _hint(S, body) -> str:
+        exact = getattr(S, "exact", None)
+        if exact is None or exact.known or exact.spot.body != body:
+            return ""
+        return f"How {exact.spot.name} turns is not known yet: with Ctrl+Alt, click the place where you are, and {I_AM_HERE}"
+
+    @property
+    def picked(self) -> "Spot | None":
+        return self._picked.spot if self._picked is not None else None
+
+    def buttons(self, S, shown, meeting) -> tuple:
+        """The buttons of the map while it is held. `meeting` (helpers.services.meeting) is
+        mine, or None when there is no group part."""
+        if not shown.body:
+            return ()
+        out = [Button("map_prev", "\u2039"), Button("map_auto", S.places.atlas.bodies[shown.body].name.upper()), Button("map_next", "\u203a"),
+               Button("map_minus", "\u2212", shown.frame.zoom > STEPS[0]), Button("map_plus", "+", shown.frame.zoom < STEPS[-1])]
+        spot = self.picked if self._picked is not None and self._picked.spot.body == shown.body else None
+        if spot is not None and spot.km is not None:
+            if meeting is not None:
+                mine = meeting.meet is not None and meeting.meet.spot == spot
+                out.append(Button("map_meet", CANCEL if mine else MEET if meeting.allowed else NO_GROUP, meeting.allowed))
+            exact = getattr(S, "exact", None)
+            if exact is not None and not exact.known and exact.spot.body == shown.body:
+                out.append(Button("map_here", I_AM_HERE))
+        return tuple(out)
+
+    # -- what the hand does ----------------------------------------------------------------
+
+    def turn(self, atlas, shown, way):
+        """The next planet or moon of the atlas, or the one before."""
+        order = sorted(atlas.bodies)
+        self.let_go()
+        self._body = order[(order.index(shown.body) + way) % len(order)] if shown.body in order else order[0]
+
+    def nearer(self, shown, up):
+        """One step nearer, or farther, keeping what is in the middle."""
+        zoom = shown.frame.zoom
+        steps = [step for step in STEPS if (step > zoom + 0.01 if up else step < zoom - 0.01)]
+        if steps:
+            self._framed = shown.body, _within(shown.frame.longitude, shown.frame.latitude, steps[0] if up else steps[-1])
+
+    def hold(self, shown):
+        """A drag begins."""
+        self._held = shown.body, shown.frame
+
+    def drag(self, across, down):
+        """The mouse has gone so far from where it held the map: what it held goes with it."""
+        if self._held is None:
+            return
+        body, frame = self._held
+        self._framed = body, _within(frame.longitude - across * 360 / frame.zoom, frame.latitude + down * 180 / frame.zoom, frame.zoom)
+
+    def drop(self):
+        self._held = None
+
+    def pick(self, S, shown, x, y, size):
+        """A click on the map: the nearest mark or place that is within PICK_PX of it, for a map
+        of `size` pixels; none, and nothing is picked."""
+        def gap(km):
+            at = place_in(shown.frame, km) if km else None
+            return math.hypot((at[0] - x) * size[0], (at[1] - y) * size[1]) if at is not None else math.inf
+        found = [(gap(row.mark.spot.km), 0, row.mark) for row in shown.rows if row.mark.kind != "pilot"]
+        found += [(gap(place.km), 1, Mark("place", place.name, ", ".join(word for word in (place.kind, place.area) if word), Spot(place.body, place.name, place.km)))
+                  for place in S.places.atlas.places if place.body == shown.body]
+        near, _order, mark = min(found, key=lambda one: one[:2], default=(math.inf, 0, None))
+        self._picked = mark._replace(kind="place") if near <= PICK_PX else None

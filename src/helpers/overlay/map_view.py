@@ -52,7 +52,8 @@ class Row(NamedTuple):
 
 class MapShown(NamedTuple):
     """What the map draws: the planet, its name, the frame, the list, who is elsewhere, the
-    picture and, when there is nothing to show, why."""
+    picture and, when there is nothing to show, why. `hint` is a line at its foot, and
+    `buttons` its own ones while it is held (map_hand.Button)."""
 
     body: str = ""
     title: str = ""
@@ -61,6 +62,8 @@ class MapShown(NamedTuple):
     elsewhere: tuple = ()
     picture: object = None
     note: str = ""
+    hint: str = ""
+    buttons: tuple = ()
 
 
 # --- the geometry -------------------------------------------------------------------

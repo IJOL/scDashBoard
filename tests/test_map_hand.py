@@ -1,0 +1,180 @@
+r"""Tests for the hand on the map (helpers.overlay.map_hand): another planet, nearer, moving it, a
+place that is picked, and until when what it chose holds.
+
+Run from the project root:  .venv\Scripts\python.exe tests\test_map_hand.py
+"""
+
+import math
+import sys
+import types
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+failures = []
+
+
+def check(name, cond, detail=""):
+    line = ("OK   " if cond else "FAIL ") + name + (f"  [{detail}]".replace("\n", " ") if detail != "" else "")
+    print(line.encode("ascii", "backslashreplace").decode("ascii")[:900])
+    if not cond:
+        failures.append(name)
+
+
+def finish():
+    print()
+    if failures:
+        print(f"FAILURES: {len(failures)}: " + ", ".join(failures))
+        sys.exit(1)
+    print("FAILURES: none")
+    sys.exit(0)
+
+
+def section(name, body):
+    """Run one group of checks; an unexpected exception is one FAIL line."""
+    try:
+        body()
+    except Exception as exc:  # reported, never a traceback
+        check(f"{name}: runs without an exception", False, f"{type(exc).__name__}: {exc}")
+
+
+from helpers.atlas.spots import Finder, Spot  # noqa: E402
+from helpers.overlay.map_hand import STEPS, MapHand, ago  # noqa: E402
+from helpers.overlay.map_view import Frame, place_in  # noqa: E402
+from helpers.overlay.whereabouts import Here  # noqa: E402
+from small_atlas import the_atlas  # noqa: E402
+
+FINDER = Finder(the_atlas())
+PADRE = Spot("Nyx1", "Padre's Storage", (-600.0, 0.0, -800.0))
+HUB = Spot("Nyx1", "Covalex Hub", (0.0, 1000.0, 0.0))
+SIZE = (480, 240)
+NOW = 1_800_000_000.0
+
+
+def state(goal=PADRE, here=HUB, meets=(), exact=None):
+    return types.SimpleNamespace(places=FINDER, goal=goal, here=here, meets=tuple(meets), exact=exact, wall=NOW, participants=[], jump=None, arrived=None)
+
+
+def called(handle, spot, at, own=False):
+    return types.SimpleNamespace(handle=handle, own=own, meet=types.SimpleNamespace(spot=spot, at=at))
+
+
+def view_checks():
+    hand, S = MapHand(), state()
+    alone = hand.look(S, "")
+    check("untouched it is the map's own", (alone.body, [row.mark.kind for row in alone.rows], alone.hint) == ("Nyx1", ["contract", "me"], ""), alone)
+    hand.nearer(alone, True)
+    near = hand.look(S, "")
+    check("nearer is the next step, with the same in the middle", near.frame.zoom == min(s for s in STEPS if s > alone.frame.zoom) and near.frame.longitude == alone.frame.longitude, (alone.frame, near.frame))
+    for _ in range(20):
+        hand.nearer(hand.look(S, ""), True)
+    check("... up to the last", hand.look(S, "").frame.zoom == STEPS[-1])
+    for _ in range(20):
+        hand.nearer(hand.look(S, ""), False)
+    check("... and back to the whole planet", hand.look(S, "").frame.zoom == 1.0 and hand.look(S, "").frame.latitude == 0.0, hand.look(S, "").frame)
+
+    hand.let_go()
+    hand.nearer(hand.look(S, ""), True)
+    before = hand.look(S, "").frame
+    hand.hold(hand.look(S, ""))
+    hand.drag(0.25, -0.1)
+    after = hand.look(S, "").frame
+    check("what is held goes with the mouse", abs((before.longitude - after.longitude) % 360 - 90 / before.zoom) < 1e-6 and abs(before.latitude - after.latitude - 18 / before.zoom) < 1e-6, (before, after))
+    hand.drag(0.5, 0.0)
+    check("... from where it was held, not from the last look", abs((before.longitude - hand.look(S, "").frame.longitude) % 360 - 180 / before.zoom) < 1e-6)
+    hand.drag(0.0, 50.0)
+    top = hand.look(S, "").frame
+    check("... and the map ends at its poles", abs(top.latitude + 90 / top.zoom - 90) < 1e-6, top)
+    hand.drop()
+    hand.drag(0.9, 0.0)
+    check("dropped, it moves no more", hand.look(S, "").frame == top)
+
+    atlas = FINDER.atlas
+    hand.turn(atlas, hand.look(S, ""), 1)
+    there = hand.look(S, "")
+    check("the next planet, as it is by itself", there.body == sorted(atlas.bodies)[1] and there.frame.zoom == 1.0, there)
+    hand.turn(atlas, there, -1)
+    hand.turn(atlas, hand.look(S, ""), -1)
+    check("... and the one before, round the end", hand.look(S, "").body == sorted(atlas.bodies)[-1])
+    hand.let_go()
+    check("... and back to the one the map chooses", hand.look(S, "") == alone)
+
+
+def pick_checks():
+    hand, S = MapHand(), state()
+    shown = hand.look(S, "")
+    at = place_in(shown.frame, PADRE.km)
+    hand.pick(S, shown, at[0] + 8 / 480, at[1], SIZE)
+    picked = hand.look(S, "")
+    check("a click takes the place that is near it", hand.picked == PADRE and picked.rows[0].mark.kind == "place" and picked.rows[0].mark.name == "Padre's Storage", picked.rows[0])
+    check("... which heads the list, with how far", round(picked.rows[0].km) == 1571 and [row.mark.kind for row in picked.rows] == ["place", "contract", "me"], picked.rows)
+    hand.pick(S, shown, at[0] + 14 / 480, at[1], SIZE)
+    check("... and not one that is farther than twelve pixels", hand.picked is None and hand.look(S, "").rows[0].mark.kind == "contract")
+    yard = place_in(Frame(180.0, 0.0, 1.0), (0.0, 0.0, 1000.0))
+    whole = shown._replace(frame=Frame(180.0, 0.0, 1.0))
+    hand.pick(S, whole, yard[0], yard[1] + 0.001, SIZE)
+    check("any place of the atlas, with what it is", hand.look(S, "").rows[0].mark.name in ("The Yard", "Survey Site", "Derelict Outpost") and hand.look(S, "").rows[0].mark.note == "Site", hand.look(S, "").rows[0])
+    me = Spot("Nyx1", "3.2 km from Padre's Storage", (-601.0, 3.0, -799.0))
+    S = state(here=me, exact=Here(me, NOW - 130, True))
+    shown = hand.look(S, "")
+    zoomed = shown._replace(frame=Frame(180.0, -53.0, 32.0))
+    at = place_in(zoomed.frame, me.km)
+    hand.pick(S, zoomed, at[0], at[1], SIZE)
+    check("my own mark too: to say where I am", hand.picked == me, hand.picked)
+    check("my row says how long ago my spot was read", [row.mark.note for row in hand.look(S, "").rows if row.mark.kind == "me"] == ["you, 2 min ago"], hand.look(S, "").rows)
+    check("how long ago reads so", [ago(s) for s in (0, 59, 60, 3599, 3600, 90000)] == ["just now", "just now", "1 min ago", "59 min ago", "1 h ago", "25 h ago"], [ago(s) for s in (0, 59, 60, 3599, 3600, 90000)])
+
+
+def until_checks():
+    def chosen(S):
+        hand = MapHand()
+        hand.look(S, "")
+        hand.turn(FINDER.atlas, hand.look(S, ""), 2)
+        assert hand.look(S, "").body != "Nyx1"
+        return hand
+    S = state(meets=[called("Vexa_Nova", PADRE, NOW)])
+    for what, later, holds in (("nothing new", state(meets=S.meets), True), ("another place of the contract", state(goal=HUB, meets=S.meets), False), ("the contract ends", state(goal=None, meets=S.meets), False),
+                               ("somebody else's meeting", state(meets=[called("Vexa_Nova", HUB, NOW + 5), *S.meets]), False), ("a meeting of my own", state(meets=[called("Me", HUB, NOW + 5, own=True), *S.meets]), True),
+                               ("I leave the planet", state(here=None, meets=S.meets), True), ("I walk to another place of it", state(here=PADRE, meets=S.meets), True),
+                               ("I come to another", state(here=Spot("Stanton1", "Hurston", None), meets=S.meets), False)):
+        hand = chosen(S)
+        body = hand.look(S, "").body
+        check(f"{what}: what was chosen {'holds' if holds else 'is let go'}", (hand.look(later, "").body == body) is holds, hand.look(later, "").body)
+    hand = chosen(S)
+    hand.look(state(here=None, meets=S.meets), "")
+    check("leaving a planet and coming back to it is nothing new", hand.look(S, "").body != "Nyx1")
+
+
+def button_checks():
+    class Meeting:
+        def __init__(self, allowed=True, meet=None):
+            self.allowed, self.meet = allowed, meet
+    hand, S = MapHand(), state()
+    def names(shown, meeting):
+        return {button.name: (button.says, button.works) for button in hand.buttons(S, shown, meeting)}
+    shown = hand.look(S, "")
+    got = names(shown, Meeting())
+    check("held, the map has its own buttons", got == {"map_prev": ("\u2039", True), "map_auto": ("NYX I", True), "map_next": ("\u203a", True), "map_minus": ("\u2212", True), "map_plus": ("+", True)}, got)
+    at = place_in(shown.frame, PADRE.km)
+    hand.pick(S, shown, *at, SIZE)
+    shown = hand.look(S, "")
+    check("with a place picked, MEET HERE", names(shown, Meeting())["map_meet"] == ("MEET HERE", True))
+    check("... in Everyone it says what it needs, and does nothing", names(shown, Meeting(allowed=False))["map_meet"] == ("MEET: JOIN A GROUP", False), names(shown, Meeting(allowed=False)))
+    mine = Meeting(meet=types.SimpleNamespace(spot=PADRE, at=NOW))
+    check("... on my own meeting, it takes it away", names(shown, mine)["map_meet"] == ("CANCEL MEET", True))
+    check("... and without a group part there is none", "map_meet" not in names(shown, None))
+    check("nobody asks where I am when it is known", "map_here" not in names(shown, None))
+    S.exact = Here(Spot("Nyx1", "Nyx I", None), NOW, False)
+    shown = hand.look(S, "")
+    check("when the turn of the planet is not, the map says it, and how to say it", "Nyx I" in shown.hint and "I AM HERE" in shown.hint and names(shown, None)["map_here"] == ("I AM HERE", True), (shown.hint, names(shown, None)))
+    S.exact = Here(Spot("Stanton1", "Hurston", None), NOW, False)
+    check("... of that planet only", hand.look(S, "").hint == "" and "map_here" not in names(hand.look(S, ""), None))
+    S.places = None
+    check("without an atlas there is nothing to hold", names(hand.look(S, ""), Meeting()) == {})
+    assert math.isfinite(at[0])
+
+
+for title, body in (("the view", view_checks), ("the places", pick_checks), ("until when", until_checks), ("the buttons", button_checks)):
+    section(title, body)
+finish()

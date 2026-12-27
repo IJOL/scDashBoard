@@ -287,6 +287,155 @@ def without_checks():
     check("a planet without a picture has its map all the same", made._state.map.picture is None and made._state.map.body == "Nyx1" and len(made._state.map.rows) == 2)
 
 
-for title, body in (("the key", key_checks), ("the button", button_checks), ("the room", room_checks), ("the picture", picture_checks), ("without an atlas", without_checks)):
+# 6. The hand on the map -----------------------------------------------------------------------------------------------------
+
+def held(**more):
+    """An overlay with its map open, held with the mouse over the map."""
+    made, config, mouse = overlay(overlay_map=True, **more)
+    until(lambda: made._state.map.picture is not None, made)
+    mouse.at, mouse.held = on_the_map(made, 0.5, 0.5), True
+    made._on_tick()
+    made._on_tick()
+    return made, config, mouse
+
+
+def on_the_map(made, across, down):
+    from helpers.overlay.map_panel import DOWN, LEFT, MAP_SIZE
+    from helpers.overlay.panel import map_top
+    wide, tall = MAP_SIZE[CW if made._compact else W]
+    left, top = made._window.rect()[:2]
+    s = made._scale
+    return round(left + (LEFT + across * wide) * s), round(top + (map_top(made._state, made._compact) + DOWN + down * tall) * s)
+
+
+def hand_checks():
+    from helpers.overlay.map_view import place_in
+    for more in ({}, dict(overlay_compact=True), dict(overlay_zoom=1.5)):
+        name = ", ".join(more) or "full"
+        made, _config, mouse = held(**more)
+        rects = made._buttons()
+        mine = {key: rect for key, rect in rects.items() if key.startswith("map_")}
+        check(f"held, the map has its buttons, inside it and over none of the others ({name})", set(mine) == {"map_prev", "map_auto", "map_next", "map_plus"} | ({"map_minus"} if made._state.map.frame.zoom > 1 else set()) and
+              not [1 for n, a in enumerate(rects.values()) for b in list(rects.values())[n + 1:] if a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]], rects)
+        frame, planet, where = made._state.map.frame, made._state.map.body, made._window.rect()[:2]
+        click(made, mouse, "map_plus")
+        check(f"+ is nearer, and the overlay stays where it is ({name})", until(lambda: made._state.map.frame.zoom > frame.zoom, made) and made._window.rect()[:2] == where, (frame, made._state.map.frame))
+        click(made, mouse, "map_next")
+        check(f"another planet ({name})", made._state.map.body != planet and made._window.rect()[:2] == where, made._state.map.body)
+        click(made, mouse, "map_auto")
+        check(f"... and the one of its own choice, by its name ({name})", made._state.map.body == planet and until(lambda: made._state.map.frame == frame, made), (made._state.map.body, made._state.map.frame))
+
+        # a drag of the map
+        until(lambda: made._maps._busy is False, made)
+        start, end = on_the_map(made, 0.5, 0.5), on_the_map(made, 0.6, 0.5)
+        mouse.at, mouse.pressed = start, True
+        made._on_tick()
+        mouse.at = end
+        made._on_tick()
+        moved = made._hand._framed[1]
+        check(f"a drag on the map moves the map and not the overlay ({name})", made._window.rect()[:2] == where and not made._dragging and abs((frame.longitude - moved.longitude) % 360 - 36 / frame.zoom) < 1.0, (frame, moved))
+        mouse.pressed = False
+        made._on_tick()
+        until(lambda: made._state.map.frame == moved, made)
+        check(f"... which stays there ({name})", made._state.map.frame == moved and made._hand.picked is None)
+        mouse.held = False
+        made._on_tick()
+        check(f"let go, its buttons are gone and what was chosen stays ({name})", not [key for key in made._buttons() if key.startswith("map_")] and made._state.map.frame == moved and made._state.map.buttons == ())
+
+    # a click on a place
+    made, _config, mouse = held()
+    at = place_in(made._state.map.frame, (-600.0, 0.0, -800.0))
+    mouse.at, mouse.pressed = on_the_map(made, at[0] + 0.01, at[1]), True
+    made._on_tick()
+    mouse.pressed = False
+    made._on_tick()
+    made._on_tick()
+    check("a click picks the place that is there, which heads the list", made._state.map.rows[0].mark.kind == "place" and made._state.map.rows[0].mark.name == "Padre's Storage", made._state.map.rows[:1])
+    check("... and moves nothing", made._window.x == 100 and not made._dragging)
+    mouse.at, mouse.pressed = on_the_map(made, 0.02, 0.98), True
+    made._on_tick()
+    mouse.pressed = False
+    made._on_tick()
+    made._on_tick()
+    check("a click where there is nothing lets it go", made._state.map.rows[0].mark.kind != "place", made._state.map.rows[:1])
+
+    # the rest of the overlay is dragged as always
+    x, y = made._window.rect()[:2]
+    mouse.at, mouse.pressed = (x + 30, y + 30), True
+    made._on_tick()
+    mouse.at = (x + 90, y + 70)
+    made._on_tick()
+    check("anywhere else a drag moves the overlay", made._window.rect()[:2] == (x + 60, y + 40), made._window.rect())
+    mouse.pressed = False
+    made._on_tick()
+
+    made, _config, mouse = held()
+    frame = made._state.map.frame
+    left, top = made._window.rect()[:2]
+    made._on_mouse("nearer", mouse.at[0] - left, mouse.at[1] - top)
+    made._on_tick()
+    check("the wheel brings the map nearer", made._hand._framed[1].zoom > frame.zoom)
+    made._on_mouse("farther", 5, 5)
+    check("... and does nothing out of it", made._hand._framed[1].zoom > frame.zoom)
+
+
+# 7. Exactly where I am ----------------------------------------------------------------------------------------------------------
+
+def spot_checks():
+    import math
+    from helpers.atlas.turn import Turn, Turns
+    centre = (1.0e9, 2.0e9, 0.0)
+    atlas = Finder(Atlas({"version": VERSION, "archive": {"size": 1, "modified": 2, "build": "9", "language": "english"},
+                          "bodies": [["Nyx1", "Nyx I", "nyx", 1000.0, 2.48, None, "", list(centre)]], "places": [["", "Padre's Storage", "Site", "", "Nyx1", -600.0, 0.0, -800.0, ""]]}))
+    now = time.time()
+    turns = Turns()
+    turns.learn("Nyx1", Turn(0.0, now))
+    made, _config, mouse = overlay_fakes.overlay(places=lambda: atlas, maps=flat, turns=turns, overlay_map=True)
+    made._on_frame(overlay_fakes.fresh(FRAME))
+    made._whereabouts.heard({"at": now, "point": (centre[0] + 0.0, centre[1] - 1.0e6, 0.0)})
+    made._on_frame(overlay_fakes.fresh(FRAME))
+    made._on_tick()
+    me = next(row.mark for row in made._state.map.rows if row.mark.kind == "me")
+    check("after a showlocation my mark is where it says", me.spot.km is not None and math.dist(me.spot.km, (0.0, -1000.0, 0.0)) < 0.001 and me.note == "you, just now", me)
+    check("... and my contract is so far from there", [round(row.km) for row in made._state.map.rows if row.mark.kind == "contract"] == [1571], made._state.map.rows)
+    playing = {**overlay_fakes.fresh(FRAME), "replay": True}
+    from helpers.services.capture import REPLAY_KEY
+    playing[REPLAY_KEY] = True
+    made._on_frame(playing)
+    check("in a capture that plays it is not me", getattr(made._state, "exact", None) is None)
+
+    # a planet whose turn nobody knows
+    unknown = Turns()
+    unknown._learnt, known = {}, None
+    data = Finder(Atlas({"version": VERSION, "archive": {"size": 1, "modified": 2, "build": "9", "language": "english"},
+                         "bodies": [["Pyro9", "Pyro IX", "pyro", 1000.0, 2.48, None, "", list(centre)]], "places": [["", "Padre's Storage", "Site", "", "Pyro9", -600.0, 0.0, -800.0, ""]]}))
+    there = copy.deepcopy(FRAME)
+    there["actor"]["state"]["location"] = {"hierarchy": [{"id": "Pyro9", "display_name": "Pyro IX"}]}
+    made, _config, mouse = overlay_fakes.overlay(places=lambda: data, maps=flat, turns=unknown, overlay_map=True)
+    made._whereabouts.heard({"at": now, "point": (centre[0] - 6.0e5, centre[1], -8.0e5)})
+    made._on_frame(overlay_fakes.fresh(there))
+    made._on_tick()
+    until(lambda: made._state.map.picture is not None, made)
+    check("where the turn is not known the map says so, and what to do", "Pyro IX" in made._state.map.hint and "I AM HERE" in made._state.map.hint, made._state.map.hint)
+    from helpers.overlay.map_view import place_in
+    at = place_in(made._state.map.frame, (-600.0, 0.0, -800.0))
+    mouse.at, mouse.held = on_the_map(made, *at), True
+    made._on_tick()
+    made._on_tick()
+    mouse.pressed = True
+    made._on_tick()
+    mouse.pressed = False
+    made._on_tick()
+    made._on_tick()
+    check("with the place picked there is a button for it", "map_here" in made._buttons(), sorted(made._buttons()))
+    click(made, mouse, "map_here")
+    made._on_frame(overlay_fakes.fresh(there))
+    made._on_tick()
+    me = next(row.mark for row in made._state.map.rows if row.mark.kind == "me")
+    check("... and one press teaches it for good", unknown.of("Pyro9") is not None and me.name == "Padre's Storage" and made._state.map.hint == "", (me, made._state.map.hint))
+
+
+for title, body in (("the key", key_checks), ("the button", button_checks), ("the room", room_checks), ("the picture", picture_checks), ("without an atlas", without_checks),
+                    ("the hand", hand_checks), ("my spot", spot_checks)):
     section(title, body)
 finish()

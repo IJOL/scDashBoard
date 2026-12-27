@@ -309,21 +309,22 @@ def _box_says(S, width):
     return text, colour, canvas.text_width(text, 10, 600)
 
 
+def map_top(S, compact: bool = False) -> int:
+    """Where the map's band begins: under the pilots and the orders."""
+    return own_block_height(S, compact) + LOCATION_H + _above_rows(S) + ROW_H * len(shown_pilots(S)) + orders_height(S)
+
+
 def box_rect(S, compact: bool = False):
     """(x, y, w, h) of the words being written, in logical pixels: what the box's own
     window covers."""
     width, (x, tall) = CW if compact else W, BOX_WORDS
-    top = (own_block_height(S, compact) + LOCATION_H + _above_rows(S) + ROW_H * len(shown_pilots(S)) + orders_height(S)
-           + map_height(S, compact) + _said_height(S))
+    top = map_top(S, compact) + map_height(S, compact) + _said_height(S)
     return x, top + 5, width - 28 - math.ceil(_box_says(S, width)[2]) - x, tall
 
 
 def height(S, compact: bool = False):
     """Panel height in logical pixels for the current state."""
-    return (
-        own_block_height(S, compact) + LOCATION_H + _above_rows(S) + ROW_H * len(shown_pilots(S))
-        + orders_height(S) + map_height(S, compact) + chat_height(S) + (EVENT_H if event_line(S) else NO_EVENT_H)
-    )
+    return map_top(S, compact) + map_height(S, compact) + chat_height(S) + (EVENT_H if event_line(S) else NO_EVENT_H)
 
 
 def settled_height(S, compact: bool = False) -> int:
