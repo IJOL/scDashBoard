@@ -38,8 +38,7 @@ def section(name, body):
         check(f"{name}: runs without an exception", False, f"{type(exc).__name__}: {exc}")
 
 
-from helpers.atlas.atlas import VERSION, Atlas  # noqa: E402
-from small_atlas import BODIES, R, the_atlas  # noqa: E402
+from small_atlas import R, the_atlas  # noqa: E402
 
 
 def text_checks():
@@ -77,8 +76,7 @@ def text_checks():
     check("a name twice on one body is there, nobody knows where", find("Go to Two Doors") == Spot("Nyx1", "Two Doors", None), find("Go to Two Doors"))
     spanish = Finder(the_atlas([["", "Cueva vieja", "Site", "", "Nyx1", 1.0, 2.0, 3.0, "Old Cave"]])).in_text
     check("the English name serves too, and the one of the game's language is written", spanish("Go to Old Cave").name == spanish("Ve a Cueva vieja").name == "Cueva vieja")
-    check("an atlas without places finds bodies", Finder(Atlas({"version": VERSION, "archive": {"size": 1, "modified": 2, "build": ""}, "bodies": BODIES, "places": []}))
-          .in_text("Go to Daymar").body == "Stanton2b")
+    check("an atlas without places finds bodies", Finder(the_atlas(named=())).in_text("Go to Daymar").body == "Stanton2b")
 
 
 def location_checks():

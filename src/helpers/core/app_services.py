@@ -40,13 +40,6 @@ SWITCH_KEYS = {
 CAPTURE_PLAYING = "a capture is playing; live telemetry stays off until it stops"
 
 
-def _no_places():
-    """The function that gives no finder: the default of `places`, as the plan
-    says (`lambda: None`), under a name so a caller that gave one is told apart
-    from the one that gave none."""
-    return None
-
-
 class AppServices:
     """Starts, stops and describes the app's parts; owns the overlay wiring.
 
@@ -57,13 +50,13 @@ class AppServices:
     of start, set_enabled, start_configured or close.
     """
 
-    def __init__(self, bus, config, service, captures, factories=None, channel_override=None, places=_no_places):
+    def __init__(self, bus, config, service, captures, factories=None, channel_override=None, places=lambda: None):
         self._bus = bus
         self._config = config
         self._service = service
         self._captures = captures
         self._channel_override = channel_override
-        self._places = places  # the function that gives the finder there is, for the overlay and the bridge
+        self._places = places  # gives the finder of the game's places that there is, or None
         self._factories = self._default_factories()
         if factories:
             self._factories.update(factories)
@@ -93,10 +86,7 @@ class AppServices:
 
         def make_overlay(bus, config):
             from ..overlay.overlay import Overlay
-            how = {"say": self.say, "orders": lambda: self.orders.state}
-            if self._places is not _no_places:  # the overlay is made as it always was without one
-                how["places"] = self._places
-            overlay = Overlay(bus, config, **how)
+            overlay = Overlay(bus, config, say=self.say, orders=lambda: self.orders.state, places=self._places)
             overlay.show()
             return overlay
 

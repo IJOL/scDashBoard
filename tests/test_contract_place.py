@@ -53,7 +53,7 @@ def section(name, body):
 
 from drawn import Drawn  # noqa: E402
 from helpers.overlay.panel import (  # noqa: E402
-    AMBER, CW, HMAX, LOCATION_H, ROW_H, W, Changes, compact_panel, own_block_height, panel,
+    AMBER, CW, HMAX, LOCATION_H, ROW_H, TEXT, W, Changes, compact_panel, own_block_height, panel,
 )
 from helpers.overlay.state import Tracker  # noqa: E402
 from small_atlas import the_atlas  # noqa: E402
@@ -202,7 +202,7 @@ def wiring_checks():
             services.start(part)
             check(f"the {part} is given the places", given.get(part, {}).get("places", lambda: None)() is FINDER, (given.get(part), services.last_error(part)))
         AppServices(MessageBus(), Settings(), Service(), None).start("overlay")
-        check("without anybody to give them there are none", given["overlay"].get("places", lambda: None)() is None, given["overlay"])
+        check("without anybody to give them there are none", given["overlay"]["places"]() is None, given["overlay"])
     finally:
         overlay_module.Overlay, bridge_module.RealtimeBridge = real
 
@@ -278,6 +278,16 @@ def line_checks():
                                  ("PVP, that shows no mission", seen(frame(), view="pvp"), seen(frame(), places=None, view="pvp"))):
             check(f"{what}: the line is as it was ({name})", Drawn(draw, one).strokes == Drawn(draw, other).strokes)
 
+        # words that need little leave the rest to the mark, and the mark leaves them what it does not need
+        S = seen(frame("Kill him", "Bounty"))
+        S.goal = Spot("Stanton2b", "Shubin Mining Facility SCD-1", (0.0, 295.0, 0.0))
+        _y, line = my_line(Drawn(draw, S), S, compact)
+        check(f"few words of the mission leave their room to the mark ({name})", mark_of(line)[3] == "Shubin Mining Facility SCD-1, Daymar" and "Kill him" in [t[3] for t in line], [t[3] for t in line])
+        S = seen(frame(WORDY["objective"], WORDY["title"]))
+        S.goal = Spot("Stanton4c", "Euterpe", None)
+        _y, line = my_line(Drawn(draw, S), S, compact)
+        check(f"... and a short mark leaves its room to them ({name})", line[-3][1] > mark_of(line)[0] - 40, [(round(t[0]), round(t[1]), t[3]) for t in line])
+
         # everything in its place, however long the words are
         for goal, progress in ((Spot("Stanton2b", "Shubin Mining Facility SCD-1", (0.0, 295.0, 0.0)), 2), (PADRE, 12)):
             for vehicle in (SHIP, None):
@@ -327,6 +337,31 @@ def row_checks():
                             ("no atlas here", pilot(PADRE), dict(places=lambda: None)), ("no contract", pilot(PADRE, None), {})):
         plain = pilot(mission=one["mission"])
         check(f"{what}: the row is as it was", row_of(one, **more)[0].strokes == row_of(plain, places=None)[0].strokes)
+    check("... in the letters of the design: white and strong, for it is what one looks for", place[4] == TEXT and
+          ("text", place[0], y, "Padre's Storage, Nyx I", 11.5, (*TEXT, 0.9), "l", 600) in drawn.strokes, place)
+
+    class Asked(Finder):
+        """How many sentences are looked into."""
+        sentences = 0
+
+        def in_text(self, text):
+            Asked.sentences += 1
+            return super().in_text(text)
+
+        @staticmethod
+        def _said(text):
+            Asked.sentences += 1
+            return Finder._said(text)
+    asked = Asked(the_atlas())
+    S = seen(frame(), places=lambda: asked, pilots=[pilot(moon, ("Clear it", "Go to a field above Euterpe")), pilot(PADRE)])
+    changes = Changes()
+    changes.visible(S)
+    Drawn(panel, S)
+    Asked.sentences = 0
+    for _ in range(30):
+        changes.visible(S)
+        Drawn(panel, S)
+    check("a second of redraws looks into no sentence again", Asked.sentences == 0, Asked.sentences)
     for goal in (Spot("Stanton2b", "Shubin Mining Facility SCD-1 and all that is around it", (0.0, 295.0, 0.0)), Spot("Nyx1", "X" * 120, None), PADRE):
         for title in ("Bounty", WORDY["title"]):
             drawn, line, y = row_of(pilot(goal, (title, WORDY["objective"])))

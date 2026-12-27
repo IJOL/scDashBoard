@@ -121,13 +121,16 @@ MISSION_EVENTS = ("contract_accepted", "objective_new", "objective_complete", "m
 # how the group is holding up (pvp.py). The overlay puts it on the state it draws.
 PVE, PVP = "pve", "pvp"
 
-# The ring of a mark (design 2026-12-27, section 3): a circle of radius 3.6 with a
-# stroke of 1.3 and a dot of 1.3 in it, 9 px left of its words and 4 above their
-# baseline. Amber on my line, the colour of the title on the rows.
+# Where a contract takes place (design of 2026-12-27, section 3): a ring with its dot, and
+# the words. Amber on my line, the colour of the title on the rows.
 RING_R, RING_STROKE, RING_DOT = 3.6, 1.3, 1.3
-RING_GAP = 9 + RING_R + 2  # what the ring and its air take left of the words
+RING_X, RING_Y = 9, 4        # the ring's centre: so far before its words, and above their baseline
+MARK_AIR = 20                # from the words before a mark to its own: the ring is in it
+WORDS_KEEP = {W: 330, CW: 200}  # of my line for the mission's words, however long the mark is
+SEPARATOR = "  >  "         # between a contract's title and its objective
+PLACE_MIN = 30               # a name cut to less than this says nothing
 ROW_TITLE = (214, 170, 84)
-ROW_MARK = (182, 200, 210)
+ROW_TITLE_PART = 0.4         # of a row's column for the title, when the place needs the rest
 
 
 def A(color, alpha=1.0):
@@ -682,18 +685,10 @@ class Changes:
         return PVE, str(S.mission), tuple(p["mission"] for p in S.participants)
 
     def _of_the_marks(self, S):
-        """What the marks say, so a redraw happens when they change: asked to
-        finder.mark, which remembers, and to surface_km for the distance — nothing
-        else is worked out from the sentences. None in PVP, where none shows; the
-        compact rows have no mission, and so no mark of their own."""
+        """What the marks say. The compact rows have none, and PVP shows no mission."""
         if in_pvp(S):
             return None
-        finder = getattr(S, "places", None)
-        mine = _mark_text(finder, getattr(S, "goal", None), _objective_of(S), getattr(S, "here", None))
-        rows = None if self.compact or finder is None else tuple(
-            _mark_text(finder, p.get("goal"), "") for p in S.participants
-        )
-        return mine, rows
+        return contract_mark(S), None if self.compact else tuple(pilot_mark(S, p) for p in shown_pilots(S))
 
 
 # --- drawing --------------------------------------------------------------------
@@ -805,9 +800,8 @@ def _mission_text(c, x, y, title, objective, width, size, title_color, objective
     if not title:
         c.text(x, y, "No mission", size, A(DIM, 0.75), "l", 400)
         return
-    separator = "  >  "
     objective_width = c.text_width(objective, size, 400) if objective else 0
-    separator_width = c.text_width(separator, size, 400) if objective else 0
+    separator_width = c.text_width(SEPARATOR, size, 400) if objective else 0
     title_max = min(
         c.text_width(title, size, 600),
         max(width * 0.45, width - objective_width - separator_width),
@@ -816,7 +810,7 @@ def _mission_text(c, x, y, title, objective, width, size, title_color, objective
     c.text(x, y, title, size, A(title_color), "l", 600)
     if objective:
         x2 = x + c.text_width(title, size, 600)
-        c.text(x2, y, separator, size, A(DIM), "l", 400)
+        c.text(x2, y, SEPARATOR, size, A(DIM), "l", 400)
         c.text(
             x2 + separator_width, y,
             fit(c, objective, size, width - (x2 - x) - separator_width),
@@ -824,40 +818,65 @@ def _mission_text(c, x, y, title, objective, width, size, title_color, objective
         )
 
 
-def _objective_of(S) -> str:
-    """The objective the mark reads against: the last one not done, or the only one."""
-    if not S.mission:
-        return ""
-    objectives = S.mission["objectives"]
+def objective_of(S) -> str:
+    """The objective that my line shows: the last one not done, else the last."""
+    objectives = S.mission["objectives"] if S.mission else ()
     todo = [o for o in objectives if not o[1]]
     return todo[-1][0] if todo else (objectives[-1][0] if objectives else "")
 
 
-def _mark_parts(finder, goal, text, here=None):
-    """(place, planet, km) of the mark of `goal` against `text`: what the sentence
-    does not say of that spot, and how far it is from `here`, when that is known."""
-    if not goal or finder is None:
-        return "", "", None
-    place, planet = finder.mark(goal, text)
-    km = surface_km(finder.atlas, goal, here) if here is not None else None
-    return place, planet, km
+def contract_mark(S):
+    """(place, planet, distance): what the mark on my line adds to its words, each "" when
+    there is nothing to say. The finder remembers what it has been asked: this goes at every
+    redraw."""
+    finder, goal = getattr(S, "places", None), getattr(S, "goal", None)
+    if finder is None or goal is None or in_pvp(S):
+        return "", "", ""
+    km = surface_km(finder.atlas, getattr(S, "here", None), goal)
+    return *finder.mark(goal, objective_of(S)), "" if km is None else far(km)
 
 
-def _mark_text(finder, goal, text, here=None) -> str:
-    """What a mark says, or "" when there is nothing to say: the place and the
-    planet the words do not name, then two spaces and how far, when it is known."""
-    place, planet, km = _mark_parts(finder, goal, text, here)
-    words = ", ".join(w for w in (place, planet) if w)
-    if km is None:
-        return words
-    return f"{words}  {far(km)}" if words else far(km)
+def pilot_mark(S, p):
+    """(place, planet) that a pilot's row says where the objective was, or two "" when the
+    objective stays: with nothing to say, and when only the moon is known and the objective
+    says it, and more."""
+    finder, goal = getattr(S, "places", None), p.get("goal")
+    if finder is None or goal is None or not p["mission"]:
+        return "", ""
+    place, planet = finder.mark(goal, "")
+    if not place and finder.mark(goal, p["mission"][1]) == ("", ""):
+        return "", ""
+    return place, planet
 
 
-def _ring(c, left, y, color):
-    """The ring and its dot, 9 px left of the words on the line whose baseline is y."""
-    cx, cy = left - 9, y - 4
-    c.circle(cx, cy, RING_R, None, A(color), RING_STROKE)
-    c.circle(cx, cy, RING_DOT, A(color))
+def _fit_mark(c, place, planet, distance, size, width):
+    """The words of a mark in `width`: first the distance goes, then the place's name is cut;
+    the planet stays whole, for without it a name says little."""
+    def says(name, how_far=""):
+        return "  ".join(part for part in (", ".join(one for one in (name, planet) if one), how_far) if part)
+
+    for words in (says(place, distance), says(place)):
+        if words and c.text_width(words, size, 600) <= width:
+            return words
+    room = width - (c.text_width(f", {planet}", size, 600) if planet else 0)
+    return says(fit(c, place, size, room, 600) if place and room >= PLACE_MIN else "")
+
+
+def _ring(c, x, y, color):
+    """The ring with its dot before the words that begin at `x`, on the baseline `y`."""
+    c.circle(x - RING_X, y - RING_Y, RING_R, None, A(color), RING_STROKE)
+    c.circle(x - RING_X, y - RING_Y, RING_DOT, A(color))
+
+
+def _row_place(c, x, y, title, place, planet, width, size=11.5):
+    """A pilot's contract with the place where its objective was: `title (o) place, planet`."""
+    title_width = min(c.text_width(title, size, 600), width * ROW_TITLE_PART - MARK_AIR)
+    words = _fit_mark(c, place, planet, "", size, width - MARK_AIR - title_width)
+    title = fit(c, title, size, width - MARK_AIR - c.text_width(words, size, 600), 600)
+    c.text(x, y, title, size, A(ROW_TITLE), "l", 600)
+    x += c.text_width(title, size, 600) + MARK_AIR
+    _ring(c, x, y, ROW_TITLE)
+    c.text(x, y, words, size, A(TEXT, 0.9), "l", 600)
 
 
 def _location_line(c, S, y, width=W):
@@ -962,30 +981,12 @@ def _participant_row(c, S, p, y):
     c.text(x, base, fit(c, p["status"], 10.5, width, 700), 10.5, A(color), "l", 700)
     x, width = COL_MISSION
     mission = p["mission"]
-    place, planet, _km = _mark_parts(getattr(S, "places", None), p.get("goal"), "")
-    mark = ", ".join(w for w in (place, planet) if w)
-    if mark and not place and mission and p["goal"] is not None:
-        # a goal that is only a body leaves the objective when the objective says it,
-        # which says more
-        said = S.places.in_text(mission[1] if mission else "")
-        if said is not None and said.body == p["goal"].body:
-            mark = ""
-    if mark and mission:
-        # the mark stands in the place of the objective: title, ring, mark
-        cap = width * 0.6
-        if c.text_width(mark, 11.5, 400) > cap:
-            room = cap - (c.text_width(", " + planet, 11.5, 400) if planet else 0)
-            mark = (fit(c, place, 11.5, room, 400) + (", " + planet if planet else "")) if room > 0 else planet
-        title = fit(c, mission[0], 11.5, width - c.text_width(mark, 11.5, 400) - 28, 600)
-        c.text(x, base, title, 11.5, A(ROW_TITLE), "l", 600)
-        mark_left = x + c.text_width(title, 11.5, 600) + 14
-        _ring(c, mark_left, base, ROW_TITLE)
-        c.text(mark_left, base, mark, 11.5, A(ROW_MARK), "l", 400)
+    title, objective = mission or ("", "")
+    place, planet = pilot_mark(S, p)
+    if planet:
+        _row_place(c, x, base, title, place, planet, width)
     else:
-        _mission_text(
-            c, x, base, mission[0] if mission else "", mission[1] if mission else "",
-            width, 11.5, ROW_TITLE, ROW_MARK,
-        )
+        _mission_text(c, x, base, title, objective, width, 11.5, ROW_TITLE, (182, 200, 210))
     _row_end(c, S, p, y, W, COL_LOCATION, COL_TAGS, COL_SHARD_W)
 
 
@@ -1058,9 +1059,8 @@ def _frame(c, S, panel_height, width):
 def _mission_line(c, S, y, width):
     """My tracked mission, `title > objective` with its progress on the right
     and, when the contract has a limit and the day is known, the time that has
-    left standing at the end, after the progress. Between the words and the
-    progress, the mark of where the contract takes place, when there is one.
-    Returns the y under it."""
+    left standing at the end, after the progress; before both, the mark of where
+    the contract takes place. Returns the y under it."""
     c.line(10, y, width - 10, y, A(CYAN, 0.22), 1)
     c.poly(
         [(14, y + 5.5), (18, y + 9.5), (14, y + 13.5), (10, y + 9.5)],
@@ -1069,8 +1069,7 @@ def _mission_line(c, S, y, width):
     title = objective = progress = ""
     if S.mission:
         objectives = S.mission["objectives"]
-        title = S.mission["title"]
-        objective = _objective_of(S)
+        title, objective = S.mission["title"], objective_of(S)
         if objectives:
             done = sum(1 for o in objectives if o[1])
             progress = f"{done}/{S.mission.get('total') or len(objectives)}"
@@ -1081,46 +1080,23 @@ def _mission_line(c, S, y, width):
         right -= c.text_width(left[0], 11, 600) + 10
     if progress:
         c.text(right, y + 13.5, progress, 11, A(DIM), "r", 600)
-        right -= c.text_width(progress, 11, 600) + 16
-    place, planet, km = _mark_parts(getattr(S, "places", None), getattr(S, "goal", None), objective,
-                                    getattr(S, "here", None))
-    if place or planet or km is not None:
-        # the mission's words keep their room, and the mark takes what is left of
-        # the line; when it is not enough, first the distance goes, then the name
-        # of the place is cut, and the planet stays whole.
-        keep = 330 if width == W else 200
-        dist = far(km) if km is not None else ""
-
-        def words(name):
-            base = ", ".join(w for w in (name, planet) if w)
-            return f"{base}  {dist}" if base and dist else base or dist
-
-        full = words(place)
-        w_full = c.text_width(full, 12, 600)
-        natural = c.text_width(title, 12, 600)
-        if objective:
-            natural += c.text_width("  >  ", 12, 400) + c.text_width(objective, 12, 400)
-        # the words keep their room, and more when there is room for the whole
-        # line; the mark takes what is left of it.
-        mission_width = max(keep, natural) if 25 + natural + RING_GAP + 2 + w_full <= right else keep
-        budget = right - RING_GAP - 24 - mission_width  # what the mark's words may take
-        if w_full > budget:
-            full = words("")  # first the distance goes
-            if c.text_width(full, 12, 600) > budget:
-                cut = budget - (c.text_width(", " + planet, 12, 600) if planet else 0)
-                full = words(fit(c, place, 12, cut, 600) if cut > 0 else "")
-        _mission_text(c, 25, y + 13.5, title, objective, mission_width, 12, AMBER, TEXT)
-        left_words = right - c.text_width(full, 12, 600)
-        if full:
-            c.text(left_words, y + 13.5, full, 12, A(TEXT), "l", 600)
-            _ring(c, left_words, y + 13.5, AMBER)
+        right -= c.text_width(progress, 11, 600) + 20
+    mark = contract_mark(S)
+    if any(mark):
+        needs = c.text_width(title, 12, 600) + (c.text_width(f"{SEPARATOR}{objective}", 12, 400) if objective else 0)
+        mark = _fit_mark(c, *mark, 12, right - 25 - MARK_AIR - min(needs, WORDS_KEEP[width]))
+        x = right - c.text_width(mark, 12, 600)
+        c.text(x, y + 13.5, mark, 12, A(TEXT), "l", 600)
+        _ring(c, x, y + 13.5, AMBER)
+        right = x - MARK_AIR
     else:
-        # without a mark the words keep the room they always had
-        mission_width = (right - 25) if left else width - 25 - (40 if progress else 12)
-        _mission_text(
-            c, 25, y + 13.5, title, objective,
-            max(mission_width, 0), 12, AMBER, TEXT,
-        )
+        mark = ""
+    # with neither a time left nor a mark the words keep the room they always had
+    mission_width = right - 25 if left or mark else width - 25 - (40 if progress else 12)
+    _mission_text(
+        c, 25, y + 13.5, title, objective,
+        max(mission_width, 0), 12, AMBER, TEXT,
+    )
     y += MISSION_H
     c.line(10, y, width - 10, y, A(CYAN, 0.22), 1)
     return y
