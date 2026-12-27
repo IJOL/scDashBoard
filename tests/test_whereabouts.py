@@ -56,7 +56,9 @@ NOW = 1_800_000_000.0
 def the_atlas():
     return Atlas({"version": VERSION, "archive": {"size": 1, "modified": 2, "build": "9", "language": "english"},
                   "bodies": [["Nyx1", "Nyx I", "nyx", 1000.0, 2.48, None, "", list(CENTRE)], ["Stanton2b", "Daymar", "stanton", 295.0, 2.48, None, "", list(DAYMAR)]],
-                  "places": [["", "Padre's Storage", "Site", "", "Nyx1", 600.0, 0.0, 800.0, ""], ["Stanton2b_Shubin", "Shubin SCD-1", "Outpost", "", "Stanton2b", 295.0, 0.0, 0.0, ""]]})
+                  "places": [["", "Padre's Storage", "Site", "", "Nyx1", 600.0, 0.0, 800.0, ""], ["Stanton2b_Shubin", "Shubin SCD-1", "Outpost", "", "Stanton2b", 295.0, 0.0, 0.0, ""],
+                             ["Stanton2b_Town", "Daymar Town", "Landing zone", "", "Stanton2b", 0.0, -295.0, 0.0, ""], ["RR_DAY_LEO", "Daymar Station", "Station", "", "Stanton2b", 380.0, 0.0, 0.0, ""],
+                             ["", "Kudre Ore", "Outpost", "", "Stanton2b", 0.0, 236.0, 177.0, ""]]})
 
 
 FINDER = Finder(the_atlas())
@@ -138,6 +140,14 @@ def name_checks():
           [name_of(atlas, "Nyx1", km) for km in ((600.1, 0.1, 799.9), (580.0, 0.0, 814.6), (0.0, -1000.0, 0.0), (0.0, 700.0, -714.1))])
 
 
+def orbit_checks():
+    """A station in orbit is over the ground and not on it."""
+    atlas = the_atlas()
+    check("on the ground under a station one is not at it, nor near it", name_of(atlas, "Stanton2b", (294.0, 24.0, 0.0)) == "24 km from Shubin SCD-1" and name_of(atlas, "Stanton2b", (295.0, 0.1, 0.0)) == "Shubin SCD-1",
+          (name_of(atlas, "Stanton2b", (294.0, 24.0, 0.0)), name_of(atlas, "Stanton2b", (295.0, 0.1, 0.0))))
+    check("... and on the station one is not at what is under it", name_of(atlas, "Stanton2b", (380.0, 0.1, 0.0)) == "Daymar Station", name_of(atlas, "Stanton2b", (380.0, 0.1, 0.0)))
+
+
 def learn_checks():
     file = Path(FOLDER.name) / "deep" / "turns.json"
     truth = Turn(77.0, NOW - 12345.0)
@@ -146,19 +156,44 @@ def learn_checks():
     one.where.heard(far)
     S = one.frame(ON_DAYMAR)
     check("on a planet whose turn nobody knows there is no spot, and it is said", S.exact == Here(Spot("Stanton2b", "Daymar", None), NOW, False) and S.here == Spot("Stanton2b", "Daymar", None), (S.exact, S.here))
-    check("the player can say where it was", one.where.i_am_at(FINDER, (-200.0, 100.0, 190.0)) and math.dist(one.frame(ON_DAYMAR).here.km, (-200.0, 100.0, 190.0)) < 0.001, one.frame(ON_DAYMAR).here)
+    wrong = one.where.i_am_at(FINDER, (-200.0, 100.0, -190.0))
+    check("saying that it was where it cannot have been does nothing, and it is said why", wrong == "Not there: you typed /showlocation 416 km further north" and one.frame(ON_DAYMAR).exact.known is False and not file.exists(), wrong)
+    check("the player can say where it was", one.where.i_am_at(FINDER, (-200.0, 100.0, 190.0)) == "" and math.dist(one.frame(ON_DAYMAR).here.km, (-200.0, 100.0, 190.0)) < 0.001, one.frame(ON_DAYMAR).here)
+    check("... and say it again, for it was learnt here", one.frame(ON_DAYMAR).exact.ours is True)
     one.where.heard(reading((0.0, 295.0, 0.0), truth, NOW + 86400.0, DAYMAR))
     check("... and from then on it is known there, for good", math.dist(one.frame(ON_DAYMAR).here.km, (0.0, 295.0, 0.0)) < 0.01, one.frame(ON_DAYMAR).here)
     again = Player(Turns(file))
     again.where.heard(reading((0.0, 0.0, 295.0), truth, NOW + 5.0, DAYMAR))
     again.where.heard(reading((100.0, 200.0, 190.0), truth, NOW + 900.0, DAYMAR))
     check("... also the next time that the app starts", again.frame(ON_DAYMAR).exact.known and math.dist(again.frame(ON_DAYMAR).here.km, (100.0, 200.0, 190.0)) < 0.01, again.frame(ON_DAYMAR).here)
-    check("nobody can say it without a reading", Player().where.i_am_at(FINDER, (1.0, 2.0, 3.0)) is False and Player().where.i_am_at(None, (1.0, 2.0, 3.0)) is False)
+    check("nobody can say it without a reading", "/showlocation" in Player().where.i_am_at(FINDER, (1.0, 2.0, 3.0)) and "/showlocation" in Player().where.i_am_at(None, (1.0, 2.0, 3.0)))
 
-    named = Player(Turns())
+    # the game names the place, and one may be some kilometres from the middle of it
+    file.unlink()
+    named = Player(Turns(file))
     named.where.heard(reading((294.9, 3.0, 0.0), truth, centre=DAYMAR))
     S = named.frame(SHUBIN)
-    check("a reading at a place that the game names teaches it by itself", S.exact.known and S.here.name == "Shubin SCD-1" and math.dist(S.here.km, (295.0, 0.0, 0.0)) < 0.2, S.here)
+    check("a reading at a place that the game names teaches it by itself, more or less", S.exact.known and S.exact.ours and S.here.name == "near Shubin SCD-1" and math.dist(S.here.km, (295.0, 0.0, 0.0)) < 0.2, S.here)
+    kudre = (0.0, 236.0, 177.0)
+    named.where.heard(reading(kudre, truth, NOW + 900.0, DAYMAR))
+    check("... and so are the ones after it, elsewhere on that moon", named.frame(ON_DAYMAR).here.name == "near Kudre Ore" and 1 < math.dist(named.frame(ON_DAYMAR).here.km, kudre) < 3, named.frame(ON_DAYMAR).here)
+    named.where.heard(reading((0.0, 200.0, 216.85), truth, NOW + 950.0, DAYMAR))
+    check("... with how far, about", named.frame(ON_DAYMAR).here.name == "about 54 km from Kudre Ore", named.frame(ON_DAYMAR).here)
+    check("... the next time that the app starts too", (lambda S: (S.exact.ours, S.here.name))((lambda two: (two.where.heard(reading(kudre, truth, NOW + 960.0, DAYMAR)), two.frame(ON_DAYMAR))[1])(Player(Turns(file)))) == (True, "near Kudre Ore"))
+    named.where.heard(reading(kudre, truth, NOW + 1000.0, DAYMAR))
+    named.frame(ON_DAYMAR)
+    check("said at a small place, it is exact from then on", named.where.i_am_at(FINDER, kudre) == "" and named.frame(ON_DAYMAR).here.name == "Kudre Ore" and math.dist(named.frame(ON_DAYMAR).here.km, kudre) < 0.001,
+          named.frame(ON_DAYMAR).here)
+    named.where.heard(reading((-100.0, 200.0, 190.0), truth, NOW + 2000.0, DAYMAR))
+    check("... to the metre", math.dist(named.frame(ON_DAYMAR).here.km, (-100.0, 200.0, 190.0)) < 0.01 and not named.frame(ON_DAYMAR).here.name.startswith("about"), named.frame(ON_DAYMAR).here)
+    town = Player(Turns())
+    town.where.heard(reading((3.0, -294.98, 0.0), truth, centre=DAYMAR))
+    town.frame(ON_DAYMAR)
+    check("said at a landing zone, which is kilometres wide, it is more or less too", town.where.i_am_at(FINDER, (0.0, -295.0, 0.0)) == "" and town.frame(ON_DAYMAR).here.name == "near Daymar Town", town.frame(ON_DAYMAR).here)
+    station = Player(Turns())
+    station.where.heard(reading((380.0, 0.0, 0.0), truth, centre=DAYMAR))
+    S = station.frame([*ON_DAYMAR, {"id": "RR_DAY_LEO", "display_name": "Daymar Station"}])
+    check("a station in orbit teaches nothing by itself: who knows whether it goes with the ground", S.exact.known is False, S.exact)
     near = Player(Turns())
     near.frame(at=ON_DAYMAR[:1], to={"id": "Stanton2b_Shubin", "display_name": "Shubin"})
     going = frame(at=ON_DAYMAR[:1], to={"id": "Stanton2b_Shubin", "display_name": "Shubin"})
@@ -181,9 +216,11 @@ def learn_checks():
     logging.disable(logging.NOTSET)
     check("one that cannot be saved holds while the app runs", turns.of("Stanton2b") == truth)
     file.write_text(json.dumps({"Nyx1": [5.0, 6.0]}), encoding="utf-8")
-    check("what is learnt goes before what the app brings", Turns(file).of("Nyx1") == Turn(5.0, 6.0))
+    check("what is learnt goes before what the app brings", Turns(file).of("Nyx1") == Turn(5.0, 6.0) and Turns(file).ours("Nyx1") and not Turns().ours("Nyx1"))
+    file.write_text(json.dumps({"Nyx1": [5.0, 6.0, True], "Stanton2b": [7.0, 8.0, True]}), encoding="utf-8")
+    check("... but what was learnt more or less does not", Turns(file).of("Nyx1") == KNOWN["Nyx1"] and not Turns(file).ours("Nyx1") and Turns(file).of("Stanton2b") == Turn(7.0, 8.0, True) and Turns(file).ours("Stanton2b"))
 
 
-for title, body in (("the spot", spot_checks), ("its name", name_checks), ("the turns", learn_checks)):
+for title, body in (("the spot", spot_checks), ("its name", name_checks), ("in orbit", orbit_checks), ("the turns", learn_checks)):
     section(title, body)
 finish()

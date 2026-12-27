@@ -37,7 +37,7 @@ from pathlib import Path
 
 from ..core.game_cfg import language
 from .archive import Archive, Container, FormatError, formats, read_xml
-from .atlas import VERSION, Atlas
+from .atlas import LANDING_ZONE, VERSION, Atlas
 from .tables import read_names, star_map
 
 DONE, UNREADABLE, NOT_NOW = 0, 1, 3  # how it ends; 2 is a command that it does not understand
@@ -61,7 +61,7 @@ KINDS = {"campsite": "Camp", "outlaw_supplycache": "Outlaw cache", "science": "S
          "habitation": "Homes", "securitypost": "Security post", "construction": "Construction site", "cave": "Cave",
          "communications": "Comms site", "extraction": "Mine", "compound": "Compound", "logistics": "Depot", "moisture": "Moisture farm",
          "agriculture": "Farm"}
-ICONS = {"Outpost": "Outpost", "LandingZone": "Landing zone", "Station": "Station"}
+ICONS = {"Outpost": "Outpost", "LandingZone": LANDING_ZONE, "Station": "Station"}
 NOT_FILLED = "<="    # how the names begin that the makers have not written: "<= UNINITIALIZED =>"
 ALE_HEAD = 8 << 20  # of the .ale, 150 MB in the largest, only the beginning is unpacked
 BACKGROUND, FOREGROUND = 0x10000, 0x20000

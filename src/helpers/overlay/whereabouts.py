@@ -10,32 +10,39 @@ import math
 from collections import Counter
 from typing import NamedTuple
 
+from ..atlas.atlas import LANDING_ZONE
 from ..atlas.spots import ANYWHERE, Spot, far, surface_km
 from ..atlas.turn import body_at, measure, on_body
 
 AT_KM = 0.3         # nearer than this to a place, one is there
 FROM_KM = 100.0     # and nearer than this, one is so far from it
+ROUGH_KM = 10.0     # how far off a spot may be when the turn of its planet is a rough one
+GROUND_KM = 20.0    # higher than this over the ground is in orbit: not where what is under it is, and who knows whether it turns with it
 
 
 class Here(NamedTuple):
     """An exact spot, when it was read (unix seconds), and whether it is one: False when the
-    planet is known and how it turns is not."""
+    planet is known and how it turns is not. `ours`: how it turns was learnt on this PC."""
 
     spot: Spot
     at: float
     known: bool
+    ours: bool = False
 
 
-def name_of(atlas, body, km) -> str:
+def name_of(atlas, body, km, rough=False) -> str:
     """How a spot is called, by the nearest place that the atlas has. From afar only the ones
-    with a name of their own say anything: there are two hundred campsites on a planet."""
-    here, times = Spot(body, "", km), Counter(place.name for place in atlas.places)
-    near = sorted((surface_km(atlas, here, place), place.name) for place in atlas.places if place.body == body and any(place.km))
-    if near and near[0][0] <= AT_KM:
+    with a name of their own say anything: there are two hundred campsites on a planet. And a
+    `rough` one, which may be some kilometres off, is at no place: near it, or about so far."""
+    here, high, times = Spot(body, "", km), math.hypot(*km), Counter(place.name for place in atlas.places)
+    near = sorted((surface_km(atlas, here, place), place.name) for place in atlas.places if place.body == body and any(place.km) and abs(math.hypot(*place.km) - high) < GROUND_KM)
+    if near and near[0][0] <= AT_KM and not rough:
         return near[0][1]
     gap, name = next(((gap, name) for gap, name in near if times[name] < ANYWHERE), (math.inf, ""))
+    if rough and gap <= ROUGH_KM:
+        return f"near {name}"
     if gap <= FROM_KM:
-        return f"{far(gap)} from {name}"
+        return f"{'about ' * rough}{far(gap)} from {name}"
     longitude, latitude = math.degrees(math.atan2(km[1], km[0])) % 360, math.degrees(math.asin(max(-1.0, min(1.0, km[2] / math.hypot(*km)))))
     return f"{abs(latitude):.1f}\u00b0 {'N' if latitude >= 0 else 'S'}, {longitude:.1f}\u00b0 E"
 
@@ -79,25 +86,32 @@ class Whereabouts:
         body = body_at(atlas, point)
         if body is None:
             return None  # in space there is no map
-        here, turn = S.here, self._turns.of(body.id)
-        if turn is None and S.named and here.body == body.id:
-            turn = self._learn(body, here.km)  # the game itself says at which place one is
+        here = S.here
+        if self._turns.of(body.id) is None and S.named and here.body == body.id and abs(math.hypot(*here.km) - body.radius) < GROUND_KM:
+            try:
+                self._learn(atlas, body, here.km, rough=True)  # the game says the place, and not where in it
+            except ValueError:
+                pass  # too far from the middle of it: the map asks the player
+        turn = self._turns.of(body.id)
         km = on_body(body, turn, point, at)
         if km is None:
             return Here(Spot(body.id, body.name, None), at, False)
-        return Here(Spot(body.id, name_of(atlas, body.id, km), km), at, True)
+        return Here(Spot(body.id, name_of(atlas, body.id, km, turn.rough), km), at, True, self._turns.ours(body.id))
 
-    def _learn(self, body, km):
-        turn = measure(body, self._reading[1], self._reading[0], km)
-        if turn is not None:
-            self._turns.learn(body.id, turn)
-        return turn
+    def _learn(self, atlas, body, km, rough=False):
+        """The last reading was made there. ValueError says why that cannot be."""
+        wide = any(place.kind == LANDING_ZONE and place.body == body.id and place.km == km for place in atlas.places)
+        self._turns.learn(body.id, measure(body, self._reading[1], self._reading[0], km)._replace(rough=rough or wide))
 
-    def i_am_at(self, places, km) -> bool:
+    def i_am_at(self, places, km) -> str:
         """The player says that the last `/showlocation` was made there: from then on it is
-        known how that planet turns. False when there is none to go by."""
+        known how that planet turns. "" when it is done, else why not."""
         body = body_at(places.atlas, self._reading[1]) if self._reading is not None and places is not None else None
-        if body is None or self._learn(body, km) is None:
-            return False
+        if body is None:
+            return "Type /showlocation in the game first"
+        try:
+            self._learn(places.atlas, body, km)
+        except ValueError as why:
+            return str(why)
         self._here = None
-        return True
+        return ""

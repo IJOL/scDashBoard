@@ -13,6 +13,7 @@ from typing import NamedTuple
 log = logging.getLogger(__name__)
 
 VERSION = 1  # of the file: a change in what it holds makes everybody's anew
+LANDING_ZONE = "Landing zone"  # the kind of a place that is a city, kilometres wide
 MADE_OF = ("size", "modified", "language")  # what tells the game that it was made of
 
 

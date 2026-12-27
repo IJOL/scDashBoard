@@ -545,7 +545,12 @@ class Overlay:
         return self._meeting.meet if self._meeting is not None else None
 
     def _on_point_message(self, message):
-        wx.CallAfter(self._whereabouts.heard, message.content)
+        wx.CallAfter(self._on_point, message.content)
+
+    def _on_point(self, reading: dict):
+        """A `/showlocation`: what the map said of the one before is over."""
+        self._whereabouts.heard(reading)
+        self._hand.say("")
 
     def _on_atlas(self, says: dict):
         """What the keeper of the atlas is at: the map says it while it has none."""
@@ -875,7 +880,7 @@ class Overlay:
         if any(button.name == name and button.works for button in shown.buttons):
             {"map_prev": lambda: hand.turn(places.atlas, shown, -1), "map_next": lambda: hand.turn(places.atlas, shown, 1), "map_auto": hand.let_go,
              "map_minus": lambda: hand.nearer(shown, False), "map_plus": lambda: hand.nearer(shown, True),
-             "map_meet": lambda: self._meeting.set(hand.picked), "map_here": lambda: self._whereabouts.i_am_at(places, hand.picked.km)}[name]()
+             "map_meet": lambda: self._meeting.set(hand.picked), "map_here": lambda: hand.say(self._whereabouts.i_am_at(places, hand.picked.km))}[name]()
 
     def _hold_the_map(self, x, y) -> bool:
         """A press on the map, in client pixels, holds it: moved, it goes with the mouse, and let

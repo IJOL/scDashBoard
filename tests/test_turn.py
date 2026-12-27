@@ -83,8 +83,27 @@ def turn_checks():
           math.dist(on_body(nyx, again, SAME[1], SAME[0]), two) * 1000 < 1.0, again)
     off = [value + 0.05 for value in three[:2]] + [three[2]]
     check("... and one that is 50 m off gives one that is as much off", math.dist(on_body(nyx, measure(nyx, OTHER[1], OTHER[0], off), SAME[1], SAME[0]), two) * 1000 < 120)
-    check("near a pole it is not measured: a step there is many degrees", measure(nyx, (NYX[0] + 10.0, NYX[1], 1.0e6), 5.0, (0.01, 0.0, 1000.0)) is None)
-    check("nor on a body that does not turn", measure(the_atlas().bodies["Pyro5e"], (1.0e9 + 60000.0, 0.0, 0.0), 5.0, (60.0, 0.0, 0.0)) is None)
+    def why(body, *reading):
+        """Why it is not measured, or "" when it is."""
+        try:
+            measure(body, *reading)
+        except ValueError as said:
+            return str(said)
+        return ""
+    check("near a pole it is not measured, and it is said: a step there is many degrees", "pole" in why(nyx, (NYX[0] + 10.0, NYX[1], 1.0e6), 5.0, (0.01, 0.0, 1000.0)))
+    check("nor on a body whose day nobody knows", "day" in why(the_atlas().bodies["Pyro5e"], (1.0e9 + 60000.0, 0.0, 0.0), 5.0, (60.0, 0.0, 0.0)))
+    # how far north one is does not turn: a place that is not there cannot be where the reading was made
+    x, y, z = three
+    check("nor at a place that is on the other side of the equator", why(nyx, OTHER[1], OTHER[0], (x, y, -z)) == "Not there: you typed /showlocation 1,656 km further north", why(nyx, OTHER[1], OTHER[0], (x, y, -z)))
+    south = why(nyx, (NYX[0] + 800000.0, NYX[1], -600000.0), 5.0, (600.0, 0.0, 800.0))
+    check("... wherever that is", south == "Not there: you typed /showlocation 1,571 km further south", south)
+    def north(km):
+        """A spot that far north of the other site, on the ground."""
+        up = math.asin(z / math.hypot(*three)) + km / 1000
+        flat = math.cos(up) / math.hypot(x, y)
+        return 1000 * flat * x, 1000 * flat * y, 1000 * math.sin(up)
+    check("... though a landing zone is some kilometres wide", [why(nyx, OTHER[1], OTHER[0], north(km)) == "" for km in (0, 8, -8, 30, -30)] == [True, True, True, False, False],
+          [why(nyx, OTHER[1], OTHER[0], north(km)) for km in (0, 8, -8, 30, -30)])
 
 
 for title, body in (("the text", text_checks), ("the planet", body_checks), ("the turn", turn_checks)):

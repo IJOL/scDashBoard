@@ -135,6 +135,31 @@ def pick_checks():
     check("how long ago reads so", [ago(s) for s in (0, 59, 60, 3599, 3600, 90000)] == ["just now", "just now", "1 min ago", "59 min ago", "1 h ago", "25 h ago"], [ago(s) for s in (0, 59, 60, 3599, 3600, 90000)])
 
 
+def leftover_checks():
+    """What was picked may go: the place that it was at stays picked, and says nothing that is no longer so."""
+    from helpers.overlay.map_view import Mark
+    yard = Spot("Nyx1", "The Yard", (0.0, 0.0, 1000.0))
+    hand, S = MapHand(), state(goal=None, here=None, meets=[called("Me", yard, NOW, own=True)])
+    shown = hand.look(S, "")
+    hand.pick(S, shown, *place_in(shown.frame, yard.km), SIZE)
+    check("my meeting, picked, is my meeting", [row.mark.kind for row in hand.look(S, "").rows] == ["meet"] and hand.picked == yard, hand.look(S, "").rows)
+    S.meets = ()
+    after = hand.look(S, "")
+    check("... and taken away it is a place like any other", [row.mark for row in after.rows] == [Mark("place", "The Yard", "", yard)] and after.ring == yard.km and hand.picked == yard, after.rows)
+
+    before, now = Spot("Nyx1", "3.2 km from Padre's Storage", (-601.0, 3.0, -799.0)), Spot("Nyx1", "Covalex Hub", (0.0, 1000.0, 0.0))
+    hand, S = MapHand(), state(goal=None, here=before, exact=Here(before, NOW - 600, True))
+    shown = hand.look(S, "")
+    hand.pick(S, shown, *place_in(shown.frame, before.km), SIZE)
+    check("I pick myself", hand.picked == before)
+    S.here, S.exact = now, Here(now, NOW, True)
+    after = hand.look(S, "")
+    check("... and where I am later is what is picked: MEET HERE is said there", hand.picked == now and after.ring == now.km and [row.mark.kind for row in after.rows] == ["me"], (hand.picked, after.rows))
+    S.here, S.exact = Spot("Nyx1", "Nyx I", None), None
+    after = hand.look(S, "")
+    check("... until nobody knows where that is", hand.picked is None and after.ring is None and [row.mark.kind for row in after.rows] == ["me"], (hand.picked, after.rows))
+
+
 def until_checks():
     def chosen(S):
         hand = MapHand()
@@ -174,10 +199,30 @@ def button_checks():
     check("... on my own meeting, it takes it away", names(shown, mine)["map_meet"] == ("CANCEL MEET", True))
     check("... and without a group part there is none", "map_meet" not in names(shown, None))
     S.exact = Here(HUB, NOW, True)
-    check("nobody asks where I am when it is known", "map_here" not in names(shown, None))
+    check("nobody asks where I am when it is known", "map_here" not in names(shown, None) and hand.look(S, "").hint == "")
+    S.exact = Here(HUB, NOW, True, ours=True)
+    check("... but where it was learnt on this PC it can be said again: it may have been wrong", names(hand.look(S, ""), None)["map_here"] == ("I AM HERE", True) and hand.look(S, "").hint == "",
+          (names(hand.look(S, ""), None), hand.look(S, "").hint))
+    mine = place_in(Frame(90.0, 0.0, 1.0), HUB.km)
+    whole = hand.look(S, "")._replace(frame=Frame(90.0, 0.0, 1.0))
+    hand.pick(S, whole, *mine, SIZE)
+    check("... not on my own mark, which says nothing new", hand.picked == HUB and "map_here" not in names(hand.look(S, ""), None), hand.picked)
+    hand.pick(S, shown, *at, SIZE)
     S.exact = Here(Spot("Nyx1", "Nyx I", None), NOW, False)
     shown = hand.look(S, "")
     check("when the turn of the planet is not, the map says it, and how to say it", "Nyx I" in shown.hint and "I AM HERE" in shown.hint and names(shown, None)["map_here"] == ("I AM HERE", True), (shown.hint, names(shown, None)))
+    hand.say("Not there: you typed /showlocation 412 km further north")
+    check("when that is not so, the map says why", hand.look(S, "").hint == "Not there: you typed /showlocation 412 km further north", hand.look(S, "").hint)
+    hand.pick(S, shown, *at, SIZE)
+    check("... until another place is picked", "I AM HERE" in hand.look(S, "").hint, hand.look(S, "").hint)
+    fuego = Spot("Pyro5e", "Fuego", None)
+    still = MapHand()
+    other = state(goal=None, here=fuego, exact=Here(fuego, NOW, False))
+    still.look(other, "")
+    still._picked = still._picked or types.SimpleNamespace(kind="place", spot=Spot("Pyro5e", "A Place", (1.0, 2.0, 3.0)), name="A Place", note="", status="", _replace=None)
+    said = still.look(other, "")
+    check("a moon of which the game does not say how long its day is asks for nothing: it could not be used", said.body == "Pyro5e" and "Fuego" in said.hint and "day" in said.hint and "I AM HERE" not in said.hint and
+          "map_here" not in {button.name for button in still.buttons(other, said, None)}, said.hint)
     S.exact = Here(Spot("Stanton1", "Hurston", None), NOW, False)
     check("... of that planet only", hand.look(S, "").hint == "" and "map_here" not in names(hand.look(S, ""), None))
     S.places = None
@@ -185,6 +230,6 @@ def button_checks():
     assert math.isfinite(at[0])
 
 
-for title, body in (("the view", view_checks), ("the places", pick_checks), ("until when", until_checks), ("the buttons", button_checks)):
+for title, body in (("the view", view_checks), ("the places", pick_checks), ("what is left", leftover_checks), ("until when", until_checks), ("the buttons", button_checks)):
     section(title, body)
 finish()

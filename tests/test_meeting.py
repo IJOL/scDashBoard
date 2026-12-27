@@ -196,6 +196,11 @@ def line_checks():
     away.set_participants([pilot("Vexa_Nova", Meet(LORVILLE, NOW)), pilot("Ghost", Meet(Spot("Pyro99", "Nowhere", (1.0, 2.0, 3.0)), NOW))])
     said = [line[2] for line in chat_lines(away.update(frame(), 1.0))]
     check("on another planet there is no distance; on one that this atlas does not have, only its name", said == ["meet at Lorville, Hurston", "meet at Nowhere"], said)
+    from helpers.overlay.state import meet_words
+    words = {name: meet_words(None, None, Meet(Spot("Nyx1", name, (0.0, 0.0, 1000.0)), NOW)) for name in ("near Lorville", "3.2 km from The Yard", "about 12 km from The Yard", "530 m from The Yard", "45.6\u00b0 S, 90.0\u00b0 E",
+                                                                                                          "Nearby Depot", "12 Mile House")}
+    check("a spot that is only near a place reads so", list(words.values()) == ["meet near Lorville", "meet 3.2 km from The Yard", "meet about 12 km from The Yard", "meet 530 m from The Yard", "meet at 45.6\u00b0 S, 90.0\u00b0 E",
+                                                                               "meet at Nearby Depot", "meet at 12 Mile House"], words)
     plain = Tracker()
     plain.set_participants([pilot("Vexa_Nova", Meet(PADRE, NOW))])
     check("without an atlas it is told as well", [line[2] for line in chat_lines(plain.update(frame(), 1.0))] == ["meet at Padre's Storage"])

@@ -598,7 +598,21 @@ def spot_checks():
     made._on_tick()
     made._on_tick()
     check("with the place picked there is a button for it", "map_here" in made._buttons(), sorted(made._buttons()))
-    click(made, mouse, "map_here")
+    press_at(made, mouse, on_the_map(made, *place_in(made._state.map.frame, (-600.0, 0.0, -800.0))))
+    made._whereabouts.heard({"at": now, "point": (centre[0] - 6.0e5, centre[1], 8.0e5)})
+    made._on_frame(overlay_fakes.fresh(there))
+    made._on_tick()
+    press_at(made, mouse, middle(made, "map_here"))
+    check("... that on a wrong place teaches nothing, and the map says why", unknown.of("Pyro9") is None and made._state.map.hint.startswith("Not there"), made._state.map.hint)
+    from helpers.core.channels import POINT_CHANNEL
+    import wx
+    later, wx.CallAfter = wx.CallAfter, lambda what, *args: what(*args)
+    made._on_point_message(types.SimpleNamespace(channel=POINT_CHANNEL, content={"at": now, "point": (centre[0] - 6.0e5, centre[1], -8.0e5)}))
+    wx.CallAfter = later
+    made._on_frame(overlay_fakes.fresh(there))
+    made._on_tick()
+    check("... until another /showlocation", "I AM HERE" in made._state.map.hint, made._state.map.hint)
+    press_at(made, mouse, middle(made, "map_here"))
     made._on_frame(overlay_fakes.fresh(there))
     made._on_tick()
     me = next(row.mark for row in made._state.map.rows if row.mark.kind == "me")

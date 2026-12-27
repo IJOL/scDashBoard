@@ -46,6 +46,7 @@ MODES = {
 }
 QT_TRAVELING = "QUANTUM_TRAVEL_STATE_TRAVELING"
 NOWHERE = ("SolarSystem", "Star")  # how the ids end of a location that is no place
+NEAR_ONE = re.compile(r"(near|about) |\d[\d.,]* k?m from ")  # a spot that is only near a place (helpers.overlay.whereabouts)
 SYSTEM_ID = re.compile(r"(\w+?)(?:SolarSystem|Star)")
 
 CHAT_LINES = 3  # the group's last messages that show, and so the ones to keep
@@ -170,7 +171,7 @@ def meet_words(finder, here, meet) -> str:
     """The line's words: `meet at <place>, <planet>, <far> from you`, without what is not
     known: the planet when this atlas has it, and the distance only when both are on it."""
     spot = meet.spot
-    words = f"meet at {spot.name}"
+    words = f"meet {'' if NEAR_ONE.match(spot.name) else 'at '}{spot.name}"
     body = finder.atlas.bodies.get(spot.body) if finder is not None else None
     if body is None:
         return words

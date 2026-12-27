@@ -47,11 +47,17 @@ class MapHand:
         self._asked = None    # ... and the one of the last look, by hand or not
         self._picked = None   # the Mark that was clicked
         self._held = None     # the frame when a drag began
+        self._told = ""       # what the map answers to the last thing that was asked of it
         self._news = None     # what was known the last time
 
     def let_go(self):
         """The map chooses by itself again."""
-        self._body, self._framed, self._picked, self._held = "", None, None, None
+        self._body, self._framed, self._picked, self._held, self._told = "", None, None, None, ""
+
+    def say(self, words):
+        """The map says this at its foot, until another place is picked: why what was asked
+        cannot be. "" and it says nothing."""
+        self._told = words
 
     def _settle(self, S):
         goal, here = getattr(S, "goal", None), getattr(S, "here", None)
@@ -72,10 +78,13 @@ class MapHand:
         if not shown.body:
             return shown
         rows = [self._mine(S, row) for row in shown.rows]
+        if self._picked is not None and self._picked.kind == "me":  # wherever I am now
+            self._picked = next((row.mark for row in rows if row.mark.kind == "me" and row.mark.spot.km), None)
         if self._picked is not None and self._picked.spot.body == shown.body:
             spot = self._picked.spot
             head = next((row for row in rows if row.mark.kind != "pilot" and row.mark.spot == spot), None)  # my contract's place, say
-            head = head or Row(self._picked, surface_km(S.places.atlas, getattr(S, "here", None), spot))
+            left = self._picked if self._picked.kind == "place" else self._picked._replace(kind="place", note="")  # a meeting that is no more
+            head = head or Row(left, surface_km(S.places.atlas, getattr(S, "here", None), spot))
             rows = [head, *(row for row in rows if row is not head)]
             shown = shown._replace(ring=spot.km)
         if self._framed is not None and self._framed[0] == shown.body:
@@ -91,12 +100,14 @@ class MapHand:
             return row
         return row._replace(mark=row.mark._replace(note=f"you, {ago(wall - exact.at)}"))
 
-    @staticmethod
-    def _hint(S, body) -> str:
+    def _hint(self, S, body) -> str:
         exact = getattr(S, "exact", None)
-        if exact is None or exact.known or exact.spot.body != body:
-            return ""
-        return f"How {exact.spot.name} turns is not known yet: with Ctrl+Alt, click the place where you are, and {I_AM_HERE}"
+        if self._told or exact is None or exact.known or exact.spot.body != body:
+            return self._told
+        name = exact.spot.name
+        if not S.places.atlas.bodies[body].day:
+            return f"The game's files do not say how long a day of {name} is: nobody knows where /showlocation is on it"
+        return f"How {name} turns is not known yet: with Ctrl+Alt, click the place where you are, best a small one, and {I_AM_HERE}"
 
     @property
     def picked(self) -> "Spot | None":
@@ -112,10 +123,10 @@ class MapHand:
         spot = self.picked if self._picked is not None and self._picked.spot.body == shown.body else None
         if spot is not None and spot.km is not None:
             if meeting is not None:
-                mine = meeting.meet is not None and meeting.meet.spot == spot
-                out.append(Button("map_meet", CANCEL if mine else MEET if meeting.allowed else NO_GROUP, meeting.allowed))
+                mine, allowed = meeting.meet, meeting.allowed  # once: another thread may take it away
+                out.append(Button("map_meet", CANCEL if mine is not None and mine.spot == spot else MEET if allowed else NO_GROUP, allowed))
             exact = getattr(S, "exact", None)
-            if exact is not None and not exact.known and exact.spot.body == shown.body:
+            if exact is not None and exact.spot.body == shown.body and (exact.ours or not exact.known) and self._picked.kind != "me" and S.places.atlas.bodies[shown.body].day:
                 out.append(Button("map_here", I_AM_HERE))
         return tuple(out)
 
@@ -165,7 +176,7 @@ class MapHand:
         marks = [(gap(row.mark.spot.km), row.mark) for row in shown.rows if row.mark.kind != "pilot"]
         places = [(gap(place.km), Mark("place", place.name, ", ".join(word for word in (place.kind, place.area) if word), Spot(place.body, place.name, place.km)))
                   for place in S.places.atlas.places if place.body == shown.body]
-        self._picked = None
+        self._picked, self._told = None, ""
         for found in (marks, places):
             near, mark = min(found, key=lambda one: one[0], default=(math.inf, None))
             if near <= PICK_PX:
