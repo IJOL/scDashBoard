@@ -225,7 +225,7 @@ def chat_lines(S) -> list:
     lost), and the meetings once told, MeetLine, together."""
     lines = [line for line in getattr(S, "chat", ()) if S.t - line[0] < CHAT_SHOW_S]
     lines += [line for line in getattr(S, "meet_lines", ()) if S.t - line[0] < CHAT_SHOW_S]
-    return sorted(lines, key=lambda line: line[0])
+    return sorted(lines, key=lambda line: line[0])[-CHAT_LINES:]  # there is room for so many, whatever they are
 
 
 def writing(S) -> bool:
@@ -887,10 +887,10 @@ def _fit_mark(c, place, planet, distance, size, width):
     return says(fit(c, place, size, room, 600) if place and room >= PLACE_MIN else "")
 
 
-def _ring(c, x, y, color):
+def _ring(c, x, y, color, alpha=1.0):
     """The ring with its dot before the words that begin at `x`, on the baseline `y`."""
-    c.circle(x - RING_X, y - RING_Y, RING_R, None, A(color), RING_STROKE)
-    c.circle(x - RING_X, y - RING_Y, RING_DOT, A(color))
+    c.circle(x - RING_X, y - RING_Y, RING_R, None, A(color, alpha), RING_STROKE)
+    c.circle(x - RING_X, y - RING_Y, RING_DOT, A(color, alpha))
 
 
 def _row_place(c, x, y, title, place, planet, width, size=11.5):
@@ -1257,7 +1257,7 @@ def _chat(c, S, y, width):
         x, room = CHAT_NAME
         c.text(x, base, fit(c, handle, 11.5, room, 700), 11.5, A(AMBER if own else CYAN, alpha), "l", 700)
         if isinstance(line, MeetLine):
-            _ring(c, MEET_WORDS_X, base, GREEN)
+            _ring(c, MEET_WORDS_X, base, GREEN, alpha)
             c.text(MEET_WORDS_X, base, fit(c, text, 12, width - MEET_WORDS_X - 14, 600), 12,
                    A(GREEN, alpha), "l", 600)
         else:

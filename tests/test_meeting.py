@@ -148,6 +148,9 @@ def bridge_checks():
     check("the bridge tells it of the group, with or without a desk for orders", mine.allowed)
     made._entered(JoinedGroup(None, "Everyone", "scdashboard"))
     check("... and of Everyone, which is none", not mine.allowed)
+    made.stop()
+    made._entered(JoinedGroup("g", "Parade", "grp-g"))
+    check("... and stopped, no more: another bridge may be telling it by then", not mine.allowed)
 
 
 # 3. How it is told ------------------------------------------------------------------------------------------------
@@ -211,6 +214,12 @@ def line_checks():
         check(f"... after who says it, in the colour of always ({name})", drawn.color("Vexa_Nova") is not None and any(t[3] == "Vexa_Nova" and t[4] == CYAN and t[2] == words[2] for t in drawn.texts) and
               any(t[3] == "Demo_Pilot" and t[4] == AMBER for t in drawn.texts))
         check(f"... inside the panel ({name})", all(t[1] <= width - 8 for t in drawn.texts), [t for t in drawn.texts if t[1] > width - 8])
+    crowd = Tracker()
+    for n in range(3):
+        crowd.add_chat(f"Pilot_{n}", f"words {n}", 1.0 + n / 10)
+    crowd.set_participants([pilot("Vexa_Nova", Meet(PADRE, NOW)), pilot("IronKestrel", Meet(YARD, NOW))])
+    check("three lines are all there is room for: the last ones, whatever they are", [line[1] for line in chat_lines(crowd.update(frame(), 1.5))] == ["Pilot_2", "Vexa_Nova", "IronKestrel"],
+          chat_lines(crowd.update(frame(), 1.5)))
     talk = Tracker()
     talk.add_chat("Vexa_Nova", "meet at the bar", 1.0)
     S = talk.update(frame(), 1.1)

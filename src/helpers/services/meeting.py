@@ -64,4 +64,5 @@ class Meeting:
 
     def told(self) -> dict:
         """What goes with one's own state: the meeting as it travels, or nothing."""
-        return {} if self._meet is None else {"meet": meet_payload(self._meet)}
+        meet = self._meet  # the window's thread may take it away at this very moment
+        return {} if meet is None else {"meet": meet_payload(meet)}

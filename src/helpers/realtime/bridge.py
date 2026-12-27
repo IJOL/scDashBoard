@@ -281,12 +281,12 @@ class RealtimeBridge:
         """This PC is in another group (the membership's thread): the meeting has
         to know which, and the desk too, with the key that checks its orders."""
         group = joined.group_id or ""
-        if self._meeting is not None:
-            self._meeting.entered(group)
-        if self._desk is None:
-            return
         with self._desk_lock:
-            if not self._stop.is_set():
+            if self._stop.is_set():
+                return  # the bridge that took its place tells them now
+            if self._meeting is not None:
+                self._meeting.entered(group)
+            if self._desk is not None:
                 self._desk.entered(group, joined.name, joined.orders_key)
 
     def _current_handle(self):
@@ -311,11 +311,11 @@ class RealtimeBridge:
             self._membership.stop(leave=leave_group)  # a call still out is let finish unused
         self._tell_lost_pending()
         self._stop.set()
-        if self._desk is not None:
-            with self._desk_lock:  # after the last word of the membership, if it was saying it
+        with self._desk_lock:  # after the last word of the membership, if it was saying it
+            if self._desk is not None:
                 self._desk.entered("", "", "")
-        if self._meeting is not None:  # and the meeting: a stopped bridge is out of every group
-            self._meeting.entered("")
+            if self._meeting is not None:
+                self._meeting.entered("")
         thread = self._thread
         if thread is not None:
             thread.join(QUIT_WAIT_S if leave_group else SWITCH_OFF_WAIT_S)
