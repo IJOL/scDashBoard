@@ -20,7 +20,7 @@ import time
 from collections import deque
 from typing import NamedTuple
 
-from ..atlas.spots import ContractSpot
+from ..atlas.spots import ContractSpot, Spot
 from ..services.capture import REPLAY_KEY
 
 # --- annunciators ---------------------------------------------------------
@@ -386,6 +386,8 @@ class Tracker:
         self._contract = ContractSpot()  # where the contract takes place, while it lasts
         self._here = None           # where the player is, from the telemetry's place
         self._place = ""            # ... and its name, when it is one
+        self._arrived = None        # where the last jump that went to its end left them, on the atlas
+        self._near = False          # ... and whether "near" it still holds, until the game names else
         self._jump = None           # the jump under way: ((id, name) of its destination, origin, greatest distance, gone)
         self._history = deque()   # (t, f0, f1, f2, f3, hull, hit)
         self._hit_face = None
@@ -468,6 +470,7 @@ class Tracker:
             self._location, self._crime_stat, self._armistice = "", 0, False
             self._here, self._place = None, ""  # another state of the game forgets where they are
             self._jump = None
+            self._arrived, self._near = None, False  # nor where the last jump left them
             self._vitals = None  # a death never outlives the game state it happened in
             self._crew, self._seated = "", False  # nor does a seat or a role
         finder = self._places() if self._places is not None else None
@@ -604,6 +607,20 @@ class Tracker:
         } if qt_state else None
 
         S.jump = self._track_jump(S, quantum.get("destination") or {}, finder, t)
+        # Where one came to, and whether one is still near it (design of 2026-12-27, §5): once
+        # at least 99 % of a jump has gone, its destination on the atlas is where one arrived,
+        # and "near" it holds while the game names no place and no other planet.
+        S.arrived = self._arrived
+        if S.jump is not None and S.jump.gone >= 0.99 and S.jump.spot is not None:
+            self._arrived, self._near = S.jump.spot, True
+        if self._near and self._arrived is not None:
+            told = self._here  # what the telemetry says this frame
+            if told is not None and finder is not None:
+                body = finder.atlas.bodies.get(self._arrived.body)
+                if told.body != self._arrived.body or not (told.km is None and (body is None or told.name == body.name)):
+                    self._near = False  # it names a place, or another planet
+            if self._near and self._arrived.km:
+                S.here = Spot(self._arrived.body, f"near {self._arrived.name}", self._arrived.km)
 
         weapons = get("weapons") or {}
         countermeasures = weapons.get("countermeasures") or []
@@ -725,6 +742,7 @@ class Tracker:
         to = destination.get("id"), S.qt["dest"]
         if self._jump is None or self._jump[0] != to or (self._last_t is not None and t < self._last_t):
             self._jump = to, self._place, 0.0, 0.0
+            self._arrived, self._near = None, False  # another jump begins: nowhere near the last one
         _to, origin, most, gone = self._jump
         left = S.qt["dist"]
         if left is not None:

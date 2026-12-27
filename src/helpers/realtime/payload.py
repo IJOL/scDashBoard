@@ -92,6 +92,9 @@ def player_state_payload(S, handle: str) -> dict:
     goal = spot_payload(getattr(S, "goal", None))  # where the contract takes place, when there is one
     if goal is not None:
         payload["goal"] = goal
+    spot = spot_payload(getattr(S, "here", None))  # where I am, for the maps of the group
+    if spot is not None:
+        payload["spot"] = spot
     return payload
 
 
@@ -405,6 +408,7 @@ def participant_from_envelope(handle: str, event_data: dict) -> dict:
         "follow": _follower(event_data.get("follow")),
         "did": _did(event_data.get("did")),
         "goal": read_spot(event_data.get("goal")),
+        "spot": read_spot(event_data.get("spot")),
     }
 
 
