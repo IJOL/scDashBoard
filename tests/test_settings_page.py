@@ -311,6 +311,9 @@ def build_checks():
     check("APPLICATION says all that goes to the group, only while the group switch is on",
           not untold and "only while the group switch is on" in told, untold or application)
     check("... and what the player writes in the chat", "what you write in the chat" in told.partition(ON_FOOT)[0], told)
+    check("... and where they call to meet", "where you call to meet" in told.partition(ON_FOOT)[0] and "meetings" in SCHEMA["realtime.enabled"].help, told)
+    point = SCHEMA["overlay.point"].help
+    check("what is copied in other programs is left alone, and the switch says so", "other programs" in point and "read whole" not in point, point)
     always, _on_foot, then = told.partition(ON_FOOT)
     misplaced = {key: word for key, word in TOLD.items() if word not in (then if key not in in_a_ship else always)}
     check("... and what goes only without a ship apart from what always goes", then and not misplaced, misplaced)

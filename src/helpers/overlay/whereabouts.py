@@ -1,4 +1,4 @@
-"""Where the player is, to the metre, after a `/showlocation` (helpers.atlas.turn).
+"""Where the player is, exactly, after a `/showlocation` (helpers.atlas.turn).
 
 It lasts until a jump begins or the telemetry gives another place or planet: on the ground of
 a planet the telemetry says only which one, so nobody else can tell that the player has moved.

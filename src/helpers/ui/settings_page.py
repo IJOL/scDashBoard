@@ -56,10 +56,10 @@ READS = ("Reads the game's telemetry on this PC, its Game.log, the planets and p
          "its /showlocation leaves on the clipboard; sends the game only the actions you click.")
 # All of player_state_payload, in words. A label is one line, and these and the ones above are
 # whole in the smallest window too: what is read and what goes out must be seen.
-SENDS = ("Sends to the group, only while the group switch is on: what you write in the chat; your name,",
-         "status, health, mission, its place, location, shard and tags; your ship, its shields, hull, speed,",
-         "flight mode, boost, countermeasures and alarms; and without a ship of your own, the air,",
-         "EVA and your seat.")
+SENDS = ("Sends to the group, only while the group switch is on: what you write in the chat and where",
+         "you call to meet; your name, status, health, mission, its place, location, shard and tags; your",
+         "ship, its shields, hull, speed, flight mode, boost, countermeasures and alarms; and without a",
+         "ship of your own, the air, EVA and your seat.")
 SENTENCE_GAP = -5  # a label is as tall as a row: the lines of one sentence go closer
 AUTOSTART_LABEL = "Start with Windows"
 AUTOSTART_HELP = "With your Windows session, in the tray next to the clock."

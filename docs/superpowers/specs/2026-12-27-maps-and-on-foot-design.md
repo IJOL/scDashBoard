@@ -212,7 +212,9 @@ stays on their maps:
   sees it, the newest is known, and one that comes back is not taken for a new one. The
   server needs nothing new.
 - **It lasts as long as its author's row:** two minutes after their game closes it goes
-  with it.
+  with it, and after twelve hours in any case.
+- **Whoever hears one is on guard** (added after its review, 2026-12-27): one that comes in
+  Everyone is dropped, and another one of the same pilot counts ten seconds after the last.
 
 ### Exactly where I am: `/showlocation`
 
@@ -242,6 +244,13 @@ and `MEET HERE` on my own mark sends it. The group gets it only by that press.
   at a place that the telemetry names, or that the player picks on the map with
   `I AM HERE`, gives it for that planet, for good. Until then the map says it, and a
   reading there gives the height and the latitude, which do not depend on the turn.
+- **As good as the place is small** (added after its review, 2026-12-27): a reading made 5 km
+  from the middle of a landing zone puts the later ones up to 8 km off. What was learnt from
+  a name of the telemetry, or at a landing zone, counts as rough: the map says "near" and
+  "about" until the player presses `I AM HERE` at a small place, and the button stays for what
+  was learnt on that PC. A place whose latitude is not the reading's is refused.
+- **Only what is copied in the game** (the same day): with another program in front the
+  clipboard is not opened, and the same figures again are an old reading.
 
 The readings, for the tests; the centre of Nyx I is at (6469339219.763, -3794425469.167, 0)
 metres, and its day is 2.48 hours:

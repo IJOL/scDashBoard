@@ -44,8 +44,10 @@ Before: stop qwen4 (port 8088; ask if I did not start it) and tell the user that
    a. Ctrl+Alt+Page Down: does it open, and does the game do anything with the key?
    b. Hold Ctrl+Alt over the map: the drag, `−` and `+`, a click on a place, and whether the game lets the wheel through.
    c. On the ground of Nyx I, `/showlocation`: is the arrow where you are, and how far off?
-   d. On another planet, `/showlocation` at a landing zone that the location line names: from then on, is a second reading
-      elsewhere on that planet right? If the location line names nothing, click where you are and `I AM HERE`.
+   d. On another planet, `/showlocation` at a small place, click it on the map and `I AM HERE`: from then on, is a second
+      reading elsewhere on that planet right? Those figures, with the hour, are what the app needs to bring that planet.
+      At a landing zone that the location line names it learns by itself, and then says "near" and "about": how far off is it?
+      And a station in orbit: does it stay over the same place of the ground?
    e. A jump to a planet: the strip, and the planet's disc. Get up from the seat and sit down again: does it go on where it was?
    f. With a friend: `MEET HERE`, and where each one sees the other.
 

@@ -119,7 +119,7 @@ times larger, to switch to the compact layout, or to go from PVE to PVP.
 **A map of the planet, over the game**<br>
 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Page Down</kbd> opens it: your contract, your
 group and every place the game has, with how far each one is. Type
-`/showlocation` in the game and you are on it to the metre.
+`/showlocation` in the game and your exact spot is on it.
 
 </td>
 <td valign="top">

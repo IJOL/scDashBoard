@@ -183,8 +183,8 @@ window receiving the mouse messages (the game in front may keep them).
 
 While you hold it the overlay does not move by itself, though pilots come and
 go, and the button you click stays under the mouse whatever size the overlay
-takes, so it can be clicked again without aiming. Let go, and the overlay goes
-to its place. SETTINGS › OVERLAY has the zoom, the mode and the layout too, and
+takes, so it can be clicked again without aiming. Only opening the map moves it:
+it goes at once where all of it fits. Let go, and the overlay goes to its place. SETTINGS › OVERLAY has the zoom, the mode and the layout too, and
 follows the buttons while it is on the screen. None of them restarts the
 overlay: the mission, the pilots and the events stay.
 
@@ -219,20 +219,28 @@ clipboard, the app hears it, and your mark goes there, with how long ago that wa
 until you jump, or the game names another place. SETTINGS › OVERLAY › Find me with
 /showlocation (`overlay.point`) turns it off.
 
-- **The clipboard is yours.** The app looks at it only while the game's telemetry comes and
-  only when it has changed, reads its first letters, and the rest only when they are those of
-  a `/showlocation`. Nothing of it is kept, logged or sent: the group sees that spot only if
-  you make it a meeting.
-- **A planet turns**, and `/showlocation` does not turn with it. The app knows how Nyx I turns.
-  On another one, the first reading at a place that the telemetry names teaches it; or the
-  map asks: hold Ctrl+Alt, click the place where you are, and press `I AM HERE`. Once for
-  each planet, for good (`atlas\turns.json`).
+- **The clipboard is yours.** The app looks at it only while the game's telemetry comes, only
+  when it has changed, and only if the game is the window in front: what you copy in another
+  program is not opened. Then it reads its first letters, and the rest only when they are
+  those of a `/showlocation`. Nothing of it is kept, logged or sent: the group sees that spot
+  only if you make it a meeting.
+- **A planet turns**, and `/showlocation` does not turn with it. The app knows how Nyx I turns,
+  and puts you there within some tens of metres, as long as this PC's clock is right: each
+  second that it is off is up to 700 metres. On another planet the map asks: hold Ctrl+Alt, click the
+  place where you are, best a small one, and press `I AM HERE`. Once for each planet, for
+  good (`atlas\turns.json`); on those, the button is there again whenever you want to say it
+  better. A place too far north or south of where you typed it is refused, and the map says so.
+- **Near, and about.** A reading at a place that the telemetry names teaches how the planet
+  turns by itself, but a landing zone is kilometres wide, and what comes after may be as
+  much off. The map then says "near Lorville" or "about 40 km from" a place, until you press
+  `I AM HERE` at a small one.
 
 **A place to meet.** With a place picked, `MEET HERE` tells your group: it is a line under
 their pilots for fifteen seconds and a green ring on their maps, with the planet and how far
 from each one. One each: a new one takes the place of yours, and `CANCEL MEET` on it takes it
-away, as leaving the group does; and it goes with your row when your game closes. It needs a
-group: Everyone has no meetings.
+away, as leaving the group does; and it goes with your row when your game closes, or after
+twelve hours. The others see a new one of the same pilot ten seconds after the last, at the
+soonest. It needs a group: Everyone has no meetings.
 
 ### Size and place
 
@@ -372,7 +380,7 @@ again with it.
 
 What your app sends of you is your own state: handle, shard, ship, shield faces,
 hull, health, status, mission and the place where it is, location, CrimeStat,
-armistice, game mode and what the PVP mode shows. It goes out when others would see
+armistice, game mode, what the PVP mode shows and the place where you call to meet. It goes out when others would see
 something new in it, once a second at most (*Broadcast interval (s)* in SETTINGS).
 What cannot wait goes at
 once: being under fire, a missile, disabled or down, and `LOCK`; that it is over

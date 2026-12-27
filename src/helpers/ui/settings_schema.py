@@ -100,7 +100,7 @@ SCHEMA = {
     "overlay.map": Field("Map", "Whether the map is open.", hidden=True),
     "overlay.point": Field(
         "Find me with /showlocation", "Typed in the game's chat, it leaves your exact spot on the clipboard, and the map shows it. "
-                                      "No other text of the clipboard is read whole, and the group does not get it.", kind="bool"),
+                                      "What you copy in other programs is not looked at, and the group does not get your spot.", kind="bool"),
     "overlay.refresh_hz": Field(
         "Refresh rate (Hz)", "How many times a second the overlay redraws at most, unless you move it or write on it. "
                              "Below 5 a quick chat key may be missed.", kind="int",
@@ -134,8 +134,8 @@ SCHEMA = {
 
     # GROUP (REALTIME)
     "realtime.enabled": Field(
-        "Share with the group", "Sends your state, your ship's, your mission and its place, location, shard, tags "
-                                "and chat to the group, and shows theirs.", kind="bool"),
+        "Share with the group", "Sends your state, your ship's, your mission and its place, location, shard, tags, "
+                                "chat and meetings to the group, and shows theirs.", kind="bool"),
     "realtime.server_url": Field(
         "Server", "The address of the group's server, https://...", kind="text", accepts=usable_address,
         refusal="An address like https://name.example.dev, and nothing after it."),
