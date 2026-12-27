@@ -138,12 +138,17 @@ def _in(atlas, body) -> bool:
 
 
 def planet_of(S, last) -> str:
-    """The planet the map shows: my contract's, mine, the jump's or the last jump's, the last
-    one shown. "" when the atlas has none of them."""
+    """The planet the map shows: the newest meeting's (plan 2026-12-27-meeting), my contract's,
+    mine, the jump's or the last jump's, the last one shown. "" when the atlas has none of
+    them."""
     finder = getattr(S, "places", None)
     if finder is None:
         return ""
     atlas = finder.atlas
+    for called in getattr(S, "meets", ()) or ():  # the newest first, and one of a planet this
+        spot = getattr(called.meet, "spot", None)  # atlas does not have is not gone to
+        if spot and _in(atlas, spot.body):
+            return spot.body
     jump = getattr(S, "jump", None)
     for spot in (getattr(S, "goal", None), getattr(S, "here", None), getattr(jump, "spot", None), getattr(S, "arrived", None)):
         if spot and _in(atlas, spot.body):
@@ -158,8 +163,9 @@ def _somewhere(atlas, body) -> str:
 
 
 def marks_of(S, body) -> tuple:
-    """What is marked on that planet, in the order the list reads: my contract, the pilots
-    who are there, me. A row an older version made without the keys does no harm."""
+    """What is marked on that planet, in the order the list reads: my contract, the meetings
+    (plan 2026-12-27-meeting), the pilots who are there, me. A row an older version made
+    without the keys does no harm."""
     finder = getattr(S, "places", None)
     if finder is None:
         return ()
@@ -168,6 +174,10 @@ def marks_of(S, body) -> tuple:
     goal = getattr(S, "goal", None)
     if goal and goal.body == body:
         marks.append(Mark("contract", goal.name if goal.km else _somewhere(atlas, body), "your contract", goal))
+    for called in getattr(S, "meets", ()) or ():
+        spot = called.meet.spot
+        if spot and spot.body == body:
+            marks.append(Mark("meet", spot.name, "Your meeting" if called.own else f"Meet, says {called.handle}", spot))
     for p in getattr(S, "participants", ()) or ():
         spot = p.get("spot") if isinstance(p, dict) else None
         if spot and spot.body == body:

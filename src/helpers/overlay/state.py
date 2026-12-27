@@ -20,7 +20,7 @@ import time
 from collections import deque
 from typing import NamedTuple
 
-from ..atlas.spots import ContractSpot, Spot
+from ..atlas.spots import ContractSpot, Spot, far, surface_km
 from ..services.capture import REPLAY_KEY
 
 # --- annunciators ---------------------------------------------------------
@@ -144,6 +144,38 @@ class Jump(NamedTuple):
     to: str
     gone: float
     spot: tuple | None
+
+
+class Called(NamedTuple):
+    """A meeting the state knows of (plan 2026-12-27-meeting, Task 2): whose handle says it,
+    the meeting, and whether it is one's own."""
+
+    handle: str
+    meet: tuple
+    own: bool
+
+
+class MeetLine(NamedTuple):
+    """A meeting once told, kept as the chat's lines are: when it was told, who says it, the
+    words, and whether it is one's own."""
+
+    at: float
+    handle: str
+    text: str
+    own: bool
+
+
+def meet_words(finder, here, meet) -> str:
+    """The line's words: `meet at <place>, <planet>, <far> from you`, without what is not
+    known: the planet when this atlas has it, and the distance only when both are on it."""
+    spot = meet.spot
+    words = f"meet at {spot.name}"
+    body = finder.atlas.bodies.get(spot.body) if finder is not None else None
+    if body is None:
+        return words
+    words += f", {body.name}"
+    km = surface_km(finder.atlas, here, spot)
+    return f"{words}, {far(km)} from you" if km is not None else words
 
 
 def figure(value):
@@ -379,10 +411,17 @@ class Tracker:
     or None: with it the state also says where the contract takes place
     (`S.goal`) and where the player is (`S.here`), and the finder itself
     (`S.places`) rides on the state for whoever draws it.
+
+    `meeting` is the function that gives my own meeting (helpers.services.
+    Meeting.meet), or None: with it the state also knows of the meetings,
+    `S.meets`, and tells the ones it did not know once to its chat's lines.
     """
 
-    def __init__(self, places=None):
+    def __init__(self, places=None, meeting=None):
         self._places = places       # the function that gives the finder there is, or None
+        self._meeting = meeting     # the function that gives my own meeting, or None
+        self._known_moments = {}    # handle -> the last meeting moment it knows of
+        self._meet_lines = deque(maxlen=CHAT_LINES)  # the meetings once told, for the chat's lines
         self._contract = ContractSpot()  # where the contract takes place, while it lasts
         self._here = None           # where the player is, from the telemetry's place
         self._place = ""            # ... and its name, when it is one
@@ -673,11 +712,41 @@ class Tracker:
         S.replay = bool(get(REPLAY_KEY))
         S.replay_speed = 1.0
         S.replay_paused = False
+        # The meetings, newest first, and the ones whose moment is later than the last one
+        # known of that pilot, told once to the chat's lines (plan 2026-12-27-meeting).
+        S.meets = self._collect_meets(S)
+        self._tell_meets(S, finder)
+        S.meet_lines = tuple(self._meet_lines)
         self._last_t = t
         self._last_faces = S.faces
         return S
 
     # -- internals -----------------------------------------------------------
+
+    def _collect_meets(self, S) -> tuple:
+        """The meetings the state knows of, the newest first: the pilots' rows' and mine."""
+        out = [Called(str(p.get("handle", "")), p["meet"], False)
+               for p in S.participants if isinstance(p, dict) and p.get("meet") is not None]
+        if self._meeting is not None:
+            mine = self._meeting()
+            if mine is not None:
+                out.append(Called(S.handle, mine, True))
+        return tuple(sorted(out, key=lambda called: called.meet.at, reverse=True))
+
+    def _tell_meets(self, S, finder):
+        """The meetings whose moment is later than the last one known of that pilot go once
+        to the chat's lines. A tracker made for a capture that plays says nothing of the
+        ones that there were: its first frame knows them all."""
+        first = self._last_t is None
+        for called in S.meets:
+            known = self._known_moments.get(called.handle)
+            if known is not None and called.meet.at <= known:
+                continue
+            self._known_moments[called.handle] = called.meet.at
+            if S.replay and first:
+                continue
+            self._meet_lines.append(
+                MeetLine(S.t, called.handle, meet_words(finder, S.here, called.meet), called.own))
 
     def _track_history(self, S, t):
         if self._last_t is not None and (t < self._last_t or t - self._last_t > 2.0):

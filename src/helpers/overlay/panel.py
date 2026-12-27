@@ -22,7 +22,7 @@ import math
 from typing import NamedTuple
 
 from ..atlas.spots import far, surface_km
-from .state import ANNUNCIATORS, CHAT_LINES, FACE_NAMES, PHASE_GAME, PHASE_LOADING, PHASE_MENU, mode_tag, short_shard
+from .state import ANNUNCIATORS, CHAT_LINES, FACE_NAMES, MeetLine, PHASE_GAME, PHASE_LOADING, PHASE_MENU, mode_tag, short_shard
 
 # --- geometry ----------------------------------------------------------------
 
@@ -110,6 +110,7 @@ CHAT_MAX_H = CHAT_GAP_H + CHAT_LINES * CHAT_LINE_H + BOX_H
 BITMAP_H = HMAX + ORDERS_H + CHAT_MAX_H
 CHAT_NAME = (25, 96)
 CHAT_TEXT_X = 126
+MEET_WORDS_X = CHAT_TEXT_X + 12  # a meeting's words, after the ring with its dot (plan 2026-12-27-meeting)
 MAP_H = {W: 252, CW: 262}   # the map, in each layout, while it is open
 # The line being written: its frame and what its keys do are drawn here, and the words go in
 # a window of their own over box_rect (chat_box.py), for it has the keyboard.
@@ -220,8 +221,11 @@ def event_line(S):
 
 
 def chat_lines(S) -> list:
-    """The messages that show now, the oldest first: (at, handle, text, own, lost)."""
-    return [line for line in getattr(S, "chat", ()) if S.t - line[0] < CHAT_SHOW_S]
+    """The messages that show now, the oldest first: the group's, (at, handle, text, own,
+    lost), and the meetings once told, MeetLine, together."""
+    lines = [line for line in getattr(S, "chat", ()) if S.t - line[0] < CHAT_SHOW_S]
+    lines += [line for line in getattr(S, "meet_lines", ()) if S.t - line[0] < CHAT_SHOW_S]
+    return sorted(lines, key=lambda line: line[0])
 
 
 def writing(S) -> bool:
@@ -1241,17 +1245,26 @@ def _rows(c, S, y, width, compact):
 
 
 def _chat(c, S, y, width):
-    """What the group said last: who, in cyan, or in amber for me, and the words.
-    Returns the y under them."""
+    """What the group said last: who, in cyan, or in amber for me, and the words; a meeting
+    as in the picture, who in the colour of always, then the ring with its dot and the words
+    in green. Returns the y under them."""
     lines = chat_lines(S)
     if lines:
         c.line(10, y + 1, width - 10, y + 1, A(CYAN, 0.22), 1)
-    for number, (at, handle, text, own, lost) in enumerate(lines):
+    for number, line in enumerate(lines):
+        at, handle, text, own = line[:4]
         base, alpha = y + 16 + number * CHAT_LINE_H, _chat_alpha(S, at)
         x, room = CHAT_NAME
         c.text(x, base, fit(c, handle, 11.5, room, 700), 11.5, A(AMBER if own else CYAN, alpha), "l", 700)
-        words = f"not sent: {text}" if lost else text
-        c.text(CHAT_TEXT_X, base, fit(c, words, 12, width - CHAT_TEXT_X - 14, 600), 12, A(RED if lost else TEXT, alpha), "l", 600)
+        if isinstance(line, MeetLine):
+            _ring(c, MEET_WORDS_X, base, GREEN)
+            c.text(MEET_WORDS_X, base, fit(c, text, 12, width - MEET_WORDS_X - 14, 600), 12,
+                   A(GREEN, alpha), "l", 600)
+        else:
+            lost = line[4]
+            words = f"not sent: {text}" if lost else text
+            c.text(CHAT_TEXT_X, base, fit(c, words, 12, width - CHAT_TEXT_X - 14, 600), 12,
+                   A(RED if lost else TEXT, alpha), "l", 600)
     if writing(S):
         _box(c, S, y + _said_height(S), width)
     return y + chat_height(S)
