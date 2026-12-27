@@ -48,6 +48,15 @@ from helpers.realtime.payload import participant_from_envelope  # noqa: E402
 BEGAN = 1_800_000_000.0
 P1, P2, P5 = (realtime_tester.PILOT_PREFIX + n for n in ("1", "2", "5"))
 NYX = ["Nyx1", "Nyx I", "nyx", 1000.0, 2.48, None]
+CONFIG = ROOT / "src" / "config.json"
+
+
+def places_of(file, planet=""):
+    """The places of that planet of the atlas on that file; none when it has none."""
+    try:
+        return realtime_tester.planet_from(file, planet)[0]
+    except ValueError:
+        return []
 
 
 def atlas_file(folder, bodies, places, version=1, name="LIVE.json"):
@@ -63,7 +72,7 @@ def atlas_file(folder, bodies, places, version=1, name="LIVE.json"):
 def km_travel():
     with tempfile.TemporaryDirectory() as folder:
         file = atlas_file(folder, [NYX], [("", "Round Trip", "Nyx1", (123.456789, -987.654321, 0.5))])
-        places = realtime_tester.planet_places(file)
+        places = places_of(file)
         state = dict(realtime_tester.pilot_states(2, 0.0, places=places, began=BEGAN))[P1]
         row = participant_from_envelope(P1, json.loads(json.dumps(state)))
         check("the km travel as spot_payload sends them, so the app reads the place the tester picked",
@@ -78,9 +87,9 @@ def repeated_names():
                            ("", "Kind", "Nyx1", (0.0, 0.0, 100.0)), ("", "Kind", "Nyx1", (0.0, 0.0, 200.0)),
                            ("", "Kind", "Nyx1", (0.0, 0.0, 300.0)), ("", "Alone", "Nyx1", (0.0, 100.0, 0.0))])
         check("a name the atlas repeats is no place of its own, on any planet",
-              [spot.name for spot in realtime_tester.planet_places(file)] == ["Alone"]
-              and realtime_tester.planet_places(file, "Stanton1") == [],
-              realtime_tester.planet_places(file))
+              [spot.name for spot in places_of(file)] == ["Alone"]
+              and places_of(file, "Stanton1") == [],
+              places_of(file))
 
 
 def planet_choice():
@@ -91,10 +100,10 @@ def planet_choice():
     with tempfile.TemporaryDirectory() as folder:
         file = atlas_file(folder, bodies, places)
         check("the planet that has most places is the one asked for by default",
-              {spot.body for spot in realtime_tester.planet_places(file)} == {"Stanton1"})
+              {spot.body for spot in places_of(file)} == {"Stanton1"})
         check("... and the one asked for, whatever the letter case",
-              {spot.body for spot in realtime_tester.planet_places(file, " nyx1 ")} == {"Nyx1"})
-        check("a planet with no place of its own has none", realtime_tester.planet_places(file, "Pyro5e") == [])
+              {spot.body for spot in places_of(file, " nyx1 ")} == {"Nyx1"})
+        check("a planet with no place of its own has none", places_of(file, "Pyro5e") == [])
 
 
 def unreadable():
@@ -104,10 +113,10 @@ def unreadable():
         old = atlas_file(folder, [NYX], [("", "Town 0", "Nyx1", (0.0, 100.0, 0.0))], version=2, name="old.json")
         nowhere = atlas_file(folder, [NYX], [("", "Town 0", "Mars", (0.0, 100.0, 0.0))], name="nowhere.json")
         check("an atlas that cannot be read has no places",
-              realtime_tester.planet_places(Path(folder) / "none.json") == []
-              and realtime_tester.planet_places(broken) == []
-              and realtime_tester.planet_places(old) == []
-              and realtime_tester.planet_places(nowhere) == [])
+              places_of(Path(folder) / "none.json") == []
+              and places_of(broken) == []
+              and places_of(old) == []
+              and places_of(nowhere) == [])
 
 
 def the_meeting():
@@ -132,11 +141,11 @@ def the_meeting():
 
 def the_older_app():
     places = [Spot("Stanton2b", f"Town {n}", (float(10 * n), 0.0, 0.0)) for n in range(5)]
-    got = dict(realtime_tester.pilot_states(5, 25.0, places=places, began=BEGAN))
+    got = dict(realtime_tester.pilot_states(5, 25.0, places=places, began=BEGAN, planet="Stanton \u203a Daymar"))
     check("the pilot with the older app says nothing of any of it, and keeps its own location",
           not {"spot", "goal", "meet"} & set(got[P5]) and got[P5]["location"] == "ArcCorp › Area18", got[P5])
     check("... while the others' location says the system and the planet",
-          all(got[realtime_tester.PILOT_PREFIX + str(n)]["location"] == "Stanton › Stanton2b"
+          all(got[realtime_tester.PILOT_PREFIX + str(n)]["location"] == "Stanton › Daymar"
               for n in range(1, 5)),
           [got[realtime_tester.PILOT_PREFIX + str(n)]["location"] for n in range(1, 6)])
 
@@ -164,7 +173,7 @@ def the_spread():
                           [("", "Near", "Nyx1", (1.0, 1.0, 1.0)), ("", "East", "Nyx1", (5000.0, 0.0, 0.0)),
                            ("", "West", "Nyx1", (-5000.0, 0.0, 0.0)), ("", "North", "Nyx1", (0.0, 5000.0, 0.0)),
                            ("", "Up", "Nyx1", (0.0, 0.0, 5000.0))])
-        names = [spot.name for spot in realtime_tester.planet_places(file)]
+        names = [spot.name for spot in places_of(file)]
         check("the order spreads the places over the planet: the far ones first, each as far from those taken as it can be",
               names == ["West", "East", "North", "Up", "Near"], names)
 
@@ -181,13 +190,16 @@ def the_command_line():
     check("the command line offers --places [FILE] and --planet",
           help_out.returncode == 0 and "--places [FILE]" in help_out.stdout and "--planet" in help_out.stdout,
           help_out.stdout[-300:])
+    before = CONFIG.stat().st_mtime_ns if CONFIG.exists() else None  # whoever runs this may have the app here
     with tempfile.TemporaryDirectory() as folder:
-        bad = subprocess.run([sys.executable, script, "--places", str(Path(folder) / "none.json")],
-                             capture_output=True, text=True, timeout=60, cwd=str(ROOT))
-        check("... and an atlas that cannot be read is refused before anything is joined",
-              bad.returncode != 0 and "could not be read" in bad.stderr
-              and not (ROOT / "src" / "config.json").exists(),
-              (bad.returncode, bad.stderr[-300:]))
+        some = atlas_file(folder, [NYX], [("", "Alone", "Nyx1", (0.0, 100.0, 0.0))])
+        for name, words, said in (("an atlas that cannot be read", ["--places", str(Path(folder) / "none.json")], "none.json"),
+                                  ("a planet that is not in it", ["--places", str(some), "--planet", "Mars"], "Nyx1 (Nyx I)")):
+            bad = subprocess.run([sys.executable, script, *words], capture_output=True, text=True, timeout=60, cwd=str(ROOT))
+            check(f"... and {name} is refused before anything is read or joined",
+                  bad.returncode == 1 and bad.stderr.startswith("error: ") and said in bad.stderr and not bad.stdout
+                  and (CONFIG.stat().st_mtime_ns if CONFIG.exists() else None) == before,
+                  (bad.returncode, bad.stderr[-300:]))
 
 
 km_travel()

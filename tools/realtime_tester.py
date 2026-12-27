@@ -29,9 +29,11 @@ mode that says nothing of combat.
 With --talk each pilot says something every 30 seconds. What the app's player
 says is always printed, whole.
 
-With --places they are somewhere on a planet of the atlas (src\atlas\LIVE.json by default,
-or --planet ID): each at a place of its own, its contract at another, and from the twentieth
-second one calls a meeting at another place each minute — the map can be tried alone.
+With --places they are somewhere on a planet, so that the overlay's map can be tried alone:
+each at a place, with a contract at another, and one calls a meeting twenty seconds after the
+start and each minute, at another place each time. The places are those of the atlas that the
+app makes of the game (src\atlas\LIVE.json, or the FILE you give); the planet is the one that
+has most of them, or the one that you name with --planet, by its id: Stanton2b.
 
 With --group the pilots join a private group made for orders, with its password
 (--password, or it is asked for), and follow whoever directs it, each with the
@@ -53,11 +55,11 @@ import datetime
 import getpass
 import json
 import math
-import re
 import sys
 import time
 import types
 import uuid
+from collections import Counter
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1] / "src"
@@ -206,13 +208,6 @@ def _escort(u: float) -> dict:
 PROFILES = (_fighter, _on_foot, _hauler, _gunner, _escort)
 
 CONTRACT_TITLES = ("Salvage", "Courier", "Delivery")  # a contract for the pilots whose profile has none
-SYSTEM_LEADS = re.compile(r"([A-Za-z]+)\d")           # the system a body id leads with: "Stanton" of "Stanton2b"
-
-
-def _system_of(body: str) -> str:
-    """The system a body belongs to, as its id leads with it; "" when the id says none."""
-    found = SYSTEM_LEADS.match(body or "")
-    return found[1] if found else ""
 
 
 def pilot_shard(index: int, shard_mode: str, app_shard: str) -> str:
@@ -227,43 +222,29 @@ def pilot_shard(index: int, shard_mode: str, app_shard: str) -> str:
     return home if index % 2 == 0 else elsewhere
 
 
-def planet_places(file, planet=""):
-    """The places of the atlas on `file`, as Spots with their km, of `planet` or of the one
-    that has most of them; only the ones whose name the atlas has only once, in an order
-    that spreads them over the planet. [] when the atlas cannot be read, or has none."""
-    from helpers.atlas.atlas import Atlas  # local import: keeps the tester light
+def planet_from(file, planet=""):
+    """(its places, what the game calls it) of a planet of the atlas on `file`: the one with that id, or the one
+    that has most of them. Only the places whose name is there once, for the others are a kind or twins, with the
+    km that the app will read of them, and in an order that spreads them. ValueError says why there is none."""
+    from helpers.atlas.atlas import Atlas  # local imports: they keep the tester light
+    from helpers.atlas.spots import Spot
 
     atlas = Atlas.load(file)
-    return [] if atlas is None else _places_of(atlas, planet)
-
-
-def _places_of(atlas, planet=""):
-    """planet_places over an atlas already read. A name the atlas repeats is a kind or a
-    twin, not a place of its own; the km are as spot_payload sends them, so that what the
-    app reads is what the tester picked."""
-    wanted = (planet or "").strip().casefold()
-    if wanted:
-        chosen = next((ident for ident in atlas.bodies if ident.casefold() == wanted), None)
-        if chosen is None:
-            return []
-    elif not atlas.places:
-        return []
-    else:
-        raw = {}
-        for place in atlas.places:
-            raw[place.body] = raw.get(place.body, 0) + 1
-        chosen = max(atlas.bodies, key=lambda ident: raw.get(ident, 0))  # the first that has most
-    times = {}
+    if atlas is None:
+        raise ValueError(f"there is no atlas that can be read on {file}: the app makes it by itself, once it knows where the game is")
+    times = Counter(place.name for place in atlas.places)
+    found = {}
     for place in atlas.places:
-        times[place.name] = times.get(place.name, 0) + 1
-    from helpers.atlas.spots import Spot  # local import: keeps the tester light
-
-    spots = []
-    for place in atlas.places:
-        km = tuple(round(float(km), 2) for km in place.km)
-        if place.body == chosen and times[place.name] == 1 and any(km):  # none at the centre of the body
-            spots.append(Spot(place.body, place.name, km))
-    return _spread(spots)
+        km = tuple(round(km, 2) for km in place.km)
+        if times[place.name] == 1 and any(km):  # one at the very centre is nowhere on the ground
+            found.setdefault(place.body, []).append(Spot(place.body, place.name, km))
+    wanted = planet.strip().casefold()
+    most = max(found, key=lambda body: len(found[body]), default="")
+    body = atlas.bodies.get(next((body for body in found if body.casefold() == wanted), "") if wanted else most)
+    if body is None:
+        have = ", ".join(f"{one.id} ({one.name})" for one in atlas.bodies.values() if one.id in found)
+        raise ValueError(f"no places on {planet.strip() or 'any planet'}; the atlas has some on {have or 'none'}")
+    return _spread(found[body.id]), f"{body.system.capitalize()} › {body.name}"
 
 
 def _spread(spots):
@@ -292,39 +273,29 @@ def _spread(spots):
     return [spots[i] for i in order]
 
 
-def _where_it_is(state, index, places, t, began):
-    """Where this pilot is, with the places of a planet: at one of them (`spot`, none while
-    in quantum travel), its contract at another (`goal`, its objective saying where), and its
-    location the system and the planet. One of them calls a meeting from the twentieth
-    second, at another place each minute, the first with the moment `began` + 20. The pilot
-    whose app is older than the PVP mode says nothing of any of it."""
-    if PROFILES[index % len(PROFILES)] is _escort:  # an app older than the PVP mode
+def _where_it_is(state, index, places, planet, t, began):
+    """Put a pilot at one of the places of a planet, their contract at another and, the first of them, the
+    meeting they call. One in quantum travel is nowhere, and the app older than the PVP mode knows of none of it."""
+    if PROFILES[index % len(PROFILES)] is _escort:
         return
     from helpers.realtime.payload import Meet, meet_payload, spot_payload  # local import
 
-    place = places[index % len(places)]
-    system = _system_of(place.body)
-    state["location"] = f"{system} › {place.body}" if system else place.body
-    spot = spot_payload(None if state["status"] == "QUANTUM" else place)
-    if spot is not None:
-        state["spot"] = spot
-    if len(places) > 1:  # a contract at another of the places
+    state["location"] = planet
+    if state["status"] != "QUANTUM":
+        state["spot"] = spot_payload(places[index % len(places)])
+    if len(places) > 1:
         goal = places[(index + 1) % len(places)]
         title = state["mission"][0] if state["mission"] else CONTRACT_TITLES[index % len(CONTRACT_TITLES)]
         state["mission"] = [title, f"Go to {goal.name}"]
         state["goal"] = spot_payload(goal)
-    if index == 0 and t >= MEET_FROM_S:  # one of them calls a meeting, another place each minute
+    if index == 0 and t >= MEET_FROM_S:
         turn = int((t - MEET_FROM_S) // MEET_EVERY_S)
         state["meet"] = meet_payload(Meet(places[turn % len(places)], began + MEET_FROM_S + turn * MEET_EVERY_S))
 
 
-def pilot_states(count: int, t: float, shard_mode: str = "mixed", app_shard: str = "", places: tuple = (), began: float = 0.0) -> list:
-    """[(handle, player_state)] for `count` pilots at `t` seconds into the run.
-
-    With `places` — the places of a planet, as planet_places gives them — each pilot is at
-    one of theirs, its contract takes it to another, and from the twentieth second one of
-    them calls a meeting; the pilot whose app is older than the PVP mode says nothing of
-    any of it."""
+def pilot_states(count: int, t: float, shard_mode: str = "mixed", app_shard: str = "", places=(), planet: str = "", began: float = 0.0) -> list:
+    """[(handle, player_state)] for `count` pilots at `t` seconds into the run, which `began` at that moment.
+    With the `places` of a `planet` (planet_from), they are there."""
     states = []
     for index in range(count):
         handle = f"{PILOT_PREFIX}{index + 1}"
@@ -332,7 +303,7 @@ def pilot_states(count: int, t: float, shard_mode: str = "mixed", app_shard: str
         state = {"type": "player_state", "handle": handle,
                  "shard": pilot_shard(index, shard_mode, app_shard), **fields}
         if places:
-            _where_it_is(state, index, places, t, began)
+            _where_it_is(state, index, places, planet, t, began)
         states.append((handle, state))
     return states
 
@@ -687,12 +658,12 @@ async def run(args, settings, stats):
             print(f"joined {shown_as} as {handle}", flush=True)
 
         start = time.monotonic()
-        began = time.time()  # the run's moment: the meetings' moments are counted from it
+        began = time.time()
         last_ping = last_malformed = -1e9
         talked_until = -1  # the last whole second whose words are out
         while args.seconds <= 0 or time.monotonic() - start < args.seconds:
             t = time.monotonic() - start
-            states = dict(pilot_states(args.pilots, t, args.shards, app_shard["value"], settings["places"], began))
+            states = dict(pilot_states(args.pilots, t, args.shards, app_shard["value"], settings["places"], settings["planet"], began))
             for handle, _client, channel in clients:
                 state = {**states[handle], **(joined.followers[handle].told() if joined is not None else {})}
                 if paces[handle].due(state, time.monotonic()):
@@ -751,8 +722,8 @@ def main():
     parser.add_argument("--malformed", action="store_true", help="every 10 s also send 3 broken broadcasts")
     parser.add_argument("--talk", action="store_true", help="the pilots also talk in the group's chat, each every 30 s")
     parser.add_argument("--places", nargs="?", const="", default=None, metavar="FILE",
-                        help="the pilots are somewhere on a planet of this atlas (default src\\atlas\\LIVE.json), each at a place of its own, its contract at another, and one calling a meeting from the twentieth second")
-    parser.add_argument("--planet", default="", help="of which planet (its id) they are somewhere on; by default, the one that has most places")
+                        help="the pilots are somewhere on a planet, with the places of this atlas (default src\\atlas\\LIVE.json)")
+    parser.add_argument("--planet", default="", metavar="ID", help="on this planet or moon (Stanton2b), and not on the one that has most places")
     parser.add_argument("--group", help="join this private group made for orders, and follow who directs it")
     parser.add_argument("--password", help="of that group; without it, it is asked for")
     parser.add_argument("--print-every", type=float, default=5.0,
@@ -761,26 +732,19 @@ def main():
     if not 1 <= args.pilots <= MAX_PILOTS:
         parser.error(f"--pilots must be between 1 and {MAX_PILOTS}")
 
-    places = ()
-    if args.places is not None:  # the atlas, read before anything is joined
-        from helpers.atlas.atlas import Atlas  # local import: keeps the tester light
-
-        file = Path(args.places) if args.places else SRC / "atlas" / "LIVE.json"
-        atlas = Atlas.load(file)
-        if atlas is None:
-            print(f"error: the atlas on {file} could not be read; the pilots cannot be placed on a planet", file=sys.stderr)
+    places, planet = [], ""
+    if args.places is not None or args.planet:  # before anything is read or joined
+        try:
+            places, planet = planet_from(args.places or SRC / "atlas" / "LIVE.json", args.planet)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
             sys.exit(1)
-        places = _places_of(atlas, args.planet)
-        if not places:
-            print(f"warning: the atlas has no place of its own on {args.planet or 'the planet that has most'}; the pilots will say nothing of where they are", flush=True)
-    elif args.planet:
-        print("warning: --planet is for --places; it is ignored here", flush=True)
 
     settings = load_settings()
     if not settings["url"]:
         print("error: there is no server yet: PASTE CONNECTION in the app's SETTINGS", file=sys.stderr)
         sys.exit(1)
-    settings["places"] = places
+    settings.update(places=places, planet=planet)
     if args.group:
         from helpers.realtime.groups import GroupsApi, GroupsError
 
@@ -803,6 +767,8 @@ def main():
             sys.exit(1)
         print(f"{args.pilots} pilot(s) on {args.channel!r}, shards {args.shards}. Start the app with:\n"
               f"    .venv\\Scripts\\python.exe src\\gui.py --realtime-channel {args.channel}", flush=True)
+    if places:
+        print(f"they are on {planet.rsplit(' › ', 1)[-1]}: open the map in the overlay to see them", flush=True)
 
     stats = {"sent": 0, "received": 0, "odd": 0, "malformed": 0, "orders": 0, "senders": {}, "online": set()}
     try:
