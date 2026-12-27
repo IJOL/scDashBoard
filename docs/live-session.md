@@ -23,7 +23,7 @@ Before: stop qwen4 (port 8088; ask if I did not start it) and tell the user that
 3. **HOLD** in ACTIONS: `Invoke ping`, 2 s, in the ship. Does the answer come at the start or at the end?
 4. **Regenerate** in Options > Comms, FOIP, VR & Head Tracking: the overlay drops and comes back by itself.
 5. **The window:** taskbar icon; the balloon of the first close (X).
-6. **The packaged exe** in the game's folder, once: the balloon, USER.cfg, Start with Windows.
+6. **The packaged exe** in the game's folder: the balloon and USER.cfg, done on 2026-12-27. Left: Start with Windows.
 
 7. **Orders groups.** With nobody else, first: create a private group with ORDERS on, and from main's checkout
    `.venv\Scripts\python.exe tools\realtime_tester.py --pilots 5 --group "<name>"` (tried live on 2026-12-25 with a made-up

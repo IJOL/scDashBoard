@@ -9,7 +9,9 @@ One list for all of it. The steps of the session with the game are in `live-sess
 - [ ] 3. HOLD in ACTIONS (`Invoke ping`, 2 s).
 - [ ] 4. Regenerate in the game's options: the app connects again by itself.
 - [ ] 5. The taskbar icon, the balloon of the first close.
-- [ ] 6. The packaged exe in the game's folder: balloon, USER.cfg, Start with Windows.
+- [ ] 6. The packaged exe in the game's folder. DONE 2026-12-27 with the published v0.1.5 in LIVE, its USER.cfg without our lines: it
+      found the game, wrote the lines in 1.1 s, showed the balloon, and at the next game start it was connected 3 s after the
+      game's service came up, with nothing touched. Left: Start with Windows.
 - [ ] 7. Orders groups. Alone with invented pilots, from the menu: DONE 2026-12-26 (flashlight, mobiGlas). Left: inside the game, where
       one's own is done too; the rhythms of lights; and with a friend, who downloads v0.1.5.
 
@@ -45,3 +47,6 @@ One list for all of it. The steps of the session with the game are in `live-sess
 - [ ] 18. ACTIONS favourites on the overlay; a button that gives the keyboard back to the game.
 
 Unconfirmed, to tell and not to ask: Windows' own scale is applied to the overlay (nothing changes at 100 %).
+
+Known and left as it is (2026-12-27): SCLogAnalyzer kept a `config.json` in the same folder and with the same name as ours, and our
+first start empties it. The user: that file is obsolete, SCLogAnalyzer is not used any more.
