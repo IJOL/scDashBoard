@@ -116,11 +116,13 @@ def _lock(state) -> bool:
 
 def urgent(before: dict, after: dict) -> bool:
     """What cannot wait: worse trouble than what the others know of (under fire, a
-    missile, disabled, down), or that somebody has the ship targeted now."""
+    missile, disabled, down), that somebody has the ship targeted now, or a meeting
+    the others do not know: one with a moment they have not seen (plan 2026-12-27-meeting)."""
     if not isinstance(before, dict) or not isinstance(after, dict):
         return False
     worse = TROUBLE.get(after.get("status"), 0) > TROUBLE.get(before.get("status"), 0)
-    return worse or _lock(after) and not _lock(before)
+    meet = after.get("meet")
+    return worse or (_lock(after) and not _lock(before)) or (meet is not None and meet != before.get("meet"))
 
 
 class Pace:

@@ -17,7 +17,9 @@ not SCLogAnalyzer's (code map §8 warning).
 
 import math
 import re
+import time
 import unicodedata
+from typing import NamedTuple
 
 # Panel status vocabulary (helpers.overlay.panel STATUS_COLORS keys).
 STATUS_DOWN = "DOWN"
@@ -379,6 +381,43 @@ def _km(value):
     return tuple(float(km) for km in value)
 
 
+# A place to meet (plan 2026-12-27-meeting): a spot with its km on the ground and the moment
+# it was set, by its author's clock. It travels inside its author's state, as the spot does.
+AFTER_2020 = 1_577_836_800.0  # the unix time of 2020-01-01: a moment before it is no moment
+MEET_AHEAD_S = 600.0  # no more than ten minutes ahead of this PC's clock
+
+
+class Meet(NamedTuple):
+    """A meeting: where, and the moment it was set by its author's clock."""
+
+    spot: tuple
+    at: float
+
+
+def meet_payload(meet) -> dict | None:
+    """A meeting as it travels: its spot's as spot_payload does, and its moment."""
+    sent = spot_payload(meet.spot)
+    return None if sent is None else {**sent, "at": meet.at}
+
+
+def read_meet(value, now=None):
+    """A peer's meeting, or None: a spot with its km on the ground (one meets at a place), and
+    a moment that is a finite number, after 2020 and no more than MEET_AHEAD_S ahead of `now`,
+    or of this PC's clock when there is none."""
+    spot = read_spot(value)
+    if spot is None or spot.km is None:
+        return None
+    at = value.get("at")
+    if isinstance(at, bool) or not isinstance(at, (int, float)):
+        return None
+    at = float(at)
+    if not math.isfinite(at) or at <= AFTER_2020:
+        return None
+    if at > (time.time() if now is None else now) + MEET_AHEAD_S:
+        return None
+    return Meet(spot, at)
+
+
 def participant_from_envelope(handle: str, event_data: dict) -> dict:
     """Rebuild a panel participant row from a received player_state.
 
@@ -409,6 +448,7 @@ def participant_from_envelope(handle: str, event_data: dict) -> dict:
         "did": _did(event_data.get("did")),
         "goal": read_spot(event_data.get("goal")),
         "spot": read_spot(event_data.get("spot")),
+        "meet": read_meet(event_data.get("meet")),
     }
 
 

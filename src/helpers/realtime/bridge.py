@@ -59,6 +59,12 @@ docs/sclog-code-map.md §3) in this project's style:
   and adds what it tells to one's own state. An order is for its session: what
   had not gone when that ends does not go in the next.
 
+- A meeting (plan 2026-12-27-meeting, Task 1): the meeting that the window's
+  thread holds (helpers.services.meeting) is carried as the desk's is — the
+  bridge tells it which group this PC is in, with a desk of the orders or
+  without one, and adds what it tells to one's own state, at the pace that
+  takes a meeting the others do not know at once.
+
 Configuration (src/config.json.template, section ``realtime``):
 
     enabled                start the bridge at startup (default false)
@@ -169,7 +175,7 @@ class RealtimeBridge:
     """One instance per application; owns the realtime thread."""
 
     def __init__(self, bus, config: ConfigManager | None = None, channel_override: str | None = None,
-                 groups_api_factory=None, places=lambda: None):
+                 groups_api_factory=None, places=lambda: None, meeting=None):
         self._bus = bus
         self._config = config or ConfigManager.get_instance()
         # A test channel for this run only (gui --realtime-channel, used with
@@ -179,6 +185,7 @@ class RealtimeBridge:
         self._groups_api_factory = groups_api_factory
         self._membership = None  # the GroupMembership while the bridge runs
         self._desk = None        # who does the orders (attach)
+        self._meeting = meeting  # who holds the meeting (the window's thread), or None
         self._desk_lock = threading.Lock()  # a group is not told after stop(); the desk never needs it
         self._orders = deque()   # what the desk gives, until the next pass; under _chat_lock
         self._load_settings()
@@ -271,13 +278,16 @@ class RealtimeBridge:
                                on_joined=self._entered)
 
     def _entered(self, joined):
-        """This PC is in another group (the membership's thread): the desk has
-        to know which, and the key that checks its orders."""
+        """This PC is in another group (the membership's thread): the meeting has
+        to know which, and the desk too, with the key that checks its orders."""
+        group = joined.group_id or ""
+        if self._meeting is not None:
+            self._meeting.entered(group)
         if self._desk is None:
             return
         with self._desk_lock:
             if not self._stop.is_set():
-                self._desk.entered(joined.group_id or "", joined.name, joined.orders_key)
+                self._desk.entered(group, joined.name, joined.orders_key)
 
     def _current_handle(self):
         """The name for the group's member row: the session's handle, else the
@@ -304,6 +314,8 @@ class RealtimeBridge:
         if self._desk is not None:
             with self._desk_lock:  # after the last word of the membership, if it was saying it
                 self._desk.entered("", "", "")
+        if self._meeting is not None:  # and the meeting: a stopped bridge is out of every group
+            self._meeting.entered("")
         thread = self._thread
         if thread is not None:
             thread.join(QUIT_WAIT_S if leave_group else SWITCH_OFF_WAIT_S)
@@ -370,6 +382,8 @@ class RealtimeBridge:
             return None
         state = self._tracker.update(frame, now)
         told = self._desk.told() if self._desk is not None else {}
+        if self._meeting is not None:
+            told = {**told, **self._meeting.told()}
         return self._envelope({**player_state_payload(state, self._handle), **told})
 
     def _envelope(self, event_data):
