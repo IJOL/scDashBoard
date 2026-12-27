@@ -56,7 +56,7 @@ has a limit: `42:10`, amber under ten minutes and red under two.
 ## 2. The atlas: what the game knows of its planets
 
 The player's `Data.p4k` holds everything, none of it encrypted, and it can be read
-while the game runs. [tools/atlas/read_game.py](../../../tools/atlas/read_game.py) reads
+while the game runs. [helpers/atlas/build.py](../../../src/helpers/atlas/build.py) reads
 it, and its first lines say what is where. On LIVE 5.0.205, 2026-12-27:
 
 | What | Result |

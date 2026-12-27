@@ -23,7 +23,7 @@ One list for all of it. The steps of the session with the game are in `live-sess
 - [x] 8b. v0.1.5 without Supabase: published 2026-12-26, 18:54 ("Sí, publícala").
 - [ ] 8c. Push main and publish the next release: the maps and the pilot on foot (19 to 23). It also mends that v0.1.5 loses about half
       of the objectives of the group's contracts. The exe that GitHub builds is checked first: it is the first with `zstandard` and `--atlas`.
-- [ ] 8d. Delete `tools/atlas/read_game.py`, the proof of the atlas: all that it does is in `src/helpers/atlas`, with its tests.
+- [x] 8d. `tools/atlas/read_game.py`, the proof of the atlas, deleted on 2026-12-27 ("Sí, bórralo"): all that it did is in `src/helpers/atlas`.
 
 ## Mine, needs nobody
 
