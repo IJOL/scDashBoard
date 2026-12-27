@@ -70,16 +70,18 @@ Against the other dashboard's list, name by name and place by place: the 735 of 
 and 517 of the other 535; the 18 that are missing are in orbit and not on a body.
 
 - **Who makes it:** the app itself, in a process of its own at the lowest priority
-  (the exe with `--atlas <install> <folder>`, as the updater and the self-test do), so
+  (the exe with `--atlas <install> <file>`, as the updater and the self-test do), so
   its half gigabyte of memory goes away with it. It adds one library, `zstandard`, half
   a megabyte; Windows opens the game's pictures by itself (WIC, 17 ms each).
 - **When:** whenever the install in use has no atlas of its own, or its `Data.p4k` is
   another one (size and date). The installs are also learned while the game runs, and
   AUTO changes the one in use: so it is looked at then too, not only at start.
-- **What stays on disk:** `atlas/<channel>/` beside config.json: `atlas.json` (bodies
-  and places) and one JPEG of each body, turned so that its left edge is longitude 0:
-  the game's begin at 90, checked against the real relief and climate of 26 of the 31.
-  Some 35 MB in all.
+- **What stays on disk:** `atlas/<channel>.json` beside config.json: the bodies and the
+  places, a few hundred KB. **The maps are not copied:** the file says where each one is
+  inside `Data.p4k`, and the app reads the one it needs, in some 50 ms, whenever it needs
+  it. The game being open does not matter. It is turned as it is read, so that its left
+  edge is longitude 0: the game's begin at 90, checked against the real relief and climate
+  of 26 of the 31.
 - **A place** has its name, a kind, the area it is in, its body, its kilometres from the
   body's centre on axes that turn with it, and, when the game has one, its id: the same
   that the telemetry gives with every place, in any language. By id first, then by name.
