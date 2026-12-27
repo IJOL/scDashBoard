@@ -15,12 +15,14 @@ class Drawn:
     rects   (x, y, w, h, fill, stroke)
     arcs    (cx, cy, radius, start, span, colour, alpha)
     circles (cx, cy, radius, fill, stroke)
+    polys   (points, fill, stroke)
+    images  (picture, x, y, w, h)
     strokes everything, in its order: two drawings with the same ones are the same picture
     """
 
     def __init__(self, draw, S):
         self.canvas = GdipCanvas(W, BITMAP_H)
-        self.texts, self.rects, self.arcs, self.circles, self.strokes = [], [], [], [], []
+        self.texts, self.rects, self.arcs, self.circles, self.strokes, self.polys, self.images = [], [], [], [], [], [], []
         self.canvas.begin()
         draw(self, S)
         self.canvas.end()
@@ -52,8 +54,14 @@ class Drawn:
         self.canvas.line(x1, y1, x2, y2, color, sw, *more, **others)
 
     def poly(self, points, fill=None, stroke=None, sw=1, closed=True, **more):
+        self.polys.append((tuple(points), fill, stroke))
         self.strokes.append(("poly", tuple(points), fill, stroke, sw, closed))
         self.canvas.poly(points, fill, stroke, sw, closed, **more)
+
+    def image(self, picture, x, y, w, h):
+        self.images.append((picture, x, y, w, h))
+        self.strokes.append(("image", picture, x, y, w, h))
+        self.canvas.image(picture, x, y, w, h)
 
     def __getattr__(self, name):
         return getattr(self.canvas, name)

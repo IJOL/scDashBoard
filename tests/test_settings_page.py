@@ -258,7 +258,7 @@ def shown_error(row):
 
 # What goes to the group, and the word that says so in APPLICATION: a key added to the
 # payload fails here until the app says it too.
-TOLD = {"handle": "your name", "cls": "ship", "status": "status", "mission": "mission", "goal": "its place", "location": "location",
+TOLD = {"handle": "your name", "cls": "ship", "status": "status", "mission": "mission", "goal": "its place", "location": "location", "spot": "location",
         "shard": "shard", "crime_stat": "tags", "armistice": "tags", "game_mode": "tags", "faces": "shields",
         "hull": "hull", "mode": "flight mode", "speed": "speed", "boost": "boost", "cm": "countermeasures",
         "alarms": "alarms", "lock": "alarms", "hit": "shields", "health": "health", "air": "air", "eva": "EVA", "crew": "seat"}
@@ -272,7 +272,7 @@ def sent_to_the_group():
             return Spot("Nyx1", "Padre's Storage", (1.0, 2.0, 3.0))
 
         def of_location(self, _hierarchy):
-            return None
+            return Spot("Nyx1", "Nyx I", None)
 
     game, vitals = {"state": "GAME_STATE_IN_GAME"}, {"health": {"current": 100.0}}
     contract = {"tracked_contract": {"revision": 1, "details": {"title": "A contract"}}}

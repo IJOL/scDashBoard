@@ -289,24 +289,18 @@ def strip_checks():
     # the disc
     from helpers.overlay.canvas import Picture
     half.disc = Picture(34, 34, bytes((9, 9, 9, 255)) * 34 * 34)
-    images = []
-
-    class Seen(Drawn):
-        def image(self, *args):
-            images.append(args)
-    with_disc = Seen(panel, half)
-    check("the planet's disc is at its end, as large as its place", images == [(half.disc, 689, 27, 34, 34)], images)
-    check("... and the rest is the same", with_disc.strokes == Drawn(panel, seen(frame(), frame(left=FAR / 2, at=SPACE))).strokes)
+    with_disc = Drawn(panel, half)
+    check("the planet's disc is at its end, as large as its place", with_disc.images == [(half.disc, 689, 27, 34, 34)], with_disc.images)
+    check("... and the rest is the same", [s for s in with_disc.strokes if s[0] != "image"] == Drawn(panel, seen(frame(), frame(left=FAR / 2, at=SPACE))).strokes)
 
     # the compact one
     for to, at in (("Nyx I", GATE), ("Pyro Gateway", GATE), ("Shubin Mining Facility SCD-1", GATE), ("Shubin Mining Facility SCD-1 of the North, by the Lake", GATE)):
         S = seen(frame(at=at, to={"id": "y", "display_name": to}), frame(at=at, to={"id": "y", "display_name": to}, left=FAR / 2))
         S.disc = half.disc
-        images.clear()
-        drawn = Seen(compact_panel, S)
+        drawn = Drawn(compact_panel, S)
         solid, dashes, arrows = strip_of(drawn, 37)
         status = next(t for t in drawn.texts if t[3].startswith("QT - "))
-        check(f"compact: the line alone, after the words, or none when they leave no room ({to[:12]})", not images and to not in [t[3] for t in drawn.texts] and
+        check(f"compact: the line alone, after the words, or none when they leave no room ({to[:12]})", not drawn.images and to not in [t[3] for t in drawn.texts] and
               (not solid and not arrows if status[1] > 330 else len(arrows) == 1 and min(s[1] for s in solid) >= status[1] + 6 and max(s[3] for s in dashes) <= 402), (round(status[1]), solid, arrows))
         check(f"... which are whole ({to[:12]})", status[3].endswith("2:25") or status[1] >= CW - 40, status[3])
 
