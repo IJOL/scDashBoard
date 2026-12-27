@@ -264,7 +264,7 @@ def picture_checks():
     settled(made)
     away = copy.deepcopy(FRAME)
     away["actor"]["state"].pop("tracked_contract")
-    away["actor"]["state"]["location"] = {"hierarchy": [{"id": "StantonStar", "display_name": "Stanton"}]}
+    away["actor"]["state"]["location"] = {"hierarchy": [{"id": "NyxStar", "display_name": "Nyx"}]}
     made._on_frame(overlay_fakes.fresh(away))
     made._on_tick()
     check("in space, with no contract, it goes on with the last planet", made._state.map.body == "Nyx1", made._state.map.body)

@@ -141,8 +141,8 @@ def _in(atlas, body) -> bool:
 
 def planet_of(S, last) -> str:
     """The planet the map shows: the newest meeting's, my contract's, mine, the jump's or the
-    last jump's, the last one shown, or the first of the system where I am. "" without an
-    atlas."""
+    last jump's, the last one shown while I am in its system, or the first of mine. "" without
+    an atlas."""
     finder = getattr(S, "places", None)
     if finder is None:
         return ""
@@ -155,9 +155,10 @@ def planet_of(S, last) -> str:
     for spot in (getattr(S, "goal", None), getattr(S, "here", None), getattr(jump, "spot", None), getattr(S, "arrived", None)):
         if spot and _in(atlas, spot.body):
             return spot.body
-    if _in(atlas, last):
+    system = getattr(S, "system", "")
+    if _in(atlas, last) and system in ("", atlas.bodies[last].system):
         return last
-    system = getattr(S, "system", "")  # in space, the first planet there; and at the menu, any
+    # in space, the first planet there; and at the menu, any
     return min(atlas.bodies, key=lambda body: (atlas.bodies[body].system != system, body), default="")
 
 

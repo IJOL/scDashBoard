@@ -91,7 +91,7 @@ def view_checks():
           made.zoom == 1.0 and place_in(made, poles[0].spot.km) is not None and place_in(made, poles[1].spot.km) is not None, made)
     S = seen(frame(at=STANTON[:1], to=("RR_JP_x", "Gate"), left=1e10), frame(at=STANTON[:1], to=("RR_JP_x", "Gate"), left=10.0))
     check("a jump whose destination the atlas does not have leaves the last one shown",
-          look(S, "Nyx1").body == "Nyx1" and S.jump.spot is None, S.jump)
+          look(S, "Stanton2b").body == "Stanton2b" and S.jump.spot is None, S.jump)
     marks = (Mark("me", "x", "you", Spot("Nyx1", "y", None)),
              Mark("pilot", "Vexa", "n", Spot("Nyx1", "z", (0.0, 0.0, R))),
              Mark("meet", "Drury", "Meet", Spot("Nyx1", "d", (0.0, R, 0.0))),

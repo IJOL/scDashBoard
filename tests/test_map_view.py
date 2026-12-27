@@ -124,7 +124,8 @@ def planet_checks():
     going = frame(at=STANTON, to=("Stanton2b", "Daymar"), left=1e10)
     check("in space, where the jump goes", planet_of(seen(going), "") == "Stanton2b")
     check("... or where the last one went", planet_of(seen(going, frame(at=STANTON, to=("Stanton2b", "Daymar"), left=1e5), frame(at=STANTON)), "") == "Stanton2b")
-    check("else the last one that was shown", planet_of(seen(frame(at=STANTON)), "Nyx1") == "Nyx1")
+    check("else the last one that was shown", planet_of(seen(frame(at=STANTON)), "Stanton2b") == "Stanton2b" and planet_of(seen(frame(at=[])), "Stanton2b") == "Stanton2b")
+    check("... if it is of the system where I am: the one that it opened on at the menu is of no use in another", planet_of(seen(frame(at=STANTON)), "Nyx1") == "Stanton1", planet_of(seen(frame(at=STANTON)), "Nyx1"))
     check("... if this atlas has it; else the first of the system where I am", planet_of(seen(frame(at=STANTON)), "Pyro99") == planet_of(seen(frame(at=STANTON)), "") == "Stanton1")
     check("... which I keep on the way, and at the menu any will do", planet_of(seen(frame(at=STANTON), frame(at=[])), "") == "Stanton1" and planet_of(seen({"game": {"state": "GAME_STATE_FRONTEND"}}), "") == "Nyx1",
           (planet_of(seen(frame(at=STANTON), frame(at=[])), ""), planet_of(seen({"game": {"state": "GAME_STATE_FRONTEND"}}), "")))
