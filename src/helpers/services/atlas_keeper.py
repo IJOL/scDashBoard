@@ -204,7 +204,6 @@ class AtlasKeeper:
         times, _ = self._failures.get(self._key(self._made_of), (0, 0.0))
         self._failures[self._key(self._made_of)] = times + 1, self._clock()
         log.warning("the atlas of the game could not be made: %s", reason)
-        self._said = None  # each failure is said
         self._say("failed", build=self._made_of["build"], reason=reason)
 
     def _end_builder(self):

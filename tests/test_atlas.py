@@ -58,7 +58,7 @@ def raised(call, *args):
 
 _TEMPORARY = tempfile.TemporaryDirectory(prefix="scdash-atlas-")
 FOLDER = Path(_TEMPORARY.name)
-ALL = re.compile(rb"(?i)Data\\[^\0]*?\.(?:dds(?:\.\d)?|socpak|ini|dcb|txt)")
+ALL = re.compile(rb"(?i)Data\\[^\0]*?\.(?:dds(?:\.\d)?|socpak|ini|dcb(?:\.old)?|txt)")
 
 
 # 1. The game's formats -----------------------------------------------------------------------------
@@ -75,14 +75,17 @@ def archive_checks():
         name = "data/game2.dcb"
         check("an entry can be read later, with what the index said of it", read_entry(handle, archive.files[name]) == wanted[name])
     few = Archive(install / "Data.p4k", re.compile(rb"(?i)Data\\Game2\.dcb"))
-    check("only what was asked for is kept", list(few.files) == ["data/game2.dcb"], list(few.files))
+    check("only what was asked for is kept, by its whole name", list(few.files) == ["data/game2.dcb"], list(few.files))
     check("a file that is not there says so", raised(few.read, "data/nothing") == "FormatError")
+    here = install / "Data.p4k"
+    here.rename(install / "moved.p4k")
+    here.write_bytes(b"the launcher's new one")
+    check("while it is open the launcher can put another in its place", archive.read("data/last/file.txt") == b"end")
+    here.unlink()
+    (install / "moved.p4k").rename(here)
     for one in (archive, few):
         one.close()
-    moved = install / "Data.p4k"
-    moved.rename(install / "moved.p4k")
-    (install / "moved.p4k").rename(moved)
-    check("closed, the file is let go", moved.is_file())
+    check("closed, it reads no more", raised(archive.read, "data/last/file.txt") == "FormatError", raised(archive.read, "data/last/file.txt"))
 
     whole = (install / "Data.p4k").read_bytes()
     damaged = {
@@ -109,7 +112,7 @@ def archive_checks():
 def container_checks():
     from helpers.atlas.archive import Container, read_xml
     box = Container(game.nyx1())
-    check("a container's files are found whatever its slashes", "nyx1/entdata/1.entxml" in box.files and len(box.files) == 13, sorted(box.files)[:4])
+    check("a container's files are found whatever its slashes", "nyx1/entdata/1.entxml" in box.files and len(box.files) == 14, sorted(box.files)[:4])
     tag, attributes, _children = read_xml(box.read("nyx1/entdata/1.entxml"))
     check("a sheet in the game's binary XML", (tag, attributes["EntityClass"], attributes["Pos"]) ==
           ("Entity", "MissionLocationTemplate", "-559609.5,-829849.5,-33587.5"), attributes)
@@ -162,7 +165,7 @@ def build_checks():
     check("a place of the newest planet, in kilometres", padre and padre.km == (-559.6095, -829.8495, -33.5875), padre)
     check("... with its kind and the area it is in, the nearest that reaches it", (padre.kind, padre.area) == ("Outlaw cache", "Liar's Ford"), padre)
     check("... and no area where none reaches", places[("Nyx1", "Covalex Hub")].area == "", places[("Nyx1", "Covalex Hub")])
-    check("a sector is too large to be an area", "Western Expanse" not in {p.area for p in atlas.places})
+    check("a sector is too large to be an area", places[("Nyx1", "Campsite")].area == "", places[("Nyx1", "Campsite")])
     check("an area is no place", ("Nyx1", "Liar's Ford") not in places)
     check("nobody's territory is left out", not [p for p in atlas.places if "Unoccupied" in p.name])
     check("the parts of a site are one place", sum(p.name == "Covalex Hub" for p in atlas.places) == 1)
@@ -175,7 +178,7 @@ def build_checks():
     check("a record without words, or none at all, is no place", len([p for p in atlas.places if p.body == "Stanton2b"]) == 2, atlas.places)
     check("in English there is no other name", {p.english for p in atlas.places} == {""})
 
-    _install, spanish = built("spanish", language="spanish_(spain)")
+    _install, spanish = built("spanish", language="Spanish_(Spain) ")
     cave = next(p for p in Atlas(spanish).places if p.id == "Stanton2b_Cave")
     check("in the game's language, with the English name beside", (cave.name, cave.english) == ("Cueva vieja", "Old Cave"), cave)
     check("... and in English what that language does not have", "Shubin Mining SCD-1" in {p.name for p in Atlas(spanish).places})
@@ -204,6 +207,18 @@ def build_checks():
     (install / "build_manifest.id").write_text("not json", encoding="utf-8")
     check("a manifest that says nothing leaves the build out", stamp(install)["build"] == "")
     check("... and does not matter for the fit", Atlas(dict(data, archive=dict(data["archive"], size=stamp(install)["size"], modified=stamp(install)["modified"]))).fits(stamp(install)))
+
+    from helpers.atlas import build
+    real, looks = build.stamp, []
+
+    def moving(folder):
+        looks.append(folder)
+        return dict(real(folder), size=len(looks))
+    build.stamp = moving
+    try:
+        check("a Data.p4k that changes while it is read gives no atlas", raised(build.gather, game.install(FOLDER / "moving")) == "FormatError")
+    finally:
+        build.stamp = real
 
     # what may be missing in a patch
     def lacking(name, *gone, **changed):

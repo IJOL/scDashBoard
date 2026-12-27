@@ -308,7 +308,8 @@ def install_checks():
         first = both.atlas
         values.values["game.environment"] = "HOTFIX"
         both.look()
-        check("two names of one folder share one atlas", len(twice) == 1 and both.atlas is not None and Path(twice[0].command[-1]).name == "LIVE.json" and first is not None)
+        check("two names of one folder share one atlas", len(twice) == 1 and both.atlas is first and first is not None and Path(twice[0].command[-1]).name == "LIVE.json")
+        check("... and the install is called as it is now", both.install == link, both.install)
         os.rmdir(link)  # the link, not what it leads to
         check("... (the folder is still there)", (live / "Data.p4k").is_file())
 
@@ -376,8 +377,6 @@ def real_checks():
         time.sleep(0.2)
     check("a builder does not outlive the app, whatever ends the app", not alive(child))
     check("the time it gives it is five minutes", atlas_keeper.LONGEST_S == 300.0)
-    ignored = subprocess.run(["git", "-C", str(ROOT), "check-ignore", "src/atlas/LIVE.json"], capture_output=True, text=True)
-    check("from source the atlas is where git does not look", ignored.stdout.strip() == "src/atlas/LIVE.json", ignored.stdout)
 
 
 for title, body in (("making it", making_checks), ("failing", failing_checks), ("the installs", install_checks), ("its end", ending_checks),

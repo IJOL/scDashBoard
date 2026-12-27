@@ -145,6 +145,7 @@ def nyx1():
         "nyx1/entdata/9.entxml": entity("tile_ht_a_landing_pad_100m_014", "ObjectContainer", "5,6,7"),
         "nyx1/entdata/10.entxml": entity("location_without_a_name", "MissionLocationTemplate", "5,6,7"),
         "nyx1/entdata/11.entxml": entity("location_ht_a_new_kind_s_001 (Nowhere)", "MissionLocationTemplate", None),
+        "nyx1/entdata/12.entxml": entity("location_ht_a_campsite_s_001 (Campsite)", "MissionLocationTemplate", "-400000,-750000,10000"),
         "nyx1.xml": binary_xml(("ObjectContainer", {"name": "nyx1"}, [("Health", {}, []), ("ChildObjectContainers", {}, [
             ("Child", {"entityName": "nyx1_sky", "pos": "0,0,0"}, [])])])),
         "nyx1.ale": b"CrChF\7\0\0" + b'{\n\t"fPlanetTerrainRadius": 1000000.0,\n\t"fRotationSpeed": 2.48000002,\n}' + bytes(50),
@@ -181,6 +182,7 @@ def game_files():
         "Data\\Localization\\english\\global.ini": (ENGLISH.encode("utf-8") + b"Bad=\xff\xfe\r\n", ZSTD),
         "Data\\Localization\\spanish_(spain)\\global.ini": (SPANISH.encode("utf-8"), ZSTD),
         "Data\\Game2.dcb": (tables(RECORDS), ZSTD),
+        "Data\\Game2.dcb.old": (b"last year's", STORED),
         "Data\\Last\\file.txt": (b"end", STORED),
     }
 
