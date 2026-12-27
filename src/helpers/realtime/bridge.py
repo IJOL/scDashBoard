@@ -263,6 +263,8 @@ class RealtimeBridge:
         self._membership = self._make_membership()
         if self._membership is not None:
             self._membership.start()
+        elif self._channel_override and self._meeting is not None:
+            self._meeting.entered(self._channel_override)  # nobody else is on it: it is as a group of one's own
         self._thread = threading.Thread(target=self._run, name="realtime-bridge", daemon=True)
         self._thread.start()
 

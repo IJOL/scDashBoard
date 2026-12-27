@@ -175,6 +175,11 @@ def bridge_checks():
     made.stop()
     made._entered(JoinedGroup("g", "Parade", "grp-g"))
     check("... and stopped, no more: another bridge may be telling it by then", not mine.allowed)
+    trying = RealtimeBridge(Bus(), Config({}), channel_override="scdashboard-test", meeting=mine)
+    trying.start()
+    allowed = mine.allowed
+    trying.stop()
+    check("a test channel is a group of its own: whoever tries the app alone can say where to meet", allowed and not mine.allowed, (allowed, mine.allowed))
 
 
 # 3. How it is told ------------------------------------------------------------------------------------------------

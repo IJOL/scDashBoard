@@ -613,7 +613,8 @@ NAV, somebody on foot who runs out of air, a gunner, and an app older than the
 mode. With `--talk` each pilot also says something in the chat every 30 s. The
 tester prints what the app broadcasts, so both directions are proven. With
 `--places` they are somewhere on a planet, each with a contract at another place,
-and one of them calls a meeting every minute: the map can be tried alone. The places
+and one of them calls a meeting every minute: the map can be tried alone, your own
+`MEET HERE` too. The places
 are those of your own atlas (`src\atlas\LIVE.json`, or the file that you name), on the
 planet that has most of them or on another (`--planet Stanton2b`).
 
