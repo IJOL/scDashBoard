@@ -1,0 +1,126 @@
+"""Hears the game's `/showlocation`: it leaves the player's exact spot on the clipboard.
+
+The clipboard is the player's own. It is looked at only while the game's telemetry is coming
+and `overlay.point` is on, and then only for whether it has changed. When it has, its first
+letters are read, and the rest only if they are those of a `/showlocation`; anything else is
+neither read further, nor kept, nor said to anybody.
+
+What counts is the moment: the ground of a planet goes at hundreds of metres a second
+(helpers.atlas.turn). So it looks every ten milliseconds, and the time is this PC's clock,
+which was nearer than the one that the telemetry gives. Each reading goes out on
+POINT_CHANNEL: {"at": unix seconds, "point": (x, y, z) in metres from the system's star}.
+"""
+
+import ctypes
+import logging
+import threading
+import time
+from ctypes import wintypes
+
+from ..atlas.turn import LONGEST, read_point
+from ..core.channels import FRAME_CHANNEL, POINT_CHANNEL
+from .capture import REPLAY_KEY
+
+log = logging.getLogger(__name__)
+
+EVERY_S = 0.01
+IDLE_S = 0.5          # between two looks at whether the game is there
+QUIET_S = 5.0         # without a frame for so long, it is not
+TRIES = 25            # to open it: the game may still be at it
+FIRST = "coordinates:"
+CF_UNICODETEXT = 13
+
+
+class WindowsClipboard:
+    """The clipboard as Windows has it: a number that goes up with each change, and its text."""
+
+    def __init__(self):
+        self._user32, self._kernel32 = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")
+        self._user32.OpenClipboard.argtypes = [wintypes.HWND]
+        self._user32.GetClipboardData.argtypes, self._user32.GetClipboardData.restype = [wintypes.UINT], wintypes.HANDLE
+        for call, result in ((self._kernel32.GlobalLock, ctypes.c_void_p), (self._kernel32.GlobalUnlock, wintypes.BOOL), (self._kernel32.GlobalSize, ctypes.c_size_t)):
+            call.argtypes, call.restype = [wintypes.HANDLE], result
+
+    def number(self) -> int:
+        return self._user32.GetClipboardSequenceNumber()
+
+    def text(self) -> str:
+        """The text, when it begins as a `/showlocation` does and is no longer than one; "" else."""
+        for _ in range(TRIES):
+            if self._user32.OpenClipboard(None):
+                break
+            time.sleep(0.004)
+        else:
+            return ""
+        try:
+            handle = self._user32.GetClipboardData(CF_UNICODETEXT)
+            where = self._kernel32.GlobalLock(handle) if handle else None
+            if not where:
+                return ""
+            try:
+                letters = self._kernel32.GlobalSize(handle) // 2
+                begins = ctypes.wstring_at(where, min(letters, len(FIRST) + 8)).split("\0")[0]
+                if not begins.lstrip().lower().startswith(FIRST):
+                    return ""
+                return ctypes.wstring_at(where, min(letters, LONGEST + 1)).split("\0")[0]
+            finally:
+                self._kernel32.GlobalUnlock(handle)
+        finally:
+            self._user32.CloseClipboard()
+
+
+class PointWatcher:
+    def __init__(self, bus, config, clipboard=None, clock=time.time):
+        self._bus = bus
+        self._config = config
+        self._clipboard = clipboard if clipboard is not None else WindowsClipboard()
+        self._clock = clock
+        self._heard = None      # when the last frame of the game came
+        self._number = None     # the clipboard's at the last look, None while nobody looks
+        self._ending = threading.Event()
+        self._thread = None
+        self._subscription = None
+
+    def start(self):
+        if self._thread is None:
+            self._ending.clear()
+            self._subscription = self._bus.subscribe(FRAME_CHANNEL, self._on_frame)
+            self._thread = threading.Thread(target=self._run, name="point-watcher", daemon=True)
+            self._thread.start()
+
+    def stop(self):
+        self._ending.set()
+        thread, self._thread = self._thread, None
+        if thread is not None:
+            thread.join(2.0)
+        if self._subscription is not None:
+            self._bus.unsubscribe(self._subscription)
+            self._subscription = None
+
+    def _on_frame(self, message):
+        """The bus's thread: the game is there, unless it is a capture that plays."""
+        if not (message.content or {}).get(REPLAY_KEY):
+            self._heard = time.monotonic()
+
+    def _run(self):
+        while not self._ending.is_set():
+            try:
+                looks = self.look()
+            except Exception:
+                log.exception("the clipboard could not be looked at")
+                looks = False
+            self._ending.wait(EVERY_S if looks else IDLE_S)
+
+    def look(self) -> bool:
+        """One look; whether there is something to look for. What changed while nobody was
+        looking is not read."""
+        if self._heard is None or time.monotonic() - self._heard > QUIET_S or not self._config.get("overlay.point", True):
+            self._number = None
+            return False
+        number = self._clipboard.number()
+        if number != self._number:
+            at, first, self._number = self._clock(), self._number is None, number
+            point = None if first else read_point(self._clipboard.text())
+            if point is not None:
+                self._bus.publish(POINT_CHANNEL, {"at": at, "point": point})
+        return True

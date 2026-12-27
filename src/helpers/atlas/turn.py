@@ -16,10 +16,16 @@ Tried with the user on 2026-12-27 (the maps' design, section 6): two readings wi
 without saying where, on the landing pad where it was.
 """
 
+import json
+import logging
 import math
+import os
 import re
 import struct
+from pathlib import Path
 from typing import NamedTuple
+
+log = logging.getLogger(__name__)
 
 POINT = re.compile(r"\s*Coordinates:\s*x:\s*(-?\d+(?:\.\d+)?)\s+y:\s*(-?\d+(?:\.\d+)?)\s+z:\s*(-?\d+(?:\.\d+)?)\s*", re.IGNORECASE)
 LONGEST = 200          # letters: no reading is longer, and the clipboard may hold a book
@@ -80,3 +86,35 @@ def measure(body, point, at, km) -> "Turn | None":
     if not body.day or min(math.hypot(x, y), math.hypot(*km[:2])) < 0.05 * body.radius:
         return None
     return Turn(math.degrees(math.atan2(y, x) - math.atan2(km[1], km[0])) % 360, at)
+
+
+class Turns:
+    """The turns that are known: the ones that the app brings, and the ones learnt on this PC,
+    which are kept in a file and go before them."""
+
+    def __init__(self, file=None):
+        self._file = Path(file) if file is not None else None
+        self._learnt = {}
+        try:
+            saved = json.loads(self._file.read_text(encoding="utf-8")) if self._file is not None else {}
+            self._learnt = {str(body): Turn(float(degrees), float(at)) for body, (degrees, at) in saved.items() if math.isfinite(degrees) and math.isfinite(at)}
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            log.warning("the turns of the planets that were learnt here could not be read: %s", type(exc).__name__)
+
+    def of(self, body) -> "Turn | None":
+        return self._learnt.get(body) or KNOWN.get(body)
+
+    def learn(self, body, turn):
+        """For good: a planet goes on turning by the clock."""
+        self._learnt[body] = turn
+        if self._file is None:
+            return
+        try:
+            self._file.parent.mkdir(parents=True, exist_ok=True)
+            new = self._file.with_name(f"{self._file.name}.new")
+            new.write_text(json.dumps(self._learnt), encoding="utf-8")
+            os.replace(new, self._file)
+        except OSError as exc:
+            log.warning("the turn of a planet could not be saved: %s", exc.strerror)

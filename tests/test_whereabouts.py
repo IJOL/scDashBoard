@@ -1,0 +1,185 @@
+r"""Tests for where the player is after a `/showlocation` (helpers.overlay.whereabouts), for how long,
+and how the turn of a planet is learnt (helpers.atlas.turn.Turns).
+
+Run from the project root:  .venv\Scripts\python.exe tests\test_whereabouts.py
+"""
+
+import copy
+import json
+import logging
+import math
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+failures = []
+
+
+def check(name, cond, detail=""):
+    line = ("OK   " if cond else "FAIL ") + name + (f"  [{detail}]".replace("\n", " ") if detail != "" else "")
+    print(line.encode("ascii", "backslashreplace").decode("ascii")[:900])
+    if not cond:
+        failures.append(name)
+
+
+def finish():
+    print()
+    if failures:
+        print(f"FAILURES: {len(failures)}: " + ", ".join(failures))
+        sys.exit(1)
+    print("FAILURES: none")
+    sys.exit(0)
+
+
+def section(name, body):
+    """Run one group of checks; an unexpected exception is one FAIL line."""
+    try:
+        body()
+    except Exception as exc:  # reported, never a traceback
+        check(f"{name}: runs without an exception", False, f"{type(exc).__name__}: {exc}")
+
+
+from helpers.atlas.atlas import VERSION, Atlas  # noqa: E402
+from helpers.atlas.spots import Finder, Spot  # noqa: E402
+from helpers.atlas.turn import KNOWN, Turn, Turns  # noqa: E402
+from helpers.overlay.state import Tracker  # noqa: E402
+from helpers.overlay.whereabouts import Here, Whereabouts, name_of  # noqa: E402
+
+FOLDER = tempfile.TemporaryDirectory(prefix="scdash-turns-")
+CENTRE, DAYMAR = (1.0e9, 2.0e9, 0.0), (-3.0e9, 5.0e8, 0.0)
+NOW = 1_800_000_000.0
+
+
+def the_atlas():
+    return Atlas({"version": VERSION, "archive": {"size": 1, "modified": 2, "build": "9", "language": "english"},
+                  "bodies": [["Nyx1", "Nyx I", "nyx", 1000.0, 2.48, None, "", list(CENTRE)], ["Stanton2b", "Daymar", "stanton", 295.0, 2.48, None, "", list(DAYMAR)]],
+                  "places": [["", "Padre's Storage", "Site", "", "Nyx1", 600.0, 0.0, 800.0, ""], ["Stanton2b_Shubin", "Shubin SCD-1", "Outpost", "", "Stanton2b", 295.0, 0.0, 0.0, ""]]})
+
+
+FINDER = Finder(the_atlas())
+NYX = [{"id": "NyxStar", "display_name": "Nyx"}, {"id": "Nyx1", "display_name": "Nyx I"}]
+ON_DAYMAR = [{"id": "StantonStar", "display_name": "Stanton"}, {"id": "Stanton2b", "display_name": "Daymar"}]
+SHUBIN = [*ON_DAYMAR, {"id": "Stanton2b_Shubin", "display_name": "Shubin"}]
+
+
+def frame(at=NYX, to=None):
+    out = {"game": {"state": "GAME_STATE_IN_GAME"}, "actor": {"vitals": {"health": {"current": 100.0}}, "state": {"player_name": "Demo_Pilot", "location": {"hierarchy": at}}}}
+    if to:
+        out["vehicle"] = {"state": {"class_name": "A_B", "health": 1.0, "quantum_travel": {"state": "QUANTUM_TRAVEL_STATE_TRAVELING", "destination": to, "remaining_distance_m": 1e9}}}
+    return copy.deepcopy(out)
+
+
+def reading(km, turn, at=NOW, centre=CENTRE, hours=2.48):
+    """What `/showlocation` would say at those km of a body that turns so."""
+    import struct
+    day = struct.unpack("<f", struct.pack("<f", hours))[0]
+    angle = math.radians(turn.degrees + 360 * (at - turn.at) / (day * 3600))
+    x, y, z = km
+    return {"at": at, "point": tuple(c + 1000 * v for c, v in zip(centre, (x * math.cos(angle) - y * math.sin(angle), x * math.sin(angle) + y * math.cos(angle), z)))}
+
+
+class Player:
+    """The tracker and the whereabouts, as the overlay has them."""
+
+    def __init__(self, turns=None, places=lambda: FINDER):
+        self.tracker, self.where, self.t = Tracker(places=places), Whereabouts(turns if turns is not None else Turns()), 0.0
+
+    def frame(self, *args, **more):
+        self.t += 0.1
+        S = self.tracker.update(frame(*args, **more), self.t)
+        self.where.place(S)
+        return S
+
+
+def spot_checks():
+    turn = KNOWN["Nyx1"]
+    one = Player()
+    before = one.frame()
+    check("before a reading, what the telemetry says", before.here == Spot("Nyx1", "Nyx I", None) and before.exact is None)
+    one.where.heard(reading((600.0, 0.0, 800.0), turn))
+    S = one.frame()
+    check("a reading at a place is that place, to the metre", S.here.name == "Padre's Storage" and math.dist(S.here.km, (600.0, 0.0, 800.0)) < 0.001, S.here)
+    check("... with when it was", S.exact == Here(S.here, NOW, True), S.exact)
+    for _ in range(100):
+        S = one.frame()
+    check("it stays while nothing says that the player has gone", S.exact is not None and S.exact.at == NOW)
+    one.where.heard(reading((0.0, 1000.0, 0.0), turn, NOW + 500))
+    check("another reading takes its place, whatever the ground has turned", math.dist(one.frame().here.km, (0.0, 1000.0, 0.0)) < 0.001 and one.frame().exact.at == NOW + 500)
+    check("a jump ends it", one.frame(to={"id": "Stanton2b", "display_name": "Daymar"}).exact is None and one.frame().exact is None)
+    for what, at in (("another planet", ON_DAYMAR), ("a place that the game names", [*NYX, {"id": "x", "display_name": "Padre's Storage"}]), ("space", NYX[:1])):
+        two = Player()
+        two.where.heard(reading((600.0, 0.0, 800.0), turn))
+        two.frame()
+        check(f"{what} ends it", two.frame(at).exact is None and two.frame().exact is None)
+    space = Player()
+    space.where.heard({"at": NOW, "point": (5.0e10, 0.0, 0.0)})
+    check("a reading in space is no spot on a planet", space.frame(NYX[:1]).exact is None and space.frame(NYX[:1]).here is None)
+    late, atlas = Player(places=lambda: atlas[0]), [None]
+    late.where.heard(reading((600.0, 0.0, 800.0), turn))
+    late.frame()
+    atlas[0] = FINDER
+    check("an atlas that comes later places the reading there is", late.frame().here.name == "Padre's Storage")
+    from helpers.realtime.payload import player_state_payload
+    alone = Tracker(places=lambda: FINDER).update(frame(), 1.0)
+    check("the group's state is another one, which knows nothing of it", player_state_payload(alone, "Ana")["location"] == "Nyx \u203a Nyx I" and not hasattr(alone, "exact"))
+
+
+def name_checks():
+    atlas = the_atlas()
+    check("on a place, its name; near it, how far; far from all, where on the map", [name_of(atlas, "Nyx1", km) for km in ((600.1, 0.1, 799.9), (580.0, 0.0, 814.6), (0.0, -1000.0, 0.0), (0.0, 700.0, -714.1))] ==
+          ["Padre's Storage", "25 km from Padre's Storage", "0.0\u00b0 N, 270.0\u00b0 E", "45.6\u00b0 S, 90.0\u00b0 E"],
+          [name_of(atlas, "Nyx1", km) for km in ((600.1, 0.1, 799.9), (580.0, 0.0, 814.6), (0.0, -1000.0, 0.0), (0.0, 700.0, -714.1))])
+
+
+def learn_checks():
+    file = Path(FOLDER.name) / "deep" / "turns.json"
+    truth = Turn(77.0, NOW - 12345.0)
+    far = reading((-200.0, 100.0, 190.0), truth, centre=DAYMAR)
+    one = Player(Turns(file))
+    one.where.heard(far)
+    S = one.frame(ON_DAYMAR)
+    check("on a planet whose turn nobody knows there is no spot, and it is said", S.exact == Here(Spot("Stanton2b", "Daymar", None), NOW, False) and S.here == Spot("Stanton2b", "Daymar", None), (S.exact, S.here))
+    check("the player can say where it was", one.where.i_am_at(FINDER, (-200.0, 100.0, 190.0)) and math.dist(one.frame(ON_DAYMAR).here.km, (-200.0, 100.0, 190.0)) < 0.001, one.frame(ON_DAYMAR).here)
+    one.where.heard(reading((0.0, 295.0, 0.0), truth, NOW + 86400.0, DAYMAR))
+    check("... and from then on it is known there, for good", math.dist(one.frame(ON_DAYMAR).here.km, (0.0, 295.0, 0.0)) < 0.01, one.frame(ON_DAYMAR).here)
+    again = Player(Turns(file))
+    again.where.heard(reading((0.0, 0.0, 295.0), truth, NOW + 5.0, DAYMAR))
+    again.where.heard(reading((100.0, 200.0, 190.0), truth, NOW + 900.0, DAYMAR))
+    check("... also the next time that the app starts", again.frame(ON_DAYMAR).exact.known and math.dist(again.frame(ON_DAYMAR).here.km, (100.0, 200.0, 190.0)) < 0.01, again.frame(ON_DAYMAR).here)
+    check("nobody can say it without a reading", Player().where.i_am_at(FINDER, (1.0, 2.0, 3.0)) is False and Player().where.i_am_at(None, (1.0, 2.0, 3.0)) is False)
+
+    named = Player(Turns())
+    named.where.heard(reading((294.9, 3.0, 0.0), truth, centre=DAYMAR))
+    S = named.frame(SHUBIN)
+    check("a reading at a place that the game names teaches it by itself", S.exact.known and S.here.name == "Shubin SCD-1" and math.dist(S.here.km, (295.0, 0.0, 0.0)) < 0.2, S.here)
+    near = Player(Turns())
+    near.frame(at=ON_DAYMAR[:1], to={"id": "Stanton2b_Shubin", "display_name": "Shubin"})
+    going = frame(at=ON_DAYMAR[:1], to={"id": "Stanton2b_Shubin", "display_name": "Shubin"})
+    going["vehicle"]["state"]["quantum_travel"]["remaining_distance_m"] = 10.0
+    near.tracker.update(going, 5.0)
+    near.t = 6.0
+    near.where.heard(far)
+    S = near.frame(ON_DAYMAR)
+    check("... and one near where a jump ended does not: near is not there", S.exact is not None and S.exact.known is False, (S.here, S.exact))
+    check("a turn of the app is not learnt again by itself", (lambda turns: (turns.of("Nyx1"), turns._learnt))(Turns()) == (KNOWN["Nyx1"], {}))
+
+    logging.disable(logging.CRITICAL)
+    for text in ("", "[1, 2]", '{"Nyx1": 3}', '{"Nyx1": ["a", 2]}', '{"Nyx1": [NaN, 2]}'):
+        file.write_text(text, encoding="utf-8")
+        check(f"a file that is {text[:12] or 'empty'!r} is as none", Turns(file).of("Nyx1") == KNOWN["Nyx1"] and Turns(file).of("Stanton2b") is None)
+    blocked = Path(FOLDER.name) / "a file"
+    blocked.write_text("x", encoding="utf-8")
+    turns = Turns(blocked / "turns.json")
+    turns.learn("Stanton2b", truth)
+    logging.disable(logging.NOTSET)
+    check("one that cannot be saved holds while the app runs", turns.of("Stanton2b") == truth)
+    file.write_text(json.dumps({"Nyx1": [5.0, 6.0]}), encoding="utf-8")
+    check("what is learnt goes before what the app brings", Turns(file).of("Nyx1") == Turn(5.0, 6.0))
+
+
+for title, body in (("the spot", spot_checks), ("its name", name_checks), ("the turns", learn_checks)):
+    section(title, body)
+finish()

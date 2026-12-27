@@ -33,3 +33,6 @@ GAME_SETUP_CHANNEL = "game.setup"
 
 # The atlas of the game in use (helpers.services.atlas_keeper): being made, ready, failed.
 ATLAS_CHANNEL = "atlas.state"
+
+# The player's exact spot, from the game's /showlocation (helpers.services.point_watcher).
+POINT_CHANNEL = "point.reading"
