@@ -18,6 +18,7 @@ realtime layer, which does not exist yet; set_participants() is the hook.
 import re
 import time
 from collections import deque
+from typing import NamedTuple
 
 from ..services.capture import REPLAY_KEY
 
@@ -112,6 +113,111 @@ def real(value):
     return value
 
 
+class Person(NamedTuple):
+    """What the telemetry says of the person on foot: the eight figures of the
+    body and of the place, the health's ceiling, whose law applies and the
+    player's own balance. None means "unknown"; a message that is there but
+    leaves a key out is a zero, as proto3 omits it (weightless, airless)."""
+
+    ceiling: float = 100.0
+    oxygen: float | None = None
+    heart: float | None = None
+    heat: float | None = None
+    outside: float | None = None
+    pressure: float | None = None
+    gravity: float | None = None
+    radiation: float | None = None
+    drunk: int = 0
+    law: str = ""
+    lawless: bool = False
+    balance: int | None = None
+
+
+def figure(value):
+    """A real figure the game wrote, or None. Bools, texts, NaN, Infinity and
+    FLT_MAX are not figures: protobuf's JSON writes them so, and an int64
+    arrives as text, which `money` reads and no gauge does."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    value = float(value)
+    if value != value or abs(value) >= NO_DATA_FLOAT:  # NaN; FLT_MAX and more
+        return None
+    return value
+
+
+def money(value):
+    """The balance, an int64 the game writes as text: the whole number, or None
+    when it is not one."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if abs(value) < NO_DATA_FLOAT else None
+    if isinstance(value, float):
+        return None if value != value or abs(value) >= NO_DATA_FLOAT else int(value)
+    if isinstance(value, str):
+        try:
+            return int(value.strip())
+        except ValueError:
+            return None
+    return None
+
+
+def _reading(message, key):
+    """A key of a message that is there: the figure, 0 when proto3 leaves it
+    out, None when what comes is no figure."""
+    if message is None:
+        return 0
+    value = message.get(key) if isinstance(message, dict) else None
+    if value is None:
+        return 0
+    return figure(value)
+
+
+def read_person(actor: dict, before: Person) -> Person:
+    """What one frame says of the person, over the last one: a frame without
+    the vitals keeps the last body, one without the environment the last
+    outside and radiation, as the air is kept."""
+    state = actor.get("state") or {}
+    vitals = actor.get("vitals")
+    environment = actor.get("environment")
+    has_vitals = isinstance(vitals, dict)
+    has_env = "environment" in actor and isinstance(environment, dict)
+    p = before
+    if has_vitals:
+        health = vitals.get("health")
+        ceiling = 100.0
+        if isinstance(health, dict):
+            maximum = figure(health.get("max"))
+            if maximum is not None and 0 < maximum <= 100:
+                ceiling = maximum
+        oxygen = _reading(vitals.get("oxygen"), "current")
+        oxygen = None if oxygen is None else round(oxygen * 100)
+        p = Person(
+            ceiling=ceiling,
+            oxygen=oxygen,
+            heart=_reading(vitals, "heart_rate"),
+            heat=_reading(vitals.get("body_temperature"), "current"),
+            outside=p.outside, radiation=p.radiation,
+            pressure=_reading(vitals, "pressure"), gravity=_reading(vitals, "gravity"),
+            drunk=vitals.get("intoxication_level") if isinstance(vitals.get("intoxication_level"), int)
+                  and not isinstance(vitals.get("intoxication_level"), bool) else 0,
+            law=p.law, lawless=p.lawless, balance=p.balance,
+        )
+    if has_env:
+        p = p._replace(outside=_reading(environment, "external_temperature"),
+                       radiation=_reading(environment, "ambient_radiation_rate"))
+    jurisdiction = (state.get("location") or {}).get("jurisdiction")
+    if isinstance(jurisdiction, dict):
+        law = (jurisdiction.get("display_name") or "").strip()
+        p = p._replace(law=law, lawless=jurisdiction.get("id") == "UnclaimedSpace" or not law)
+    else:
+        p = p._replace(law="", lawless=True)
+    if state:
+        balance = state.get("uec_balance")
+        p = p._replace(balance=0 if balance is None else money(balance))
+    return p
+
+
 def location_text(location) -> str:
     """The two innermost names of an ActorLocation, e.g. "Nyx › People's Service Station Alpha".
 
@@ -187,6 +293,7 @@ class MissionCache:
 
     def __init__(self):
         self.mission = None
+        self.ends = None          # the contract's end in unix seconds, or None
 
     def update(self, frame: dict):
         """Update from one telemetry frame.
@@ -203,6 +310,7 @@ class MissionCache:
         tracked = actor_state.get("tracked_contract")
         if tracked is None:
             self.mission = None  # contract ended
+            self.ends = None
             return self.mission
         details = tracked.get("details")
         if details is None:
@@ -210,6 +318,7 @@ class MissionCache:
         title = details.get("title") or ""
         if not title:
             self.mission = None
+            self.ends = None
             return self.mission
         completed = int(details.get("objectives_completed") or 0)
         current = details.get("current_objective") or {}
@@ -217,6 +326,19 @@ class MissionCache:
         objectives = [("done", True)] * completed
         if objective:
             objectives.append((objective, False))
+        # The contract's end, in unix seconds, or None: a limit that is not one
+        # ("0", text, NaN, a past epoch in ms) says nothing, as proto3's zeros
+        # and the JSON's NaNs are. It rides beside the mission, not inside it:
+        # the mission dict keeps the shape the window's view reads.
+        raw = details.get("ends_at_unix_ms")
+        self.ends = None
+        if raw is not None and not isinstance(raw, bool):
+            try:
+                ms = float(raw)
+            except (TypeError, ValueError):
+                ms = float("nan")
+            if ms == ms and abs(ms) < NO_DATA_FLOAT and ms > 0:
+                self.ends = ms / 1000.0
         self.mission = {
             "title": title,
             "objectives": objectives,
@@ -247,6 +369,8 @@ class Tracker:
         self._game_mode = ""        # the last game mode heard (proto3 omits an empty one)
         self._phase = PHASE_GAME    # menu, loading or game; the last one heard
         self._vitals = None         # (health, o2, hunger, thirst, locomotion) of the last actor seen
+        self._person = Person()     # the eight figures of the body and of the place
+        self._handle = ""           # the last name heard, kept over every game state
         self._crew = ""             # the crew role's word, cached like the vitals
         self._seated = False        # sitting without a vehicle of one's own, and alive
         self._breathable = True     # the air where the player stands; unknown: no alarm
@@ -312,6 +436,8 @@ class Tracker:
             self._location, self._crime_stat, self._armistice = "", 0, False
             self._vitals = None  # a death never outlives the game state it happened in
             self._crew, self._seated = "", False  # nor does a seat or a role
+        if name:
+            self._handle = name
         if shard and shard != MENU_SHARD:
             self._shard = shard
         S.shard = self._shard
@@ -360,6 +486,15 @@ class Tracker:
         # Dead only in game, from an actor seen there: at the main menu and on the
         # loading screen the game sends no actor, which is not a death.
         S.dead = S.phase == PHASE_GAME and self._vitals is not None and S.health <= 0
+        # The person, like the vitals: an actor-less frame in game keeps the last
+        # one; another state of the game forgets it, the name never (the design
+        # of 2026-12-27: the block on foot reads it).
+        if self._phase != PHASE_GAME:
+            self._person = Person()
+        elif actor:
+            self._person = read_person(actor, self._person)
+        S.person = self._person
+        S.handle = self._handle
 
         vehicle = (get("vehicle") or {}).get("state") or {}
         S.ship = bool(vehicle) and not S.dead
@@ -467,6 +602,8 @@ class Tracker:
             key=lambda event: event[0],
         )
         S.mission = self._mission_cache.update(frame)
+        if S.mission is not None:  # the contract's time left rides on the state
+            S.mission = {**S.mission, "ends": self._mission_cache.ends}
         S.participants = self._participants
         S.chat = tuple(self._chat)
         # A capture played in the app (helpers.services.capture). The overlay
