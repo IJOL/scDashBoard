@@ -212,7 +212,7 @@ class Overlay:
         self._pin = None              # (button, where in it, the mouse) of the last click, till Ctrl+Alt goes up
         self._drawn = None            # what the bitmap holds: ("live"|"status", ...), None = redraw
         self._rows = HMAX             # the height of what is drawn, in logical pixels
-        self._tracker = Tracker(places=places)
+        self._tracker = Tracker(places=places, meeting=self._my_meeting)
         # A capture played in the app gets its own tracker, so a replay never
         # leaves its mission, shard or location in the live caches.
         self._replay_tracker = None
@@ -540,6 +540,9 @@ class Overlay:
     def _on_atlas_message(self, message):
         wx.CallAfter(self._on_atlas, message.content)
 
+    def _my_meeting(self):
+        return self._meeting.meet if self._meeting is not None else None
+
     def _on_point_message(self, message):
         wx.CallAfter(self._whereabouts.heard, message.content)
 
@@ -580,7 +583,7 @@ class Overlay:
         tracker = self._tracker
         if frame.get(REPLAY_KEY):
             if self._replay_tracker is None:
-                self._replay_tracker = Tracker(places=self._places)
+                self._replay_tracker = Tracker(places=self._places, meeting=self._my_meeting)
                 self._replay_tracker.set_participants(self._participants)
                 # Play makes a new tracker, which knows nothing of what was said a
                 # second before: give it the messages there are, so the talk goes on

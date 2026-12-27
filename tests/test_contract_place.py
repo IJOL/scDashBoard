@@ -202,6 +202,7 @@ def wiring_checks():
             services.start(part)
             check(f"the {part} is given the places", given.get(part, {}).get("places", lambda: None)() is FINDER, (given.get(part), services.last_error(part)))
         check("... and the overlay, who reads the maps", given["overlay"].get("maps") == given.get)
+        check("both have my own place to meet, the same one", given["overlay"]["meeting"] is given["realtime"]["meeting"] is services.meeting)
         AppServices(MessageBus(), Settings(), Service(), None).start("overlay")
         check("without anybody to give them there are none", given["overlay"]["places"]() is None, given["overlay"])
     finally:

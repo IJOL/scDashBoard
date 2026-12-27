@@ -133,6 +133,8 @@ def self_test(out_path) -> int:
             "helpers.core.app_services", "helpers.ui.view_text", "wxhud", "wxhud.icons",
             "helpers.ui.main_window", "helpers.ui.actions_page", "helpers.overlay.overlay", "helpers.overlay.pvp",
             "helpers.overlay.foot", "helpers.overlay.jump", "helpers.overlay.globe", "helpers.atlas.spots",
+            "helpers.overlay.map_view", "helpers.overlay.map_panel", "helpers.overlay.map_hand", "helpers.overlay.flat_map", "helpers.overlay.whereabouts",
+            "helpers.atlas.turn", "helpers.services.point_watcher", "helpers.services.meeting",
             "helpers.overlay.orders_line", "helpers.overlay.chat_box", "helpers.ui.chat_field",
             "helpers.realtime.bridge", "helpers.realtime.orders", "helpers.realtime.clock",
             "helpers.realtime.pace",
@@ -284,12 +286,14 @@ def main():
 
     import wx
 
+    from helpers.atlas.turn import Turns
     from helpers.core.app_services import AppServices
     from helpers.core.config_utils import ConfigManager
     from helpers.core.message_bus import MessageBus
     from helpers.services.atlas_keeper import AtlasKeeper
     from helpers.services.capture import CaptureController
     from helpers.services.game_setup import GameSetup
+    from helpers.services.point_watcher import PointWatcher
     from helpers.services.telemetry_service import TelemetryService
     from helpers.ui.main_window import MainWindow
     from version import VERSION
@@ -317,7 +321,9 @@ def main():
     # the switches in the config decide what runs now.
     services = AppServices(bus, config, service, captures,
                            channel_override=realtime_channel_override(sys.argv),
-                           places=lambda: atlas.finder, maps=atlas.picture)
+                           places=lambda: atlas.finder, maps=atlas.picture, turns=Turns(app_dir() / "atlas" / "turns.json"))
+    # Exactly where the player is, when they ask the game with /showlocation (2026-12-27).
+    points = PointWatcher(bus, config)
     # The window drawn with wxhud, and its tray icon (plan 4), built before the
     # parts start: it hears their first messages (the group's state, the
     # Game.log's mission), which some of them send only once.
@@ -329,6 +335,7 @@ def main():
     setup.start()
     services.start_configured()
     atlas.start()
+    points.start()
     # Only the overlay at start (2026-12-22, user): the window waits in the
     # tray, and its icon or menu shows it. The updater's question is the
     # app's own dialog, which goes where the window would be — on the
@@ -341,6 +348,7 @@ def main():
     # the cleanup runs once: pages, services, captures, the tray and the
     # frame. quit() does nothing the second time.
     window.quit()
+    points.stop()
     atlas.stop()
     setup.stop()
     bus.stop()

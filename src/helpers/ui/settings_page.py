@@ -52,8 +52,8 @@ LABEL_W = 190
 LOCKED_HELP = "Set for the whole group"
 SAVED = "\u2713 saved"
 COPIED = "\u2713 copied"
-READS = ("Reads the game's telemetry on this PC, its Game.log and, in its files, its planets and places;",
-         "sends the game only the actions you click.")
+READS = ("Reads the game's telemetry on this PC, its Game.log, the planets and places of its files and what",
+         "its /showlocation leaves on the clipboard; sends the game only the actions you click.")
 # All of player_state_payload, in words. A label is one line, and these and the ones above are
 # whole in the smallest window too: what is read and what goes out must be seen.
 SENDS = ("Sends to the group, only while the group switch is on: what you write in the chat; your name,",
@@ -85,6 +85,7 @@ RESTARTS = {
     "overlay.orders_key": (),
     "overlay.map_key": (),
     "overlay.map": (),
+    "overlay.point": (),
     "overlay": ("overlay",),
     "realtime": ("realtime",),
     "gamelog": ("gamelog",),

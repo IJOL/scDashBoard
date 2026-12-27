@@ -98,6 +98,9 @@ SCHEMA = {
         "Map key", "With Ctrl+Alt it opens and closes the map of the planet, under the pilots.",
         kind="choice", choices=("home", "end", "insert", "pageup", "pagedown", "off")),
     "overlay.map": Field("Map", "Whether the map is open.", hidden=True),
+    "overlay.point": Field(
+        "Find me with /showlocation", "Typed in the game's chat, it leaves your exact spot on the clipboard, and the map shows it. "
+                                      "No other text of the clipboard is read whole, and the group does not get it.", kind="bool"),
     "overlay.refresh_hz": Field(
         "Refresh rate (Hz)", "How many times a second the overlay redraws at most, unless you move it or write on it. "
                              "Below 5 a quick chat key may be missed.", kind="int",

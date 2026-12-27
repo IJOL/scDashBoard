@@ -25,6 +25,7 @@
     "orders_key": "end",
     "map_key": "pagedown",
     "map": false,
+    "point": true,
     "compact": false,
     "refresh_hz": 10,
     "balance": true

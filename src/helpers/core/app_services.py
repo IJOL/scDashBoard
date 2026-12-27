@@ -14,13 +14,16 @@ to the wx main thread with wx.CallAfter. Nothing here touches the desktop.
 
 The desk of the group's orders (`orders`, helpers.services.orders_desk) is not one
 of the parts: it has no switch, and lives as long as the app, whichever group's
-bridge there is. It does nothing out of a group that takes them.
+bridge there is. It does nothing out of a group that takes them. Neither is my own
+place to meet (`meeting`, helpers.services.meeting), which the overlay sets and the
+bridge tells.
 """
 
 import logging
 
 import wx
 
+from ..services.meeting import Meeting
 from ..services.orders_desk import OrdersDesk
 from .channels import CHAT_CHANNEL, GAMELOG_CHANNEL, PARTICIPANTS_CHANNEL
 
@@ -51,7 +54,7 @@ class AppServices:
     """
 
     def __init__(self, bus, config, service, captures, factories=None, channel_override=None, places=lambda: None,
-                 maps=None):
+                 maps=None, turns=None):
         self._bus = bus
         self._config = config
         self._service = service
@@ -59,6 +62,7 @@ class AppServices:
         self._channel_override = channel_override
         self._places = places  # gives the finder of the game's places that there is, or None
         self._maps = maps      # (body, width) -> a planet's flat map, or None
+        self._turns = turns    # how the planets turn (helpers.atlas.turn.Turns)
         self._factories = self._default_factories()
         if factories:
             self._factories.update(factories)
@@ -69,6 +73,7 @@ class AppServices:
         self._overlay_subs = []
         self._closed = False
         self.orders = OrdersDesk(bus, config, self)
+        self.meeting = Meeting()
 
     # -- the parts ---------------------------------------------------------------
 
@@ -78,7 +83,7 @@ class AppServices:
 
         def make_realtime(bus, config):
             from ..realtime.bridge import RealtimeBridge
-            bridge = RealtimeBridge(bus, config, channel_override=self._channel_override, places=self._places)
+            bridge = RealtimeBridge(bus, config, channel_override=self._channel_override, places=self._places, meeting=self.meeting)
             bridge.attach(self.orders)
             return bridge
 
@@ -88,7 +93,8 @@ class AppServices:
 
         def make_overlay(bus, config):
             from ..overlay.overlay import Overlay
-            overlay = Overlay(bus, config, say=self.say, orders=lambda: self.orders.state, places=self._places, maps=self._maps)
+            overlay = Overlay(bus, config, say=self.say, orders=lambda: self.orders.state, places=self._places, maps=self._maps,
+                              turns=self._turns, meeting=self.meeting)
             overlay.show()
             return overlay
 

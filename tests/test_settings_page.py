@@ -300,7 +300,8 @@ def build_checks():
           "scDashBoard v1.2.3" in shown and not any("vv1.2.3" in t for t in shown), shown)
     check("APPLICATION says what the app reads (telemetry on this PC, the Game.log)",
           any("telemetry" in t.lower() and "Game.log" in t for t in application), application)
-    check("... and what it looks for in the game's own files", any("its files, its planets and places" in t for t in application), application)
+    check("... and what it looks for in the game's own files, and on the clipboard", any("the planets and places of its files" in t for t in application) and
+          any("/showlocation leaves on the clipboard" in t for t in application), application)
     check("... and what it sends to the game, the player's clicks",
           any("sends the game only the actions you click" in t for t in application), application)
     told = " ".join(application)
