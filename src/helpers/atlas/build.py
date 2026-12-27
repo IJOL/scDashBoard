@@ -21,6 +21,8 @@ What it reads, with the names of LIVE 5.0.205 (2026-12-27):
   - <body>/entdata/*.entxml, in the newest planets: a sheet for each thing, with its name in
     brackets. A MissionLocationTemplate is a place, a BaseLocationTemplate an area.
   - <body>.ale: near its beginning, in plain JSON, the radius and the hours of a day.
+- .../<system>system.socpak, its entdata/*.entxml: what goes round the star, one sheet each;
+  the ones that hold a body's container say where its centre is, in metres from the star.
 - Game2.dcb and Localization/<language>/global.ini: the names.
 """
 
@@ -43,9 +45,10 @@ ARCHIVE, MANIFEST = "Data.p4k", "build_manifest.id"
 TABLES = "data/game2.dcb"
 WORDS = "data/localization/{}/global.ini"
 WANTED = re.compile(
-    rb"(?i)Data\\(?:ObjectContainers\\PU\\system\\(\w+)\\(?:\w+\\)?\1\d+[a-z]?\.socpak"
+    rb"(?i)Data\\(?:ObjectContainers\\PU\\system\\(\w+)\\(?:\w+\\)?\1(?:\d+[a-z]?|system)\.socpak"
     rb"|UI\\starmap\\textures\\\w+\\ui_sm_\w+\.dds(?:\.7)?|Localization\\[^\\]+\\global\.ini|Game2\.dcb)")
 BODY = re.compile(r"data/objectcontainers/pu/system/(\w+)/(?:\w+/)?(\1\d+[a-z]?)\.socpak")
+SYSTEM = re.compile(r"data/objectcontainers/pu/system/(\w+)/\1system\.socpak")
 PICTURE = re.compile(r"data/ui/starmap/textures/\w+/ui_sm_([a-z]+)_(\d+[a-z]?)(?:_\w+)?\.dds")
 
 IN_BRACKETS = re.compile(r"\((.+)\)\s*(?:-\d+)?$")
@@ -162,10 +165,30 @@ def _size_and_day(container, body) -> tuple:
     return figure(b"fPlanetTerrainRadius", 0.001), figure(b"fRotationSpeed", 1)
 
 
+@formats
+def _centres(container, system) -> dict:
+    """{body: where its centre is, in metres from the star} of a system."""
+    held, out = re.compile(rf"(?i).*[/\\]({system}\d+[a-z]?)\.socpak"), {}
+    for file in container.files:
+        if not file.startswith(f"{system}system/entdata/"):
+            continue
+        data = container.read(file)
+        if b"OrbitingObjectContainer" not in data:
+            continue
+        _tag, sheet, parts = read_xml(data)
+        while parts and sheet.get("Pos"):
+            _tag, holds, more = parts.pop()
+            found = held.fullmatch(holds.get("objectContainer", ""))
+            if found:
+                out[found[1].lower()] = [1000 * km for km in _km(sheet["Pos"])]
+            parts += more
+    return out
+
+
 def gather(install, notes=None) -> dict:
     """The whole atlas of the install, as Atlas takes it; what could not be read of it goes to
     `notes`. Raises FormatError or OSError."""
-    made_of = stamp(install)
+    made_of, notes = stamp(install), [] if notes is None else notes
     archive = Archive(Path(install) / ARCHIVE, WANTED)
     try:
         records = star_map(archive.read(TABLES))
@@ -176,6 +199,14 @@ def gather(install, notes=None) -> dict:
             found = PICTURE.fullmatch(name)
             if found and f"{name}.7" in archive.files:
                 pictures[found[1] + found[2]] = [archive.files[name], archive.files[f"{name}.7"]]
+        centres = {}
+        for name in archive.files:
+            found = SYSTEM.fullmatch(name)
+            if found:
+                try:
+                    centres.update(_centres(Container(archive.read(name)), found[1]))
+                except FormatError as exc:
+                    notes.append(f"where the planets of {found[1].capitalize()} are could not be read: {exc}")
         bodies, places = [], []
         for name in sorted(archive.files):
             found = BODY.fullmatch(name)
@@ -190,10 +221,10 @@ def gather(install, notes=None) -> dict:
                 sites = _sites(*_placed(container, body, records, words))
                 radius, day = _size_and_day(container, body)
             except FormatError as exc:
-                (notes if notes is not None else []).append(f"{title} could not be read: {exc}")
+                notes.append(f"{title} could not be read: {exc}")
             if not sites and body not in pictures:
                 continue  # one of the makers' trials: the game has a "Green" that nobody can visit
-            bodies.append([ident, title, system, radius, day, pictures.get(body), ""])
+            bodies.append([ident, title, system, radius, day, pictures.get(body), "", centres.get(body)])
             places += [[place_id, name_, kind, area, ident, *km, english] for place_id, name_, kind, area, km, english in sites]
     finally:
         archive.close()
@@ -217,9 +248,9 @@ def _keep(data, old, notes):
         data["places"] = [place for place in data["places"] if place[4] != body.id] + had
         row = rows.get(body.id)
         if row is None:
-            row = [body.id, body.name, body.system, None, None, None, ""]
+            row = [body.id, body.name, body.system, None, None, None, "", None]
             data["bodies"].append(row)
-        row[3], row[4], row[6] = row[3] or body.radius, row[4] or body.day, body.build
+        row[3], row[4], row[6], row[7] = row[3] or body.radius, row[4] or body.day, body.build, row[7] or body.centre
 
 
 @contextlib.contextmanager

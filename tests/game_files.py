@@ -118,8 +118,10 @@ def flat_map(columns, height=8):
     return head + b"small ones", b"".join(block(*color) for color in columns) * (height // 4)
 
 
-def entity(name, kind, position, **more):
-    return binary_xml(("Entity", {"Name": name, "EntityClass": kind, **({"Pos": position} if position else {}), **more}, [("Tags", {}, [])]))
+def entity(name, kind, position, holds=None, **more):
+    """A sheet of the game: a thing, and the container that it holds."""
+    parts = [("Tags", {}, [])] + ([("PropertiesDataCore", {}, [("EntityComponentObjectContainer", {"objectContainer": holds}, [])])] if holds else [])
+    return binary_xml(("Entity", {"Name": name, "EntityClass": kind, **({"Pos": position} if position else {}), **more}, parts))
 
 
 NYX1, STANTON2B = "11111111-2222-3333-4444-555555555555", "66666666-7777-8888-9999-aaaaaaaaaaaa"
@@ -156,6 +158,15 @@ def nyx1(kind="MissionLocationTemplate", without=()):
     return zipped({name: (data, DEFLATED) for name, data in sheets.items()}, inner_slash="\\")
 
 
+def nyx_system():
+    """Where the bodies of a system are, among other things that go round its star."""
+    sheets = {"nyxsystem.xml": binary_xml(("ObjectContainer", {"name": "nyxsystem"}, [])),
+              "nyxsystem/entdata/1.entxml": entity("OOC_Nyx_1_the_planet", "OrbitingObjectContainer", "6469339219.7629251,-3794425469.1674671,0", "ObjectContainers/PU/system/nyx/Nyx1.socpak"),
+              "nyxsystem/entdata/2.entxml": entity("nyx1", "OrbitingObjectContainer", "1,2,3", "objectcontainers/pu/loc/station/nyx1_l1.socpak"),
+              "nyxsystem/entdata/3.entxml": entity("nyx1", "Light", "4,5,6")}
+    return zipped({name: (data, DEFLATED) for name, data in sheets.items()}, inner_slash="\\")
+
+
 def stanton2b():
     """A moon that tells them as children, with its names in the tables, and in plain XML."""
     sheets = {
@@ -180,7 +191,7 @@ def game_files():
         "Data\\UI\\starmap\\textures\\Stanton\\ui_sm_stanton_2b_crusader_daymar.dds": (moon_head, STORED),
         "Data\\UI\\starmap\\textures\\Stanton\\ui_sm_stanton_2b_crusader_daymar.dds.7": (moon_picture, STORED),
         "Data\\ObjectContainers\\PU\\system\\nyx\\nyx1.socpak": (nyx1(), STORED),
-        "Data\\ObjectContainers\\PU\\system\\nyx\\nyxsystem.socpak": (zipped({"nyxsystem.xml": (b"<a/>", STORED)}), STORED),
+        "Data\\ObjectContainers\\PU\\system\\nyx\\nyxsystem.socpak": (nyx_system(), STORED),
         "Data\\objectcontainers\\pu\\System\\stanton\\stanton2b\\stanton2b.socpak": (stanton2b(), STORED),
         "Data\\Localization\\english\\global.ini": (ENGLISH.encode("utf-8") + b"Bad=\xff\xfe\r\n", ZSTD),
         "Data\\Localization\\spanish_(spain)\\global.ini": (SPANISH.encode("utf-8"), ZSTD),

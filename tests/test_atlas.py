@@ -168,6 +168,8 @@ def build_checks():
     check("it says of which game it is", atlas.build == "9.9.9.123", atlas.build)
     check("its bodies, with their name, radius and day", [(b.id, b.name, b.system, b.radius, round(b.day or 0, 2)) for b in atlas.bodies.values()] ==
           [("Nyx1", "Nyx I", "nyx", 1000.0, 2.48), ("Stanton2b", "Daymar", "stanton", 295.0, 0)], list(atlas.bodies.values()))
+    check("... and where it is, from its star, when the game says it", atlas.bodies["Nyx1"].centre == (6469339219.7629251, -3794425469.1674671, 0.0) and atlas.bodies["Stanton2b"].centre is None,
+          atlas.bodies["Nyx1"].centre)
     check("a day of 0 is none", atlas.bodies["Stanton2b"].day is None)
     places = {(p.body, p.name): p for p in atlas.places}
     padre = places.get(("Nyx1", "Padre's Storage"))
@@ -253,6 +255,9 @@ def build_checks():
     check("a container that cannot be read leaves that body with its map alone", kept.bodies["Stanton2b"].picture is not None and
           kept.bodies["Stanton2b"].radius is None and {p.body for p in kept.places} == {"Nyx1"}, kept.bodies)
     check("... and it is noted", len(notes) == 1 and "Daymar" in notes[0], notes)
+    notes = []
+    lost = Atlas(gather(lacking("lost", files={"Data\\ObjectContainers\\PU\\system\\nyx\\nyxsystem.socpak": (b"nonsense", 0)}), notes))
+    check("a system that cannot be read leaves its planets with their places and no centre, and is noted", lost.bodies["Nyx1"].centre is None and len(lost.places) > 3 and len(notes) == 1 and "Nyx" in notes[0], notes)
     for what, gone in (("tables", "game2.dcb"), ("words", "english\\global.ini")):
         check(f"without the {what} there is no atlas", raised(gather, lacking(f"no-{what}", gone)) == "FormatError")
     both = lacking("bare", ".socpak")
@@ -328,7 +333,7 @@ def patch_checks():
     check("the next patch still knows of which build they are", second == 0 and Atlas.load(out).bodies["Nyx1"].build == "9.9.9.123")
     code, atlas, lines = patched(nyx=(b"nonsense", 0))
     check("one whose container cannot be read keeps all it had", code == 0 and {(p.body, p.name) for p in atlas.places} == whole and
-          (atlas.bodies["Nyx1"].radius, round(atlas.bodies["Nyx1"].day, 2)) == (1000.0, 2.48), atlas.bodies)
+          (atlas.bodies["Nyx1"].radius, round(atlas.bodies["Nyx1"].day, 2)) == (1000.0, 2.48) and atlas.bodies["Nyx1"].centre is not None, atlas.bodies)
     code, atlas, lines = patched(**{name: None for name in game.game_files() if "nyx1" in name.lower() or "nyx_1" in name.lower()})
     check("... and one that is gone, with its map: nobody knows whether it was a patch or the format", code == 0 and {(p.body, p.name) for p in atlas.places} == whole and
           atlas.bodies["Nyx1"].picture is None, (code, atlas and atlas.bodies))

@@ -19,7 +19,8 @@ MADE_OF = ("size", "modified", "language")  # what tells the game that it was ma
 class Body(NamedTuple):
     """A planet or a moon. The radius in km and the day in hours, None when the game says
     none; `picture` is where its flat map is inside Data.p4k: (header, pixels), or None;
-    `build` is the game's that its places were read in, which may be an older one."""
+    `build` is the game's that its places were read in, which may be an older one; `centre` is
+    where it is, in metres from its star, or None."""
 
     id: str
     name: str
@@ -28,6 +29,7 @@ class Body(NamedTuple):
     day: float | None
     picture: tuple | None
     build: str
+    centre: tuple | None
 
 
 class Place(NamedTuple):
@@ -57,8 +59,9 @@ class Atlas:
         self._archive = tuple(data["archive"][key] for key in MADE_OF)
         self.build = str(data["archive"]["build"])
         self.bodies = {}
-        for ident, name, system, radius, day, picture, build in data["bodies"]:
-            self.bodies[ident] = Body(ident, name, system, radius, day, tuple(map(_entry, picture)) if picture else None, build or self.build)
+        for ident, name, system, radius, day, picture, build, centre in data["bodies"]:
+            self.bodies[ident] = Body(ident, name, system, radius, day, tuple(map(_entry, picture)) if picture else None, build or self.build,
+                                      tuple(map(float, centre)) if centre else None)
         self.places = []
         for ident, name, kind, area, body, x, y, z, english in data["places"]:
             km = float(x), float(y), float(z)
