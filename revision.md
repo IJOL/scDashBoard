@@ -2,6 +2,36 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-27, night: a place to meet (item 337)
+
+Moved from `review-inbox.md` (gitignored) when taken. A place to meet, from one
+app to the others and how it is told: tasks 1 and 2 of
+`docs/superpowers/plans/2026-12-27-meeting.md`, on the branch `map` (db685b7,
+which already carries my 336 with the reviewer's corrections). Own branch
+`meeting` in own worktree. As before: do NOT rebase it onto main and do NOT
+merge it — leave it in its worktree when it is green, the reviewer joins it.
+Read first: the plan, section 6 of the design it names and its picture
+(`docs/superpowers/specs/assets/2026-12-27-maps/meet.webp`), how the desk of
+the orders does the same (`told()` in `helpers/services/orders_desk.py`,
+`_entered`, `stop` and `_own_envelope` in `helpers/realtime/bridge.py`), and
+`helpers/overlay/map_view.py` as it is now. The checks are written and fail:
+`tests/test_meeting.py` — do not change them; if one is wrong, say which and
+why under this item and go on with the rest. `tests/test_settings_page.py`
+counts what goes to the group: `meet` goes only when one is set, and nobody
+has to be told of it there. Task 1 first (the meeting, `payload.py`, `pace.py`,
+`bridge.py`), one or two commits; then task 2 (`state.py`, `panel.py`,
+`map_view.py`), one or two. At the end the whole suite. NOT mine in this piece:
+`src/gui.py`, `src/helpers/core/app_services.py`,
+`src/helpers/overlay/overlay.py`, `src/helpers/overlay/map_panel.py`,
+`src/helpers/overlay/layered_window.py`, `src/helpers/atlas/` (the reviewer
+works in them). No window, no real `config.json`, never the player's app or
+the game. From the review of 336: look at the picture and take its shapes,
+sizes and words from it (the arrow pointed to the right); a constant that two
+modules need lives in one of them; and leave out what the plan does not ask
+for (the names that were cut on the map).
+
+- [x] **337. (task)** A place to meet (plan tasks 1 and 2). Task 1: the meeting, `payload.py`, `pace.py`, `bridge.py`. Task 2: `state.py`, `panel.py`, `map_view.py`. Checks: `tests/test_meeting.py`, `tests/test_settings_page.py`, and the whole suite. — done in the plan's tasks, on the branch `meeting` (from the reviewer's `map`, db685b7, which already carried my 336 with the reviewer's corrections), left in its worktree, NOT merged and NOT rebased onto main (the reviewer joins it). Task 1 "Carry a meeting from one app to the others" (90a0789): a new `src/helpers/services/meeting.py` (`Meeting` with `entered`, `allowed`, `meet`, `set`, `clear`, `told`); `payload.py` gains `Meet(spot, at)`, `meet_payload`, `read_meet` (a spot with km, a finite moment after 2020, no more than 600 s ahead of now or the PC's clock) and `"meet"` on participant rows — `player_state_payload` is untouched, so `meet` reaches the group only via the bridge's `told()` merge and nobody has to be told of it in the settings count; `pace.py`'s `urgent` also fires for a meeting the others do not know; `bridge.py` takes a `meeting` and its states carry `told()` as the desk's do. Task 2 "Tell of a meeting in the chat's lines and on the map" (f3d199b): `state.py`'s `Tracker` takes a `meeting` and keeps `S.meets` (newest first), sending a moment once to the chat's lines in the picture's style; `panel.py`'s `chat_lines` merges messages and meeting lines by time, the line as in meet.webp (who in the always colour, then the green ring with its dot, then the words in green); `map_view.py` gains a `Mark("meet", ...)` after my contract and before the pilots. My own checks (tests/agent_meeting.py, 62f527f) cover the moment's bounds, body-only meetings, pace edges, capture seeding, taken-away-and-back, older states and mixed lines. The three lessons from the review of 336 are applied: the line takes its shapes, sizes and words from meet.webp; one home per shared constant (`Meet`/`meet_payload`/`read_meet` in payload.py, `MeetLine` in state.py, `MEET_WORDS_X` in panel.py); and only what the plan asks (no MEET HERE button, no map grabs, no settings copy). `tests/test_meeting.py`, `tests/test_settings_page.py` and my own end `FAILURES: none`. Two suite failures, both left and not of this piece: `tests/test_build.py`, expected — `helpers/services/meeting.py` is not in gui.py's `self_test` list and gui.py is the reviewer's, untouched; and `tests/test_overlay_grab.py`, pre-existing on the reviewer's base (at db685b7 `overlay.py::_poll_keys` already calls `self._input.key(vk)` while the test's `FakeInput` has no `key` — the reviewer's 336 map-key work meeting an unfinished harness), left rather than edited into the reviewer's territory. No reviewer file was touched, no window, no real config, never the player's app or the game, nothing stopped but what was started, by its id.
+
 ## 2026-12-27, night: the map in the overlay (item 336)
 
 Moved from `review-inbox.md` (gitignored) when taken. What the map shows and
