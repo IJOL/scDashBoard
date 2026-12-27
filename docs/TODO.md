@@ -34,7 +34,7 @@ One list for all of it. The steps of the session with the game are in `live-sess
 - [x] 14. Supabase out: our own server on the user's Cloudflare does all it did. In main and published as v0.1.5 (2026-12-26, 18:54). The
       user is on it since 18:39, with the game open; gave two orders to five invented pilots from ACTIONS, done 0 ms from their moment.
 - [ ] 14b. The Supabase project `scDashBoard`: "Déjalo unos días" (2026-12-26). Ask again after they have played some days with the new
-      server; deleting it cannot be undone, and SCLogAnalyzer's is another one. What the CLI kept of it is in `supabase-cli/.temp`: it goes with it.
+      server; deleting it cannot be undone, and SCLogAnalyzer's is another one.
 - [ ] 15. The rest of SCLogAnalyzer's tools: kill statistics, tournaments, alarms and timers, the shared log of events, RSI profiles,
       VIP alerts, Discord messages. The user chooses which.
 

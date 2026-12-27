@@ -2,9 +2,8 @@
 
 Design decision of 2026-11-24 (user): "mucho más sucinto, un solo panel
 para todo, nada de 3D y misiones de todos el que participe" — one panel,
-own ship plus every participant with their mission, no 3D. It is a port
-of the spike design in _archive/spike/overlays/hud/panel.py, redrawn here
-in the project style.
+own ship plus every participant with their mission, no 3D. It comes from
+the trials of that month, redrawn here in the project style.
 
 Design decision of 2026-12-19 (user): show my location, shard and combat
 tags, and the same for every participant, each participant on ONE line

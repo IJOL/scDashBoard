@@ -550,7 +550,6 @@ relay/                        the group's server, for Cloudflare (relay/README.m
 tools/                        record + replay dev tools (develop without the game)
 tests/                        dependency-free regression tests (see file docstrings)
 captures/                     recorded sessions (gitignored; never commit)
-_archive/                     archived research and spikes (never committed)
 ```
 
 ## Run
@@ -711,8 +710,7 @@ game's options or, as the app does since 2026-12-25, in `USER.cfg`.
 
 ## Rules
 
-- `_archive/` is never committed: the archived research and captures contain
-  personal data derived from game logs.
+- `captures/` is never committed: the recordings contain personal data.
 - SCLogAnalyzer (`C:\Users\nacho\git\SCLogAnalyzer`): reuse its machinery,
   but trust its code only — its documents are known to be wrong.
 - Only 5.0 logs and data are in scope as evidence: LIVE since 5.0 reached it

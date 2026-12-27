@@ -33,8 +33,10 @@ break, and what another player's app sends is never trusted.
    since 5.0 reached it (2026-12-19, build 5.0.205.33738) and the earlier PTU
    5.0 builds. Never use pre-5.0 builds as evidence; check the build in a log
    backup's header before using it.
-3. **Never commit `_archive/` or `captures/`** — they hold personal data
-   derived from game logs. Both are gitignored; keep them that way.
+3. **Never commit `captures/`** — they hold personal data derived from the game.
+   It is gitignored; keep it that way. What may be useful later is committed:
+   there is no folder aside for it (`_archive/` was one, until 2026-12-27; the
+   reviews and plans of before then speak of it).
 4. **SCLogAnalyzer: trust its code, not its documents.** The owner says its
    docs and plans are false. The only authoritative map is
    `docs/sclog-code-map.md` (code-derived, 2026-11-23).
