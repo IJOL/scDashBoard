@@ -280,9 +280,10 @@ def _where_it_is(state, index, places, planet, t, began):
         return
     from helpers.realtime.payload import Meet, meet_payload, spot_payload  # local import
 
-    state["location"] = planet
-    if state["status"] != "QUANTUM":
-        state["spot"] = spot_payload(places[index % len(places)])
+    if state["status"] == "QUANTUM":
+        state["location"] = planet.split(" › ")[0]  # the system: nobody is at a planet while travelling
+    else:
+        state["location"], state["spot"] = planet, spot_payload(places[index % len(places)])
     if len(places) > 1:
         goal = places[(index + 1) % len(places)]
         title = state["mission"][0] if state["mission"] else CONTRACT_TITLES[index % len(CONTRACT_TITLES)]

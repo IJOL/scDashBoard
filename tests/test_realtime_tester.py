@@ -396,7 +396,8 @@ else:
         check("the app reads where they are and where their contracts are, on that planet", all(row["spot"] is None or row["spot"] in places for row in flat) and any(row["spot"] for row in flat) and
               all(row["goal"] is None or row["goal"] in places for row in flat) and sum(row["goal"] is not None for row in flat) > len(flat) / 2, flat[0]["spot"])
         check("... each at a place of their own", len({one[n]["spot"].name for one in seen[:1] for n in range(5) if one[n]["spot"]}) >= 3)
-        check("their location is that planet's, and the older app keeps its own", [row["location"] for row in seen[0]] == ["Nyx \u203a Nyx I"] * 4 + ["ArcCorp \u203a Area18"], [row["location"] for row in seen[0]])
+        said = {(row["status"] == "QUANTUM", row["location"]) for row in flat if row["handle"] != "TestPilot_5"}
+        check("their location is that planet's, or the system alone in quantum travel, and the older app keeps its own", said == {(False, "Nyx \u203a Nyx I"), (True, "Nyx")} and seen[0][4]["location"] == "ArcCorp \u203a Area18", said)
         check("one in quantum travel is nowhere", all(row["spot"] is None for row in flat if row["status"] == "QUANTUM") and any(row["status"] == "QUANTUM" for row in flat))
         check("the place of the contract is in its objective, as in the game", all(row["goal"].name in row["mission"][1] for row in flat if row["goal"] and row["mission"]))
         meets = [[row["meet"] for row in one if row["meet"]] for one in seen]
