@@ -40,7 +40,11 @@ Before: stop qwen4 (port 8088; ask if I did not start it) and tell the user that
    e. Ctrl+Alt+End from the game in the middle of a rhythm: does it stop, with the lights on? And again: does it follow?
    f. A passenger or a gunner: what do the lights answer (MAP_INACTIVE?), and does LAST SENT say it?
 
-8. **The map** (2026-12-27, tried only with made-up pilots and with recordings). Inside the game:
+8. **The map** (2026-12-27, tried only with made-up pilots and with recordings). Without the game, first: create a private
+   group with ORDERS on, open the map and, from main's checkout,
+   `.venv\Scripts\python.exe tools\realtime_tester.py --pilots 5 --places "<the game's LIVE folder>\atlas\LIVE.json" --group "<name>"`
+   (the atlas that the app has made; `src\atlas\LIVE.json` when it runs from the source): four of them are on Nyx I, each with
+   a contract, and one calls a meeting every minute. Inside the game:
    a. Ctrl+Alt+Page Down: does it open, and does the game do anything with the key?
    b. Hold Ctrl+Alt over the map: the drag, `−` and `+`, a click on a place, and whether the game lets the wheel through.
    c. On the ground of Nyx I, `/showlocation`: is the arrow where you are, and how far off?

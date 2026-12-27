@@ -1,6 +1,6 @@
 """Waits until the user makes a group, and puts invented pilots in it with the tester (tools/realtime_tester.py).
 
-usage: pilots_for.py <name of the group> <its password> <pilots> <minutes to wait at most>
+usage: pilots_for.py <name of the group> <its password> <pilots> <minutes to wait at most> [more for the tester, as --places FILE]
 """
 import json
 import subprocess
@@ -28,6 +28,6 @@ while time.monotonic() < until:
         told = now
         print(time.strftime("%H:%M:%S"), now, flush=True)
     if found and found["orders"]:
-        sys.exit(subprocess.run([sys.executable, "-u", "-B", str(REPO / "tools" / "realtime_tester.py"), "--pilots", pilots, "--group", found["name"], "--password", password], cwd=REPO).returncode)
+        sys.exit(subprocess.run([sys.executable, "-u", "-B", str(REPO / "tools" / "realtime_tester.py"), "--pilots", pilots, "--group", found["name"], "--password", password, *sys.argv[5:]], cwd=REPO).returncode)
     time.sleep(4)
 print("nobody made it")

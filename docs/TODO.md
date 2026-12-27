@@ -15,10 +15,15 @@ One list for all of it. The steps of the session with the game are in `live-sess
 - [ ] 7. Orders groups. Alone with invented pilots, from the menu: DONE 2026-12-26 (flashlight, mobiGlas). Left: inside the game, where
       one's own is done too; the rhythms of lights; and with a friend, who downloads v0.1.5.
 
+- [ ] 7b. The map, `/showlocation`, the jump and the meetings, inside the game: `live-session.md`, 8.
+
 ## Needs the user's word
 
 - [x] 8. Push main and publish the release: v0.1.4, 2026-12-26 ("push y release").
 - [x] 8b. v0.1.5 without Supabase: published 2026-12-26, 18:54 ("Sí, publícala").
+- [ ] 8c. Push main and publish the next release: the maps and the pilot on foot (19 to 23). It also mends that v0.1.5 loses about half
+      of the objectives of the group's contracts. The exe that GitHub builds is checked first: it is the first with `zstandard` and `--atlas`.
+- [ ] 8d. Delete `tools/atlas/read_game.py`, the proof of the atlas: all that it does is in `src/helpers/atlas`, with its tests.
 
 ## Mine, needs nobody
 
@@ -45,8 +50,8 @@ One list for all of it. The steps of the session with the game are in `live-sess
 The design is in `superpowers/specs/2026-12-27-maps-and-on-foot-design.md`. Each piece is joined to main and shown by itself.
 
 - [x] 19. The pilot on foot, and the time that a contract has left. In main, not published yet.
-- [x] 20. The atlas: what the game's own files know of its planets, read by each app from its player's game. In main, not published yet;
-      the exe has to be built by GitHub and checked before a release (it is the first one with `zstandard` and with `--atlas`).
+- [x] 20. The atlas: what the game's own files know of its planets, read by each app from its player's game. In main, not published yet.
+      An exe built on this PC on 2026-12-27 passed its own test and read the real game in 4.9 s, the same atlas as from the source.
 - [x] 21. Where the contract is, and the jump drawn. In main, not published yet.
 - [x] 22. The map in the overlay, with the player's own point after a `/showlocation`. In main, not published yet.
 - [x] 23. A place to meet, told to the group. In main, not published yet: both pilots need the same version.
