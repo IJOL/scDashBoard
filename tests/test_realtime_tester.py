@@ -350,6 +350,55 @@ finally:
 check("the key goes to no address that the app would not use", [(one["url"], one["key"]) for one in got] == [("", ""), ("https://server.example.dev", "scd_x")]
       and asked == ["https://server.example.dev"], (asked, [one["url"] for one in got]))
 
+# --places: the pilots are somewhere on a planet, so that the map can be tried alone (2026-12-27) ---------------
+import json as _json  # noqa: E402
+import tempfile as _tempfile  # noqa: E402
+
+from helpers.atlas.spots import Finder  # noqa: E402
+from helpers.realtime.pace import urgent  # noqa: E402
+from helpers.realtime.payload import participant_from_envelope  # noqa: E402
+from small_atlas import BODIES, NAMED  # noqa: E402
+
+if not hasattr(realtime_tester, "planet_places"):
+    check("the tester knows of places", False, "no planet_places()")
+else:
+    with _tempfile.TemporaryDirectory() as folder:
+        file = Path(folder) / "LIVE.json"
+        named = [*NAMED, *(("", f"Town {n}", "Nyx1", (100.0 * n - 450.0, 890.0 - 10 * n, 3.0 * n)) for n in range(9))]
+        file.write_text(_json.dumps({"version": 1, "archive": {"size": 1, "modified": 2, "build": "9", "language": "english"}, "bodies": [[*body, "", None] for body in BODIES],
+                                     "places": [[ident, name, "Site", "", body, *km, ""] for ident, name, body, km in named]}), encoding="utf-8")
+        places = realtime_tester.planet_places(file)
+        check("the places are of one planet, the one that has most, and each has a name of its own", {spot.body for spot in places} == {"Nyx1"} and len({spot.name for spot in places}) == len(places) >= 9
+              and not [spot for spot in places if spot.name in ("Derelict Outpost", "Survey Site")] and all(spot.km for spot in places), places[:3])
+        check("... or of the planet that one asks for", {spot.body for spot in realtime_tester.planet_places(file, "Stanton2b")} == {"Stanton2b"})
+        check("an atlas that cannot be read, or without that planet, has none", realtime_tester.planet_places(Path(folder) / "none.json") == [] and realtime_tester.planet_places(file, "Mars") == [])
+        began = 1_800_000_000.0
+
+        def rows(t, count=5):
+            return [participant_from_envelope(handle, _json.loads(_json.dumps(state))) for handle, state in realtime_tester.pilot_states(count, t, places=places, began=began)]
+        real_time, realtime_tester.time.time = realtime_tester.time.time, lambda: began + 500
+        try:
+            seen = [rows(float(t)) for t in range(0, 200, 3)]
+        finally:
+            realtime_tester.time.time = real_time
+        flat = [row for one in seen for row in one]
+        check("the app reads where they are and where their contracts are, on that planet", all(row["spot"] is None or row["spot"] in places for row in flat) and any(row["spot"] for row in flat) and
+              all(row["goal"] is None or row["goal"] in places for row in flat) and sum(row["goal"] is not None for row in flat) > len(flat) / 2, flat[0]["spot"])
+        check("... each at a place of their own", len({one[n]["spot"].name for one in seen[:1] for n in range(5) if one[n]["spot"]}) >= 3)
+        check("one in quantum travel is nowhere", all(row["spot"] is None for row in flat if row["status"] == "QUANTUM") and any(row["status"] == "QUANTUM" for row in flat))
+        check("the place of the contract is in its objective, as in the game", all(row["goal"].name in row["mission"][1] for row in flat if row["goal"] and row["mission"]))
+        meets = [[row["meet"] for row in one if row["meet"]] for one in seen]
+        check("after some seconds one calls a meeting, and another one a minute later", meets[0] == [] and 2 <= len(dict.fromkeys(meet for one in meets for meet in one)) <= 5 and max(map(len, meets)) == 1,
+              [len(one) for one in meets])
+        moments = {meet.spot.name: {other.at for one in meets for other in one if other.spot == meet.spot and abs(other.at - meet.at) < 1} for one in meets for meet in one}
+        check("... with the moment that it was called, the same in every state", all(len(times) == 1 for times in moments.values()) and all(began < at < began + 200 for times in moments.values() for at in times), moments)
+        plain = realtime_tester.pilot_states(5, 60.0)
+        check("without places they say nothing of them, as today", all(not {"spot", "goal", "meet"} & set(state) for _handle, state in plain))
+        late = realtime_tester.pilot_states(5, 100.0, places=places, began=began)
+        check("the app that is older than the maps says nothing of them", any(not {"spot", "goal", "meet"} & set(state) for _handle, state in late))
+        first, then = (dict(realtime_tester.pilot_states(5, t, places=places, began=began)) for t in (1.0, 199.0))
+        check("a meeting goes at once, as in the app", any(urgent({**then[handle], "meet": None}, then[handle]) for handle in then if then[handle].get("meet")) or not any(state.get("meet") for state in then.values()))
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))
