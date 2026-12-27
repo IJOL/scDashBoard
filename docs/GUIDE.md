@@ -300,8 +300,8 @@ SETTINGS, or as `Unknown` without one; when the game says your name, it joins
 again with it.
 
 What your app sends of you is your own state: handle, shard, ship, shield faces,
-hull, health, status, mission, location, CrimeStat, armistice, game mode and what
-the PVP mode shows. It goes out when others would see something new in it, once a
+hull, health, status, mission, the place where the mission takes place, location,
+CrimeStat, armistice, game mode and what the PVP mode shows. It goes out when others would see something new in it, once a
 second at most (*Broadcast interval (s)* in SETTINGS). What cannot wait goes at
 once: being under fire, a missile, disabled or down, and `LOCK`; that it is over
 waits for its turn, for in a fight it comes and goes all the time. With nothing new it

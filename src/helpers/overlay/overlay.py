@@ -156,11 +156,13 @@ class Overlay:
     group's door (AppServices.say); without one there is nothing to write in. `orders()`
     is how the group's orders are (helpers.services.orders_desk), read as it draws."""
 
-    def __init__(self, bus, config: ConfigManager | None = None, inputs=None, say=None, orders=lambda: None):
+    def __init__(self, bus, config: ConfigManager | None = None, inputs=None, say=None, orders=lambda: None,
+                 places=lambda: None):
         self._bus = bus
         self._config = config or ConfigManager.get_instance()
         self._input = inputs or Win32Input()  # modifier keys, cursor, virtual screen
         self._orders = orders
+        self._places = places  # the function that gives the finder there is, for both trackers
         self._compact = bool(self._config.get("overlay.compact", False))
         self._grabbing = False
         self._stay = False           # held by Ctrl+Alt and not dropped: it stays where it is
@@ -176,7 +178,7 @@ class Overlay:
         self._pin = None              # (button, where in it, the mouse) of the last click, till Ctrl+Alt goes up
         self._drawn = None            # what the bitmap holds: ("live"|"status", ...), None = redraw
         self._rows = HMAX             # the height of what is drawn, in logical pixels
-        self._tracker = Tracker()
+        self._tracker = Tracker(places=places)
         # A capture played in the app gets its own tracker, so a replay never
         # leaves its mission, shard or location in the live caches.
         self._replay_tracker = None
@@ -494,7 +496,7 @@ class Overlay:
         tracker = self._tracker
         if frame.get(REPLAY_KEY):
             if self._replay_tracker is None:
-                self._replay_tracker = Tracker()
+                self._replay_tracker = Tracker(places=self._places)
                 self._replay_tracker.set_participants(self._participants)
                 # Play makes a new tracker, which knows nothing of what was said a
                 # second before: give it the messages there are, so the talk goes on

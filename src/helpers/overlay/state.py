@@ -20,6 +20,7 @@ import time
 from collections import deque
 from typing import NamedTuple
 
+from ..atlas.spots import ContractSpot
 from ..services.capture import REPLAY_KEY
 
 # --- annunciators ---------------------------------------------------------
@@ -351,9 +352,17 @@ class Tracker:
 
     Call update(frame, t) once per frame with t the seconds elapsed since
     the overlay started (blink/pulse animations and event ages ride on it).
+
+    `places` is the function that gives the finder there is (helpers.atlas),
+    or None: with it the state also says where the contract takes place
+    (`S.goal`) and where the player is (`S.here`), and the finder itself
+    (`S.places`) rides on the state for whoever draws it.
     """
 
-    def __init__(self):
+    def __init__(self, places=None):
+        self._places = places       # the function that gives the finder there is, or None
+        self._contract = ContractSpot()  # where the contract takes place, while it lasts
+        self._here = None           # where the player is, from the telemetry's place
         self._history = deque()   # (t, f0, f1, f2, f3, hull, hit)
         self._hit_face = None
         self._hit_at = -1e9
@@ -433,8 +442,10 @@ class Tracker:
                 self._session_name = name
             self._shard = ""
             self._location, self._crime_stat, self._armistice = "", 0, False
+            self._here = None  # another state of the game forgets where they are
             self._vitals = None  # a death never outlives the game state it happened in
             self._crew, self._seated = "", False  # nor does a seat or a role
+        finder = self._places() if self._places is not None else None
         if name:
             self._handle = name
         if shard and shard != MENU_SHARD:
@@ -461,12 +472,16 @@ class Tracker:
                 self._breathable = bool((actor.get("environment") or {}).get("breathable_atmosphere"))
             location = actor_state.get("location") or {}
             self._location = location_text(location)
+            # Where they are, from the names the telemetry gives; kept over the
+            # frames without a pilot, like the location, and forgotten with the state.
+            self._here = finder.of_location(location.get("hierarchy")) if finder else None
             self._armistice = bool(location.get("armistice_zone"))
             try:
                 self._crime_stat = max(0, int(actor_state.get("crime_stat") or 0))
             except (TypeError, ValueError):
                 self._crime_stat = 0
         S.location = self._location
+        S.here = self._here
         S.crime_stat = self._crime_stat
         S.breathable = self._breathable
         S.armistice = self._armistice
@@ -603,6 +618,8 @@ class Tracker:
         S.mission = self._mission_cache.update(frame)
         if S.mission is not None:  # the contract's time left rides on the state
             S.mission = {**S.mission, "ends": self._mission_cache.ends}
+        S.places = finder
+        S.goal = self._contract.update(S.mission, finder)
         S.participants = self._participants
         S.chat = tuple(self._chat)
         # A capture played in the app (helpers.services.capture). The overlay

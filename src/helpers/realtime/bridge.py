@@ -169,7 +169,7 @@ class RealtimeBridge:
     """One instance per application; owns the realtime thread."""
 
     def __init__(self, bus, config: ConfigManager | None = None, channel_override: str | None = None,
-                 groups_api_factory=None):
+                 groups_api_factory=None, places=lambda: None):
         self._bus = bus
         self._config = config or ConfigManager.get_instance()
         # A test channel for this run only (gui --realtime-channel, used with
@@ -189,7 +189,7 @@ class RealtimeBridge:
 
         # Shared between the bus thread and the worker thread.
         self._frame = None          # latest telemetry frame dict
-        self._tracker = Tracker()   # own-state derivation (worker thread only)
+        self._tracker = Tracker(places=places)  # own-state derivation (worker thread only)
         self._seen = None           # the last frame that the tracker saw
 
         # Worker-thread only.

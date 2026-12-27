@@ -50,12 +50,13 @@ class AppServices:
     of start, set_enabled, start_configured or close.
     """
 
-    def __init__(self, bus, config, service, captures, factories=None, channel_override=None):
+    def __init__(self, bus, config, service, captures, factories=None, channel_override=None, places=lambda: None):
         self._bus = bus
         self._config = config
         self._service = service
         self._captures = captures
         self._channel_override = channel_override
+        self._places = places  # the function that gives the finder there is, for the overlay and the bridge
         self._factories = self._default_factories()
         if factories:
             self._factories.update(factories)
@@ -75,7 +76,7 @@ class AppServices:
 
         def make_realtime(bus, config):
             from ..realtime.bridge import RealtimeBridge
-            bridge = RealtimeBridge(bus, config, channel_override=self._channel_override)
+            bridge = RealtimeBridge(bus, config, channel_override=self._channel_override, places=self._places)
             bridge.attach(self.orders)
             return bridge
 
@@ -85,7 +86,7 @@ class AppServices:
 
         def make_overlay(bus, config):
             from ..overlay.overlay import Overlay
-            overlay = Overlay(bus, config, say=self.say, orders=lambda: self.orders.state)
+            overlay = Overlay(bus, config, say=self.say, orders=lambda: self.orders.state, places=self._places)
             overlay.show()
             return overlay
 

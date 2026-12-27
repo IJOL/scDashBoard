@@ -73,7 +73,7 @@ def mission_pair(mission):
 
 def player_state_payload(S, handle: str) -> dict:
     """The `event_data` broadcast for one frame's state (about 1 Hz)."""
-    return {
+    payload = {
         "type": "player_state",
         "handle": handle,
         "shard": S.shard,
@@ -89,6 +89,10 @@ def player_state_payload(S, handle: str) -> dict:
         "game_mode": getattr(S, "game_mode", ""),
         "combat": combat_payload(S),
     }
+    goal = spot_payload(getattr(S, "goal", None))  # where the contract takes place, when there is one
+    if goal is not None:
+        payload["goal"] = goal
+    return payload
 
 
 def presence_payload(handle: str) -> dict:
@@ -400,6 +404,7 @@ def participant_from_envelope(handle: str, event_data: dict) -> dict:
         "combat": _combat(event_data.get("combat"), bool(ship)),
         "follow": _follower(event_data.get("follow")),
         "did": _did(event_data.get("did")),
+        "goal": read_spot(event_data.get("goal")),
     }
 
 
