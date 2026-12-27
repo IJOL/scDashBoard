@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What is in Data.p4k</title>
+<style>
+/* The overlay's own look (packages/wxhud/src/wxhud/theme.py): its colours, its face, its two cut corners. */
+:root {
+  color-scheme: dark;
+  --ground: #0b1119; --panel: #101a25; --raised: #16232f; --line: #1f3140;
+  --text: #e0eef5; --quiet: #8fa9b7; --cyan: #35e0ff; --amber: #ffb000;
+  --cut: 14px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--ground); color: var(--text); font: 14px/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; display: grid; grid-template-columns: 212px minmax(0, 1fr); }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+code, .id { font-family: Consolas, "Cascadia Mono", monospace; font-size: .93em; }
+
+nav { border-right: 1px solid var(--line); padding: 20px 0 20px 12px; overflow-y: auto; height: 100vh; position: sticky; top: 0; }
+nav h1 { font-size: 20px; line-height: 1.2; font-weight: 600; margin: 0 12px 2px; }
+nav p { margin: 0 12px 18px; color: var(--quiet); font-size: 12px; }
+nav button { display: flex; justify-content: space-between; gap: 8px; width: 100%; border: 0; background: none; text-align: left; padding: 6px 14px 6px 12px; cursor: pointer; color: var(--quiet); }
+nav button:hover { color: var(--text); }
+nav button span:last-child { font-variant-numeric: tabular-nums; font-size: 12px; }
+nav button[aria-current=page] { background: var(--raised); color: var(--text); clip-path: polygon(0 0, 100% 0, 100% 100%, 8px 100%, 0 calc(100% - 8px)); }
+nav button.none { opacity: .45; }
+
+main { padding: 20px 28px 60px; min-width: 0; }
+.search { margin-bottom: 22px; }
+.search input { width: 100%; max-width: 620px; background: var(--panel); border: 1px solid var(--line); padding: 9px 14px; }
+.search input::placeholder { color: var(--quiet); opacity: 1; }
+h2 { font-size: 26px; line-height: 1.2; font-weight: 600; margin: 0 0 6px; text-wrap: balance; }
+h3 { font-size: 16px; font-weight: 600; margin: 30px 0 10px; }
+.lead { max-width: 74ch; margin: 0 0 18px; color: var(--quiet); }
+
+/* start: a line of telemetry, and what the files know of it */
+.pair { display: grid; grid-template-columns: minmax(210px, 290px) minmax(0, 1fr); margin-bottom: 10px; max-width: 1180px; }
+.said { padding: 16px 18px; border: 1px solid var(--line); border-right: 0; color: var(--quiet); overflow-wrap: anywhere; }
+.said b { display: block; color: var(--text); font-weight: 600; margin-bottom: 4px; }
+.known { background: var(--raised); padding: 16px 22px; clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut))); display: flex; gap: 24px; align-items: center; }
+.known > div { min-width: 0; flex: 1; }
+.known p { margin: 0; max-width: 74ch; }
+.known .name { font-size: 18px; font-weight: 600; line-height: 1.3; }
+.known .proof { color: var(--quiet); font-size: 13px; margin-top: 6px; }
+.known img { width: 46px; max-height: 62px; object-fit: contain; flex: none; filter: brightness(0) invert(.93); }
+.known img.ship { width: 210px; max-height: 120px; filter: none; }
+.lights { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 3px 18px; margin: 6px 0 0; }
+.lights dt { font-weight: 600; display: inline-block; width: 54px; }
+.lights dd { display: inline; margin: 0; color: var(--quiet); }
+
+/* tables */
+.filters { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 14px; color: var(--quiet); }
+.filters select { background: var(--panel); border: 1px solid var(--line); padding: 5px 8px; max-width: 240px; color: var(--text); }
+.filters label { display: inline-flex; gap: 7px; align-items: center; }
+.filters input[type=checkbox] { accent-color: var(--cyan); width: 15px; height: 15px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th { text-align: left; font-weight: 600; color: var(--quiet); padding: 0 14px 7px 0; border-bottom: 1px solid var(--line); vertical-align: bottom; }
+th button { border: 0; background: none; padding: 0; cursor: pointer; font-weight: 600; color: inherit; text-align: inherit; }
+th button:hover, th[aria-sort] button { color: var(--text); }
+th[aria-sort=ascending] button::after { content: " \25B4"; } th[aria-sort=descending] button::after { content: " \25BE"; }
+td { padding: 7px 14px 7px 0; border-bottom: 1px solid #16222d; vertical-align: top; }
+td.number, th.number { text-align: right; font-variant-numeric: tabular-nums; }
+td.dim { color: var(--quiet); }
+tr.row { cursor: pointer; }
+tr.row:hover td { background: #0f1a24; }
+tr.open td { background: var(--raised); }
+td img { width: 58px; height: 24px; object-fit: contain; display: block; }
+tr.more td { background: var(--panel); padding: 14px 18px 18px; }
+.facts { display: grid; grid-template-columns: max-content minmax(0, 80ch); gap: 5px 20px; margin: 0; }
+.facts dt { color: var(--quiet); max-width: 230px; } .facts dd { margin: 0; overflow-wrap: anywhere; }
+.next { margin-top: 14px; background: var(--raised); border: 0; padding: 8px 16px; cursor: pointer; }
+.nothing { padding: 22px 0; color: var(--quiet); }
+
+/* pictures and bars */
+.grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(var(--w, 92px), 1fr)); }
+.grid figure { margin: 0; text-align: center; min-width: 0; }
+.grid .frame { background: var(--panel); height: var(--h, 74px); padding: 10px; }
+.grid .frame.light { background: #7f97a4; }
+.grid img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.grid.photos .frame { padding: 0; } .grid.photos img { object-fit: cover; }
+.grid figcaption { font-size: 11px; color: var(--quiet); padding-top: 4px; overflow-wrap: anywhere; line-height: 1.3; }
+.bars { display: grid; grid-template-columns: minmax(0, max-content) minmax(80px, 1fr) max-content max-content; gap: 5px 16px; align-items: center; font-size: 13px; max-width: 980px; }
+.bars span:first-child { overflow-wrap: anywhere; }
+.bars .bar { height: 14px; background: var(--cyan); border-radius: 0 4px 4px 0; min-width: 2px; }
+.bars .bar.shut { background: var(--amber); }
+.bars .n { text-align: right; font-variant-numeric: tabular-nums; } .bars .n.q { color: var(--quiet); }
+@media (max-width: 860px) {
+  body { display: block; } nav { height: auto; position: static; border: 0; } main { padding: 12px; }
+  .pair { grid-template-columns: 1fr; } .said { border-right: 1px solid var(--line); border-bottom: 0; } .known { flex-wrap: wrap; }
+}
+</style>
+</head>
+<body>
+<nav aria-label="Sections"><h1>Data.p4k</h1><p id="build"></p><div id="menu"></div></nav>
+<main id="main"></main>
+<script>window.D = /*DATA*/null;</script>
+<script>
+"use strict";
+const D = window.D, $ = id => document.getElementById(id);
+const el = (tag, about = {}, ...inside) => {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(about)) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (key === "style") node.style.cssText = value;
+    else node.setAttribute(key, value === true ? "" : value);
+  }
+  node.append(...inside.flat(3).filter(one => one !== null && one !== undefined && one !== false && one !== ""));
+  return node;
+};
+const n = (value, digits = 0) => value === undefined || value === null || value === "" ? "" : Number(value).toLocaleString("en", {maximumFractionDigits: digits});
+const bytes = value => value > 1e9 ? n(value / 1e9, 1) + " GB" : value > 1e6 ? n(value / 1e6, 1) + " MB" : n(value / 1e3, 1) + " KB";
+const reach = ship => ship.rate && ship.qt ? ship.qt / ship.rate : 0;
+const prints = deal => deal.prints.map(([chance, pool]) => ({chance, names: D.pools[pool] || []}));
+const rep = list => list.map(([who, much]) => `${much > 0 ? "+" : ""}${n(much)} ${who}`).join(", ");
+const span = state => state.from === state.to ? `at ${n(state.to, 2)}` : `${n(state.from, 2)} to ${n(state.to, 2)}`;
+const NOT_YET = "Not in the game yet";
+
+/* What each section shows: its columns [label, what, class, what to sort by], its filters, and what a row says when it is opened. */
+const S = {
+  ships: {
+    title: "Ships and vehicles", rows: D.ships,
+    lead: "The ones made for players, with what they come with; some may not be in the shops yet. The telemetry gives the id of the ship, and with it all of this.",
+    columns: [["", s => s.shape ? el("img", {src: D.shapes[s.shape], alt: ""}) : ""], ["Name", s => s.name], ["Shield sides", s => s.faces || "", "number"], ["Shield points", s => s.shield ? n(s.shield) : "", "number", s => s.shield],
+      ["Decoys", s => s.decoys || "", "number"], ["Noises", s => s.noises || "", "number"], ["Quantum fuel, SCU", s => s.qt ? n(s.qt, 1) : "", "number", s => s.qt], ["Reach, Gm", s => reach(s) ? n(reach(s)) : "", "number", reach],
+      ["Top speed, m/s", s => s.nav ? n(s.nav) : "", "number", s => s.nav || 0], ["Crew", s => s.crew, "number"], ["Claim, minutes", s => s.claim ? n(s.claim[0], 1) : "", "number", s => s.claim ? s.claim[0] : 0]],
+    picks: {Maker: s => s.maker, Career: s => s.career}, ticks: {"With a silhouette": s => s.shape},
+    more: s => [["In the telemetry", el("code", {}, s.id)], ["Maker", s.maker], ["For", [s.career, s.role].filter(Boolean).join(", ")], ["Length, width, height", s.size.map(v => n(v, 1)).join(" x ") + " m"],
+      ["Shield", s.shield ? `${n(s.shield)} points on ${s.faces} side${s.faces > 1 ? "s" : ""}, ${n(s.regen)} back each second` : ""], ["Speed", s.nav ? `${n(s.scm)} m/s in SCM, ${n(s.boost)} with boost, ${n(s.nav)} in NAV` : ""],
+      ["Quantum drive", s.drive ? `${s.drive}, ${n(s.speed, 1)} Mm/s; a full tank takes it ${n(reach(s))} Gm` : ""], ["Hydrogen", s.h2 ? n(s.h2, 1) + " SCU" : ""], ["Guns", s.guns.join(", ")], ["Missiles", s.missiles || ""],
+      ["Insurance", s.claim ? `${n(s.claim[0], 1)} minutes, or ${n(s.claim[1], 1)} for ${n(s.claim[2])} aUEC` : ""], ["The game says", s.about]],
+  },
+  parts: {
+    title: "Parts and guns of a ship", rows: D.parts, lead: "The figures are those of one bought in a shop. One that is crafted moves them up or down by the quality of its materials, up to a fifth.",
+    columns: [["Name", p => p.name], ["Kind", p => p.kind], ["Size", p => p.size, "number"], ["Grade", p => p.grade], ["Maker", p => p.maker, "dim"], ["Figures", p => p.figures]],
+    picks: {Kind: p => p.kind, Size: p => p.size, Maker: p => p.maker}, more: p => [["Entity", el("code", {}, p.id)], ["Figures", p.figures], ["The game says", p.about]],
+  },
+  contracts: {
+    title: "Contracts", rows: D.contracts,
+    lead: "The telemetry gives the id of the contract one is on, and it is the id of these rows. The money is not here: the server works it out.",
+    columns: [["Title", c => c.name || el("span", {class: "id"}, c.debug)], ["Who gives it", c => c.giver], ["Kind", c => c.kind, "dim"], ["Where", c => c.where, "dim"], ["Reputation", c => rep(c.rep), "", c => Math.max(0, ...c.rep.map(one => one[1]))],
+      ["Blueprints", c => prints(c).reduce((sum, one) => sum + one.names.length, 0) || "", "number"], ["Waves", c => c.waves || "", "number"], ["Minutes", c => c.minutes ? n(c.minutes) : "", "number", c => c.minutes], ["From rank", c => c.from, "dim"]],
+    picks: {"Who gives it": c => c.giver, Kind: c => c.kind, Where: c => c.where}, ticks: {"Gives a blueprint": c => c.prints.length, "Against the law": c => !c.lawful, [NOT_YET]: c => !c.open},
+    more: c => [["Id", el("code", {}, c.id)], ["Its makers call it", el("code", {}, c.debug)], ["Reputation", rep(c.rep)], ["If it is dropped", rep(c.lost)], ...prints(c).map(one => [`Blueprint, ${n(one.chance * 100)} %`, "one of: " + one.names.join(", ")]),
+      ["Also gives", c.items.join(", ")], ["Money", c.money ? n(c.money) + " aUEC" : ""], ["Ranks", c.from ? `${c.from} to ${c.to}` : ""], ["Against the law", c.lawful ? "" : "yes"], ["Waves", c.waves ? `${c.waves}, ${n(c.delay)} s apart` : ""],
+      ...c.forces.map(text => { const cut = text.indexOf(" - "); return [text.slice(0, cut), text.slice(cut + 3)]; }), ["The contract says", c.about]],
+    find: c => prints(c).flatMap(one => one.names).join(" "),
+  },
+  blueprints: {
+    title: "Blueprints", rows: D.blueprints, lead: "What can be crafted, what it takes, and which contracts give the blueprint.",
+    columns: [["Makes", b => b.name], ["Kind", b => b.kind, "dim"], ["Size", b => b.size, "number"], ["Minutes", b => n(b.minutes, 1), "number", b => b.minutes], ["Takes", b => b.costs.join(", ")], ["Given by", b => Object.keys(b.from).join(", "), "dim"]],
+    picks: {Kind: b => b.kind}, ticks: {"Some contract gives it": b => Object.keys(b.from).length},
+    more: b => [["Takes", b.costs.join(", ")], ["Quality moves", b.quality.join(", ")], ...Object.entries(b.from).map(([giver, names]) => [giver, names.slice(0, 14).join("; ") + (names.length > 14 ? ` and ${names.length - 14} more` : "")])],
+  },
+  places: {
+    title: "Places and their services", rows: D.places, lead: "The telemetry says where one is with these ids. The services are the ones that the game's own map lists.",
+    columns: [["Name", p => p.name], ["System", p => p.system], ["Near", p => p.near, "dim"], ["Kind", p => p.kind, "dim"], ["Services", p => p.services.join(", ")], ["Whose law", p => p.law, "dim"]],
+    picks: {System: p => p.system, Service: p => p.services, Kind: p => p.kind, "Whose law": p => p.law}, more: p => [["In the telemetry", el("code", {}, p.id)], ["Services", p.services.join(", ")], ["Whose law", p.law], ["The game says", p.about]],
+  },
+  mining: {
+    title: "What there is to mine, place by place", rows: D.mining, lead: "How likely each one is among those of its kind, in %. Search for a mineral to see where it is.",
+    columns: [["Place", m => m.name], ...["By ship", "By vehicle", "By hand", "To pick up"].map(kind => [kind, m => (m.groups[kind] || []).map(([what, share]) => `${what} ${n(share, 1)}`).join(", ")])],
+    more: m => [["Entity", el("code", {}, m.id)], ...Object.entries(m.groups).map(([kind, list]) => [kind, list.map(([what, share]) => `${what} ${n(share, 1)} %`).join(", ")])],
+  },
+  body: {
+    title: "The pilot's body", rows: D.body, lead: "When the game itself calls a player cold, hungry, poisoned or wounded, and what it does to them then. Open a row to see the effects.",
+    columns: [["What", b => b.name], ["Starts at", b => n(b.start, 1), "number", b => b.start], ["Least", b => n(b.least), "number", b => b.least], ["Most", b => n(b.most), "number", b => b.most], ["States", b => b.states.map(s => `${s.name} ${span(s)}`).join("; ")]],
+    more: b => [["Goes down by itself", b.decay ? `${n(b.decay, 4)} each second` : ""], ...b.states.map(s => [`${s.name}, ${span(s)}`, s.effects.join(", ") || "no effect of its own"])],
+  },
+  law: {
+    title: "Law", rows: [...D.law.map(one => ({...one, kind: "Jurisdiction"})), ...D.crimes.map(one => ({...one, kind: "Offence"}))], lead: "Who rules where, what they ban, and every offence there is.",
+    columns: [["Name", l => l.name], ["Kind", l => l.kind, "dim"], ["Under", l => l.under || "", "dim"], ["What it bans, or what it is", l => l.about || [...(l.banned || []), ...(l.drugs || [])].join(", ")]], picks: {Kind: l => l.kind},
+    more: l => [["Id", el("code", {}, l.id)], ["Bans", (l.banned || []).join(", ")], ["Drugs", (l.drugs || []).join("; ")], ["Takes the ship for", (l.impounds || []).join("; ")], ["Lowest fine", l.fine ? n(l.fine) + " aUEC" : ""], ["What it is", l.about]],
+  },
+  ranks: {
+    title: "Factions and ranks", rows: [...D.ranks.map(one => ({...one, kind: "Ladder of ranks"})), ...D.factions.map(one => ({...one, kind: "Faction", ranks: []}))], lead: "How much reputation each rank asks for. The telemetry does not say how much one has.",
+    columns: [["Name", r => r.name], ["Kind", r => r.kind, "dim"], ["Ranks, and from how much", r => r.ranks.map(([least, name]) => `${name} ${n(least)}`).join(", ")]], picks: {Kind: r => r.kind}, more: r => [["Id", el("code", {}, r.id)]],
+  },
+  actions: {
+    title: "Actions", rows: D.actions, lead: "All of the game's, with the name it gives them, in two languages, and the key they come with. The ones that an app can send are those of the ACTIONS tab.",
+    columns: [["Name", a => a.name || el("span", {class: "id"}, a.id)], ["In the other language", a => a.other], ["Key", a => a.key], ["Group", a => a.group, "dim"], ["What it does", a => a.about, "dim"], ["An app can", a => a.app ? "yes" : ""]],
+    picks: {Group: a => a.group}, ticks: {"Only what an app can send": a => a.app}, start: {"Only what an app can send": true}, more: a => [["In the telemetry", el("code", {}, a.id)], ["Gamepad", a.pad], ["What it does", a.about]],
+  },
+  items: {
+    title: "Everything else that has a name", rows: D.items, lead: "Clothes, armour, personal guns, food, drinks, decorations.",
+    columns: [["Name", i => i.name], ["Kind", i => i.kind, "dim"], ["Size", i => i.size, "number"], ["Grade", i => i.grade], ["Maker", i => i.maker, "dim"]], picks: {Kind: i => i.kind, Maker: i => i.maker}, more: i => [["Entity", el("code", {}, i.id)]],
+  },
+  kinds: {
+    title: "All the tables", rows: D.kinds.map(([name, many]) => ({name, many})), lead: "Every kind of record in the game's database, and how many there are. tools/pak/datacore.py prints any of them whole.",
+    columns: [["Kind of record", k => el("code", {}, k.name), "", k => k.name.toLowerCase()], ["How many", k => n(k.many), "number", k => k.many]],
+  },
+};
+const MENU = [["start", "Start"], ["ships", "Ships"], ["parts", "Parts and guns"], ["contracts", "Contracts"], ["blueprints", "Blueprints"], ["places", "Places"], ["mining", "Mining"], ["body", "The body"], ["law", "Law"], ["ranks", "Factions, ranks"],
+  ["actions", "Actions"], ["items", "Other items"], ["pictures", "Pictures"], ["files", "Files"], ["kinds", "All the tables"]];
+
+/* ---- search: every word, anywhere in the row, whatever its accents ---- */
+const plain = text => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const flat = value => typeof value === "string" ? value : Array.isArray(value) ? value.map(flat).join(" ") : value && typeof value === "object" ? Object.entries(value).map(([key, inside]) => key + " " + flat(inside)).join(" ") : "";
+for (const part of Object.values(S)) for (const row of part.rows) row.text = plain(Object.entries(row).filter(([key]) => key !== "shape").map(([, value]) => flat(value)).join(" ") + " " + (part.find ? part.find(row) : ""));
+const state = {at: "start", words: "", shown: 150, sort: {}, picks: {}, ticks: {}};
+const holds = text => state.words.split(/\s+/).every(word => text.includes(word));
+
+/* ---- a section with a table ---- */
+function rowsOf(key) {
+  const part = S[key], picks = state.picks[key], ticks = state.ticks[key], sort = state.sort[key];
+  const rows = part.rows.filter(row => (!state.words || holds(row.text)) && Object.entries(part.picks || {}).every(([label, get]) => !picks[label] || [get(row)].flat().some(one => String(one) === picks[label]))
+    && Object.entries(part.ticks || {}).every(([label, get]) => label === NOT_YET ? ticks[label] || !get(row) : !ticks[label] || get(row)));
+  if (!sort) return rows;
+  const [, show, , value] = part.columns[sort.column], get = value || (row => { const one = show(row); return one instanceof Node ? one.textContent : one ?? ""; }), way = sort.down ? -1 : 1;
+  const order = (a, b) => a === b ? 0 : a === "" ? 1 : b === "" ? -1 : way * (typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b), "en", {numeric: true}));
+  return rows.map(row => [get(row), row]).sort(([a], [b]) => order(a, b)).map(([, row]) => row);
+}
+function filters(key, many) {
+  const part = S[key], picks = state.picks[key], ticks = state.ticks[key], again = () => { state.shown = 150; draw(); };
+  const chosen = Object.entries(part.picks || {}).map(([label, get]) => {
+    const count = new Map();
+    for (const row of part.rows) if (!state.words || holds(row.text)) for (const one of [get(row)].flat()) if (one !== "" && one !== undefined && one !== null) count.set(one, (count.get(one) || 0) + 1);
+    const list = [...count].sort((a, b) => typeof a[0] === "number" ? a[0] - b[0] : b[1] - a[1]);
+    return el("label", {}, label, el("select", {onchange: event => { picks[label] = event.target.value; again(); }}, el("option", {value: ""}, "all"), list.map(([one, rows]) => el("option", {value: one, selected: String(one) === picks[label]}, `${one} (${n(rows)})`))));
+  });
+  const ticked = Object.keys(part.ticks || {}).map(label => el("label", {}, el("input", {type: "checkbox", checked: ticks[label], onchange: event => { ticks[label] = event.target.checked; again(); }}), label === NOT_YET ? "Also the ones not in the game yet" : label));
+  return el("div", {class: "filters"}, chosen, ticked, el("span", {}, `${n(many)} of ${n(part.rows.length)}`));
+}
+function table(key) {
+  const part = S[key], sort = state.sort[key];
+  state.picks[key] ??= {}; state.ticks[key] ??= {...part.start};
+  const rows = rowsOf(key), out = [el("h2", {}, part.title), el("p", {class: "lead"}, part.lead), filters(key, rows.length)];
+  if (!rows.length) return [...out, el("p", {class: "nothing"}, state.words ? `Nothing here for “${state.words}”. The numbers at the left say which sections have it.` : "Nothing passes these filters.")];
+  const turn = (column, down) => () => { state.sort[key] = sort?.column !== column ? {column, down} : sort.down === down ? {column, down: !down} : undefined; draw(true); };
+  const head = part.columns.map(([label, , kind], column) => el("th", {class: kind === "number" ? "number" : null, "aria-sort": sort?.column === column ? (sort.down ? "descending" : "ascending") : null}, label && el("button", {onclick: turn(column, kind === "number")}, label)));
+  const body = rows.slice(0, state.shown).map(row => {
+    const line = el("tr", {class: part.more ? "row" : null, tabindex: part.more ? 0 : null}, part.columns.map(([, show, kind]) => el("td", {class: kind || null}, show(row))));
+    const open = () => {
+      if (line.nextSibling?.classList.contains("more")) { line.nextSibling.remove(); line.classList.remove("open"); return; }
+      line.classList.add("open");
+      line.after(el("tr", {class: "more"}, el("td", {colspan: part.columns.length}, el("dl", {class: "facts"}, part.more(row).filter(([, what]) => what).map(([label, what]) => [el("dt", {}, label), el("dd", {}, what)])))));
+    };
+    if (part.more) { line.addEventListener("click", open); line.addEventListener("keydown", event => { if (event.key === "Enter") open(); }); }
+    return line;
+  });
+  out.push(el("div", {class: "scroll"}, el("table", {}, el("thead", {}, el("tr", {}, head)), el("tbody", {}, body))));
+  if (rows.length > state.shown) out.push(el("button", {class: "next", onclick: () => { state.shown += 300; draw(true); }}, `Show ${n(Math.min(300, rows.length - state.shown))} more`));
+  return out;
+}
+
+/* ---- start ---- */
+const icon = (group, name) => (D.icons[group] || []).find(one => one[0] === name)?.[1];
+function start() {
+  const pair = (field, value, name, words, proof, picture, ship) => el("div", {class: "pair"}, el("div", {class: "said"}, el("b", {}, field), el("span", {class: "id"}, value)),
+    el("div", {class: "known"}, picture && el("img", {src: picture, alt: "", class: ship ? "ship" : null}), el("div", {}, el("p", {class: "name"}, name), words instanceof Node ? words : el("p", {}, words), el("p", {class: "proof"}, proof))));
+  const by = (rows, id) => rows.find(row => row.id === id), sent = D.actions.filter(one => one.app);
+  const deal = by(D.contracts, "680f936a-8877-4210-a259-e0295e37b9d2"), ship = by(D.ships, "RSI_Constellation_Taurus_GS"), gun = by(D.parts, "BEHR_BallisticGatling_S5"), place = by(D.places, "RR_JP_NyxPyro"), act = by(D.actions, "v_ifcs_vector_decoupling_toggle");
+  const lights = [["PWR", "little power"], ["WPN", "guns too hot"], ["THR", "thrusters too hot"], ["SHLD", "shield down"], ["COOL", "cooler failing"], ["QDRV", "quantum drive failing"], ["RADR", "radar warning"], ["PROX", "about to hit something"], ["HIT", "being hit"], ["MISL", "missile coming"]];
+  return [el("h2", {}, "What the telemetry says, and what these files know about it"),
+    el("p", {class: "lead"}, `The telemetry gives ids and bare numbers. The game's own files, on this PC, say what is behind each one: ${n(D.total[0])} files, ${bytes(D.total[1])}, and in them a database of ${n(D.total[2])} records.`),
+    deal && pair("The contract one is on", deal.id, deal.name, `${deal.giver}: ${rep(deal.rep.map(([, much]) => ["reputation", much]))}, one of ${prints(deal)[0]?.names.length} blueprints for sure, and ${deal.waves} waves of ships ${n(deal.delay)} seconds apart.`,
+      "The five contracts of the player's logs of 5.0 were all found by their id, and the ten blueprints are those that a community list gives for this one.", icon("Contracts", "PU_mobiapp_icon_mission_mercenary")),
+    ship && pair("The ship", ship.id, ship.name, `A shield of ${ship.faces} sides, ${ship.decoys} decoys, ${ship.noises} noises, ${n(ship.nav)} m/s at most. If it is lost, the claim takes ${n(ship.claim[0])} minutes, or ${n(ship.claim[1], 1)} for ${n(ship.claim[2])} aUEC.`,
+      "Sides, decoys, noises and top speed are those of the recorded flights.", D.shapes[ship.shape], true),
+    pair("The most that health can reach", "95.161285", "One light wound", "A light wound takes 5 % off, a bad one from 10 to 13 and a deadly one from 13 to 20. The more there are, the less each one adds.",
+      "The tables give 95.1613 for one light wound; the telemetry gave 95.161285.", icon("Common", "icon_common_healing_injury_tier")),
+    pair("The temperature of the body", "36.5", "Cold under 35, hot over 38", "It hurts under 31 and over 42. Hunger and thirst show from 15 down and hurt from 5. Of the three levels of intoxication, the third is an overdose: one passes out.",
+      "Straight from the table of a player's body; not seen in play yet.", icon("The body", "TempBodyIcon")),
+    pair("The quantum fuel left", "0.727", "How far one can still go", "The size of the ship's tank and what its drive burns turn that share into Gm. A crafted drive burns up to a fifth more or less, so the app has to learn it from the first jump.",
+      "In the recorded jump the drive burnt 0.0211 SCU per Gm; the game's own estimate, in its log, was 0.0210.", icon("Common", "icon_common_fuel_quantum")),
+    act && pair("An action", act.id, act.name, `${act.other ? `“${act.other}” in the other language. ` : ""}It comes with the key ${act.key.toUpperCase()}. All ${sent.length} that an app can send have a name here, and ${sent.filter(one => one.other).length} have it in the other language too.`,
+      "Every action of the list that the game gives was found.", icon("Common", "icon_common_CPLD")),
+    pair("The ten warning lights", "pwr, wpn, thr, shld, cool, qdrv, radr, prox, hit, misl", "What each one means to the game", el("dl", {class: "lights"}, lights.map(([light, what]) => el("div", {}, el("dt", {}, light), el("dd", {}, what)))),
+      "From the names of the sounds that the game's own screen plays for them. HIT has none: that one is known from play."),
+    place && pair("The place", place.id, place.name, `${place.system} system, under the law of ${place.law}. ${place.services.join(", ")}.`, "The services are the ones of the game's own map.", icon("Marks of the map", "marker_icon_space_station")),
+    gun && pair("A gun", gun.id + "_1026122723569", gun.name, `${gun.figures}.`, "The number at the end is that very gun's, and has to come off.", icon("The ship", "Engineering_Icon_ItemGun")),
+  ];
+}
+
+/* ---- pictures and files ---- */
+const SHORT = /^(icon_common_|marker_icon_|Engineering_Icon_|PU_mobiapp_icon_|icon_)/;
+const named = ([name]) => !state.words || holds(plain(name));
+function pictures() {
+  const album = (title, list, style, kind) => { const some = list.filter(named); return some.length ? [el("h3", {}, `${title} (${some.length})`), el("div", {class: "grid " + (kind || ""), style}, some.map(([name, source]) =>
+    el("figure", {title: name}, el("div", {class: "frame" + (style ? "" : " light")}, el("img", {src: source, alt: "", loading: "lazy"})), el("figcaption", {}, name.replace(SHORT, "").replaceAll("_", " ")))))] : []; };
+  return [el("h2", {}, "Pictures"), el("p", {class: "lead"}, "Silhouettes are named as the ids of their ships begin. The icons are drawings (SVG): sharp at any size, and wxPython draws them by itself."),
+    album("Silhouettes", Object.entries(D.shapes), "--w:150px;--h:96px"), Object.entries(D.icons).map(([title, list]) => album(title, list)),
+    Object.entries(D.photos).map(([title, list]) => album(title, list, title === "Places" ? "--w:150px;--h:150px" : "--w:220px;--h:112px", "photos"))].flat(2);
+}
+function bars(list, value, note, shut = () => false) {
+  const most = Math.max(...list.map(value));
+  return el("div", {class: "bars"}, list.map(one => [el("span", {}, one[0]), el("div", {title: `${one[0]}: ${note(one).filter(Boolean).join(", ")}`}, el("div", {class: "bar" + (shut(one) ? " shut" : ""), style: `width:${Math.max(.2, value(one) / most * 100)}%`})), el("span", {class: "n"}, note(one)[0]), el("span", {class: "n q"}, note(one)[1])]));
+}
+function files() {
+  const F = D.files, size = one => [bytes(one[2]), n(one[1]) + " files"], shut = F.top.reduce((sum, one) => sum + one[3], 0), whole = Math.max(...F.languages.map(one => one[1]));
+  return [el("h2", {}, "Files"), el("p", {class: "lead"}, `Most of it is what the game draws and plays: models, textures, sounds. ${n(shut)} files, all of them in Data/Scripts (the amber bar), are locked by their makers: what each shop sells, what the characters wear, the hulls part by part. They were left alone.`),
+    el("h3", {}, "By folder"), bars(F.top, one => one[2], size, one => one[3] > one[1] / 2), el("h3", {}, "One step deeper, the 40 biggest"), bars(F.folders.slice(0, 40), one => one[2], size), el("h3", {}, "By kind of file, the 40 biggest"), bars(F.types.slice(0, 40), one => one[2], size),
+    el("h3", {}, "Languages, by how many of the texts they have"), bars([...F.languages].sort((a, b) => b[1] - a[1]), one => one[1], one => [n(one[1]) + " texts", n(one[1] / whole * 100) + " %"]),
+    el("h3", {}, `Videos, the 60 biggest of ${F.videos.length}`), bars([...F.videos].sort((a, b) => b[1] - a[1]).slice(0, 60), one => one[1], one => [bytes(one[1]), ""])];
+}
+
+/* ---- the page ---- */
+const album = () => [...Object.entries(D.shapes), ...Object.values(D.icons).flat(), ...Object.values(D.photos).flat()].filter(named).length;
+const count = key => S[key] ? (state.words ? S[key].rows.filter(row => holds(row.text)).length : S[key].rows.length) : key === "pictures" ? album() : null;
+function menu() {
+  $("menu").replaceChildren(...MENU.map(([key, label]) => { const many = count(key); return el("button", {"aria-current": state.at === key ? "page" : null, class: many === 0 ? "none" : null, onclick: () => { location.hash = key; }}, el("span", {}, label), el("span", {}, many === null ? "" : n(many))); }));
+}
+function draw(keep) {
+  const place = window.scrollY, view = state.at === "start" ? start() : state.at === "pictures" ? pictures() : state.at === "files" ? files() : table(state.at);
+  $("view").replaceChildren(...view.filter(Boolean));
+  if (keep) window.scrollTo(0, place);
+}
+function go() {
+  const [key, words] = decodeURIComponent(location.hash.slice(1)).split("/");
+  state.at = MENU.some(([one]) => one === key) ? key : "start"; state.shown = 150;
+  if (words !== undefined) { state.words = plain(words.trim()); $("words").value = words; }
+  menu(); draw(); window.scrollTo(0, 0);
+}
+let wait;
+const typed = event => {
+  clearTimeout(wait);
+  wait = setTimeout(() => {
+    state.words = plain(event.target.value.trim()); state.shown = 150;
+    if (state.words && !count(state.at)) state.at = MENU.map(([key]) => key).find(count) || state.at;
+    menu(); draw();
+  }, 160);
+};
+$("build").append(D.build, el("br"), `read on ${D.made}`);
+$("main").append(el("div", {class: "search"}, el("input", {id: "words", type: "search", placeholder: "Search every section: a ship, a mineral, XL-1, Lorville", "aria-label": "Search every section", oninput: typed})), el("div", {id: "view"}));
+window.addEventListener("hashchange", go);
+go();
+</script>
+</body>
+</html>
