@@ -10,7 +10,7 @@
 
 **Tech Stack:** Python 3.12, wxPython 4.4 (`wx.adv.TaskBarIcon`, `wx.DirDialog`, `wx.TheClipboard`), ctypes for a few Win32 calls (`SendMessageW`, `ReleaseCapture`, `DwmSetWindowAttribute`, `GetWindowLongW` / `SetWindowLongW` / `SetWindowPos`).
 
-**Spec:** `docs/superpowers/specs/2026-12-19-piece2-wxhud-design.md` (Part 1: "Widgets", "Window, dialogs, tray"), with the mockups in `docs/superpowers/specs/assets/2026-12-19-piece2/`. Plan 1: `docs/superpowers/plans/2026-12-19-wxhud-core.md`. Icon check: `_archive/work/plan2-icons/icons.png` (main checkout).
+**Spec:** `docs/superpowers/specs/2026-12-19-piece2-wxhud-design.md` (Part 1: "Widgets", "Window, dialogs, tray"), with the mockups in `docs/superpowers/specs/assets/2026-12-19-piece2/`. Plan 1: `docs/superpowers/plans/2026-12-19-wxhud-core.md`. Icon check: `_archive/spike/plan2-icons/icons.png` (main checkout).
 
 ## Global Constraints
 

@@ -10,7 +10,7 @@
 
 **Tech Stack:** Python 3.12, wxPython 4.4 (wxWidgets 3.4), `wx.GraphicsContext` (Direct2D renderer when available, else the default GDI+).
 
-**Spec:** `docs/superpowers/specs/2026-12-19-piece2-wxhud-design.md` (Part 1). Spike that fixed some facts below: `_archive/work/wxhud-spike/probe_wx_drawing.py` / `.out` (main checkout).
+**Spec:** `docs/superpowers/specs/2026-12-19-piece2-wxhud-design.md` (Part 1). Spike that fixed some facts below: `_archive/spike/wxhud-spike/probe_wx_drawing.py` / `.out` (main checkout).
 
 ## Global Constraints
 
