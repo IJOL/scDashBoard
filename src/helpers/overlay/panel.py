@@ -867,9 +867,9 @@ def _fit_mark(c, place, planet, distance, size, width):
     def says(name, how_far=""):
         return "  ".join(part for part in (", ".join(one for one in (name, planet) if one), how_far) if part)
 
-    for words in (says(place, distance), says(place)):
-        if words and c.text_width(words, size, 600) <= width:
-            return words
+    words = says(place, distance)
+    if c.text_width(words, size, 600) <= width:
+        return words
     room = width - (c.text_width(f", {planet}", size, 600) if planet else 0)
     return says(fit(c, place, size, room, 600) if place and room >= PLACE_MIN else "")
 

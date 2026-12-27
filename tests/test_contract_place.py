@@ -272,6 +272,11 @@ def line_checks():
         S = seen(frame("Deliver it to Lorville", at=AT_LORVILLE))
         check(f"at the place itself there is no way to go ({name})", mark_of(my_line(Drawn(draw, S), S, compact)[1])[3] == "Hurston  0 m")
 
+        S = seen(frame("Neutralize Tango Oram"))
+        S.goal, S.here = PADRE, Spot("Nyx1", "x", (0.0, 1000.0, 0.0))
+        mark = mark_of(my_line(Drawn(draw, S), S, compact)[1])[3]
+        check(f"with little room the distance goes before anything else ({name})", mark == ("Padre's Storage, Nyx I" if compact else "Padre's Storage, Nyx I  1,571 km"), mark)
+
         # when there is nothing to add the line is the one of always, stroke for stroke
         for what, one, other in (("no atlas", seen(frame(), places=lambda: None), seen(frame(), places=None)),
                                  ("no place in the words", seen(frame("Neutralize Tango Oram")), seen(frame("Neutralize Tango Oram"), places=None)),

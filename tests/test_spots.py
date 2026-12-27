@@ -129,7 +129,7 @@ def distance_checks():
 
 
 def contract_checks():
-    from helpers.atlas.spots import ContractSpot, Finder
+    from helpers.atlas.spots import ContractSpot, Finder, Spot
     finder, where = Finder(the_atlas()), ContractSpot()
     def mission(objective, title="Put a Stop to Tango Oram"):
         return {"title": title, "objectives": [("done", True)] * 2 + ([(objective, False)] if objective else []), "total": 3, "ends": None}
@@ -144,6 +144,10 @@ def contract_checks():
     late = ContractSpot()
     check("without an atlas there is none", late.update(mission("Go to Padre's Storage"), None) is None)
     check("... and there is as soon as it comes", late.update(mission("Go to Padre's Storage"), finder).name == "Padre's Storage")
+    gone_by = ContractSpot()
+    for text in ("Go to Padre's Storage", "Neutralize Tango Oram"):
+        gone_by.update(mission(text), None)
+    check("... though the objective that named the place has gone by", (gone_by.update(mission("Neutralize Tango Oram"), finder) or Spot("", "", None)).name == "Padre's Storage")
     calls = []
     class Counting:
         def in_text(self, text):

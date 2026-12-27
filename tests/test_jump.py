@@ -269,11 +269,14 @@ def strip_checks():
         check(f"{share} the ship is still between the two", 395 <= min(xs) and max(xs) <= 690 and all(s[1] <= s[3] for s in solid + dashes), (xs, solid[:1]))
 
     long = [*GATE[:2], {"id": "x", "display_name": "People's Service Station Alpha and all of its Docks"}]
-    for at, to in ((long, "Shubin Mining Facility SCD-1 of the North"), (long, "Nyx I"), (GATE, "Shubin Mining Facility SCD-1 of the North"), (SPACE, "Shubin Mining Facility SCD-1 of the North"), (GATE, "")):
+    for at, to in ((long, "Shubin Mining Facility SCD-1 of the North"), (long, "Nyx I"), (GATE, "Shubin Mining Facility SCD-1 of the North"), (SPACE, "Shubin Mining Facility SCD-1 of the North"), (GATE, ""),
+                   (long, "Shubin Mining Facility SCD-1 of the North, by the Lake of the Old Lighthouse")):
         S = seen(frame(at=at, to={"id": "y", "display_name": to} if to else None))
         drawn = Drawn(panel, S)
         line = sorted(t for t in drawn.texts if t[2] == 35 and t[0] > 390)
         check(f"the names never touch ({len(at)} levels, to {to[:9] or 'nowhere'})", all(a[1] + 8 <= b[0] for a, b in zip(line, line[1:])) and all(395 <= t[0] and t[1] <= 681 for t in line), [(round(t[0]), round(t[1]), t[3]) for t in line])
+        if at is long and len(to) > 20:
+            check(f"... and each has half of the way when both are long ({len(to)} letters)", len(line) == 2 and all(t[1] - t[0] > 110 for t in line), [(round(t[0]), round(t[1]), t[3]) for t in line])
         if to == "Nyx I":
             check("... and the one that is short stays whole", "Nyx I" in [t[3] for t in line])
 
@@ -323,6 +326,9 @@ def redraw_checks():
     changes.visible(tracker.update(frame(eta=60.0), 10.0))
     drawn = sum(draws(10.0 + n / 30, FAR * (1 - n / 3000)) for n in range(1, 300))
     check("ten seconds of a jump of a hundred are not redrawn at every frame, and the ship moves", 8 <= drawn <= 60, drawn)
+    from helpers.overlay.jump import steps
+    along = [steps(seen(frame(), frame(left=FAR * (1 - gone)))) for gone in (0.5, 0.502, 0.52)]
+    check("... a step at a time: two pixels are the same to the eye", along[0] == along[1] != along[2], along)
     S = tracker.update(frame(left=FAR * 0.9), 21.0)
     changes.visible(S)
     S.disc, S.t = object(), 21.1

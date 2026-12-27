@@ -366,6 +366,14 @@ def install_checks():
     one.look()
     check("... and it is said once", bus.states.count("none") == 1, bus.states)
 
+    lost, _made, heard, _clock, _settings = keeper(LIVE=live, folder=one._folder)
+    lost.look()
+    had = lost.finder is not None and lost.atlas is not None
+    (live / "Data.p4k").rename(live / "elsewhere.p4k")
+    lost.look()
+    check("a game whose file is taken away leaves nothing of it", had and lost.atlas is None and lost.finder is None and lost.install is None and heard.states[-1] == "none", heard.states)
+    (live / "elsewhere.p4k").rename(live / "Data.p4k")
+
     changing, runs, _bus, _clock, values = keeper("LIVE", LIVE=an_install("d/LIVE"), PTU=an_install("d/PTU"))
     changing.look()
     values.values["game.environment"] = "PTU"
