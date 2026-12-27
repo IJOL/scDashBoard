@@ -562,6 +562,7 @@ src/helpers/overlay/          in-game overlay: layered window, GDI+ canvas,
 src/helpers/realtime/         the group: its server, payload shaping and
                               the broadcast/presence session thread
 src/helpers/gamelog/          Game.log residual patterns and tailing service
+src/helpers/atlas/            the game's planets, places and maps, read from its Data.p4k
 src/helpers/ui/               main window: STATUS, GROUPS, ACTIONS, SETTINGS and CAPTURES
                               pages, the settings model and schema
 packages/wxhud/               the drawn toolkit (put on the path, never installed)
@@ -667,6 +668,26 @@ whole key (`scd_` and 43 characters), is refused and says why. The presence key 
 the telemetry player handle (fallback `realtime.username`). Status reaches the UI
 on the `realtime.status` bus channel and participant rows on
 `realtime.participants`.
+
+### The game's planets and places
+
+The names of the places, where each one is on its planet or moon and the flat maps are
+all in the game's own `Data.p4k`, and none of it is encrypted. The app reads them there,
+of the install in use, and nothing of the game is in this repository nor goes to the
+group's server.
+
+- **When:** when there is no list of that install yet, when its `Data.p4k` is another one
+  (a minute after the launcher has finished writing it) and when the game's language
+  changes. Another copy of the app does it, `scDashBoard.exe --atlas <install> <file>`, in
+  some five seconds and half a gigabyte of memory that goes away with it; the processor and
+  the disk serve it the last, and it ends with the app.
+- **What it leaves:** `atlas\LIVE.json` beside `config.json`, one file for each channel,
+  of less than 200 KB. The maps stay in the game's file and are read from there when one is
+  needed, in some 50 ms.
+- **After a patch** that renames something, a planet that would lose more than half of its
+  places keeps the ones it had. When nothing can be read, the list there was still serves
+  and the log says why; a file in use is tried again later. Deleting `atlas\` makes it
+  start anew.
 
 ### The group's server
 

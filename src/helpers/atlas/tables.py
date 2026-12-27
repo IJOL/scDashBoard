@@ -62,8 +62,11 @@ def star_map(data) -> dict:
     star = next((number for number, kind in enumerate(kinds) if word(names + kind[0]) == STAR_MAP_OBJECT), None)
     if star is None:
         raise FormatError("the tables have no star map")
-    chain, kind = [], star
+    chain, kind, steps = [], star, 0
     while kind != NOBODY:  # the parents' fields come first
+        steps += 1
+        if steps > len(kinds):
+            raise FormatError("the tables go round")
         _, parent, many, start, _ = kinds[kind]
         chain[:0] = fields[start:start + many]
         kind = parent

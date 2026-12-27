@@ -6,6 +6,7 @@ git is a recording fake and every repo is a temp dir holding a copy of
 src/version.py: nothing is committed, tagged or pushed for real.
 """
 
+import ast
 import os
 import subprocess
 import sys
@@ -206,6 +207,36 @@ print(sorted(names - set(sys.modules) - {"wxhud.testing"}))
 """, str(ROOT), str(Path(tmp) / "all.txt")], capture_output=True, text=True, encoding="utf-8")
     check("the self-test loads every module of the app and of wxhud", left_out.stdout.strip().splitlines()[-1:] == ["[]"],
           left_out.stdout[-300:] + left_out.stderr[-300:])
+    # ... and the exe has what the imports lead to from gui.py, wherever they are, and nothing that
+    # is only a name in a list: one that nobody imports stops the release at its self-test.
+    folders = {"helpers": ROOT / "src", "wxhud": ROOT / "packages" / "wxhud" / "src"}
+
+    def file_of(name):
+        """The file of a module of ours, or None."""
+        path = folders.get(name.split(".")[0], ROOT / "src").joinpath(*name.split("."))
+        return next((file for file in (path / "__init__.py", path.with_suffix(".py")) if file.is_file()), None)
+
+    reached, to_read = {"gui"}, ["gui"]
+    while to_read:
+        name = to_read.pop()
+        file = file_of(name)
+        package = name if file.name == "__init__.py" else name.rpartition(".")[0]
+        for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                found = [one.name for one in node.names]
+            elif isinstance(node, ast.ImportFrom):
+                above = package.split(".")[:len(package.split(".")) - node.level + 1] if node.level else []
+                base = ".".join([*above, *([node.module] if node.module else [])])
+                found = [base, *(f"{base}.{one.name}" for one in node.names)]
+            else:
+                continue
+            for one in found:
+                for module in [one, *(one.rsplit(".", n)[0] for n in range(1, one.count(".") + 1))]:
+                    if module not in reached and module and file_of(module):
+                        reached.add(module)
+                        to_read.append(module)
+    ours = {".".join(path.relative_to(folder).with_suffix("").parts).removesuffix(".__init__") for part, folder in folders.items() for path in (folder / part).rglob("*.py")}
+    check("every module is reached from gui.py by its imports, as the exe is made", ours - {"wxhud.testing"} <= reached, sorted(ours - {"wxhud.testing"} - reached))
     code = gui.self_test(out)
     check("self-test writes ok and the version", code == 0
           and out.read_text(encoding="utf-8").strip() == f"ok {read_fields((ROOT / 'src' / 'version.py').read_text(encoding='utf-8')) and __import__('version').VERSION}",

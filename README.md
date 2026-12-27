@@ -249,6 +249,10 @@ flowchart LR
   schemas of the Star Citizen SDK (`proto/`).
 - **`Game.log`** adds what telemetry does not cover: kills, lost ships,
   hangar requests and the mission's objective list.
+- **The game's own files** say what planets and places there are. The app reads them
+  from your `Data.p4k`, in a process apart and at the lowest priority, once for each
+  patch, and keeps the names and where each one is beside its settings. They are
+  published nowhere.
 - **Each group** has its own channel on the group's server: when something
   changes, once a second at most, each pilot broadcasts handle, ship, shields, hull, health, status,
   mission, location, shard and tags, and what the PVP mode shows of them:
@@ -269,8 +273,9 @@ flowchart LR
 
 ### Fair play
 
-scDashBoard reads the telemetry the game offers and the log the game writes;
-all it changes there are the lines above, which switch that telemetry on.
+scDashBoard reads the telemetry the game offers, the log the game writes and, in
+its files, the planets and their places; all it changes there are the lines above,
+which switch that telemetry on.
 Nothing is sent to the game without a click: yours on the ACTIONS tab or, only
 while you choose to follow them, one of whoever directs your group. Your state
 goes to your group only while the group switch is on.
@@ -303,6 +308,7 @@ src/helpers/services/   telemetry, Game.log and capture services on the bus
 src/helpers/overlay/    the in-game overlay: layered window, GDI+ canvas, panel
 src/helpers/realtime/   the group: channels, chat, orders (broadcast + presence)
 src/helpers/gamelog/    Game.log patterns and tailing
+src/helpers/atlas/      the game's planets, places and maps, from its own files
 src/helpers/ui/         the main window: STATUS, GROUPS, ACTIONS, SETTINGS and CAPTURES
 packages/wxhud/         wxhud, the project's own drawn toolkit on wxPython
 proto/                  official telemetry schemas from the Star Citizen SDK

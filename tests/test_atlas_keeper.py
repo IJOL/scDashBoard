@@ -8,6 +8,7 @@ real one on the tiny game of tests/game_files.py. The player's game is never ope
 """
 
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -90,7 +91,6 @@ class Process:
     def __init__(self, command, **more):
         self.command, self.more = command, more
         self.returncode, self.killed, self.waited = None, 0, 0
-        self.said = ""
 
     def poll(self):
         return self.returncode
@@ -103,16 +103,16 @@ class Process:
         self.waited += 1
         return self.returncode
 
-    def communicate(self, timeout=None):
-        return "", self.said
-
     def end(self, code=0, said="", data=None):
-        """It leaves the atlas of its install (or `data`) in its file, and ends."""
+        """It leaves the atlas of its install (or `data`) in its file and what it has to say
+        beside it, and ends."""
+        out = Path(self.command[-1])
+        out.parent.mkdir(parents=True, exist_ok=True)
+        if said:
+            out.with_suffix(".txt").write_text(said, encoding="utf-8")
         if code == 0:
-            out = Path(self.command[-1])
-            out.parent.mkdir(parents=True, exist_ok=True)
             out.write_text(json.dumps(data if data is not None else gather(self.command[-2])), encoding="utf-8")
-        self.returncode, self.said = code, said
+        self.returncode = code
 
 
 class Clock:
@@ -136,6 +136,25 @@ def keeper(choice="auto", folder=None, **installs):
         made.append(Process(command, **more))
         return made[-1]
     return AtlasKeeper(bus, settings, folder or FOLDER / f"kept-{_count}", popen=popen, clock=clock), made, bus, clock, settings
+
+
+class Heard(logging.Handler):
+    """What the keeper and the atlas say in the log, while it is open."""
+
+    def __init__(self):
+        super().__init__()
+        self.lines = []
+
+    def emit(self, record):
+        self.lines.append(record.getMessage())
+
+    def __enter__(self):
+        logging.getLogger("helpers").addHandler(self)
+        logging.getLogger("helpers").setLevel(logging.INFO)
+        return self
+
+    def __exit__(self, *_error):
+        logging.getLogger("helpers").removeHandler(self)
 
 
 def aged(install, seconds=3600):
@@ -178,7 +197,22 @@ def making_checks():
     again, remade, heard, _clock, _settings = keeper(LIVE=live, folder=one._folder)
     again.look()
     check("the next time it is on disk already", again.atlas is not None and remade == [] and heard.states == ["ready"], heard.states)
+    (live / "USER.cfg").write_text("g_language = spanish_(spain)\n", encoding="utf-8")
+    other, begun, heard, _clock, _settings = keeper(LIVE=live, folder=one._folder)
+    other.look()
+    check("one of another language is made anew, and serves meanwhile, from the first look", len(begun) == 1 and other.atlas is not None and other.install == live and
+          heard.states == ["making"], (len(begun), heard.states))
+    begun[0].end(said="Daymar could not be read: why\n")
+    with Heard() as log:
+        other.look()
+    check("... and what the builder says of a good one goes to the log", heard.states[-1] == "ready" and any("Daymar could not be read" in line for line in log.lines), log.lines)
+    check("... and is not left on the disk", [p.name for p in one._folder.iterdir()] == ["LIVE.json"], [p.name for p in one._folder.iterdir()])
+    check("... in that language", "Cueva vieja" in {p.name for p in other.atlas.places})
+    (live / "USER.cfg").unlink()
+    one._file().write_text(json.dumps(gather(live)), encoding="utf-8")
 
+    check("it gives a planet's map, and none of one that is not there, whoever asks", one.picture("Nyx1")[:2] == (16, 8) and one.picture("Mars") is None and
+          keeper(LIVE=live)[0].picture("Nyx1") is None)
     old = one.atlas
     with open(live / "Data.p4k", "ab") as handle:
         handle.write(b" patch")
@@ -213,36 +247,81 @@ def failing_checks():
     live = an_install("b/LIVE")
     one, made, bus, clock, _settings = keeper(LIVE=live)
     one.look()
-    made[0].end(code=1, said="FormatError: the tables are of another version\n")
+    made[0].end(code=1, said="the tables are of another version, \u00f1\n")
     one.look()
-    check("when it fails they hear why", bus.states == ["making", "failed"] and "tables" in bus.said[-1][1]["reason"], bus.said)
+    check("when it fails they hear why", bus.states == ["making", "failed"] and bus.said[-1][1]["reason"] == "the tables are of another version, \u00f1", bus.said)
     clock.now += 59
     one.look()
     check("... and it is not tried again at once", len(made) == 1)
     clock.now += 2
     one.look()
     check("... but it is, once, a minute later", len(made) == 2)
-    made[1].end(code=1, said="FormatError: the tables are of another version\n")
+    made[1].end(code=1, said="the tables are of another version, \u00f1\n")
     one.look()
     for _ in range(5):
         clock.now += 600
         one.look()
     check("... and then no more, until the game changes", len(made) == 2 and bus.states.count("failed") == 2, (len(made), bus.states))
+    (live / "USER.cfg").write_text("g_language = spanish_(spain)\n", encoding="utf-8")
+    one.look()
+    check("another language, a new try", len(made) == 3)
+    made[2].end(code=1, said="odd\n")
+    one.look()
     aged(live, 9000)
     one.look()
-    check("a new game, a new try", len(made) == 3)
-    made[2].end(data={"version": 99})
+    check("a new game, a new try", len(made) == 4)
+    made[3].end(data={"version": 99})
     one.look()
     check("one that leaves something that is no atlas has failed too", bus.states[-1] == "failed" and one.atlas is None, bus.said[-1])
 
     slow, running, heard, clock, _settings = keeper(LIVE=live)
     slow.look()
-    clock.now += 299
+    clock.now += 1799
     slow.look()
-    check("it has five minutes", running[0].killed == 0)
+    check("it has half an hour: with the game at full speed it gets one second in a hundred and fifty", running[0].killed == 0)
     clock.now += 2
     slow.look()
     check("... and then it is ended", running[0].killed == 1 and heard.states[-1] == "failed", heard.said[-1:])
+    for _ in range(3):
+        clock.now += 3601
+        slow.look()
+        clock.now += 1801
+        slow.look()
+    check("... and tried again as often as it takes", len(running) == 4, len(running))
+
+    # what may pass is tried until it does, each time a little later
+    busy, tries, heard, clock, _settings = keeper(LIVE=live)
+    at = []
+    with Heard() as log:
+        for _ in range(12 * 60):  # half a day
+            before = len(tries)
+            busy.look()
+            if len(tries) > before:
+                at.append(round((clock.now - 1000) / 60))
+                tries[-1].end(code=3, said="in use\n")
+                busy.look()
+            clock.now += 60
+    check("a game's file that is in use is tried again: after five minutes, ten, twenty... and each hour", at[:5] in ([0, 6, 17, 38, 79], [0, 5, 15, 35, 75]) and
+          all(b - a in (60, 61) for a, b in zip(at[4:], at[5:])) and len(at) > 10, at)
+    check("... which the log says once", len([line for line in log.lines if "in use" in line]) == 1, log.lines[:5])
+    tries[-1].returncode = None
+    clock.now += 4000
+    busy.look()
+    tries[-1].end()
+    busy.look()
+    check("... until it can be read", busy.atlas is not None and heard.states[-1] == "ready", heard.states[-2:])
+
+    # a file on the disk that is no atlas
+    useless, twice, _bus, clock, _settings = keeper(LIVE=live)
+    useless._folder.mkdir(parents=True)
+    (useless._folder / "LIVE.json").write_text(json.dumps({"version": 99}), encoding="utf-8")
+    with Heard() as log:
+        for _ in range(720):
+            useless.look()
+            if twice and twice[-1].returncode is None:
+                twice[-1].end(code=1, said="odd\n")
+            clock.now += 5
+    check("an hour with a file that is no use and a game that cannot be read is a few lines of the log", len(twice) == 2 and len(log.lines) <= 4, (len(twice), len(log.lines), log.lines[:5]))
 
     def refuses(command, **more):
         raise OSError("no such program")
@@ -376,7 +455,6 @@ def real_checks():
     while alive(child) and time.monotonic() < until:
         time.sleep(0.2)
     check("a builder does not outlive the app, whatever ends the app", not alive(child))
-    check("the time it gives it is five minutes", atlas_keeper.LONGEST_S == 300.0)
 
 
 for title, body in (("making it", making_checks), ("failing", failing_checks), ("the installs", install_checks), ("its end", ending_checks),

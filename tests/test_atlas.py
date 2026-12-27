@@ -8,10 +8,12 @@ game's own formats. The player's game is never opened.
 """
 
 import json
+import os
 import re
 import struct
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -81,6 +83,9 @@ def archive_checks():
     here.rename(install / "moved.p4k")
     here.write_bytes(b"the launcher's new one")
     check("while it is open the launcher can put another in its place", archive.read("data/last/file.txt") == b"end")
+    with open(install / "moved.p4k", "r+b") as handle:
+        handle.write(b"PK")
+    check("... or write in the one there is", archive.read("data/last/file.txt") == b"end")
     here.unlink()
     (install / "moved.p4k").rename(here)
     for one in (archive, few):
@@ -112,7 +117,7 @@ def archive_checks():
 def container_checks():
     from helpers.atlas.archive import Container, read_xml
     box = Container(game.nyx1())
-    check("a container's files are found whatever its slashes", "nyx1/entdata/1.entxml" in box.files and len(box.files) == 14, sorted(box.files)[:4])
+    check("a container's files are found whatever its slashes", "nyx1/entdata/1.entxml" in box.files and len(box.files) == 15, sorted(box.files)[:4])
     tag, attributes, _children = read_xml(box.read("nyx1/entdata/1.entxml"))
     check("a sheet in the game's binary XML", (tag, attributes["EntityClass"], attributes["Pos"]) ==
           ("Entity", "MissionLocationTemplate", "-559609.5,-829849.5,-33587.5"), attributes)
@@ -137,9 +142,13 @@ def tables_checks():
     for what, data in (("of another version", game.tables(game.RECORDS, version=9)), ("longer than they say", game.tables(game.RECORDS, spoil=b"more")),
                        ("cut", game.tables(game.RECORDS)[:-3]), ("empty", b""), ("of nothing", bytes(300))):
         check(f"tables {what}: FormatError", raised(star_map, data) == "FormatError", raised(star_map, data))
+    turning = bytearray(game.tables(game.RECORDS))
+    struct.pack_into("<I", turning, 120 + 16 + 4, 1)  # the star map's kind, a child of itself
+    began = time.monotonic()
+    check("tables whose kinds go round: FormatError, and at once", raised(star_map, bytes(turning)) == "FormatError" and time.monotonic() - began < 1)
     names = read_names(game.ENGLISH.encode("utf-8") + b"Bad=\xff\xfe\r\n")
     check("the words of a language, by their key in lower case", (names["nyx1"], names["stanton2b"]) == ("Nyx I", "Daymar"), names)
-    check("... with the marks of a key left out, and the odd spaces of a word", (names["shubin_name"], names["cave_name"]) == ("Shubin Mining SCD-1", "Old Cave"), names)
+    check("... with the marks of a key left out, and the odd spaces of a word", (names["shubin_name"], names["cave_name"]) == ("Shubin Mining SCD-1", '"Old Cave"'), names)
     check("... and bytes that are no text do no harm", "bad" in names)
 
 
@@ -166,6 +175,8 @@ def build_checks():
     check("... with its kind and the area it is in, the nearest that reaches it", (padre.kind, padre.area) == ("Outlaw cache", "Liar's Ford"), padre)
     check("... and no area where none reaches", places[("Nyx1", "Covalex Hub")].area == "", places[("Nyx1", "Covalex Hub")])
     check("a sector is too large to be an area", places[("Nyx1", "Campsite")].area == "", places[("Nyx1", "Campsite")])
+    check("a name that the game has not filled is no place, and the quotes around one are not its name",
+          not [p.name for p in atlas.places if "<=" in p.name] and ("Stanton2b", "Old Cave") in places, sorted(p.name for p in atlas.places))
     check("an area is no place", ("Nyx1", "Liar's Ford") not in places)
     check("nobody's territory is left out", not [p for p in atlas.places if "Unoccupied" in p.name])
     check("the parts of a site are one place", sum(p.name == "Covalex Hub" for p in atlas.places) == 1)
@@ -199,14 +210,19 @@ def build_checks():
     check("nor one that is not there", Atlas.load(FOLDER / "none.json") is None)
 
     before = stamp(install)
-    check("a stamp has the size, the date and the build", set(before) == {"size", "modified", "build"} and before["build"] == "9.9.9.123", before)
+    check("a stamp has the size, the date, the build and the language", set(before) == {"size", "modified", "build", "language"} and
+          (before["build"], before["language"]) == ("9.9.9.123", "english"), before)
+    (install / "USER.cfg").write_text("g_language = spanish_(spain)\n", encoding="utf-8")
+    check("another language does not fit: the names are others", not kept.fits(stamp(install)))
+    (install / "USER.cfg").unlink()
+    check("... and back to the first it does", kept.fits(stamp(install)))
     with open(install / "Data.p4k", "ab") as handle:
         handle.write(b" ")
     check("a Data.p4k of another size does not fit", not kept.fits(stamp(install)))
     check("no Data.p4k, no stamp", stamp(FOLDER) is None)
     (install / "build_manifest.id").write_text("not json", encoding="utf-8")
     check("a manifest that says nothing leaves the build out", stamp(install)["build"] == "")
-    check("... and does not matter for the fit", Atlas(dict(data, archive=dict(data["archive"], size=stamp(install)["size"], modified=stamp(install)["modified"]))).fits(stamp(install)))
+    check("... and does not matter for the fit", Atlas(dict(data, archive=dict(stamp(install), build="another"))).fits(stamp(install)))
 
     from helpers.atlas import build
     real, looks = build.stamp, []
@@ -232,7 +248,11 @@ def build_checks():
     check("a body without its container is not there, and the others are", list(moonless.bodies) == ["Nyx1"], list(moonless.bodies))
     check("... nor a body without its picture lacks its places", (lambda a: (a.bodies["Nyx1"].picture, len(a.places) > 3))(Atlas(gather(lacking("blind", "nyx_1.dds")))) == (None, True))
     broken = lacking("broken", files={"Data\\objectcontainers\\pu\\System\\stanton\\stanton2b\\stanton2b.socpak": (b"nonsense", 0)})
-    check("a container that cannot be read leaves out that body alone", list(Atlas(gather(broken)).bodies) == ["Nyx1"])
+    notes = []
+    kept = Atlas(gather(broken, notes))
+    check("a container that cannot be read leaves that body with its map alone", kept.bodies["Stanton2b"].picture is not None and
+          kept.bodies["Stanton2b"].radius is None and {p.body for p in kept.places} == {"Nyx1"}, kept.bodies)
+    check("... and it is noted", len(notes) == 1 and "Daymar" in notes[0], notes)
     for what, gone in (("tables", "game2.dcb"), ("words", "english\\global.ini")):
         check(f"without the {what} there is no atlas", raised(gather, lacking(f"no-{what}", gone)) == "FormatError")
     both = lacking("bare", ".socpak")
@@ -264,6 +284,105 @@ def picture_checks():
     check("a picture that Windows cannot open: None", read_picture(spoilt, Atlas(gather(spoilt)), "Nyx1") is None)
 
 
+def patch_checks():
+    """What a patch may do to an atlas that was good."""
+    import ctypes
+    from helpers.atlas import build
+    from helpers.atlas.atlas import Atlas
+    NYX, MOON = "Data\\ObjectContainers\\PU\\system\\nyx\\nyx1.socpak", "Data\\objectcontainers\\pu\\System\\stanton\\stanton2b\\stanton2b.socpak"
+    folder = FOLDER / "patched"
+    out = folder / "kept" / "LIVE.json"
+    said = out.with_suffix(".txt")
+
+    def patched(version="9.9.9.124", **files):
+        """(exit code, the atlas there is, what was said) after a patch that changes those files of the good game."""
+        out.parent.mkdir(parents=True, exist_ok=True)
+        game.install(folder)
+        assert build.main([str(folder), str(out)]) == 0 and not said.exists()
+        there = game.game_files()
+        there.update({{"nyx": NYX, "moon": MOON}.get(name, name): value for name, value in files.items() if value is not None})
+        for name in [name for name, value in files.items() if value is None]:
+            del there[name]
+        game.install(folder, files=there)
+        (folder / "build_manifest.id").write_text(json.dumps({"Data": {"Version": version}}), encoding="utf-8")
+        code = build.main([str(folder), str(out)])
+        return code, Atlas.load(out), said.read_text(encoding="utf-8").splitlines() if said.exists() else []
+
+    code, atlas, lines = patched()
+    check("a patch that breaks nothing leaves the atlas of the new game, and nothing to say", (code, atlas.build, lines) == (0, "9.9.9.124", []), (code, atlas.build, lines))
+    whole, many = {(p.body, p.name) for p in atlas.places}, len(atlas.places)
+    check("... each body with the build that its places are of", {b.build for b in atlas.bodies.values()} == {"9.9.9.124"}, atlas.bodies)
+    code, atlas, lines = patched(nyx=(game.nyx1(kind="PlaceTemplate"), 0))
+    check("a planet that a patch leaves without places keeps the ones it had", code == 0 and {(p.body, p.name) for p in atlas.places} == whole, len(atlas.places))
+    check("... says of which build they are, and the others are of the new one", (atlas.build, atlas.bodies["Nyx1"].build, atlas.bodies["Stanton2b"].build) ==
+          ("9.9.9.124", "9.9.9.123", "9.9.9.124"), atlas.bodies)
+    from helpers.atlas.picture import read_picture
+    check("... its map is the new game's, and opens", read_picture(folder, atlas, "Nyx1") is not None)
+    check("... and it is said, in one line", len(lines) == 1 and "Nyx I" in lines[0] and "5" in lines[0], lines)
+    second = build.main([str(folder), str(out)])
+    check("the next patch still knows of which build they are", second == 0 and Atlas.load(out).bodies["Nyx1"].build == "9.9.9.123")
+    code, atlas, lines = patched(nyx=(b"nonsense", 0))
+    check("one whose container cannot be read keeps all it had", code == 0 and {(p.body, p.name) for p in atlas.places} == whole and
+          (atlas.bodies["Nyx1"].radius, round(atlas.bodies["Nyx1"].day, 2)) == (1000.0, 2.48), atlas.bodies)
+    code, atlas, lines = patched(**{name: None for name in game.game_files() if "nyx1" in name.lower() or "nyx_1" in name.lower()})
+    check("... and one that is gone, with its map: nobody knows whether it was a patch or the format", code == 0 and {(p.body, p.name) for p in atlas.places} == whole and
+          atlas.bodies["Nyx1"].picture is None, (code, atlas and atlas.bodies))
+    code, atlas, lines = patched(nyx=(game.nyx1(without=(5, 7)), 0))
+    check("a few places less are the game's own changes", code == 0 and len(atlas.places) == many - 1 and lines == [] and atlas.bodies["Nyx1"].build == "9.9.9.124", (len(atlas.places), lines))
+    code, atlas, lines = patched(nyx=(game.nyx1(without=(1, 5, 7, 8)), 0))
+    check("... and less than half are not", {(p.body, p.name) for p in atlas.places} == whole and len(atlas.places) == many and len(lines) == 1, (len(atlas.places), lines))
+    good = out.read_bytes()
+    (folder / "Data.p4k").write_bytes(b"half")
+    check("a game that cannot be read at all: 1, its reason, and the old atlas stays", build.main([str(folder), str(out)]) == 1 and out.read_bytes() == good and
+          said.read_text(encoding="utf-8").strip() != "", said.exists() and said.read_text(encoding="utf-8"))
+
+    out.unlink()
+    game.install(folder, files={name: ((b"nonsense", 0) if name.lower().endswith("socpak") else value) for name, value in game.game_files().items()})
+    check("with no atlas before and not a place in it there is none", build.main([str(folder), str(out)]) == 1 and not out.exists())
+    game.install(folder)
+    out.write_text(json.dumps({"version": 99}), encoding="utf-8")
+    check("an old file of another version is nothing to go by", build.main([str(folder), str(out)]) == 0 and Atlas.load(out) is not None)
+
+    # in one step, or not at all
+    good, real = out.read_bytes(), os.replace
+
+    def refuses(*_paths):
+        raise PermissionError(13, "in use, with a \u00f1", str(out))
+    build.os.replace = refuses
+    try:
+        code = build.main([str(folder), str(out)])
+    finally:
+        build.os.replace = real
+    check("a file that cannot be put in its place: 3, and the old one is whole", code == 3 and out.read_bytes() == good, code)
+    check("... with nothing left beside it but the reason, which has no path", sorted(p.name for p in out.parent.iterdir()) == ["LIVE.json", "LIVE.txt"] and
+          said.read_text(encoding="utf-8").strip() == "in use, with a \u00f1", said.read_text(encoding="utf-8"))
+    handle = ctypes.WinDLL("kernel32").CreateFileW
+    handle.restype, handle.argtypes = ctypes.c_void_p, [ctypes.c_wchar_p] + [ctypes.c_uint32] * 2 + [ctypes.c_void_p] + [ctypes.c_uint32] * 2 + [ctypes.c_void_p]
+    alone = handle(str(folder / "Data.p4k"), 0x80000000, 0, None, 3, 0, None)
+    code = build.main([str(folder), str(out)])
+    ctypes.WinDLL("kernel32").CloseHandle(ctypes.c_void_p(alone))
+    check("a game's file that somebody has for themselves: 3 too, it will pass", code == 3 and out.read_bytes() == good, code)
+    check("once it is made there is nothing beside it", build.main([str(folder), str(out)]) == 0 and [p.name for p in out.parent.iterdir()] == ["LIVE.json"],
+          [p.name for p in out.parent.iterdir()])
+
+    # out of the game's way
+    def disk():
+        priority = ctypes.c_ulong(99)
+        ctypes.WinDLL("ntdll").NtQueryInformationThread(ctypes.c_void_p(-2), 22, ctypes.byref(priority), 4, None)
+        return priority.value
+    seen, real = [], build.gather
+
+    def looks(*args):
+        seen.append(disk())
+        return real(*args)
+    before, build.gather = disk(), looks
+    try:
+        build.main([str(folder), str(out)])
+    finally:
+        build.gather = real
+    check("while it reads, the disk serves it the last, and then as before", seen == [0] and disk() == before == 2, (seen, before, disk()))
+
+
 def command_checks():
     import subprocess
     from helpers.atlas.atlas import Atlas
@@ -277,12 +396,13 @@ def command_checks():
     good = out.read_bytes()
     (install / "Data.p4k").write_bytes(b"half")
     done = run(install, out)
-    check("a game that cannot be read: exit 1, its reason, and the old atlas stays", done.returncode == 1 and "FormatError" in done.stderr and out.read_bytes() == good, (done.returncode, done.stderr[-300:]))
-    check("... in one line and without a path of the player", len(done.stderr.strip().splitlines()) == 1 and str(FOLDER) not in done.stderr, done.stderr[-300:])
+    said = out.with_suffix(".txt").read_text(encoding="utf-8")
+    check("a game that cannot be read: exit 1, its reason beside it, and the old atlas stays", done.returncode == 1 and said.strip() and out.read_bytes() == good, (done.returncode, said))
+    check("... in one line and without a path of the player", len(said.strip().splitlines()) == 1 and str(FOLDER) not in said, said)
     check("without its two paths: exit 2", run(install).returncode == 2)
 
 
 for title, body in (("the archive", archive_checks), ("the containers", container_checks), ("the tables", tables_checks), ("the atlas", build_checks),
-                    ("the pictures", picture_checks), ("the command", command_checks)):
+                    ("the pictures", picture_checks), ("the patches", patch_checks), ("the command", command_checks)):
     section(title, body)
 finish()

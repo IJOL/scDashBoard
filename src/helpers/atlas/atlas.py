@@ -13,11 +13,13 @@ from typing import NamedTuple
 log = logging.getLogger(__name__)
 
 VERSION = 1  # of the file: a change in what it holds makes everybody's anew
+MADE_OF = ("size", "modified", "language")  # what tells the game that it was made of
 
 
 class Body(NamedTuple):
     """A planet or a moon. The radius in km and the day in hours, None when the game says
-    none; `picture` is where its flat map is inside Data.p4k: (header, pixels), or None."""
+    none; `picture` is where its flat map is inside Data.p4k: (header, pixels), or None;
+    `build` is the game's that its places were read in, which may be an older one."""
 
     id: str
     name: str
@@ -25,6 +27,7 @@ class Body(NamedTuple):
     radius: float | None
     day: float | None
     picture: tuple | None
+    build: str
 
 
 class Place(NamedTuple):
@@ -51,11 +54,11 @@ class Atlas:
         """Raises ValueError, KeyError or TypeError when `data` is not a whole atlas."""
         if data["version"] != VERSION:
             raise ValueError("an atlas of another version")
-        self._archive = data["archive"]["size"], data["archive"]["modified"]
+        self._archive = tuple(data["archive"][key] for key in MADE_OF)
         self.build = str(data["archive"]["build"])
         self.bodies = {}
-        for ident, name, system, radius, day, picture in data["bodies"]:
-            self.bodies[ident] = Body(ident, name, system, radius, day, tuple(map(_entry, picture)) if picture else None)
+        for ident, name, system, radius, day, picture, build in data["bodies"]:
+            self.bodies[ident] = Body(ident, name, system, radius, day, tuple(map(_entry, picture)) if picture else None, build or self.build)
         self.places = []
         for ident, name, kind, area, body, x, y, z, english in data["places"]:
             km = float(x), float(y), float(z)
@@ -74,5 +77,5 @@ class Atlas:
             return None
 
     def fits(self, stamp) -> bool:
-        """Whether it was made of the Data.p4k that has that stamp (build.stamp)."""
-        return bool(stamp) and self._archive == (stamp["size"], stamp["modified"])
+        """Whether it was made of the game that has that stamp (build.stamp)."""
+        return bool(stamp) and self._archive == tuple(stamp[key] for key in MADE_OF)

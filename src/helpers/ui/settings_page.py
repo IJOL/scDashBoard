@@ -52,9 +52,10 @@ LABEL_W = 190
 LOCKED_HELP = "Set for the whole group"
 SAVED = "\u2713 saved"
 COPIED = "\u2713 copied"
-READS = "Reads the game's telemetry on this PC and its Game.log; sends the game only the actions you click."
-# All of player_state_payload, in words. A label is one line, and these are whole in the
-# smallest window too: what goes out must be seen.
+READS = ("Reads the game's telemetry on this PC, its Game.log and, in its files, its planets and places;",
+         "sends the game only the actions you click.")
+# All of player_state_payload, in words. A label is one line, and these and the ones above are
+# whole in the smallest window too: what is read and what goes out must be seen.
 SENDS = ("Sends to the group, only while the group switch is on: what you write in the chat; your name,",
          "status, health, mission, location, shard and tags; your ship, its shields, hull, flight mode, speed,",
          "boost, countermeasures and alarms; and without a ship of your own, the air, EVA and your seat.")
@@ -219,7 +220,7 @@ class SettingsPage:
 
     def _application_rows(self):
         return [Label(f"scDashBoard {version_label(self._version)}", weight=700),
-                Label(READS, color=T.dim),
+                Column(*(Label(line, color=T.dim) for line in READS), gap=SENTENCE_GAP),
                 Column(*(Label(line, color=T.dim) for line in SENDS), gap=SENTENCE_GAP),
                 self._autostart_row()]
 

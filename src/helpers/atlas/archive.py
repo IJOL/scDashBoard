@@ -5,7 +5,7 @@ wanted names: an object for each entry would take several times longer and a gig
 The files are packed with Zstandard, which Python's zipfile does not know.
 
 Everything here is read only, and the file is opened so that the game's launcher can still
-replace it. Whatever is not as it was in the version this was written for gives a
+write in it, rename it or delete it. Whatever is not as it was in the version this was written for gives a
 FormatError: a patch may change any of it.
 """
 

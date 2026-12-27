@@ -61,8 +61,8 @@ it, and its first lines say what is where. On LIVE 5.0.205, 2026-12-27:
 
 | What | Result |
 | --- | --- |
-| A flat map of every planet and moon, from the game's own star map | 31 pictures of 4096 × 2048, ready to use |
-| Places with their names and their exact spot on each body | 1,410 on 29 bodies |
+| A flat map of every planet and moon, from the game's own star map | 31 pictures of 4096 × 2048, ready to use; 29 are of bodies one can go to |
+| Places with their names and their exact spot on each body | 1,406 on 28 bodies |
 | The radius and the length of the day of each body | all but one day, Fuego's, which reads 0 |
 | Time for all of it, without the pictures | 4.8 s in Python, at the lowest priority |
 
@@ -85,11 +85,14 @@ and 517 of the other 535; the 18 that are missing are in orbit and not on a body
 - **A place** has its name, a kind, the area it is in, its body, its kilometres from the
   body's centre on axes that turn with it, and, when the game has one, its id: the same
   that the telemetry gives with every place, in any language. By id first, then by name.
-- **Left out:** the "Unoccupied Territory" of Nyx I, and the parts of a site that repeat
+- **Left out:** the "Unoccupied Territory" of Nyx I, the names that the makers have not
+  filled ("<= UNINITIALIZED =>"), and the parts of a site that repeat
   its name within 2 km.
-- **A patch that changes the format** leaves the atlas there was, says so once in the
-  log, and the map says of which game build its places are. With no atlas at all the
-  overlay is today's, and the map says why.
+- **A patch that renames something:** a planet that comes out with less than half of its
+  places keeps the ones it had, and the map says of which game build they are. When
+  nothing can be read the atlas there was serves, without its maps, which are where the
+  old file had them. Either is said once in the log. With no atlas at all the overlay is
+  today's, and the map says why.
 - The names are read in the game's language in use (`g_language`), and in English.
 
 ## 3. Where the contract is

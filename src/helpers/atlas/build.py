@@ -2,9 +2,14 @@
 
     gui.py --atlas <install folder> <file>       (the exe takes the same)
 
-leaves the file there in one step, or exits with 1 and a line that says why; what was there
-before stays. It runs apart from the app, at the lowest priority, because it goes through half
-a gigabyte of the game's index: helpers.services.atlas_keeper starts it.
+leaves the file there in one step, or exits with UNREADABLE (the game is not as it was) or
+NOT_NOW (whatever else, which may pass), and what was there before stays. What there is to say
+goes to a text beside the file, a line for each thing: the exe has no other way to say it.
+It runs apart from the app, at the lowest priority, because it goes through half a gigabyte of
+the game's index: helpers.services.atlas_keeper starts it.
+
+A patch may rename any of what is read here. A planet that comes out with less than half the
+places it had keeps them, and says of which build of the game they are.
 
 What it reads, with the names of LIVE 5.0.205 (2026-12-27):
 
@@ -19,21 +24,21 @@ What it reads, with the names of LIVE 5.0.205 (2026-12-27):
 - Game2.dcb and Localization/<language>/global.ini: the names.
 """
 
+import contextlib
+import ctypes
 import json
-import logging
 import math
 import os
 import re
-import sys
+from collections import Counter
 from pathlib import Path
 
 from ..core.game_cfg import language
 from .archive import Archive, Container, FormatError, formats, read_xml
-from .atlas import VERSION
+from .atlas import VERSION, Atlas
 from .tables import read_names, star_map
 
-log = logging.getLogger(__name__)
-
+DONE, UNREADABLE, NOT_NOW = 0, 1, 3  # how it ends; 2 is a command that it does not understand
 ARCHIVE, MANIFEST = "Data.p4k", "build_manifest.id"
 TABLES = "data/game2.dcb"
 WORDS = "data/localization/{}/global.ini"
@@ -54,7 +59,9 @@ KINDS = {"campsite": "Camp", "outlaw_supplycache": "Outlaw cache", "science": "S
          "communications": "Comms site", "extraction": "Mine", "compound": "Compound", "logistics": "Depot", "moisture": "Moisture farm",
          "agriculture": "Farm"}
 ICONS = {"Outpost": "Outpost", "LandingZone": "Landing zone", "Station": "Station"}
+NOT_FILLED = "<="    # how the names begin that the makers have not written: "<= UNINITIALIZED =>"
 ALE_HEAD = 8 << 20  # of the .ale, 150 MB in the largest, only the beginning is unpacked
+BACKGROUND, FOREGROUND = 0x10000, 0x20000
 
 
 def _game_version(install) -> str:
@@ -65,12 +72,12 @@ def _game_version(install) -> str:
 
 
 def stamp(install) -> dict | None:
-    """What tells one Data.p4k from another, and the game's version; None when there is none."""
+    """What tells one game from another, and its version; None when there is no Data.p4k."""
     try:
         info = (Path(install) / ARCHIVE).stat()
     except OSError:
         return None
-    return {"size": info.st_size, "modified": info.st_mtime_ns, "build": _game_version(install)}
+    return {"size": info.st_size, "modified": info.st_mtime_ns, "build": _game_version(install), "language": language(install)}
 
 
 def _km(text) -> tuple:
@@ -78,6 +85,13 @@ def _km(text) -> tuple:
     if not all(map(math.isfinite, (x, y, z))):
         raise ValueError("a place without its figures")
     return x, y, z
+
+
+def _name(text) -> str:
+    """A place's name as it is read: without the quotes that some have around, "" when the
+    game has none."""
+    name = text.strip().strip('"').strip()
+    return "" if name.startswith(NOT_FILLED) or name in NOT_PLACES else name
 
 
 class _Words:
@@ -91,8 +105,8 @@ class _Words:
     def of(self, key) -> tuple:
         """(the name, the English one when it is another), or ("", "")."""
         key = key.lstrip("@").lower()
-        english = self._english.get(key, "")
-        name = self._own.get(key) or english
+        english = _name(self._english.get(key, ""))
+        name = _name(self._own.get(key, "")) or english
         return name, english if english != name else ""
 
 
@@ -113,14 +127,15 @@ def _placed(container, body, records, words) -> tuple:
         if b"LocationTemplate" not in data:
             continue  # one of the thousands that are not a place: not worth reading whole
         sheet = read_xml(data)[1]
-        name = IN_BRACKETS.search(sheet.get("Name", ""))
-        if name is None or not sheet.get("Pos") or name[1].strip() in NOT_PLACES:
+        found = IN_BRACKETS.search(sheet.get("Name", ""))
+        name = _name(found[1]) if found else ""
+        if not name or not sheet.get("Pos"):
             continue
         if sheet.get("EntityClass") == "BaseLocationTemplate":
-            areas.append((name[1].strip(), float(sheet.get("Radius") or 0) / 1000, _km(sheet["Pos"])))
+            areas.append((name, float(sheet.get("Radius") or 0) / 1000, _km(sheet["Pos"])))
         elif sheet.get("EntityClass") == "MissionLocationTemplate":
             what = sheet["Name"].split(" (")[0].lower()
-            places.append(("", name[1].strip(), next((kind for word, kind in KINDS.items() if word in what), SITE), "", _km(sheet["Pos"])))
+            places.append(("", name, next((kind for word, kind in KINDS.items() if word in what), SITE), "", _km(sheet["Pos"])))
     return places, areas
 
 
@@ -147,8 +162,9 @@ def _size_and_day(container, body) -> tuple:
     return figure(b"fPlanetTerrainRadius", 0.001), figure(b"fRotationSpeed", 1)
 
 
-def gather(install) -> dict:
-    """The whole atlas of the install, as Atlas takes it. Raises FormatError or OSError."""
+def gather(install, notes=None) -> dict:
+    """The whole atlas of the install, as Atlas takes it; what could not be read of it goes to
+    `notes`. Raises FormatError or OSError."""
     made_of = stamp(install)
     archive = Archive(Path(install) / ARCHIVE, WANTED)
     try:
@@ -167,16 +183,17 @@ def gather(install) -> dict:
                 continue
             system, body = found[1], found[2]
             ident, key = known.get(body, (body.capitalize(), ""))
+            title = (words.of(key)[0] if key else "") or ident
+            sites, radius, day = [], None, None
             try:
                 container = Container(archive.read(name))
                 sites = _sites(*_placed(container, body, records, words))
                 radius, day = _size_and_day(container, body)
             except FormatError as exc:
-                log.warning("%s was left out of the atlas: %s", ident, exc)
-                continue
+                (notes if notes is not None else []).append(f"{title} could not be read: {exc}")
             if not sites and body not in pictures:
                 continue  # one of the makers' trials: the game has a "Green" that nobody can visit
-            bodies.append([ident, (words.of(key)[0] if key else "") or ident, system, radius, day, pictures.get(body)])
+            bodies.append([ident, title, system, radius, day, pictures.get(body), ""])
             places += [[place_id, name_, kind, area, ident, *km, english] for place_id, name_, kind, area, km, english in sites]
     finally:
         archive.close()
@@ -187,19 +204,72 @@ def gather(install) -> dict:
     return {"version": VERSION, "archive": made_of, "bodies": bodies, "places": places}
 
 
+def _keep(data, old, notes):
+    """Give back to `data` the places of the bodies that have lost more than half of theirs: a
+    patch has renamed something, and they are better old than none."""
+    now = Counter(place[4] for place in data["places"])
+    rows = {row[0]: row for row in data["bodies"]}
+    for body in old.bodies.values():
+        had = [[p.id, p.name, p.kind, p.area, p.body, *p.km, p.english] for p in old.places if p.body == body.id]
+        if 2 * now[body.id] >= len(had):
+            continue
+        notes.append(f"{body.name} has {now[body.id]} places where it had {len(had)}: it keeps the ones of {body.build or 'before'}")
+        data["places"] = [place for place in data["places"] if place[4] != body.id] + had
+        row = rows.get(body.id)
+        if row is None:
+            row = [body.id, body.name, body.system, None, None, None, ""]
+            data["bodies"].append(row)
+        row[3], row[4], row[6] = row[3] or body.radius, row[4] or body.day, body.build
+
+
+@contextlib.contextmanager
+def _in_the_background():
+    """The disk and the memory serve this thread the last, as the processor does with the whole
+    process: the game may be loading."""
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.GetCurrentThread.restype, kernel32.SetThreadPriority.argtypes = ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_int]
+    kernel32.SetThreadPriority(kernel32.GetCurrentThread(), BACKGROUND)
+    try:
+        yield
+    finally:
+        kernel32.SetThreadPriority(kernel32.GetCurrentThread(), FOREGROUND)
+
+
+def _make(install, out, notes) -> int:
+    new = out.with_name(f"{out.name}.new")
+    try:
+        data = gather(install, notes)
+        old = Atlas.load(out)
+        if old is not None:
+            _keep(data, old, notes)
+        if not data["places"]:
+            raise FormatError("no place could be read")
+        new.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        os.replace(new, out)
+    except FormatError as exc:
+        notes.append(str(exc))
+        return UNREADABLE
+    except OSError as exc:
+        with contextlib.suppress(OSError):
+            new.unlink(missing_ok=True)
+        notes.append(exc.strerror or type(exc).__name__)
+        return NOT_NOW
+    return DONE
+
+
 def main(args) -> int:
     if len(args) != 2:
         return 2
-    install, out = map(Path, args)
-    try:
-        text = json.dumps(gather(install), ensure_ascii=False, separators=(",", ":"))
-        out.parent.mkdir(parents=True, exist_ok=True)
-        new = out.with_name(f"{out.name}.new")
-        new.write_text(text, encoding="utf-8")
-        os.replace(new, out)
-    except (FormatError, OSError) as exc:
-        if sys.stderr is not None:  # a windowed exe may have none
-            said = str(exc) if isinstance(exc, FormatError) else exc.strerror
-            print(f"{type(exc).__name__}: {said}", file=sys.stderr)
-        return 1
-    return 0
+    (install, out), notes = map(Path, args), []
+    said = out.with_suffix(".txt")
+    with _in_the_background():
+        try:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            said.unlink(missing_ok=True)
+        except OSError:
+            return NOT_NOW
+        code = _make(install, out, notes)
+        if notes:
+            with contextlib.suppress(OSError):
+                said.write_text("\n".join(notes) + "\n", encoding="utf-8")
+    return code

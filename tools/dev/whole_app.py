@@ -128,6 +128,8 @@ with tempfile.TemporaryDirectory(dir=HERE) as tmp:
         """Runs every 50 ms inside the app's own loop; one thing after another."""
         window = windows[-1]
         now = time.monotonic() - began
+        if any(thread.name == "atlas-keeper" for thread in threading.enumerate()):
+            times.setdefault("atlas", now)
         if now > 40:
             check("it all happens in time", False, steps)
             window.quit()
@@ -172,6 +174,8 @@ with tempfile.TemporaryDirectory(dir=HERE) as tmp:
     check("a double click on PRESS reaches the game once", game and game[0].presses == [("v_lights", "OK")], game and game[0].presses)
     check("the overlay drew", NoOverlayWindow.made and NoOverlayWindow.made[0].presents > 0,
           [w.presents for w in NoOverlayWindow.made])
+    check("the keeper of the atlas ran, and ended with the app", "atlas" in times and
+          not [t.name for t in threading.enumerate() if t.name == "atlas-keeper"], times.get("atlas"))
     check("it ended by itself, with no thread of the app left", not [t.name for t in threading.enumerate() if t is not threading.main_thread()
           and not t.daemon and "ThreadPool" not in t.name], [t.name for t in threading.enumerate()][:12])
     if game:

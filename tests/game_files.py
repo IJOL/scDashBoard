@@ -126,13 +126,14 @@ NYX1, STANTON2B = "11111111-2222-3333-4444-555555555555", "66666666-7777-8888-99
 OUTPOST, CAVE, NAMELESS = "bbbbbbbb-cccc-dddd-eeee-ffffffffffff", "01234567-89ab-cdef-0123-456789abcdef", "fedcba98-7654-3210-fedc-ba9876543210"
 RECORDS = [(NYX1, "Nyx1", "@Nyx1", "Planet"), (STANTON2B, "Stanton2b", "@Stanton2b", "Moon"), (OUTPOST, "Stanton2b_Shubin", "@Shubin_Name", "Outpost"),
            (CAVE, "Stanton2b_Cave", "@Cave_Name", "Default"), (NAMELESS, "Stanton2b_Secret", "@Not_There", "Outpost")]
-ENGLISH = "\ufeffNyx1=Nyx I\r\nStanton2b=Daymar\r\nShubin_Name,P=Shubin Mining SCD-1\r\nCave_Name=Old Cave\u00a0\r\nOdd line\r\n"
+ENGLISH = "\ufeffNyx1=Nyx I\r\nStanton2b=Daymar\r\nShubin_Name,P=Shubin Mining SCD-1\r\nCave_Name=\"Old Cave\"\u00a0\r\nOdd line\r\n"
 SPANISH = "\ufeffNyx1=Nyx I\r\nStanton2b=Daymar\r\nCave_Name=Cueva vieja\r\n"
 RED, GREEN, BLUE, WHITE = (248, 0, 0), (0, 252, 0), (0, 0, 248), (248, 252, 248)
 
 
-def nyx1():
-    """A planet that tells its places one sheet each."""
+def nyx1(kind="MissionLocationTemplate", without=()):
+    """A planet that tells its places one sheet each. `kind` is what the sheets of its places are
+    called, and `without` the numbers of the ones that are not there."""
     sheets = {
         "nyx1/entdata/1.entxml": entity("location_ht_a_outlaw_supplycache_m_001d (Padre's Storage)", "MissionLocationTemplate", "-559609.5,-829849.5,-33587.5"),
         "nyx1/entdata/2.entxml": entity("location_ht_a_game_logic_xs_004 (Unoccupied Territory)-111", "MissionLocationTemplate", "1000,2000,3000"),
@@ -146,10 +147,12 @@ def nyx1():
         "nyx1/entdata/10.entxml": entity("location_without_a_name", "MissionLocationTemplate", "5,6,7"),
         "nyx1/entdata/11.entxml": entity("location_ht_a_new_kind_s_001 (Nowhere)", "MissionLocationTemplate", None),
         "nyx1/entdata/12.entxml": entity("location_ht_a_campsite_s_001 (Campsite)", "MissionLocationTemplate", "-400000,-750000,10000"),
+        "nyx1/entdata/13.entxml": entity("location_ht_a_campsite_s_002 (<= UNINITIALIZED =>)", "MissionLocationTemplate", "1,2,-999999"),
         "nyx1.xml": binary_xml(("ObjectContainer", {"name": "nyx1"}, [("Health", {}, []), ("ChildObjectContainers", {}, [
             ("Child", {"entityName": "nyx1_sky", "pos": "0,0,0"}, [])])])),
         "nyx1.ale": b"CrChF\7\0\0" + b'{\n\t"fPlanetTerrainRadius": 1000000.0,\n\t"fRotationSpeed": 2.48000002,\n}' + bytes(50),
     }
+    sheets = {name: data.replace(b"MissionLocationTemplate", kind.encode()) for name, data in sheets.items() if name.split("/")[-1].split(".")[0] not in map(str, without)}
     return zipped({name: (data, DEFLATED) for name, data in sheets.items()}, inner_slash="\\")
 
 

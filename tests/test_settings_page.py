@@ -291,6 +291,7 @@ def build_checks():
           "scDashBoard v1.2.3" in shown and not any("vv1.2.3" in t for t in shown), shown)
     check("APPLICATION says what the app reads (telemetry on this PC, the Game.log)",
           any("telemetry" in t.lower() and "Game.log" in t for t in application), application)
+    check("... and what it looks for in the game's own files", any("its files, its planets and places" in t for t in application), application)
     check("... and what it sends to the game, the player's clicks",
           any("sends the game only the actions you click" in t for t in application), application)
     told = " ".join(application)
@@ -304,13 +305,14 @@ def build_checks():
     misplaced = {key: word for key, word in TOLD.items() if word not in (then if key not in in_a_ship else always)}
     check("... and what goes only without a ship apart from what always goes", then and not misplaced, misplaced)
     painter = Painter(wx.GraphicsContext.Create(wx.MemoryDC(wx.Bitmap(8, 8))), DEFAULT_THEME)
-    first = next(t for t in application if t.startswith("Sends to the group"))
+    first = next(t for t in application if t.startswith("Reads the game"))
     lines = application[application.index(first):application.index("Start with Windows")]
     for width, which in ((818, "usual"), (558, "smallest")):  # the window's, less its edges
         env.surface.resize(width, 3200)
         cut = [node.text for node in walk(page.sections["APPLICATION"]) if isinstance(node, Label) and node.text in lines
                and painter.text_width(node.text, node.size or DEFAULT_THEME.size_body, node.weight) > node.rect[2]]
         check(f"... in lines that the window shows whole at its {which} width", len(lines) > 1 and not cut, cut or lines)
+    lines = lines[next(n for n, t in enumerate(lines) if t.startswith("Sends to the group")):]
     tops = [node.rect[1] for node in walk(page.sections["APPLICATION"]) if isinstance(node, Label) and node.text in lines]
     check("... that read as one text, closer than two rows", tops == sorted(tops) and tops[-1] - tops[0] <= 18 * (len(tops) - 1), tops)
     env.surface.resize(900, 3200)
