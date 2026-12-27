@@ -76,6 +76,7 @@ Configuration (src/config.json.template):
 import logging
 import math
 import time
+from time import time as unix_time  # the PC's clock, whatever the overlay's own is
 
 import wx
 
@@ -549,7 +550,7 @@ class Overlay:
         # The time of day, for the contract's time left (none in a capture
         # played days later), and the switch of the balance, which is the
         # player's own business and never leaves the PC.
-        state.wall = None if replaying else time.time()
+        state.wall = None if replaying else unix_time()
         state.show_balance = bool(self._config.get("overlay.balance", True))
         state.orders = self._orders()
         state.orders_keys = combination(orders_key(self._config)) if orders_height(state) else ""
