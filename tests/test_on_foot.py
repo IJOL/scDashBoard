@@ -242,7 +242,7 @@ def block_checks():
         for label, value in zip(LABELS, VALUES)))
     unknown = foot.cells(seen({"game": {"state": "GAME_STATE_IN_GAME"}}))
     check("what is not known is two dashes, dim", all(value == "--" and color == DIM for label, value, color in unknown), unknown)
-    near = foot.cells(person(outside=-0.4, pressure=0.0, gravity=0.0))
+    near = foot.cells(person(outside=-0.4, pressure=0.0, gravity=-0.004))
     check("nothing reads -0", [c[1] for c in near[:3]] == ["0 \u00b0C", "0.00 atm", "0.00 g"], near[:3])
 
     def color(label, **changed):
@@ -308,7 +308,7 @@ def block_checks():
 
     # everything in its place, whatever its length
     long = seen(frame(name="A_Handle_" + "That_Is_Far_Longer_Than_The_Game_Lets_Anybody_Have_" * 2, law=("Crusader", "Crusader Industries Security Zone"),
-                      balance="99999999999", vitals=dict(FULL, heart_rate=211.0), environment={"external_temperature": -273.15,
+                      balance="9223372036854775807", vitals=dict(FULL, heart_rate=211.0, pressure=1234.56), environment={"external_temperature": -273.15,
                                                                                               "ambient_radiation_rate": 12345.6}))
     for name, draw, width, tall in LAYOUTS:
         for what, one in (("long", long), ("usual", S), ("unknown", seen({"game": {"state": "GAME_STATE_IN_GAME"}}))):
@@ -320,6 +320,7 @@ def block_checks():
                      if abs(a[2] - b[2]) <= 4 and a[0] < b[1] and b[0] < a[1]]
             check(f"... and no two texts of a line touch ({name}, {what})", not clash, clash)
     tall = Drawn(panel, long)
+    check("a figure too long is whole, only smaller", {"9,223,372,036,854,775,807", "1234.56 atm"} <= set(tall.words), tall.words[-16:])
     check("a name too long is cut", [w for w in tall.words if w.startswith("A_Handle") and w.endswith("...")], tall.words[:4])
     check("the pilot on foot takes no more height than before", (height(S), compact_height(S)) ==
           (OWN_H + LOCATION_H + MISSION_H + 3, COMPACT_OWN_H + LOCATION_H + MISSION_H + 3), (height(S), compact_height(S)))
@@ -397,6 +398,12 @@ def time_checks():
     pvp = timed(2530)
     pvp.view = "pvp"
     check("in PVP, which shows no mission, neither", "42:10" not in Drawn(panel, pvp).words)
+    for view, wanted in (("pve", True), ("pvp", False)):
+        S, changes = timed(2530), Changes()
+        S.view = view
+        changes.visible(S)
+        S.wall, S.t = NOW + 1, S.t + 1
+        check(f"a second less {'redraws' if wanted else 'redraws nothing where it does not show'} ({view})", changes.visible(S) is wanted)
 
     S, changes = timed(2530), Changes()
     S.wall = NOW + 0.1
