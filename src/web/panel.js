@@ -17,7 +17,7 @@ function say(el, text, unit = "") {
 /* ---- the stage: 390 x 750, 844 x 390 or 1280 x 360, scaled to the window ---- */
 const SIZES = { tall: [390, 750], wide: [844, 390], bar: [1280, 360] };
 function fit() {
-  const sign = body.classList.contains("mouse-out") ? Math.round(innerHeight * .065) : 0;  // the strip that says so
+  const sign = body.classList.contains("mouse-out") ? Math.round(innerHeight * .034) : 0;  // the strip that says so
   body.style.setProperty("--sign", sign + "px");
   const w = innerWidth, h = innerHeight - sign, shape = w / h >= 2.9 && w >= 1000 ? "bar" : w > h ? "wide" : "tall";
   const scale = Math.min(w / SIZES[shape][0], h / SIZES[shape][1]), stage = $("stage");
@@ -392,6 +392,54 @@ function showMission(next) {
   beside.scrollTop = from;
 }
 
+/* ---- the group (helpers.web.group) ---- */
+const DOING = { flying: "Flying", missile: "Missile incoming", disabled: "Disabled", down: "Down", landed: "Landed", quantum: "In a jump", tunnel: "In a jump gate",
+  seated: "Seated", foot: "On foot", menu: "At the menu", loading: "Loading" };
+const ALONE = {
+  off: ["No group", "Join one in the GROUPS tab of scDashBoard."], connecting: ["Connecting", "The group's server has not answered yet."],
+  error: ["No connection", "The group's server cannot be reached. It is tried again by itself."], connected: ["Nobody else", "Whoever joins this group shows here."],
+};
+function pilotCard(pilot) {
+  const card = make("div", "", "pilot " + pilot.trouble), words = make("div"), figure = pilot.hull ?? pilot.health;
+  toggle(card, "away", pilot.here === false || figure == null);
+  words.append(make("b", pilot.name));
+  const doing = pilot.state === "seated" && pilot.role ? pilot.role : pilot.state === "foot" && pilot.eva ? "EVA" : DOING[pilot.state];
+  const line = make("span", "", "doing");
+  line.append(make("i", doing));
+  if (pilot.state === "flying" && pilot.mode) line.append(make("i", pilot.mode));
+  if (!pilot.air) line.append(make("i", "No air"));
+  if (pilot.hull != null && pilot.health != null && pilot.health < 100) line.append(make("i", `Health ${pilot.health} %`));
+  if (pilot.here === false) line.append(make("i", "Another server"));
+  words.append(line);
+  const where = make("span", "", "where");
+  if (pilot.ship && figure != null) where.append(make("i", pilot.ship, "ship"));
+  if (pilot.place) where.append(make("i", pilot.place));
+  if (where.childNodes.length) words.append(where);
+  card.append(words);
+  if (figure != null) {
+    const number = make("div", "", "figure");
+    number.append(make("strong", String(figure)), make("small", pilot.hull != null ? "Hull" : "Health"));
+    card.append(number);
+  }
+  return card;
+}
+function showGroup(group) {
+  const key = JSON.stringify(group), box = $("pilots");
+  if (said.get("group") === key) return;
+  said.set("group", key);
+  say($("group-name"), group.name || "Group");
+  say($("group-count"), group.pilots.length ? `${group.pilots.length + 1} pilots` : "");
+  toggle(tabs[3], "calls", group.pilots.some(pilot => pilot.trouble === "missile" && pilot.here !== false));
+  const from = box.scrollTop;
+  if (group.pilots.length) box.replaceChildren(...group.pilots.map(pilotCard));
+  else {
+    const empty = make("div", "", "empty"), [title, why] = ALONE[group.state] || ALONE.off;
+    empty.append(make("b", title), make("span", why));
+    box.replaceChildren(empty);
+  }
+  box.scrollTop = from;
+}
+
 const LINKS = {
   no_game: ["Waiting for the game", "Its telemetry is not there yet"], waiting: ["Waiting for the game", "Connected, and nothing comes yet"],
   passphrase: ["The game asks for its passphrase", "scDashBoard has another one: open its STATUS tab"],
@@ -403,6 +451,7 @@ function show(next) {
   toggle(body, "buttons-off", next.where && !next.buttons);
   warn(next.warning);
   draw(next.art);
+  if (next.group) showGroup(next.group);
   if (!next.where) {
     if (next.link === "live") waiting("Waiting for the game", "Nobody is flying nor walking: a menu, or it is loading");
     else waiting(...LINKS[next.link] || LINKS.no_game);
@@ -515,7 +564,7 @@ addEventListener("pointerdown", awake, { once: true });
 
 let first = "main";
 try { first = localStorage.getItem("page") || first; } catch { /* a private window keeps nothing */ }
-body.dataset.page = ["main", "actions", "mission"].includes(first) ? first : "main";
+body.dataset.page = ["main", "actions", "mission", "group"].includes(first) ? first : "main";
 addEventListener("resize", () => { fit(); if (state) show(state); });
 fit();
 lay(SHIP_KEYS);

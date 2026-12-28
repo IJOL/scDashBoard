@@ -42,7 +42,7 @@ check("every button's icon is there", set(re.findall(r'^  \["(\w+)", "', js, re.
 
 # --- what it reads
 ship, foot, mission = STATES["ship"]["ship"], STATES["foot"]["foot"], STATES["mission"]["mission"]
-for name, known in (("ship", ship), ("foot", foot), ("mission", mission), ("next", STATES["ship"]), ("jump", STATES["jump"]["ship"]["jump"])):
+for name, known in (("ship", ship), ("foot", foot), ("mission", mission), ("next", STATES["ship"]), ("jump", STATES["jump"]["ship"]["jump"]), ("group", STATES["group"]["group"]), ("pilot", STATES["group"]["group"]["pilots"][0])):
     read = set(re.findall(rf"(?<![\w.]){name}\.(\w+)", js))
     check(f"what it reads of {name} exists", read and read <= set(known), read - set(known))
 check("what it reads of ship.on exists", set(re.findall(r"ship\.on\.(\w+)", js)) <= set(ship["on"]))

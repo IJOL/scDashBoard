@@ -24,8 +24,10 @@ from pathlib import Path
 from ..core.channels import FRAME_CHANNEL, STATUS_CHANNEL
 from ..core.paths import resource_dir
 from ..core.telemetry_client import ActionCallError
+from ..overlay.state import MENU_SHARD
 from ..services.capture import REPLAY_KEY
 from .door import Door, new_code, new_secret
+from .group import Group
 from .server import WebServer
 from .state import PageState
 from .touch_screen import TouchScreen
@@ -73,7 +75,7 @@ class WebPanel:
     """
 
     def __init__(self, bus, config, press, folder=None, clock=time.monotonic, keeper=None,
-                 log=lambda: None):
+                 log=lambda: None, group=dict):
         self._bus = bus
         self._config = config
         self._press_game = press
@@ -90,6 +92,9 @@ class WebPanel:
         self._stop = threading.Event()
         self._last = ""    # the last JSON told, so an unchanged state is not sent
         self._replay = False  # the last frame carries a capture's mark
+        self._group = Group()
+        self._group_said = group  # gives what the group last told (AppServices)
+        self._shard = ""  # the server where the player is, to tell who is in another
 
     # -- what SETTINGS and POWER read --------------------------------------------------
 
@@ -129,7 +134,7 @@ class WebPanel:
     def look(self) -> str:
         """The JSON of now: the state the page shows, with the buttons as the
         settings say."""
-        return json.dumps(self._state.shown(self._buttons_ok()))
+        return json.dumps({**self._state.shown(self._buttons_ok()), "group": self._group.shown(bool(self._config.get("realtime.enabled")), self._shard)})
 
     # -- starting and stopping ----------------------------------------------------------
 
@@ -156,6 +161,7 @@ class WebPanel:
         self._subs = [
             self._bus.subscribe(FRAME_CHANNEL, self._on_frame),
             self._bus.subscribe(STATUS_CHANNEL, self._on_status),
+            *self._group.listen(self._bus, self._group_said()),
         ]
         self._stop.clear()
         self._thread = threading.Thread(target=self._poll, name="web-panel", daemon=True)
@@ -195,6 +201,11 @@ class WebPanel:
             return
         self._replay = bool(frame.get(REPLAY_KEY))
         self._state.heard(frame)
+        game = frame.get("game")
+        debug = game.get("debug") if isinstance(game, dict) else None
+        if isinstance(debug, dict):  # as the overlay reads it: the name, or else the id
+            shard = (debug.get("shard_name") or "").strip() or (debug.get("shard_id") or "").strip()
+            self._shard = shard if shard != MENU_SHARD else ""
 
     def _on_status(self, message):
         self._state.status(message.content)

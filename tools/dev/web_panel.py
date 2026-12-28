@@ -29,9 +29,15 @@ def _ship(**changes):
 
 def _state(**changes):
     state = {"link": "live", "replay": False, "buttons": True, "where": "ship", "place": "Everus Harbor", "ship": _ship(), "foot": None,
-             "warning": {"name": "", "full": False}, "mission": None, "others": [], "ended": None, "art": None}
+             "warning": {"name": "", "full": False}, "mission": None, "others": [], "ended": None, "art": None,
+             "group": {"state": "off", "name": "", "pilots": []}}
     state.update(changes)
     return state
+
+
+def _pilot(name, ship, state, hull, **changes):
+    return {"name": name, "ship": ship, "state": state, "hull": hull, "health": 100, "trouble": "", "place": "Port Tressler", "here": True, "mode": "SCM", "role": "",
+            "eva": False, "air": True, **changes}
 
 
 MISSION = {"title": "Bounty Hunt: Medium Threat", "giver": "Bounty Guild", "objective": "Neutralize the target ship", "done": 1, "total": 3, "ends": None,
@@ -50,6 +56,10 @@ STATES = {
     "locked": _state(warning={"name": "locked", "full": True}),
     "missile": _state(warning={"name": "missile", "full": True}),
     "mission": _state(mission=MISSION, others=OTHERS, ended={"title": "Bounty Hunt: Low Threat", "how": "completed"}),
+    "group": _state(group={"state": "connected", "name": "Night Ops", "pilots": [
+        _pilot("Mirlo", "Hornet F7A Mk II", "missile", 62, trouble="missile"), _pilot("Yunque", "Star Runner", "disabled", 7, trouble="critical"),
+        _pilot("Marmota", "", "foot", None, health=42, trouble="low", place="Checkmate", mode="", air=False), _pilot("Tuerca", "Corsair", "flying", 100),
+        _pilot("Lince", "Polaris", "landed", 100, here=False)]}),
     "waiting": _state(link="no_game", buttons=False, where="", place="", ship=None),
 }
 

@@ -36,10 +36,10 @@ body.alarm #menu { background:#0000004d }
 .bar #menu [data-page=main] { display:none }
 .tall .page { bottom:52px }
 .wide .page { left:84px }
-.tall[data-page=main] #main,.wide[data-page=main] #main,.tall[data-page=actions] #actions,.wide[data-page=actions] #actions,.tall[data-page=mission] #mission,.wide[data-page=mission] #mission { display:block }
+.tall[data-page=main] #main,.wide[data-page=main] #main,.tall[data-page=actions] #actions,.wide[data-page=actions] #actions,.tall[data-page=mission] #mission,.wide[data-page=mission] #mission,.tall[data-page=group] #group,.wide[data-page=group] #group { display:block }
 .bar #main { display:block; right:auto; width:572px }
-.bar #actions,.bar #mission { left:572px; right:84px }
-.bar[data-page=main] #actions,.bar[data-page=actions] #actions,.bar[data-page=mission] #mission { display:block }
+.bar #actions,.bar #mission,.bar #group { left:572px; right:84px }
+.bar[data-page=main] #actions,.bar[data-page=actions] #actions,.bar[data-page=mission] #mission,.bar[data-page=group] #group { display:block }
 #second-name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-bottom:3px; margin-bottom:-3px }
 #climb { white-space:nowrap }
 .bar.jump #climb { left:190px }
@@ -254,6 +254,35 @@ body.alarm #actions .head .ship-name { color:inherit }
 .bar #contract { left:20px; right:10px }
 .bar #mission .head { left:36px }
 .wide .empty,.bar .empty { grid-column:1/-1 }
+#group .head { position:absolute; left:16px; right:16px; top:14px; display:flex; justify-content:space-between; gap:20px; font-weight:700; font-size:29px; white-space:nowrap }
+#group .head span:first-child { overflow:hidden; text-overflow:ellipsis }
+#group-count { font-size:22px; margin-top:5px; color:#0b0c0e; position:relative }
+#group .wedge { right:0; top:0; width:150px; height:56px; clip-path:polygon(18% 0,100% 0,100% 100%,33% 100%) }
+#pilots { position:absolute; left:14px; right:14px; top:66px; bottom:10px; display:grid; gap:7px; align-content:start; overflow:hidden auto; scrollbar-width:none }
+#pilots::-webkit-scrollbar { display:none }
+.pilot { background:var(--piece); padding:9px 14px 9px; position:relative }
+.pilot.low,.pilot.critical { color:inherit }
+.pilot b { display:block; font-weight:800; font-size:27px; line-height:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.pilot span { display:block; font-size:18px; line-height:1.15; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.pilot .doing i,.pilot .where i { font-style:normal; margin-right:.7em }
+.pilot .where { opacity:.7 }
+.pilot .doing,.pilot .where { padding-right:84px }
+.pilot .figure { position:absolute; right:13px; bottom:9px; text-align:right; line-height:.9 }
+.pilot strong { display:block; font-weight:800; font-size:47px; line-height:.8 }
+.pilot small { font-size:15px; opacity:.75 }
+.pilot.away { opacity:.45 }
+body:not(.alarm) .pilot.low strong { color:#f5ab1e }
+body:not(.alarm) .pilot.critical strong { color:#ff3b30 }
+.pilot.missile { box-shadow:inset 0 0 0 3px #ff3b30 }
+.pilot.missile b,.pilot.missile .doing i:first-child { color:#ff3b30; font-weight:800 }
+.pilot.missile b { animation:calling .5s steps(2,jump-none) infinite }
+#menu .calls { box-shadow:inset 0 0 0 4px #ff3b30 }
+@keyframes calling { from { color:#ff3b30 } to { color:#f3f4f4 } }
+.wide #pilots { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.bar #pilots { grid-template-columns:repeat(2,minmax(0,1fr)); left:22px; right:14px; top:58px }
+.bar #group .head { left:36px; top:12px }
+#pilots .empty { grid-column:1/-1 }
+
 #waiting { position:absolute; inset:0; background:#0b0c0e; display:none; z-index:8; padding:40px 24px; color:#f3f4f4 }
 body.nothing #waiting { display:block }
 body.nothing #menu { z-index:9 }  /* the pages and the mouse's button can be reached while it waits */
@@ -306,7 +335,7 @@ body.helmeted #worn-helmet { display:block }
 #menu #mouse { display:none }
 #mouse-sign { display:none }
 /* a strip of its own under the stage, which fit() makes smaller: it covers no button */
-body.mouse-out #mouse-sign { display:block; position:fixed; left:0; right:0; bottom:0; height:var(--sign); z-index:6; background:#f5ab1e; color:#120c00; text-align:center;
+body.mouse-out #mouse-sign { display:block; position:fixed; left:0; right:0; bottom:0; height:var(--sign); z-index:6; background:#1c2126; color:#dfe5e8; text-align:center;
   font:500 calc(var(--sign)*.62)/var(--sign) Saira,sans-serif; white-space:nowrap; overflow:hidden }
 #mouse-sign b { font-weight:800; margin-right:.5em }
 body.screen #menu #mouse { display:grid; font-size:17px }

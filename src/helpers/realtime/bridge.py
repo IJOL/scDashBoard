@@ -137,6 +137,7 @@ QUIT_CHAT_WAIT_S = 1.0
 # time of at most HELLO_S: they see everybody within that, and not all of
 # them speak at once.
 GAME_QUIET_S = 5.0
+SAID_STATES = ("connecting", "connected", "error", "stale", "disabled")
 HELLO_S = 3.0
 
 
@@ -191,6 +192,7 @@ class RealtimeBridge:
         self._load_settings()
 
         self._stop = threading.Event()
+        self.said = {}  # the last content of the group's two channels, for who comes to them later
         self._thread: threading.Thread | None = None
         self._subscription = None
 
@@ -966,4 +968,6 @@ class RealtimeBridge:
 
     def _publish(self, channel, content):
         if not self._stop.is_set():  # a stopped session still closing has nothing to say
+            if channel == PARTICIPANTS_CHANNEL or channel == REALTIME_STATUS_CHANNEL and content["state"] in SAID_STATES:
+                self.said = {**self.said, channel: content}
             self._bus.publish(channel, content)

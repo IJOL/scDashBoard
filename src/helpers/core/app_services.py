@@ -102,7 +102,7 @@ class AppServices:
 
         def make_web(bus, config):
             from ..web.panel import WebPanel
-            return WebPanel(bus, config, self.trigger_action, keeper=self._keeper, log=self._log_says)
+            return WebPanel(bus, config, self.trigger_action, keeper=self._keeper, log=self._log_says, group=self._group_said)
 
         return {"realtime": make_realtime, "gamelog": make_gamelog, "overlay": make_overlay, "web": make_web}
 
@@ -129,6 +129,11 @@ class AppServices:
         """What only the Game.log says (GameLogService.seen), or None while it is not read."""
         reader = self._parts.get("gamelog")
         return reader.seen() if reader is not None else None
+
+    def _group_said(self):
+        """What the group last told of itself (RealtimeBridge.said), for a panel opened later than it."""
+        bridge = self._parts.get("realtime")
+        return getattr(bridge, "said", None) or {}
 
     @property
     def web(self):

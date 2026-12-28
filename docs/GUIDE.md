@@ -508,7 +508,7 @@ off until you switch it on: tray icon menu › Web panel, or SETTINGS › WEB PA
    any browser, and then the code of four digits. Each device is asked once. A browser on
    the PC of the game is not asked: click `http://localhost:8765` in SETTINGS and it opens.
 
-It has three pages, and on a touch bar the first two show together:
+It has four pages, and on a touch bar the first two show together:
 
 - **Ship** (Pilot, on foot): the hull and the height over the ground, or your health and
   oxygen; SCM or NAV, lights, gear, fuel and countermeasures. In a jump, the time and the
@@ -519,6 +519,12 @@ It has three pages, and on a touch bar the first two show together:
   What cannot be undone, such as ejecting, is not there.
 - **Mission**: the contract that you track, its objectives and the time left; under it the
   others that you have accepted, and for two minutes the one that has just ended.
+- **Group**: the other pilots of the group you are in: the hull of their ship, or their health
+  when they are on foot or in somebody's seat, what they do, their ship and the place. Whoever
+  has a missile coming is first, with the name blinking and a red mark on the page's button from
+  any other page; then disabled, down or under 25 %, and then under 50 %. Whoever is on another
+  server comes after, dimmed. That somebody is being shot at is not said there. Joining and
+  making groups is in the GROUPS tab.
 
 The helmet, the list of objectives and the other contracts come from the Game.log, for the
 telemetry does not say them: with *Read the Game.log* off, or after a patch that changes its
