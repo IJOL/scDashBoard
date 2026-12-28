@@ -2,6 +2,62 @@
 
 The reviewer reads the repository and never edits it. New findings are added at the top. Nothing in this file blocks the current work: fix these when convenient. When one is done, mark it `[x]` and give the commit.
 
+## 2026-12-28, afternoon: the web panel's server, reviewed (item 340)
+
+Moved from `review-inbox.md` (gitignored) when taken. The web panel's server
+reviewed at a9a365e: one serious fault and some small ones. On the branch
+`web-panel-server`, as 339; do not merge. First bring the reviewer's newer
+checks: `git cherry-pick c95bb4b` (the plan and `tests/test_web_server.py`: the
+stream's beat). Put each point in a check of mine, `tests/agent_web_panel.py`,
+that fails before the fix. (1) important — the stream never rests (`server.py`,
+`_stream`): `page.wake` is set by `tell()` and never cleared, so after the first
+change `wait()` returns at once for ever; clear it before taking `page.text`.
+(2) the beat is now `event: beat` with `data: 1`, every second (`beat_s=1.0`).
+(3) a sleeping phone leaves its thread stuck in `write()`: a socket `timeout`
+(10 s) + override `handle_error` (no traceback to stderr). (4) the address is
+only read at start: make `address` ask `address_of_this_pc()` each time.
+(5) the cookie: `SameSite=Lax`, not Strict (change that one word in the
+reviewer's check and say so). (6) odd texts break it inside (`{"code":
+"\ud800"}`, a Host with a superscript two): a plain no, look at `isascii()` too.
+(7) `enter.html`: empty the four boxes after a wrong code and go to the first;
+when the PC cannot be reached say `Cannot reach the PC`, not `Wrong code`.
+(8) `state.py` on foot: `health` over 100 never over `max`; a gauge there
+without `current` is 0, not unknown (same for `heart_rate`,
+`external_temperature`); round the temperature. (9) `state.py` seated in
+somebody else's ship: `where` "foot" with a new key `seated` in `foot` (add
+`"seated": False` to `FOOT` in the reviewer's `tests/test_web_state.py`).
+(10) `state.py` doors: a state left out or UNSPECIFIED is None.
+`settings_schema.py`: take the hidden `web.*` entries out only if the
+reviewer's branch's are there. When it is all green, mark 339 and 340 in
+`revision.md` and stop.
+
+- [x] **340. (important)** The web panel's server, reviewed: the ten points above, each in a check of `tests/agent_web_panel.py` that fails before the fix. — done, on the branch `web-panel-server`, left in its worktree, NOT merged (the reviewer reviews it). The ten points are fixed, each with a check in `tests/agent_web_panel.py` (34 sub-checks) that failed before its fix and passes after: the stream rests (`page.wake` cleared before taking `page.text` — before, 124 665 beats a second; after, none), the beat is `event: beat`/`data: 1` every second, a socket timeout (10 s) + `handle_error` (no traceback to stderr), the address asked each time, the cookie `SameSite=Lax`, odd texts a plain no (`isascii()` beside `isdigit()` in `Door.enter` and `own_host`), `enter.html` empties the boxes on a wrong code and says `Cannot reach the PC`, the foot health/gauges/temperature, `seated` in somebody else's ship, and doors unknown as None. The two authorized check edits were made (the cookie's `Lax` in `test_web_server.py`, `"seated": False` in `test_web_state.py`). The user then authorised making the branch fully green: the five web modules joined `src/gui.py`'s `self_test`, the hidden `web.*` schema entries were restored (the reviewer's `WEB_PANEL` section supersedes them at the join), and the beat check's off-by-one was fixed on the reading side (`next_state` reads the frame's trailing blank line; the SSE is untouched). `tests/agent_web_server.py`'s cookie flag was matched to `Lax` (a direct consequence; the reviewer deleted that file on `web-panel`, so it may be dropped at the join). The whole suite — `run-suite-parallel.sh`, 140 files — ends `FAILURES none`.
+
+## 2026-12-28 — The web panel, tasks 1 to 3 (item 339)
+
+Moved from `review-inbox.md` (gitignored) when taken. The web panel's data,
+door and server: tasks 1, 2 and 3 of `docs/superpowers/plans/2026-12-28-web-panel-1.md`,
+in that order, one commit each with the title the plan gives. The plan and its
+failing checks are on the branch `web-panel`, not on `main`; own branch
+`web-panel-server` from it. Read the plan's Global Constraints, Review Focus and
+the three tasks (their Interfaces are binding), and the design
+`docs/superpowers/specs/2026-12-28-web-panel-design.md`, sections 1, 2 and 4.
+You write: `src/helpers/web/{__init__,state,door,buttons,server,panel}.py`,
+`src/web/enter.html`, and the small changes of Task 3 in `app_services.py`,
+`config.json.template` and `status_page.py`; schema entries for the new keys are
+Task 5's unless a settings check fails without them (then only `hidden=True`
+ones for `web.code` and `web.secret`). Do NOT touch `src/web/panel.*`,
+`src/web/icons.js`, `src/helpers/ui/settings_*.py` (but for the above),
+`src/helpers/overlay/`, `tools/`, `README.md`, `docs/` (the reviewer is at them).
+No new dependency: only the standard library. Security counts as much as the
+checks: nothing of the code, the secret or the cookie in the log; no path from a
+request ever reaches the disk; `hmac.compare_digest` for every comparison. Do
+NOT merge, neither into `main` nor into `web-panel`; when the three are done and
+green, mark the item in `revision.md` on the branch and stop (the reviewer
+reviews it).
+
+- [x] **339. (task)** The web panel's data, door and server (plan tasks 1, 2, 3). Checks: `tests/test_web_state.py`, `test_web_door.py`, `test_web_server.py`, `test_app_services.py`, `test_status_page.py`, `test_config_keys.py`, `test_config_renewal.py`, `test_settings_model.py`, `test_settings_page.py`, `test_sources.py`. — done in the plan's tasks 1 to 3 (commits 302d612 state, abe100a door, c881b24 server/panel/buttons/enter.html), on the branch `web-panel-server`, left in its worktree, NOT merged. Task 1 `state.py` (the `PageState`/`Warnings`), Task 2 `door.py` (the four-digit code, the cookie, the pause), Task 3 `buttons.py`, `server.py`, `panel.py`, `enter.html` + the small changes in `app_services.py`, `config.json.template` and `status_page.py`. Security: nothing of the code, the secret or the cookie in the log, no path from a request reaches the disk (a start-time file table with a suffix whitelist + exact lookup), `hmac.compare_digest` for every comparison. Its review is item 340.
+
 ## 2026-12-27, night: made-up pilots on the map (item 338)
 
 Moved from `review-inbox.md` (gitignored) when taken. `tools/realtime_tester.py
