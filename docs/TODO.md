@@ -64,8 +64,9 @@ The design is in `superpowers/specs/2026-12-27-maps-and-on-foot-design.md`. Each
 
 Guty's touch panel inside the app: `superpowers/specs/2026-12-28-web-panel-design.md`, plans `2026-12-28-web-panel-*`.
 
-- [ ] 25. The server, the page with its buttons, the code, SETTINGS and the tray.
-- [ ] 26. The game's drawings: the ship that is flown, the icons, the body on foot.
+- [x] 25. The server, the page with its buttons, the code, SETTINGS and the tray. Built and tried in a browser with an invented
+      flight, 2026-12-28, on the branch `web-panel`. Left: the user's phone, Guty's touch bar, the game (`live-session.md`, 9), and joining it to main.
+- [x] 26. The game's drawings: the ship that is flown, the icons, the body on foot. The same branch, the same left.
 - [ ] 27. The helmet and every accepted contract, from the Game.log (the user's exception of 2026-12-28).
 - [ ] 28. The touch screen of the PC, without taking the focus from the game.
 

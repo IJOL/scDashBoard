@@ -509,7 +509,8 @@ It has three pages, and on a touch bar the first two show together:
 
 - **Ship** (Pilot, on foot): the hull and the height over the ground, or your health and
   oxygen; SCM or NAV, lights, gear, fuel and countermeasures. In a jump, the time and the
-  distance left. A dash is something that the game does not say.
+  distance left. A dash is something that the game does not say. The ship is the one that
+  you fly, and on foot there is the body, filled up to your health.
 - **Actions**: 18 buttons in a ship and 20 on foot. A touch does in the game what the button
   says, once. Power, engines, shields and weapons are switched off only by holding them.
   What cannot be undone, such as ejecting, is not there.
@@ -528,6 +529,10 @@ device out until it has the new one. Five wrong codes stop everybody who is not 
 for 30 seconds. The panel is not encrypted: use it on your network at home, not on a
 public one. If the port is taken, POWER says so; another one is in SETTINGS › WEB PANEL ›
 ADVANCED.
+
+The silhouettes, the icons and the body are the game's own, read from your `Data.p4k` when
+they are needed: they are not in the app, and go nowhere but to your own devices. A ship
+with no silhouette shows the one that gutiforall drew.
 
 `tools/dev/web_panel.py` serves it with invented figures, without the game.
 
