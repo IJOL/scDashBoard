@@ -11,6 +11,7 @@ group is made up. With nobody in the game there is a made-up ship too, whose but
 change on the page, a contract, and a missile now and then.
 """
 
+import math
 import random
 import threading
 import time
@@ -225,9 +226,10 @@ class Demo:
         self._live()
         own, at = self._own, self._clock() - self._began
         done = int(at / 15) % 4
+        turn = at * math.tau / 60  # it comes down to the ground and goes up again, once a minute
         goals = ("Go to the comm array", "Defeat the first wave", "Defeat the leader", "Report back")
         name, full = next(((name, full) for until, name, full in WARNINGS if at % WARNINGS[-1][0] < until), ("", False))
-        ship = {"name": "F7A Hornet Mk II", "class": own.cls, "hull": round(own.hull * 100), "altitude": 900 + own.speed * 2, "climb": (own.speed - 300) / 20, "landed": False,
+        ship = {"name": "F7A Hornet Mk II", "class": own.cls, "hull": round(own.hull * 100), "altitude": 40 + 730 * (1 + math.cos(turn)), "climb": -730 * math.sin(turn) * math.tau / 60, "landed": False,
                 "mode": self._mode, "spooling": False, "h2": 71, "quantum": 64, "decoys": own.decoys, "noise": own.noise, "on": dict(self._on), "moving": [], "jump": None}
         return {"link": "live", "replay": False, "buttons": True, "where": "ship", "place": "Port Tressler", "ship": ship, "foot": None,
                 "warning": {"name": name, "full": full}, "others": [], "ended": None, "art": None,

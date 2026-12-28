@@ -511,7 +511,8 @@ off until you switch it on: tray icon menu › Web panel, or SETTINGS › WEB PA
 It has four pages, and on a touch bar the first two show together:
 
 - **Ship** (Pilot, on foot): the hull and the height over the ground, or your health and
-  oxygen; SCM or NAV, lights, gear, fuel and countermeasures. In a jump, the time and the
+  oxygen; the height goes amber under 300 m or with ten seconds left to the ground at the speed
+  you come down, and red under 100 m with the gear up, or with four seconds left; SCM or NAV, lights, gear, fuel and countermeasures. In a jump, the time and the
   distance left. A dash is something that the game does not say. The ship is the one that
   you fly, and on foot there is the body, filled up to your health.
 - **Actions**: 18 buttons in a ship and 20 on foot. A touch does in the game what the button

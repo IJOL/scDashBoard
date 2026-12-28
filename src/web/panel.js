@@ -260,6 +260,15 @@ function waiting(what, why = "") {
   say($("waiting-says"), why);
 }
 
+/* How near the ground is: by the height, and before by the time that is left to it when one comes down
+   fast. Landing with the gear down is no alarm by its height alone. */
+const NEAR_M = 300, VERY_NEAR_M = 100, FALLING = 10, NEAR_S = 10, VERY_NEAR_S = 4;
+function nearness(ship) {
+  if (ship.altitude == null || ship.landed) return "";
+  const left = ship.climb < -FALLING ? ship.altitude / -ship.climb : Infinity;
+  if (left < VERY_NEAR_S || ship.altitude < VERY_NEAR_M && !ship.on.gear) return "critical";
+  return left < NEAR_S || ship.altitude < NEAR_M ? "low" : "";
+}
 function showShip(ship) {
   const bar = body.classList.contains("bar"), jump = ship.jump, travelling = jump && jump.state === "travelling";
   say(tabs[0], "Ship");
@@ -270,8 +279,9 @@ function showShip(ship) {
   say($("ceiling"), "");
   say($("who"), ship.name || "Ship");
   const second = $("second-figure"), far = ship.altitude != null && ship.altitude >= 1e4;
-  toggle(second, "low", false);
-  toggle(second, "critical", false);
+  const near = jump ? "" : nearness(ship);
+  toggle(second, "low", near === "low");
+  toggle(second, "critical", near === "critical");
   toggle(second, "long", !jump && far);
   toggle(body, "jump", jump);
   toggle(body, "alone", !jump && ship.altitude == null);
