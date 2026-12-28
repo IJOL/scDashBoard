@@ -1,0 +1,248 @@
+"use strict";
+/* MY PANEL: the page that everyone arranges (helpers.web.layouts). A grid of pieces, for each device,
+   each shape of window, and for the ship and on foot. One touches a piece and then where it goes; there
+   is no dragging, for a finger on the touch screen of the PC comes through the app. It is loaded after the group. */
+(() => {
+const GRID = { bar: [12, 4], wide: [8, 4], tall: [4, 8] };
+const DEFAULTS = {
+  "bar-ship": "hull,0,0,2,2;ship,2,0,2,3;height,0,2,2,2;decoys,2,3,1,1;noise,3,3,1,1;key0,4,0,1,1;key1,5,0,1,1;key9,6,0,1,1;key7,7,0,1,1;key2,4,1,1,1;key3,5,1,1,1;key4,6,1,1,1;key5,7,1,1,1;key6,4,2,1,1;key8,5,2,1,1;key12,6,2,1,1;key14,7,2,1,1;key10,4,3,1,1;key11,5,3,1,1;key15,6,3,1,1;key17,7,3,1,1;everybody,8,0,4,4",
+  "bar-foot": "health,0,0,2,2;oxygen,0,2,2,2;air,2,0,1,1;zone,3,0,1,1;crimes,2,1,1,1;outside,3,1,1,1;food,2,2,1,1;drink,3,2,1,1;heart,2,3,2,1;foot0,4,0,1,1;foot1,5,0,1,1;foot2,6,0,1,1;foot3,7,0,1,1;foot4,4,1,1,1;foot5,5,1,1,1;foot6,6,1,1,1;foot7,7,1,1,1;foot8,4,2,1,1;foot9,5,2,1,1;foot10,6,2,1,1;foot11,7,2,1,1;foot12,4,3,1,1;foot13,5,3,1,1;foot14,6,3,1,1;foot19,7,3,1,1;everybody,8,0,4,4",
+  "wide-ship": "hull,0,0,2,2;height,0,2,2,2;key0,2,0,1,1;key1,3,0,1,1;key7,4,0,1,1;key2,2,1,1,1;key3,3,1,1,1;key4,4,1,1,1;key5,2,2,1,1;key6,3,2,1,1;key9,4,2,1,1;decoys,2,3,1,1;noise,3,3,1,1;key15,4,3,1,1;everybody,5,0,3,4",
+  "wide-foot": "health,0,0,2,2;oxygen,0,2,2,2;foot0,2,0,1,1;foot1,3,0,1,1;foot2,4,0,1,1;foot3,2,1,1,1;air,3,1,1,1;zone,4,1,1,1;foot4,2,2,1,1;foot5,3,2,1,1;foot10,4,2,1,1;food,2,3,1,1;drink,3,3,1,1;heart,4,3,1,1;everybody,5,0,3,4",
+  "tall-ship": "hull,0,0,2,2;height,2,0,2,2;key0,0,2,1,1;key1,1,2,1,1;key6,2,2,1,1;key7,3,2,1,1;key2,0,3,1,1;key3,1,3,1,1;key4,2,3,1,1;key5,3,3,1,1;everybody,0,4,4,4",
+  "tall-foot": "health,0,0,2,2;oxygen,2,0,2,2;foot0,0,2,1,1;foot1,1,2,1,1;foot2,2,2,1,1;foot3,3,2,1,1;air,0,3,1,1;food,1,3,1,1;drink,2,3,1,1;heart,3,3,1,1;everybody,0,4,4,4",
+};
+const own = $("own"), grid = $("own-grid"), tools = $("own-tools");
+let layouts = {}, asked = false, editing = false, side = "ship", pieces = [], shown = "", picked = -1, adding = null, last = null, bits = [];
+
+/* ---- the pieces: name, where they are for, their size at first, how they are made ----
+   `made(box)` gives what tells them a state. */
+function number(title, value, unit = "", look = () => "") {
+  return box => {
+    const label = make("div", "", "bit-label"), figure = make("div", "", "bit-figure");
+    box.append(label, figure);
+    return next => {
+      const now = value(next), text = now == null ? NONE : String(now), mark = now == null ? "" : typeof unit === "function" ? unit(next) : unit, how = now == null ? "" : look(next);
+      say(label, typeof title === "function" ? title(next) : title);
+      toggle(label, "alarmed", next.warning.full && typeof title === "function" && title(next) === WARNINGS[next.warning.name]?.[0]);
+      say(figure, text, mark);
+      figure.style.setProperty("--n", Math.max(2, text.length + (mark ? .45 * mark.length : 0)));
+      toggle(figure, "low", how === "low");
+      toggle(figure, "critical", how === "critical");
+    };
+  };
+}
+const under = (value, low, critical) => value == null ? "" : value < critical ? "critical" : value < low ? "low" : "";
+const ship = get => next => next.ship ? get(next.ship) : null, foot = get => next => next.foot ? get(next.foot) : null;
+const alarmed = name => next => next.warning.full && WARNINGS[next.warning.name] ? WARNINGS[next.warning.name][0] : name;  // the word of a warning takes the place of the title
+const far = one => one.altitude != null && one.altitude >= 1e4;
+function words(title, get) {
+  return box => {
+    const label = make("div", "", "bit-label"), text = make("div", "", "bit-words");
+    box.append(label, text);
+    return next => { say(label, title); const [now, how] = get(next); say(text, now); toggle(text, "low", how === "low"); };
+  };
+}
+function button(keys, index) {
+  return box => {
+    const key = keys[index], [el] = build(box, [key], 30);
+    return next => tellKey(el, key, next);
+  };
+}
+function list(which, detail) {
+  return box => {
+    const inside = make("div", "", "bit-list" + (detail ? " detail" : ""));
+    box.append(inside);
+    let was = "";
+    return next => {
+      const now = JSON.stringify([next.group, next.ship && next.ship.hull, next.foot && next.foot.health, body.classList.contains("nothing")]);
+      if (now === was) return;
+      was = now;
+      const from = inside.scrollTop;
+      inside.replaceChildren(...groupPiece(which, detail));
+      inside.scrollTop = from;
+    };
+  };
+}
+const PIECES = {
+  hull: ["Hull", "ship", 2, 2, number(alarmed("Hull"), ship(one => one.hull), "%", next => under(next.ship.hull, 50, 25))],
+  height: ["Altitude", "ship", 2, 2, number(next => next.ship && next.ship.jump ? "Arrives in" : "Altitude",
+    ship(one => one.jump ? one.jump.eta == null ? null : clock(Math.max(0, one.jump.eta)) : one.altitude == null ? null : far(one) ? (one.altitude / 1e3).toFixed(1) : thousands(Math.max(0, one.altitude))),
+    next => next.ship.jump ? "" : far(next.ship) ? "km" : "m", next => next.ship.jump ? "" : nearness(next.ship))],
+  ship: ["Drawing of the ship", "ship", 2, 2, box => {
+    const drawing = make("div", "", "bit-ship"), image = make("img");
+    image.src = $("craft").src;
+    image.alt = "";
+    box.append(drawing, image, make("div", "", "bit-name"));
+    return next => {
+      drawing.style.mask = drawing.style.webkitMask = $("flown").style.mask;
+      say(box.querySelector(".bit-name"), next.ship ? next.ship.name || "Ship" : "");
+    };
+  }],
+  decoys: ["Decoys", "ship", 1, 1, number("Decoys", ship(one => one.decoys), "", next => under(next.ship.decoys, 6, 1))],
+  noise: ["Noise", "ship", 1, 1, number("Noise", ship(one => one.noise), "", next => under(next.ship.noise, 2, 0))],
+  hydrogen: ["Hydrogen", "ship", 1, 1, number("Hydrogen", ship(one => one.h2), "%", next => under(next.ship.h2, 20, 5))],
+  quantum: ["Quantum fuel", "ship", 1, 1, number("Quantum", ship(one => one.quantum), "%", next => under(next.ship.quantum, 20, 5))],
+  health: ["Health", "foot", 2, 2, number(alarmed("Health"), foot(one => one.health), "%", next => under(next.foot.health, 50, 25))],
+  oxygen: ["Oxygen", "foot", 2, 2, number("Oxygen", foot(one => one.oxygen), "%", next => under(next.foot.oxygen, 50, 25))],
+  food: ["Food", "foot", 1, 1, number("Food", foot(one => one.food), "%", next => under(next.foot.food, 16, 6))],
+  drink: ["Drink", "foot", 1, 1, number("Drink", foot(one => one.drink), "%", next => under(next.foot.drink, 16, 6))],
+  heart: ["Heart", "foot", 1, 1, number("Heart", foot(one => one.heart))],
+  outside: ["Outside", "foot", 1, 1, number("Outside", foot(one => one.outside), "\u00b0")],
+  air: ["Air", "foot", 1, 1, words("Air", next => { const one = next.foot; return !one || one.breathable == null ? [NONE] : one.breathable ? ["Breathable"] : ["No air", "low"]; })],
+  zone: ["Zone", "foot", 1, 1, words("Zone", next => { const one = next.foot; return !one || one.armistice == null ? [NONE] : [one.armistice ? "Armistice" : "Not safe"]; })],
+  crimes: ["Crimes", "foot", 1, 1, words("Crimes", next => { const one = next.foot; return !one || one.crimes == null ? [NONE] : one.crimes ? [`Wanted, ${one.crimes}`, "low"] : ["None"]; })],
+  place: ["Place", "", 2, 1, words("Place", next => [next.place || NONE])],
+  everybody: ["The whole group", "", 4, 4, list("all", false)],
+  squad: ["My squad", "", 4, 2, list("mine", false)],
+  squadmore: ["My squad, all of it", "", 4, 4, list("mine", true)],
+  mission: ["Mission", "", 3, 2, box => {
+    const label = make("div", "", "bit-label"), text = make("div", "", "bit-text"), count = make("div", "", "bit-label");
+    box.append(label, text, count);
+    return next => {
+      const one = next.mission;
+      say(label, one ? one.title : "Mission");
+      say(text, one ? one.objective || "No objective in sight" : "No mission");
+      say(count, one && one.total ? `${one.done} of ${one.total}` : "");
+    };
+  }],
+};
+SHIP_KEYS.forEach((key, index) => { PIECES["key" + index] = [key[1], "ship", 1, 1, button(SHIP_KEYS, index)]; });
+FOOT_KEYS.forEach((key, index) => { PIECES["foot" + index] = [key[1], "foot", 1, 1, button(FOOT_KEYS, index)]; });
+
+/* ---- the layouts ---- */
+const shape = () => Object.keys(GRID).find(one => body.classList.contains(one));
+const place = () => `${shape()}-${side}`;
+const read = text => text ? text.split(";").map(one => { const [kind, ...at] = one.split(","); return [kind, ...at.map(Number)]; }) : [];
+const written = () => pieces.map(one => one.join(",")).join(";");
+const device = (() => {
+  if (SCREEN) return "touch";
+  try {
+    let one = localStorage.getItem("device");
+    if (!one) localStorage.setItem("device", one = "d" + Math.random().toString(36).slice(2, 12));
+    return one;
+  } catch { return "other"; }  // a private window
+})();
+async function ask(what) {
+  try {
+    const answer = await fetch("layout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ device, ...what }) });
+    if (!answer.ok) throw 0;
+    layouts = (await answer.json()).layouts || {};
+    return true;
+  } catch { return false; }
+}
+async function keep() { if (!await ask({ place: place(), pieces: written() })) note("It could not be kept: cannot reach the PC"); }
+function fits(index, [, x, y, w, h]) {
+  const [columns, rows] = GRID[shape()];
+  return x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= columns && y + h <= rows
+    && pieces.every(([, a, b, c, d], other) => other === index || x >= a + c || a >= x + w || y >= b + d || b >= y + h);
+}
+function put(index, wanted) {
+  if (!fits(index, wanted)) return false;
+  pieces[index] = wanted;
+  keep();
+  return true;
+}
+
+/* ---- drawing them ---- */
+function redraw() {
+  const [columns, rows] = GRID[shape()];
+  grid.style.gridTemplate = `repeat(${rows}, minmax(0, 1fr)) / repeat(${columns}, minmax(0, 1fr))`;
+  grid.replaceChildren();
+  bits = [];
+  if (editing) for (let y = 0; y < rows; y++) for (let x = 0; x < columns; x++) {
+    const cell = make("button", picked < 0 ? "+" : "", "cell");
+    cell.style.gridArea = `${y + 1} / ${x + 1}`;
+    cell.addEventListener("click", () => cellTouched(x, y));
+    grid.append(cell);
+  }
+  pieces.forEach(([kind, x, y, w, h], index) => {
+    const piece = PIECES[kind];
+    if (!piece) return;  // of another version
+    const box = make("div", "", `bit ${kind.replace(/\d+$/, "")}`);
+    box.style.gridArea = `${y + 1} / ${x + 1} / span ${h} / span ${w}`;
+    bits.push(piece[4](box));
+    if (editing) {
+      const grip = make("button", "", "grip" + (index === picked ? " picked" : ""));
+      grip.addEventListener("click", () => { picked = picked === index ? -1 : index; redraw(); });
+      box.append(grip);
+    }
+    grid.append(box);
+  });
+  if (editing) toolbar();
+  toggle(own, "editing", editing);
+  if (last) for (const tell of bits) tell(last);
+}
+function cellTouched(x, y) {
+  if (picked < 0) { adding = [x, y]; catalogue(); return; }
+  const [kind, , , w, h] = pieces[picked], [columns, rows] = GRID[shape()];
+  if (!put(picked, [kind, Math.min(x, columns - w), Math.min(y, rows - h), w, h]) && !put(picked, [kind, x, y, w, h])) return note("It does not fit there: make it smaller, or move another one");
+  redraw();
+}
+function resize(wide, high) {
+  const [kind, x, y, w, h] = pieces[picked], wanted = [kind, x, y, w + wide, h + high];
+  if (wanted[3] < 1 || wanted[4] < 1) return;
+  if (!put(picked, wanted) && !put(picked, [kind, x - Math.max(0, wide), y - Math.max(0, high), wanted[3], wanted[4]])) return note("There is no room: move or take away what is beside it");
+  redraw();
+}
+const tool = (text, act, look = "") => { const el = make("button", text, look); el.addEventListener("click", act); return el; };
+function toolbar() {
+  if (picked >= 0 && pieces[picked]) {
+    const [kind, , , w, h] = pieces[picked];
+    tools.replaceChildren(make("b", PIECES[kind] ? PIECES[kind][0] : kind),
+      make("span", "Width"), tool("\u2212", () => resize(-1, 0), "step"), make("i", String(w)), tool("+", () => resize(1, 0), "step"),
+      make("span", "Height"), tool("\u2212", () => resize(0, -1), "step"), make("i", String(h)), tool("+", () => resize(0, 1), "step"),
+      tool("Take away", () => { pieces.splice(picked, 1); picked = -1; keep(); redraw(); }), tool("Done", () => { picked = -1; redraw(); }, "main-one"));
+    return;
+  }
+  tools.replaceChildren(make("em", "Touch a piece to change it, or a + to add one"), tool("In a ship", () => turn("ship"), side === "ship" ? "main-one" : ""), tool("On foot", () => turn("foot"), side === "foot" ? "main-one" : ""),
+    tool("As at first", async () => { if (await ask({ place: place(), pieces: null })) { shown = ""; showOwn(last); } }), tool("Done", () => edit(false), "main-one"));
+}
+function turn(to) { side = to; picked = -1; adding = null; shown = ""; showOwn(last); }
+function catalogue() {
+  const box = make("div", "", "catalogue"), there = new Set(pieces.map(one => one[0])), names = Object.keys(PIECES).filter(kind => !PIECES[kind][1] || PIECES[kind][1] === side);
+  const head = make("div", "", "catalogue-head");
+  head.append(make("b", "What goes here"), tool("Back", () => { adding = null; redraw(); }, "main-one"));
+  const choices = make("div", "", "choices");
+  for (const kind of names) choices.append(tool(PIECES[kind][0], () => add(kind), there.has(kind) ? "there" : ""));
+  box.append(head, choices);
+  grid.style.gridTemplate = "none";
+  grid.replaceChildren(box);
+  tools.replaceChildren(make("em", "The dim ones are on it already"));
+}
+function add(kind) {
+  const [x, y] = adding, [, , w, h] = PIECES[kind];
+  const sizes = [];
+  for (let a = w; a > 0; a--) for (let b = h; b > 0; b--) sizes.push([a, b]);
+  sizes.sort((a, b) => b[0] * b[1] - a[0] * a[1]);  // the largest that has room
+  const size = sizes.find(([a, b]) => fits(-1, [kind, x, y, a, b]));
+  adding = null;
+  if (size && pieces.length < 60) { pieces.push([kind, x, y, ...size]); picked = pieces.length - 1; keep(); }
+  redraw();
+}
+function edit(on) {
+  editing = on;
+  picked = -1;
+  adding = null;
+  shown = "";
+  toggle($("edit-own"), "chosen", on);
+  showOwn(last);
+}
+$("edit-own").addEventListener("click", () => edit(!editing));
+
+function showOwn(next) {
+  last = next;
+  if (body.dataset.page !== "own") { if (editing) edit(false); return; }
+  if (!next) return;
+  if (!asked) { asked = true; ask({}).then(ok => { asked = ok; shown = ""; showOwn(last); }); }
+  if (!editing && next.where) side = next.where;
+  if (shown !== place()) {
+    shown = place();
+    pieces = read(layouts[shown] ?? DEFAULTS[shown]);
+    redraw();
+    return;
+  }
+  if (!adding) for (const tell of bits) tell(next);
+}
+window.showOwn = showOwn;
+})();

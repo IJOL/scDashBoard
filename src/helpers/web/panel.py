@@ -29,6 +29,7 @@ from ..services.capture import REPLAY_KEY
 from .door import Door, new_code, new_secret
 from .demo import Demo
 from .group import Group
+from .layouts import layouts
 from .server import WebServer
 from .state import PageState
 from .touch_screen import TouchScreen
@@ -166,7 +167,7 @@ class WebPanel:
         port = port if isinstance(port, int) and not isinstance(port, bool) and 0 <= port <= 65535 else 8765
         self._server = WebServer(self._folder, port, self._door, self.look, self._press,
                                  names=(socket.gethostname(),), on_mouse=self.screen.toggle_mouse,
-                                 on_wing=self._wing, on_groups=self._rooms,
+                                 on_wing=self._wing, on_groups=self._rooms, on_layout=lambda data: layouts(self._config, data),
                                  **({"art": self._keeper.drawing} if self._keeper is not None else {}))
         self._server.start()  # raises OSError when another program has the port
         self._subs = [

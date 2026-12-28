@@ -25,8 +25,8 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
-html, css, js, icons, group_js = ((WEB / name).read_text(encoding="utf-8") for name in ("panel.html", "panel.css", "panel.js", "icons.js", "group.js"))
-js += group_js
+html, css, js, icons, group_js, own_js = ((WEB / name).read_text(encoding="utf-8") for name in ("panel.html", "panel.css", "panel.js", "icons.js", "group.js", "own.js"))
+js += group_js + own_js
 
 # --- what it presses
 from helpers.web.buttons import ACTIONS  # noqa: E402
@@ -67,7 +67,7 @@ for words in ("TARGETED", "somebody has selected you", "LOCKED", "a missile is l
 # --- its files
 named = {name.removeprefix("files/") for name in re.findall(r'(?:src|href)="([^"]+)"', html) if not name.startswith("data:")}
 named |= set(re.findall(r'url\("([^"]+)"\)', css))
-check("every file that it names is there", len(named) == 9 and all((WEB / name).is_file() for name in named), sorted(named))
+check("every file that it names is there", len(named) == 10 and all((WEB / name).is_file() for name in named), sorted(named))
 check("the typeface's licence goes with it", (WEB / "fonts" / "OFL.txt").is_file())
 
 print()

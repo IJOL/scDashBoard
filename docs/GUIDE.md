@@ -508,7 +508,7 @@ off until you switch it on: tray icon menu › Web panel, or SETTINGS › WEB PA
    any browser, and then the code of four digits. Each device is asked once. A browser on
    the PC of the game is not asked: click `http://localhost:8765` in SETTINGS and it opens.
 
-It has four pages, and on a touch bar the first two show together:
+It has five pages, and on a touch bar the first two show together:
 
 - **Ship** (Pilot, on foot): the hull and the height over the ground, or your health and
   oxygen; the height goes amber under 300 m or with ten seconds left to the ground at the speed
@@ -570,6 +570,13 @@ device out until it has the new one. Five wrong codes stop everybody who is not 
 for 30 seconds. The panel is not encrypted: use it on your network at home, not on a
 public one. If the port is taken, POWER says so; another one is in SETTINGS › WEB PANEL ›
 ADVANCED.
+
+**My panel** is the page that you arrange: on a touch bar it begins with the ship, the buttons and
+the group together. EDIT, in the menu, and then touch a piece to choose it and touch where it goes;
++ and − change its size, and a + on an empty place adds another: the hull, the height, the fuel, the
+drawing, any button, the whole group or your squad, the contract. AS AT FIRST goes back. Each
+device has its own, one for the ship and one on foot, upright and on its side, and they are kept on
+the PC. A warning fills this page too.
 
 **On a touch screen of the PC where you play**, such as a Xeneon Edge, there is nothing to set:
 switch the web panel on, and it opens on that screen; or press OPEN ON THE TOUCH SCREEN in

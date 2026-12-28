@@ -84,6 +84,7 @@ SCHEMA = {
     "web.screen": Field("Touch screen", "The screen of this PC where the panel opens.", hidden=True),  # with rows of their own: web_section.py
     "web.mouse_out": Field("Lock the mouse out", "The pointer cannot enter that screen.", hidden=True),
     "web.code": Field("Code", "What a device is asked once.", hidden=True),
+    "web.layouts": Field("My panel", "What each device has on the page that it arranges.", hidden=True),
     "web.secret": Field("Secret", "What the devices that are in are known by.", hidden=True),
 
     # OVERLAY

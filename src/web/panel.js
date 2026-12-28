@@ -34,7 +34,7 @@ function choose(page) {
   for (const tab of tabs) toggle(tab, "chosen", tab.dataset.page === shown);
   try { localStorage.setItem("page", page); } catch { /* a private window keeps nothing */ }
 }
-for (const tab of tabs) tab.addEventListener("click", () => choose(tab.dataset.page));
+for (const tab of tabs) tab.addEventListener("click", () => { choose(tab.dataset.page); if (state) show(state); });
 
 let noteEnds = 0;
 function note(text, ms = 2500) {
@@ -406,6 +406,12 @@ const LINKS = {
   no_game: ["Waiting for the game", "Its telemetry is not there yet"], waiting: ["Waiting for the game", "Connected, and nothing comes yet"],
   passphrase: ["The game asks for its passphrase", "scDashBoard has another one: open its STATUS tab"],
 };
+function tellKey(el, key, next) {
+  const on = isOn(key), going = next.ship && (next.ship.moving.includes(key[3]) || key[3] === "nav" && on && next.ship.spooling);
+  toggle(el, "on", on);
+  toggle(el, "moving", going);
+  say(el.querySelector("span"), key[3] === "helmet" ? helmetSays(next.foot && next.foot.helmet) : going ? key[3] === "nav" ? "Spooling" : "Moving" : key[3] && on == null ? "" : key[4][on ? 0 : 1]);
+}
 /* Draws one state. The tests and the pictures call it too. */
 function show(next) {
   state = next;
@@ -415,6 +421,7 @@ function show(next) {
   warn(next.warning);
   draw(next.art);
   if (next.group && window.showGroup) showGroup(next.group, next.ship ? next.ship.hull : next.foot && next.foot.health);  // the other file
+  if (window.showOwn) showOwn(next);
   if (!next.where) {
     if (next.link === "live") waiting("Waiting for the game", "Nobody is flying nor walking: a menu, or it is loading");
     else waiting(...LINKS[next.link] || LINKS.no_game);
@@ -426,12 +433,7 @@ function show(next) {
   lay(next.where === "foot" ? FOOT_KEYS : SHIP_KEYS);
   if (next.ship) showShip(next.ship);
   if (next.foot) showFoot(next.foot);
-  keyElements.forEach((el, index) => {
-    const key = keys[index], on = isOn(key), going = next.ship && (next.ship.moving.includes(key[3]) || key[3] === "nav" && on && next.ship.spooling);
-    toggle(el, "on", on);
-    toggle(el, "moving", going);
-    say(el.querySelector("span"), key[3] === "helmet" ? helmetSays(next.foot && next.foot.helmet) : going ? key[3] === "nav" ? "Spooling" : "Moving" : key[3] && on == null ? "" : key[4][on ? 0 : 1]);
-  });
+  keyElements.forEach((el, index) => tellKey(el, keys[index], next));
   showMission(next);
 }
 window.show = show;
@@ -528,7 +530,7 @@ addEventListener("pointerdown", awake, { once: true });
 
 let first = "main";
 try { first = localStorage.getItem("page") || first; } catch { /* a private window keeps nothing */ }
-body.dataset.page = ["main", "actions", "mission", "group"].includes(first) ? first : "main";
+body.dataset.page = ["main", "actions", "mission", "group", "own"].includes(first) ? first : "main";
 addEventListener("resize", () => { fit(); if (state) show(state); });
 fit();
 lay(SHIP_KEYS);

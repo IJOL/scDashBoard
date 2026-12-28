@@ -20,7 +20,7 @@ button { font:inherit; color:inherit; border:0; background:none; padding:0; text
 body.locked,body.missile { --back:#ff2027; --ground:#d30d14; --text:#fff; --on:#fff; --on-text:#b30b12; --off:#7d080e; --off-text:#fff; --piece:#b80a11 }
 body.targeted { --back:#f5ab1e; --ground:#d98f08; --text:#120c00; --on:#120c00; --on-text:#f5ab1e; --off:#d98f08; --off-text:#120c00; --piece:#e39a10 }
 body.missile.blink { --back:#0b0c0e; --ground:#1d0709; --text:#ff3a40; --on:#ff3a40; --on-text:#0b0c0e; --off:#3a0a0d; --off-text:#ff3a40; --piece:#1d0709 }
-body.missile #actions .key { --on:#fff; --on-text:#b30b12; --off:#7d080e; --off-text:#fff }
+body.missile #actions .key,body.missile #own .key { --on:#fff; --on-text:#b30b12; --off:#7d080e; --off-text:#fff }
 body.alarm .wedge,body.alarm .stripe,body.alarm .who { display:none }
 #frame { position:absolute; inset:0; border:9px solid #f5ab1e; pointer-events:none; display:none; z-index:5 }
 body.framed #frame { display:block }
@@ -36,7 +36,8 @@ body.alarm #menu { background:#0000004d }
 .bar #menu [data-page=main] { display:none }
 .tall .page { bottom:52px }
 .wide .page { left:84px }
-.tall[data-page=main] #main,.wide[data-page=main] #main,.tall[data-page=actions] #actions,.wide[data-page=actions] #actions,.tall[data-page=mission] #mission,.wide[data-page=mission] #mission,.tall[data-page=group] #group,.wide[data-page=group] #group { display:block }
+.tall[data-page=main] #main,.wide[data-page=main] #main,.tall[data-page=actions] #actions,.wide[data-page=actions] #actions,.tall[data-page=mission] #mission,.wide[data-page=mission] #mission,.tall[data-page=group] #group,.wide[data-page=group] #group,body[data-page=own] #own { display:block }
+.bar[data-page=own] #main { display:none!important }
 .bar #main { display:block; right:auto; width:572px }
 .bar #actions,.bar #mission,.bar #group { left:572px; right:84px }
 .bar[data-page=main] #actions,.bar[data-page=actions] #actions,.bar[data-page=mission] #mission,.bar[data-page=group] #group { display:block }
@@ -396,6 +397,7 @@ body:not(.alarm) .lights .red { color:#ff3b30 }
 body.nothing #waiting { display:block }
 /* the group is there with the game closed too */
 body.nothing[data-page=group]:not(.lost):not(.bar) #waiting { display:none }
+body.nothing[data-page=own]:not(.lost) #waiting { display:none }
 body.nothing.bar[data-page=group]:not(.lost) #waiting { right:auto; width:572px }
 body.nothing #menu { z-index:9 }  /* the pages and the mouse's button can be reached while it waits */
 #waiting .big { font-size:150px }
@@ -455,3 +457,65 @@ body.screen #menu #mouse { display:grid; font-size:17px }
 .screen.bar #menu #mouse,.screen.wide #menu #mouse { position:absolute; left:0; right:0; bottom:0; height:46px; background:#000; border-top:1px solid #2a3137 }
 .screen.bar #menu #mouse.chosen,.screen.wide #menu #mouse.chosen { background:var(--on) }
 .screen.bar #menu,.screen.wide #menu { padding-bottom:46px }
+
+/* MY PANEL (own.js): each piece is a container, and what is in it grows with it. */
+#own { overflow:hidden }
+.bar #own { right:84px }
+#own-grid { position:absolute; inset:8px 10px; display:grid; gap:7px }
+.editing #own-grid { bottom:66px }
+.tall .editing #own-grid { bottom:112px }
+.bit { position:relative; container-type:size; min-width:0; min-height:0; overflow:hidden }
+.bit>.key { position:absolute; inset:0 3px }
+.bit .key>div { padding:9cqh 4cqw 10cqh 13cqw }
+.bit .key b { font-size:clamp(13px,min(24cqw,27cqh),54px) }
+.bit .key span { font-size:clamp(11px,min(16cqw,18cqh),34px) }
+.bit .key .icon,.bit .key .icon svg { width:min(33cqh,34cqw)!important; height:min(33cqh,34cqw)!important }
+.bit .key.mode b { font-size:min(50cqw,46cqh) }
+.bit-label { font-size:clamp(13px,min(13cqh,15cqw),26px); line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-left:4px }
+.bit-figure { margin:max(5px,5cqh) 0 0 3px; font-weight:800; letter-spacing:-.02em; line-height:.74; white-space:nowrap; font-size:min(86cqh,calc(212cqw / var(--n,3))) }
+.bit-figure small { font-size:.34em; font-weight:500; letter-spacing:0; margin-left:.12em }
+.bit-words { position:absolute; left:4px; right:0; bottom:16cqh; font-weight:700; line-height:1; font-size:min(34cqh,23cqw); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.bit-text { font-weight:800; line-height:1; font-size:clamp(15px,min(20cqh,11cqw),40px); margin:5px 4px 6px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; padding-bottom:4px }
+.bit.mission { background:var(--piece); padding:8px 9px }
+.bit-ship,.bit.ship img { position:absolute; inset:4px 4px 24px }
+.bit-ship { background:#cbd9e2; display:none }
+body.alarm .bit-ship { background:var(--text) }
+.bit.ship img { width:calc(100% - 8px); height:calc(100% - 28px); object-fit:contain; filter:brightness(1.5) contrast(1.15) }
+body.has-ship .bit-ship { display:block }
+body.has-ship .bit.ship img { display:none }
+.bit-name { position:absolute; left:0; right:0; bottom:2px; text-align:center; font-size:17px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.bit-list { position:absolute; inset:0; overflow:hidden auto; scrollbar-width:none }
+.bit-list::-webkit-scrollbar { display:none }
+.bit-label.alarmed { font-weight:800; font-size:min(24cqh,26cqw); line-height:1 }
+.bit-list h3 { margin:0; padding-left:5px; font-size:17px; line-height:22px; font-weight:500; opacity:.7 }
+.bit-list .block { margin-bottom:7px }
+.bit-list .pilot { margin-bottom:7px }
+.bit-list .line { height:30px }
+@container (max-width:230px) { .line { grid-template-columns:minmax(0,1fr) 40px } .line i { display:none } .shield { display:none } }
+.cell { border:1px dashed #39434a!important; color:#59656c!important; font-size:24px!important; text-align:center!important }
+.grip { position:absolute; inset:0; z-index:4; border:2px solid #59656c!important }
+.grip.picked { border:4px solid #f3f4f4!important }
+#own-tools { display:none; position:absolute; left:12px; right:12px; bottom:9px; height:48px; gap:8px; align-items:center; font-size:19px; white-space:nowrap }
+.editing #own-tools { display:flex }
+.tall #own-tools { flex-wrap:wrap; height:94px; align-content:center }
+#own-tools b { font-size:22px; margin-right:auto; overflow:hidden; text-overflow:ellipsis }
+#own-tools em { font-style:normal; margin-right:auto; overflow:hidden; text-overflow:ellipsis }
+.tall #own-tools em { flex:1 0 100%; font-size:18px }
+.tall #own-tools b { flex:1 1 90px; min-width:0 }
+.tall #own-tools b~*,.tall #own-tools b { order:1 }
+.tall #own-tools::after { content:""; flex:0 0 100%; order:2 }
+.tall #own-tools b~span,.tall #own-tools b~i,.tall #own-tools b~.step { order:3 }
+#own-tools i { font-style:normal; font-weight:800; min-width:16px; text-align:center }
+#own-tools button,.catalogue-head button { height:44px; padding:0 14px; background:var(--off); color:var(--off-text); font-weight:700; transform:skewX(-7deg) }
+#own-tools .step { width:46px; padding:0; text-align:center; font-size:26px }
+.tall #own-tools .step { width:38px }
+.tall #own-tools button { padding:0 10px }
+#own-tools .main-one,.catalogue-head .main-one { background:var(--on); color:var(--on-text) }
+.catalogue { position:absolute; inset:0; overflow:hidden auto; scrollbar-width:none }
+.catalogue-head { display:flex; justify-content:space-between; align-items:center; height:48px; font-size:25px; padding:0 6px }
+.choices { display:grid; grid-template-columns:repeat(auto-fill,minmax(112px,1fr)); gap:6px }
+.choices button { height:44px; padding:0 8px; background:var(--off); color:var(--off-text); font-weight:700; font-size:18px; text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.choices .there { opacity:.45 }
+#edit-own { display:none!important }
+body[data-page=own] #edit-own { display:grid!important }
+.tall #menu { font-size:18px }

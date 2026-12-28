@@ -58,7 +58,8 @@
     "screen": "",
     "mouse_out": false,
     "code": "",
-    "secret": ""
+    "secret": "",
+    "layouts": null
   },
   "actions": {
     "favourites": [],

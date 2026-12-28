@@ -311,5 +311,15 @@ touch($("rooms"), () => { rooms = null; lastLook = Date.now(); go("rooms"); list
 touch($("new-group"), () => go("new"));
 touch($("sort-out"), () => go(doing === "look" ? "move" : doing === "new" ? "rooms" : "look"));
 touch($("name-them"), () => go(doing === "name" ? "move" : "name"));
+/* For a piece of MY PANEL (own.js): everybody, or one's own squad; in lines, or with all of it. */
+window.groupPiece = (which, detail) => {
+  if (!last) return [];
+  const mineOnly = which === "mine" && last.wing > 0, all = everybody().filter(one => !mineOnly || one.wing === last.wing);
+  if (!last.pilots.length) return [make("div", (ALONE[last.state] || ALONE.off)[0], "hint")];
+  const others = all.filter(one => !mine(one));
+  if (detail) return others.length ? others.map(card) : [make("div", "Nobody else here", "hint")];
+  if (mineOnly || !all.some(one => one.wing)) return [...mineOnly ? [make("h3", nameOf(last.wing), given(last.wing))] : [], ...all.map(line)];
+  return overview();
+};
 window.showGroup = showGroup;
 })();

@@ -193,6 +193,8 @@ class _Handler(BaseHTTPRequestHandler):
                 self._wing(web)
             elif path == "/groups" and method == "POST":
                 self._groups(web)
+            elif path == "/layout" and method == "POST":
+                self._layout(web)
             elif path == "/mouse" and method == "POST":
                 self._mouse(web)
             elif method == "POST":
@@ -269,6 +271,12 @@ class _Handler(BaseHTTPRequestHandler):
         data = self._from_the_page()
         if data is not None:
             self._json(200, web._on_groups(data))
+
+    def _layout(self, web):
+        """POST /layout: what a device has on MY PANEL, and what it wants kept."""
+        data = self._from_the_page()
+        if data is not None:
+            self._json(200, web._on_layout(data))
 
     def _from_the_page(self):
         """The JSON of a POST of our own page, by a device that is in; None once it was refused."""
@@ -440,7 +448,7 @@ class WebServer:
     port is in use; stop() ends every page and leaves no thread of it."""
 
     def __init__(self, folder: Path, port: int, door, look, press, names=(), beat_s=BEAT_S,
-                 art=lambda kind, name: None, on_mouse=lambda: None, on_wing=lambda data: "", on_groups=lambda data: {"why": ""}):
+                 art=lambda kind, name: None, on_mouse=lambda: None, on_wing=lambda data: "", on_groups=lambda data: {"why": ""}, on_layout=lambda data: {"layouts": {}}):
         self._folder = Path(folder)
         self._port = port
         self._door = door
@@ -450,6 +458,7 @@ class WebServer:
         self._on_mouse = on_mouse
         self._on_wing = on_wing
         self._on_groups = on_groups
+        self._on_layout = on_layout
         self._invited = ""  # the token of the page on a touch screen of this PC
         self._names = tuple(names)
         self._beat_s = beat_s
