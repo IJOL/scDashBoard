@@ -26,6 +26,13 @@ def same(name, got, wanted):
 MAIN, RIGHT, EDGE = (0, 0, 2560, 1440), (2560, 200, 4480, 1280), (0, 1440, 2560, 2160)
 same("a screen's name", s.name_of(EDGE), "2560x720 at 0,1440")
 same("one at the left", s.name_of((-1920, 0, 0, 1080)), "1920x1080 at -1920,0")
+LAPTOP = (0, 0, 1920, 1200)
+for name, there, touch, wanted in (
+        ("the one that Windows knows", (MAIN, RIGHT, EDGE), (RIGHT,), RIGHT), ("two of them: the bar", (MAIN, RIGHT, EDGE), (RIGHT, EDGE), EDGE),
+        ("Windows gives the touches to the main one: the bar", (MAIN, RIGHT, EDGE), (MAIN,), EDGE), ("Windows knows of none: the bar", (MAIN, EDGE), (), EDGE),
+        ("no touch and no bar", (MAIN, RIGHT), (), None), ("a laptop's own screen is never taken", (LAPTOP,), (LAPTOP,), None),
+        ("nor a wide main one", (EDGE_MAIN := (0, 0, 5120, 1440),), (), None), ("one that has gone", (MAIN,), (EDGE,), None)):
+    same(f"found: {name}", s.find_touch(list(there), list(touch)), wanted)
 same("which is a touch bar", [s.looks_like_a_bar(r) for r in (EDGE, MAIN, RIGHT, (0, 0, 0, 0))], [True, False, False, False])
 
 same("the bar under the main one: the pointer stays above", s.free_zone([MAIN, EDGE], EDGE), (0, 0, 2560, 1440))

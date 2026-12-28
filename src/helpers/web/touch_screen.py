@@ -16,12 +16,14 @@ import threading
 import time
 from pathlib import Path
 
-from .screens import WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, browser_command, confine, free_zone, name_of, touch_of
+from .screens import (WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, browser_command, confine, find_touch, free_zone, name_of,
+                      touch_of)
 
 log = logging.getLogger(__name__)
 
 SCREEN_KEY = "web.screen"
 MOUSE_KEY = "web.mouse_out"
+NONE = "none"  # of SCREEN_KEY: never by itself. "" is the touch screen that is found, and a name is that one
 WINDOW_WAIT_S, LOOK_S = 20.0, 0.1  # for the browser's window
 SETTLE_S = 1.0                     # what it is given to draw before it is put in its place
 TELL_MOUSE_TICKS = 20              # a page that has come back learns whether the mouse is out
@@ -64,6 +66,24 @@ class TouchScreen:
         """The names of the screens that there are now."""
         return [name_of(rect) for rect in self.desktop.screens()]
 
+    def touch_names(self) -> list:
+        """Those of them that Windows knows to be touched."""
+        return [name_of(rect) for rect in self.desktop.touch_screens()]
+
+    def _target(self):
+        """The rectangle of the screen to open on, or None: the one that was chosen, or the one
+        that is found."""
+        screens = self.desktop.screens()
+        if self.chosen in ("", NONE):
+            return find_touch(screens, self.desktop.touch_screens())
+        return next((one for one in screens if name_of(one) == self.chosen), None)
+
+    @property
+    def target(self) -> str:
+        """The name of the screen where it would open now, or ""."""
+        rect = self._target()
+        return name_of(rect) if rect else ""
+
     @property
     def chosen(self) -> str:
         return str(self._config.get(SCREEN_KEY, "") or "")
@@ -78,8 +98,8 @@ class TouchScreen:
     # -- opening and closing --------------------------------------------------------------
 
     def open_at_start(self):
-        """With the web panel: only on a screen that was chosen, and never over a running game."""
-        if self.chosen and not self._game_open():
+        """With the web panel: on the screen that was chosen or found, and never over a running game."""
+        if self.chosen != NONE and self._target() and not self._game_open():
             self.open()
 
     def open(self):
@@ -117,9 +137,9 @@ class TouchScreen:
         if server is None:
             return "the web panel is off"
         screens = desktop.screens()
-        rect = next((one for one in screens if name_of(one) == self.chosen), None)
+        rect = self._target()
         if rect is None:
-            return "that screen is not there now"
+            return "no touch screen was found" if self.chosen in ("", NONE) else "that screen is not there now"
         exe = desktop.browser()
         if exe is None:
             return "neither Chrome nor Edge is on this PC"

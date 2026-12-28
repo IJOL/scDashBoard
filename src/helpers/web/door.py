@@ -83,6 +83,14 @@ def own_host(host, names) -> bool:
     return lowered.endswith(".local") and lowered[:-len(".local")] in wanted
 
 
+def here(client, host) -> bool:
+    """Whether a request is of a browser on this very PC, which needs no code: it comes from here,
+    and to the name that a PC has for itself. A tunnel to the internet comes from here too, with
+    the name that it has outside."""
+    name = host.strip().casefold().partition(":")[0] if isinstance(host, str) else ""
+    return str(client).startswith("127.") and name in ("localhost", "127.0.0.1")
+
+
 def own_origin(origin, host) -> bool:
     """Whether an Origin header is this PC's own page: http:// and this very
     host, whatever its case, and nothing after it. A press is taken only from

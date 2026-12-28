@@ -21,6 +21,7 @@ one action and answers dict | None (None when the buttons are off: 403).
 
 import collections
 import hmac
+import html
 import json
 import logging
 import secrets
@@ -31,7 +32,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .buttons import ACTIONS
-from .door import own_host, own_origin
+from .door import here, own_host, own_origin
 
 log = logging.getLogger(__name__)
 
@@ -55,6 +56,10 @@ TYPES = {
     ".svg": "image/svg+xml",
     ".ico": "image/x-icon",
 }
+
+
+TOLD = """<!DOCTYPE html><html lang="en" translate="no"><meta charset="utf-8"><title>scDashBoard</title>
+<body style="margin:0;height:100vh;display:grid;place-items:center;background:#0b0c0e;color:#f3f5f5;font:24px sans-serif"><p>WORDS</p></body></html>"""
 
 
 class _Page:
@@ -207,14 +212,19 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _get(self, path, web):
         if path == "/":
-            page = web._page if self._in() else web._door_page
+            known = self._in()
+            free = not known and self._here()  # this PC types no code
+            page = web._page if known or free else web._door_page
             if page is not None:
-                self._reply(200, page, "text/html; charset=utf-8")
+                self._reply(200, page, "text/html; charset=utf-8", (("Set-Cookie", _cookie_line(web._door.cookie())),) if free else ())
             else:
                 self._reply(404)
             return
         if len(path) == 5 and path[0] == "/" and path[1:].isascii() and path[1:].isdigit():
             self._code(path[1:], web)
+            return
+        if path == "/touch":
+            self._touch(web)
             return
         if path.startswith("/screen/"):
             self._screen(path[len("/screen/"):], web)
@@ -229,6 +239,21 @@ class _Handler(BaseHTTPRequestHandler):
             self._drawing(path[len("/art/"):], web)
             return
         self._reply(404)
+
+    def _here(self):
+        return here(self.client_address[0], self.headers.get("Host"))
+
+    def _touch(self, web):
+        """GET /touch, typed or kept in a browser of this PC: the panel opens on its touch screen.
+        Not for another page's link, which could take the focus from the game, nor for a browser
+        that loads what is still being typed."""
+        if not self._here():
+            self._reply(404)
+            return
+        if self.headers.get("Sec-Fetch-Site", "none") not in ("none", "same-origin") or self.headers.get("Sec-Purpose"):
+            self._reply(403)
+            return
+        self._reply(200, TOLD.replace("WORDS", html.escape(web._on_touch())).encode("utf-8"), "text/html; charset=utf-8")
 
     def _screen(self, token, web):
         """GET /screen/<token>: the page that the app opens on a touch screen of this PC. The app
@@ -419,7 +444,7 @@ class WebServer:
     port is in use; stop() ends every page and leaves no thread of it."""
 
     def __init__(self, folder: Path, port: int, door, look, press, names=(), beat_s=BEAT_S,
-                 art=lambda kind, name: None, on_mouse=lambda: None):
+                 art=lambda kind, name: None, on_mouse=lambda: None, on_touch=lambda: ""):
         self._folder = Path(folder)
         self._port = port
         self._door = door
@@ -427,6 +452,7 @@ class WebServer:
         self._press = press
         self._art = art
         self._on_mouse = on_mouse
+        self._on_touch = on_touch  # opens the panel on the touch screen, and says how it went
         self._invited = ""  # the token of the page on a touch screen of this PC
         self._names = tuple(names)
         self._beat_s = beat_s

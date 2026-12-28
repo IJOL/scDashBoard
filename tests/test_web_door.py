@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from helpers.web.door import Door, new_code, new_secret, own_host, own_origin  # noqa: E402
+from helpers.web.door import here, Door, new_code, new_secret, own_host, own_origin  # noqa: E402
 
 failures = []
 
@@ -106,6 +106,12 @@ def hosts():
         check(f"not our host: {host!r}", own_host(host, names) is False)
 
 
+def from_here():
+    for client, host, wanted in (("127.0.0.1", "localhost:8765", True), ("127.0.0.1", "LOCALHOST", True), ("127.0.0.1", "127.0.0.1:8765", True), ("192.168.1.30", "localhost:8765", False),
+                                 ("127.0.0.1", "panel.trycloudflare.com", False), ("127.0.0.1", "192.168.1.20:8765", False), ("127.0.0.1", None, False), ("127.0.0.1", "", False)):
+        check(f"here: {client} {host!r}", here(client, host) is wanted)
+
+
 def origins():
     host = "192.168.1.20:8765"
     check("own origin", own_origin("http://192.168.1.20:8765", host) is True)
@@ -116,7 +122,7 @@ def origins():
 
 
 for title, body in (("what is made", what_is_made), ("the code", the_code), ("the cookie", the_cookie), ("five wrong ones", five_wrong_ones),
-                    ("hosts", hosts), ("origins", origins)):
+                    ("hosts", hosts), ("from here", from_here), ("origins", origins)):
     section(title, body)
 
 print()

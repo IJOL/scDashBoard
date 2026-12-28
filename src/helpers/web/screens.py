@@ -23,6 +23,17 @@ def looks_like_a_bar(rect) -> bool:
     return bottom > top and (right - left) / (bottom - top) >= BAR
 
 
+def find_touch(screens, touch):
+    """The screen for the panel when nobody has chosen one, or None. `touch` are those that Windows
+    knows to be touched. Never the main one, where the game is: a laptop's own screen may be a
+    touch one, and Windows gives it the touches of a monitor that it has not been taught about.
+    Then a bar is taken for one, by its shape."""
+    others = [screen for screen in screens if screen[:2] != (0, 0)]
+    touched = [screen for screen in others if screen in touch]
+    bars = [screen for screen in others if looks_like_a_bar(screen)]
+    return next(iter([s for s in touched if s in bars] + touched + bars), None)
+
+
 def _common(a, b):
     both = max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])
     return both if both[2] > both[0] and both[3] > both[1] else None

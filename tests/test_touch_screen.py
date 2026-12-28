@@ -86,7 +86,8 @@ class Process:
 class MadeUp:
     """A desktop with a main screen, a touch bar under it, and a game in front."""
 
-    def __init__(self, screens=(MAIN, EDGE), exe=r"C:\x\chrome.exe", window=5):
+    def __init__(self, screens=(MAIN, EDGE), exe=r"C:\x\chrome.exe", window=5, touch=()):
+        self.touch = list(touch)
         self._screens, self.exe, self.window = list(screens), exe, window
         self.did, self.clip, self.keys, self.process = [], FREE, False, None
         self.covering, self.page_there = threading.Event(), True
@@ -94,6 +95,9 @@ class MadeUp:
 
     def screens(self):
         return list(self._screens)
+
+    def touch_screens(self):
+        return list(self.touch)
 
     def browser(self):
         return self.exe
@@ -246,21 +250,42 @@ def when_it_cannot():
 
 
 def with_the_app():
-    for name, config, game, wanted in (("a screen was chosen", None, False, True), ("the game is open", None, True, False), ("none was chosen", Config(**{"web.screen": ""}), False, False)):
-        screen, desk, _server = make(config, game=game)
+    for name, config, game, wanted in (("a screen was chosen", None, False, True), ("the game is open", None, True, False), ("never by itself", Config(**{"web.screen": "none"}), False, False), ("the one that is found", Config(**{"web.screen": ""}), False, True)):
+        screen, desk, _server = make(config, MadeUp(touch=(EDGE,)), game=game)
         screen.open_at_start()
         check(f"at the start: {name}", desk.covering.wait(0.5) is wanted)
         screen.close()
 
 
+def the_one_that_is_found():
+    right = (2560, 0, 4480, 1080)
+    config = Config(**{"web.screen": ""})
+    screen, desk, _server = make(config, MadeUp(screens=(MAIN, right), touch=(right,)))
+    check("found: its name, and which are touched", (screen.target, screen.touch_names()) == (s.name_of(right), [s.name_of(right)]), screen.target)
+    screen.open()
+    check("it opens there", desk.covering.wait(3) and ("settle", 5, right) in desk.did, desk.did)
+    screen.close()
+    desk.touch, desk.did = [], []
+    screen.open()
+    check("none: why, and no browser", until(lambda: screen.state == "") and screen.error == "no touch screen was found" and desk.did == [] and screen.target == "", (screen.error, desk.did))
+    screen.open_at_start()
+    check("... and at the start nothing is said of it", desk.did == [])
+    desk.touch = [right]
+    config.set("web.screen", "none")
+    screen.open()
+    check("never by itself, but asked for it opens", until(lambda: ("settle", 5, right) in desk.did), desk.did)
+    screen.close()
+
+
 def the_real_screens():
     from helpers.web.desktop import Desktop
     found = Desktop().screens()
+    check("... and the touch ones, which are some of them", set(Desktop().touch_screens()) <= set(found))
     check("the real screens are read", found and all(right > left and bottom > top for left, top, right, bottom in found), found)
 
 
 for title, body in (("from start to end", from_start_to_end), ("the touches", the_touches), ("the mouse", the_mouse), ("when it cannot", when_it_cannot),
-                    ("with the app", with_the_app), ("the real screens", the_real_screens)):
+                    ("with the app", with_the_app), ("the one that is found", the_one_that_is_found), ("the real screens", the_real_screens)):
     section(title, body)
 
 print()

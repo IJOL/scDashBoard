@@ -53,6 +53,8 @@ class FakePanel:
     def __init__(self, address="http://192.168.1.20:8765", code="4821", pages=0):
         self.address, self.code, self.pages, self.renewed = address, code, pages, 0
 
+    here = "http://localhost:8765"
+
     @property
     def invitation(self):
         return f"{self.address}/{self.code}"
@@ -128,6 +130,7 @@ def the_way_in():
     web.tick()
     said = shown(web)
     check("on: the address and the code", {"http://192.168.1.20:8765", "4821", "NEW CODE"} <= set(said), said)
+    check("on: the address on this PC", "http://localhost:8765" in said, said)
     check("on: for home only", "Not encrypted: for your network at home, not for a public one." in said, said)
     check("no device yet: nothing said", not [text for text in said if text.startswith("Open on")], said)
     for pages, words in ((1, "Open on 1 device"), (2, "Open on 2 devices")):
@@ -190,6 +193,10 @@ def the_qr():
 class FakeScreen:
     def __init__(self, config):
         self.config, self.names, self.state, self.error, self.did = config, ["2560x1440 at 0,0", "2560x720 at 0,1440"], "", "", []
+        self.touch, self.target = [], ""
+
+    def touch_names(self):
+        return list(self.touch)
 
     chosen = property(lambda self: self.config.get("web.screen", ""))
     mouse_out = property(lambda self: self.config.get("web.mouse_out", False))
@@ -212,22 +219,29 @@ def the_touch_screen():
     services.web = FakePanel()
     services.web.screen = screen = FakeScreen(config)
     web.tick()
-    check("the screens that there are", web.names == ["NONE", "2560x1440 at 0,0", "2560x720 at 0,1440"] and web.choice.index == 0, web.names)
-    check("none is chosen: nothing to open", "OPEN" not in shown(web), shown(web))
-    web._picked(2)
+    check("the screens that there are", web.names == ["AUTOMATIC", "NONE", "2560x1440 at 0,0", "2560x720 at 0,1440"] and web.choice.index == 0, web.names)
+    check("none is found: said, and nothing to open", "OPEN" not in shown(web) and "No touch screen was found" in shown(web), shown(web))
+    screen.touch, screen.target = ["2560x720 at 0,1440"], "2560x720 at 0,1440"
+    web.tick()
+    check("one is found: which, and OPEN", {"OPEN", "2560x720 at 0,1440"} <= set(shown(web)) and web.names[3] == "2560x720 at 0,1440 (touch)" and not web.elsewhere.visible, (shown(web), web.names))
+    screen.touch = ["2560x1440 at 0,0"]
+    web.tick()
+    check("Windows sends the touches elsewhere: said", web.elsewhere.visible and "Tablet PC Settings" in web.elsewhere.text)
+    screen.touch = []
+    web._picked(3)
     check("chosen: saved, and it does not open by itself", config.get("web.screen") == "2560x720 at 0,1440" and screen.did == [] and "OPEN" in shown(web), (screen.did, shown(web)))
     web.open_button.on_click()
     check("OPEN", screen.did == ["open"] and "CLOSE" in shown(web) and "Opening\u2026" in shown(web), shown(web))
     screen.state = "open"
-    web._picked(1)
-    check("another one while it is open: it goes there", screen.did == ["open", "close", "open"] and config.get("web.screen") == "2560x1440 at 0,0", screen.did)
-    web._picked(0)
-    check("none: it closes", screen.did[-1] == "close" and config.get("web.screen") == "" and "OPEN" not in shown(web), screen.did)
     web._picked(2)
+    check("another one while it is open: it goes there", screen.did == ["open", "close", "open"] and config.get("web.screen") == "2560x1440 at 0,0", screen.did)
+    web._picked(1)
+    check("none: it closes", screen.did[-1] == "close" and config.get("web.screen") == "none" and "OPEN" not in shown(web), screen.did)
+    web._picked(3)
     screen.names = ["2560x1440 at 0,0"]
     screen.error = "that screen is not there now"
     web.tick()
-    check("unplugged: it is still the chosen one, and why it is not open", web.choice.index == 2 and "that screen is not there now" in shown(web), (web.names, shown(web)))
+    check("unplugged: it is still the chosen one, and why it is not open", web.choice.index == 3 and "that screen is not there now" in shown(web), (web.names, shown(web)))
     web._mouse_chosen(True)
     check("the mouse out", config.get("web.mouse_out") is True)
     config.set("web.mouse_out", False)  # by Ctrl+Alt+B

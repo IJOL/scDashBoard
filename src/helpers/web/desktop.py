@@ -26,6 +26,7 @@ IDC_ARROW = 32512
 VK_B = 0x42
 CLASS = "scDashBoardTouch"
 TICK_MS = 50
+DEVICE_TOUCH = 3  # POINTER_DEVICE_TYPE_TOUCH: neither a pen nor a touch pad
 BROWSERS = (r"Google\Chrome\Application\chrome.exe", r"Microsoft\Edge\Application\msedge.exe")
 
 LRESULT = ctypes.c_ssize_t
@@ -38,6 +39,15 @@ class _WndClass(ctypes.Structure):
     _fields_ = [("style", wintypes.UINT), ("lpfnWndProc", WNDPROC), ("cbClsExtra", ctypes.c_int), ("cbWndExtra", ctypes.c_int),
                 ("hInstance", wintypes.HINSTANCE), ("hIcon", wintypes.HANDLE), ("hCursor", wintypes.HANDLE), ("hbrBackground", wintypes.HANDLE),
                 ("lpszMenuName", wintypes.LPCWSTR), ("lpszClassName", wintypes.LPCWSTR)]
+
+
+class _PointerDevice(ctypes.Structure):
+    _fields_ = [("displayOrientation", wintypes.DWORD), ("device", wintypes.HANDLE), ("pointerDeviceType", ctypes.c_int), ("monitor", wintypes.HMONITOR),
+                ("startingCursorId", wintypes.ULONG), ("maxActiveContacts", wintypes.USHORT), ("productString", wintypes.WCHAR * 520)]
+
+
+class _MonitorInfo(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
 
 
 class _Guid(ctypes.Structure):
@@ -60,7 +70,8 @@ def _user32():
             ("DestroyWindow", B, [H]), ("PostQuitMessage", None, [I]), ("GetMessageW", I, [ctypes.POINTER(wintypes.MSG), H, U, U]),
             ("DispatchMessageW", LRESULT, [ctypes.POINTER(wintypes.MSG)]), ("LoadCursorW", wintypes.HANDLE, [wintypes.HINSTANCE, ctypes.c_void_p]),
             ("RegisterClassW", wintypes.ATOM, [ctypes.POINTER(_WndClass)]), ("UnregisterClassW", B, [wintypes.LPCWSTR, wintypes.HINSTANCE]),
-            ("SetCapture", H, [H]), ("ReleaseCapture", B, []), ("GetAsyncKeyState", ctypes.c_short, [I])):
+            ("SetCapture", H, [H]), ("ReleaseCapture", B, []), ("GetAsyncKeyState", ctypes.c_short, [I]),
+            ("GetPointerDevices", B, [ctypes.POINTER(ctypes.c_uint32), ctypes.POINTER(_PointerDevice)]), ("GetMonitorInfoW", B, [wintypes.HMONITOR, ctypes.POINTER(_MonitorInfo)])):
         function = getattr(user32, name)
         function.restype, function.argtypes = result, args
     return user32
@@ -86,6 +97,21 @@ class Desktop:
             found.append(_rect(rect.contents))
             return True
         self._user32.EnumDisplayMonitors(None, None, ENUM_MONITORS(each), 0)
+        return found
+
+    def touch_screens(self) -> list:
+        """The screens that Windows gives the touches of a touch device to."""
+        count = ctypes.c_uint32()
+        if not self._user32.GetPointerDevices(ctypes.byref(count), None) or not count.value:
+            return []
+        devices = (_PointerDevice * count.value)()
+        if not self._user32.GetPointerDevices(ctypes.byref(count), devices):
+            return []  # one was plugged in between the two: the next look has it
+        found = []
+        for device in devices[:count.value]:
+            info = _MonitorInfo(cbSize=ctypes.sizeof(_MonitorInfo))
+            if device.pointerDeviceType == DEVICE_TOUCH and device.monitor and self._user32.GetMonitorInfoW(device.monitor, ctypes.byref(info)):
+                found.append(_rect(info.rcMonitor))
         return found
 
     @staticmethod

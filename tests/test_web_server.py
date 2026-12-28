@@ -181,7 +181,7 @@ def next_event(answer):
 def without_the_code():
     site = Site()
     try:
-        status, _headers, text = site.ask("GET", "/")
+        status, _headers, text = site.ask("GET", "/", Host="DEMO-PC")
         check("without the code: / is the door", (status, "THE DOOR" in text, "PANEL" in text) == (200, True, False), (status, text))
         for cookie in (None, "scdash=", "scdash=0000", "other=1", "scdash"):
             check(f"without the code: no stream, no press {cookie!r}",
@@ -200,7 +200,7 @@ def with_the_code():
         check("its cookie", all(f in flags for f in ("scdash=", "HttpOnly", "SameSite=Lax", "Path=/", "Max-Age=31536000")), flags)
         check("then / is the panel", "THE PANEL" in site.ask("GET", "/")[2])
         check("another cookie beside ours does no harm", "THE PANEL" in site.ask("GET", "/", cookie=f"a=1; {site.cookie}; b=2")[2])
-        status, headers, text = site.ask("GET", "/", cookie=None)
+        status, headers, text = site.ask("GET", "/", cookie=None, Host="DEMO-PC")
         check("nothing is kept, sniffed or framed", (headers.get("Cache-Control"), headers.get("X-Content-Type-Options"), headers.get("X-Frame-Options"))
               == ("no-store", "nosniff", "DENY"), headers)
         status, headers, _text = site.ask("POST", "/enter", {"code": CODE}, cookie=None)
@@ -354,6 +354,30 @@ def the_stream():
         left = lambda: [t.name for t in threading.enumerate() if t not in before]  # noqa: E731
         check("... and no thread stays", until(lambda: not left()), left())
         site.server.stop()  # a second time does nothing
+    finally:
+        site.close()
+
+
+def from_this_very_pc():
+    """A browser on this PC types no code, and its /touch opens the panel on the touch screen."""
+    opened = []
+    site = Site(on_touch=lambda: opened.append(1) or "On <2560x720>")
+    try:
+        for host in (site.host, f"localhost:{site.server.port}"):
+            status, headers, text = site.ask("GET", "/", cookie="scdash=an-old-one", Host=host)
+            check(f"in with no code: {host[:9]}", status == 200 and "THE PANEL" in text and headers.get("Set-Cookie", "").startswith("scdash="), (status, headers))
+        site.cookie = headers["Set-Cookie"].split(";")[0]
+        cookies.add(site.cookie.partition("=")[2])
+        line, answer = site.stream()
+        check("... and its stream", (answer.status, next_state(answer)) == (200, '{"n": 0}'))
+        line.close()
+        for host in ("DEMO-PC", "192.168.1.20:8765", "localhost.evil.example"):
+            got = site.ask("GET", "/", cookie=None, Host=host)
+            check(f"by another name it is asked: {host}", "THE PANEL" not in got[2] and "Set-Cookie" not in got[1] and site.ask("GET", "/touch", Host=host)[0] in (403, 404), got)
+        for more in ({"Sec_Fetch_Site": "cross-site"}, {"Sec_Fetch_Site": "same-site"}, {"Sec_Purpose": "prefetch;prerender", "Sec_Fetch_Site": "none"}):
+            check(f"/touch, from another page or before it is typed: {more}", site.ask("GET", "/touch", **more)[0] == 403 and opened == [], opened)
+        status, _headers, text = site.ask("GET", "/touch", cookie=None, Sec_Fetch_Site="none")
+        check("/touch opens it, once, and says where", (status, opened) == (200, [1]) and "On &lt;2560x720&gt;" in text, (status, opened, text))
     finally:
         site.close()
 
@@ -652,7 +676,7 @@ def the_log():
 try:
     for title, body in (("without the code", without_the_code), ("with the code", with_the_code), ("wrong codes", wrong_codes),
                         ("only from our page", only_from_our_page), ("the presses", the_presses), ("the files", the_files), ("the drawings", the_drawings), ("the stream", the_stream),
-                        ("the screen of this PC", the_screen_of_this_pc), ("a slow page", a_slow_page), ("the panel", the_panel), ("its pace", its_pace), ("drawings through the panel", drawings_through_the_panel), ("the log through the app", the_log_through_the_app), ("no answer", no_answer), ("the port", the_port),
+                        ("from this very PC", from_this_very_pc), ("the screen of this PC", the_screen_of_this_pc), ("a slow page", a_slow_page), ("the panel", the_panel), ("its pace", its_pace), ("drawings through the panel", drawings_through_the_panel), ("the log through the app", the_log_through_the_app), ("no answer", no_answer), ("the port", the_port),
                         ("the real door", the_real_door), ("the log", the_log)):
         section(title, body)
 finally:
