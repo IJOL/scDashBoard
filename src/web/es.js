@@ -27,8 +27,10 @@
     "Cannot be held": "No se puede mantener", "Off in the game": "Apagado en el juego", "Not connected": "Sin conexi\u00f3n", "No answer": "Sin respuesta",
     "Still waiting for the game": "Esperando al juego", "Lock mouse": "Bloquear rat\u00f3n", "Unlock mouse": "Soltar rat\u00f3n", "MOUSE LOCKED OUT": "RAT\u00d3N BLOQUEADO", "Ctrl+Alt+B, or touch here, to let it in": "Ctrl+Alt+B, o toca aqu\u00ed, para soltarlo", "The mouse can come in": "Rat\u00f3n libre",
     "Wrong code": "C\u00f3digo incorrecto",
-    Wings: "Repartir", Done: "Listo", "No wing": "Sin ala", You: "T\u00fa", "Touch the pilots first, and then the wing": "Toca primero los pilotos y despu\u00e9s el ala",
-    "Only who created the group moves people": "Solo reparte quien cre\u00f3 el grupo",
+    Organize: "Organizar", Names: "Nombres", Done: "Listo", Save: "Guardar", Space: "Espacio", All: "Todos", Speed: "Velocidad", Boost: "Impulso", Thrusters: "Propulsores", Coolers: "Refrigeraci\u00f3n", "Quantum drive": "Motor cu\u00e1ntico",
+    Fighters: "Caza", FPS: "FPS", Capitals: "Capitales", Bombers: "Bombarderos", Support: "Apoyo", Medics: "M\u00e9dicos", Cargo: "Carga", Reserve: "Reserva",
+    "Touch the one that you want to name": "Toca abajo el que quieras nombrar", "Nobody else here": "No hay nadie m\u00e1s aqu\u00ed", "No squad": "Sin grupo", You: "T\u00fa", "Touch the pilots first, and then the squad": "Toca primero los pilotos y despu\u00e9s el grupo",
+    "Only who created the group can do it": "Solo puede hacerlo quien cre\u00f3 el grupo",
     Group: "Grupo", Everyone: "Todos", Flying: "Volando", "Missile incoming": "Misil en camino", Disabled: "Inutilizada", "In a jump": "En salto", "In a jump gate": "En un punto de salto",
     "At the menu": "En el men\u00fa", Loading: "Cargando", Gunner: "Artillero", Crew: "Tripulaci\u00f3n", "Another server": "Otro servidor", "No group": "Sin grupo",
     "Join one in the GROUPS tab of scDashBoard.": "Entra en uno en la pesta\u00f1a GROUPS de scDashBoard.", Connecting: "Conectando", "The group's server has not answered yet.": "El servidor del grupo todav\u00eda no ha contestado.",
@@ -39,15 +41,15 @@
     [/^Arriving at (.+) in$/, "Llegas a $1 en"], [/^Aligning with (.+)$/, "Alineando con $1"], [/^the destination$/, "el destino"],
     [/^(\S+) (Gm|km) left$/, (_, n, unit) => `Faltan ${number(n)} ${unit}`], [/^Down (\S+) m\/s$/, (_, n) => `Baja ${number(n)} m/s`], [/^Up (\S+) m\/s$/, (_, n) => `Sube ${number(n)} m/s`],
     [/^Hull (.+)$/, "Casco $1"], [/^Health (.+)$/, "Salud $1"], [/^Max (.+)$/, "M\u00e1ximo $1"], [/^Wanted, (\d+)$/, "Buscado, $1"],
-    [/^Wing (\d)$/, "Ala $1"], [/^Your wing: (\d)$/, "Tu ala: $1"], [/^(\d+) pilots$/, "$1 pilotos"], [/^(\d+) of (\d+)$/, "$1 de $2"], [/^(\d+) accepted$/, "$1 aceptadas"],
+    [/^Squad (\d)$/, "Grupo $1"], [/^(\d+) pilots$/, "$1 pilotos"], [/^(\d+) of (\d+)$/, "$1 de $2"], [/^(\d+) accepted$/, "$1 aceptadas"],
     [/^([^:]{1,14}): (.+)$/, (all, what, why) => SAYS[what] && SAYS[why] ? `${SAYS[what]}: ${SAYS[why]}` : all],
   ];
   const number = text => text.replace(/[.,]/g, mark => mark === "." ? "," : ".");
-  const GAME = "#place, #giver, #contract .title span, #contract .text, #contract .list span, #contract .others b, #contract .others span, .pilot b, .pilot .where, .person span";
+  const GAME = "#place, #giver, #contract .title span, #contract .text, #contract .list span, #contract .others b, #contract .others span, .pilot b, .pilot .where, .person span, .line b, .line .ship, .given";
   function translate(text, parent) {
     if (parent && parent.closest(GAME) && !(text in { " (optional)": 1, "No objective in sight": 1 }) && !/^\d+ accepted$/.test(text)) return text;
     if (parent && parent.id === "group-name" && text !== "Group" && text !== "Everyone") return text;
-    if (text === "Down" && parent?.closest(".doing")) return "Ca\u00eddo";
+    if (text === "Down" && parent?.closest(".doing, .line")) return "Ca\u00eddo";
     if (parent && parent.id === "second-figure") return number(text);
     if ((text === "On" || text === "Off") && /^(Helmet|Casco)/.test(parent?.closest(".key b")?.textContent)) return text === "On" ? "Puesto" : "Quitado";
     if (Object.hasOwn(SAYS, text)) return SAYS[text];

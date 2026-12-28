@@ -519,18 +519,22 @@ It has four pages, and on a touch bar the first two show together:
   What cannot be undone, such as ejecting, is not there.
 - **Mission**: the contract that you track, its objectives and the time left; under it the
   others that you have accepted, and for two minutes the one that has just ended.
-- **Group**: the other pilots of the group you are in: the hull of their ship, or their health
-  when they are on foot or in somebody's seat, what they do, their ship and the place. Whoever
-  has a missile coming is first, with the name blinking and a red mark on the page's button from
+- **Group**: the pilots of the group you are in. ALL is everybody in short lines, under the name
+  of their squad: what they fly or what they do, and the hull of their ship, or their health when
+  they are on foot or in somebody's seat. Touch a squad at the top and its pilots have all that is
+  known of them: the shields side by side of the ship, the speed, the boost, the decoys and the
+  noises, the health, what is broken and the place. In each squad whoever has a missile coming is
+  first, with the name blinking, and there is a red mark on the squad and on the page's button from
   any other page; then disabled, down or under 25 %, and then under 50 %. Whoever is on another
-  server comes after, dimmed. That somebody is being shot at is not said there. Joining and
-  making groups is in the GROUPS tab.
+  server comes after, dimmed. That somebody is being shot at is not said there. Joining and making
+  groups is in the GROUPS tab.
 
-  **Wings.** Whoever created the group has a button there, WINGS: touch the pilots, then one of
-  the four wings or NO WING, and DONE. Everybody sees the number beside each name, and their own
-  wing first. They stay when who leads goes away or starts the app again, and last as long as the
-  group. A wing does nothing in anybody's game. It travels as one more kind of event of the
-  group's channel, `wings`, that an app older than this lets pass.
+  **Squads.** Whoever created the group has ORGANIZE there: touch the pilots, then one of the six
+  squads or NO SQUAD, and DONE. NAMES gives them a name, a ready one or yours, for a squad may be
+  the fighters, the people on foot or the capital ships; the names stay for your next group. Squads
+  last as long as the group, also when who leads goes away or starts the app again. They do nothing
+  in anybody's game. They travel as one more kind of event of the group's channel, `wings`, that an
+  app older than this lets pass.
 
 The helmet, the list of objectives and the other contracts come from the Game.log, for the
 telemetry does not say them: with *Read the Game.log* off, or after a patch that changes its

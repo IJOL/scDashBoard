@@ -392,99 +392,6 @@ function showMission(next) {
   beside.scrollTop = from;
 }
 
-/* ---- the group (helpers.web.group) ---- */
-const DOING = { flying: "Flying", missile: "Missile incoming", disabled: "Disabled", down: "Down", landed: "Landed", quantum: "In a jump", tunnel: "In a jump gate",
-  seated: "Seated", foot: "On foot", menu: "At the menu", loading: "Loading" };
-const ALONE = {
-  off: ["No group", "Join one in the GROUPS tab of scDashBoard."], connecting: ["Connecting", "The group's server has not answered yet."],
-  error: ["No connection", "The group's server cannot be reached. It is tried again by itself."], connected: ["Nobody else", "Whoever joins this group shows here."],
-};
-function pilotCard(pilot, mine) {
-  const card = make("div", "", "pilot " + pilot.trouble), words = make("div"), figure = pilot.hull ?? pilot.health;
-  toggle(card, "away", pilot.here === false || figure == null);
-  const name = make("b");
-  if (pilot.wing) name.append(make("em", String(pilot.wing), pilot.wing === mine ? "mine" : ""));
-  name.append(make("span", pilot.name));
-  words.append(name);
-  const doing = pilot.state === "seated" && pilot.role ? pilot.role : pilot.state === "foot" && pilot.eva ? "EVA" : DOING[pilot.state];
-  const line = make("span", "", "doing");
-  line.append(make("i", doing));
-  if (pilot.state === "flying" && pilot.mode) line.append(make("i", pilot.mode));
-  if (!pilot.air) line.append(make("i", "No air"));
-  if (pilot.hull != null && pilot.health != null && pilot.health < 100) line.append(make("i", `Health ${pilot.health} %`));
-  if (pilot.here === false) line.append(make("i", "Another server"));
-  words.append(line);
-  const where = make("span", "", "where");
-  if (pilot.ship && figure != null) where.append(make("i", pilot.ship, "ship"));
-  if (pilot.place) where.append(make("i", pilot.place));
-  if (where.childNodes.length) words.append(where);
-  card.append(words);
-  if (figure != null) {
-    const number = make("div", "", "figure");
-    number.append(make("strong", String(figure)), make("small", pilot.hull != null ? "Hull" : "Health"));
-    card.append(number);
-  }
-  return card;
-}
-/* Who created the group puts its pilots in wings: one touches the pilots, and then the wing. */
-const WINGS = [1, 2, 3, 4, 0], picked = new Set();
-let sorting = false, last = null;
-function wingsPage(group) {
-  const all = [{ name: group.me, wing: group.wing, me: true }, ...group.pilots.map(({ name, wing }) => ({ name, wing, me: false })).sort((a, b) => a.name.localeCompare(b.name))];
-  for (const name of picked) if (!all.some(one => one.name === name)) picked.delete(name);
-  const key = JSON.stringify([group.name, all, [...picked]]), box = $("pilots");
-  if (said.get("group") === key) return;
-  said.set("group", key);
-  const from = box.scrollTop;
-  box.replaceChildren(...all.map(one => {
-    const button = make("button", "", "person" + (picked.has(one.name) ? " picked" : ""));
-    if (one.wing) button.append(make("em", String(one.wing), one.wing === group.wing ? "mine" : ""));
-    button.append(make("span", one.name));
-    if (one.me) button.append(make("small", "You"));
-    button.addEventListener("click", () => { if (!picked.delete(one.name)) picked.add(one.name); wingsPage(last); });
-    return button;
-  }));
-  box.scrollTop = from;
-  toggle($("wings"), "ready", picked.size > 0);
-}
-function move(wing) {
-  if (!picked.size) return note("Touch the pilots first, and then the wing");
-  const who = [...picked];
-  picked.clear();
-  wingsPage(last);
-  fetch("wing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ who, wing }) })
-    .then(answer => answer.json()).then(({ why }) => { if (why) note("Only who created the group moves people"); }).catch(() => note("Cannot reach the PC"));
-}
-for (const wing of WINGS) {
-  const button = make("button", wing ? `Wing ${wing}` : "No wing");
-  button.addEventListener("click", () => move(wing));
-  $("wings").append(button);
-}
-$("sort-out").addEventListener("click", () => { sorting = !sorting; picked.clear(); said.delete("group"); $("pilots").scrollTop = 0; showGroup(last); });
-function showGroup(group) {
-  last = group;
-  sorting = sorting && group.leads;
-  toggle($("group"), "leads", group.leads);
-  toggle($("group"), "sorting", sorting);
-  say($("sort-out"), sorting ? "Done" : "Wings");
-  say($("group-wing"), group.wing && !sorting ? `Your wing: ${group.wing}` : "");
-  toggle(tabs[3], "calls", group.pilots.some(pilot => pilot.trouble === "missile" && pilot.here !== false));
-  if (sorting) return wingsPage(group);
-  const key = JSON.stringify(group), box = $("pilots");
-  if (said.get("group") === key) return;
-  said.set("group", key);
-  say($("group-name"), group.name || "Group");
-  say($("group-count"), group.pilots.length ? `${group.pilots.length + 1} pilots` : "");
-  const from = box.scrollTop;
-  if (group.pilots.length) box.replaceChildren(...group.pilots.map(pilot => pilotCard(pilot, group.wing)));
-  else {
-    const empty = make("div", "", "empty"), [title, why] = ALONE[group.state] || ALONE.off;
-    empty.append(make("b", title), make("span", why));
-    box.replaceChildren(empty);
-  }
-  box.scrollTop = from;
-}
-
 const LINKS = {
   no_game: ["Waiting for the game", "Its telemetry is not there yet"], waiting: ["Waiting for the game", "Connected, and nothing comes yet"],
   passphrase: ["The game asks for its passphrase", "scDashBoard has another one: open its STATUS tab"],
@@ -496,7 +403,7 @@ function show(next) {
   toggle(body, "buttons-off", next.where && !next.buttons);
   warn(next.warning);
   draw(next.art);
-  if (next.group) showGroup(next.group);
+  if (next.group && window.showGroup) showGroup(next.group, next.ship ? next.ship.hull : next.foot && next.foot.health);  // the other file
   if (!next.where) {
     if (next.link === "live") waiting("Waiting for the game", "Nobody is flying nor walking: a menu, or it is loading");
     else waiting(...LINKS[next.link] || LINKS.no_game);

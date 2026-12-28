@@ -257,10 +257,10 @@ class _Handler(BaseHTTPRequestHandler):
         self._json(200, {})
 
     def _wing(self, web):
-        """POST /wing: pilots of the group to a wing. It does nothing in the game."""
+        """POST /wing: pilots of the group to a wing, or a name for it. It does nothing in the game."""
         data = self._from_the_page()
         if data is not None:
-            self._json(200, {"why": web._on_wing(data.get("who"), data.get("wing"))})
+            self._json(200, {"why": web._on_wing(data)})
 
     def _from_the_page(self):
         """The JSON of a POST of our own page, by a device that is in; None once it was refused."""
@@ -432,7 +432,7 @@ class WebServer:
     port is in use; stop() ends every page and leaves no thread of it."""
 
     def __init__(self, folder: Path, port: int, door, look, press, names=(), beat_s=BEAT_S,
-                 art=lambda kind, name: None, on_mouse=lambda: None, on_wing=lambda who, wing: ""):
+                 art=lambda kind, name: None, on_mouse=lambda: None, on_wing=lambda data: ""):
         self._folder = Path(folder)
         self._port = port
         self._door = door

@@ -1,8 +1,9 @@
 """The wings of a group: who flies with whom (gutiforall, 2026-12-28).
 
-Whoever created the group puts its pilots in one of WINGS numbered wings, and everybody sees them on
-the web panel. It is one more kind of event on the group's channel, `{"type": "wings", "who":
-{name: number}}`, which older apps let pass and which does nothing in anybody's game. It carries all of
+Whoever created the group puts its pilots in one of WINGS wings, with the names that they give them (a
+wing may be the people on foot, or the capital ships), and everybody sees them on the web panel. It is
+one more kind of event on the group's channel, `{"type": "wings", "who": {name: number}, "names":
+[...]}`, which older apps let pass and which does nothing in anybody's game. It carries all of
 it each time, so one that is lost does no harm, and it goes when something changes, a moment after
 somebody comes, and every EVERY_S.
 
@@ -13,14 +14,17 @@ group whose password it has. What it could do is to move names on a screen.
 
 import threading
 
+from .chat import clean
 from .payload import peer_handle
 
 WINGS_TYPE = "wings"
-WINGS = 4
+WINGS = 6
+NAME_MAX = 14
 PILOTS_MAX = 64
 EVERY_S = 30.0
 HELLO_S = 1.5   # after somebody comes, for they are not listening yet
-KEPT_KEY = "realtime.wings"  # {"group": id, "who": {name: wing}} of the group one leads: the app may be restarted
+KEPT_KEY = "realtime.wings"  # {"group": id, "who": {name: wing}, "names": [...]}: the app may be restarted. The names are
+#                              for the next group too
 
 NOT_YOURS = "only who created the group moves people"
 
@@ -34,6 +38,12 @@ def _who(value) -> dict:
     return good
 
 
+def _names(value) -> tuple:
+    """The names of the wings, "" for one that has none."""
+    value = value if isinstance(value, (list, tuple)) else ()
+    return tuple(clean(name)[:NAME_MAX].strip() for name in (*value[:WINGS], *[""] * WINGS)[:WINGS])
+
+
 class Wings:
     """One for the whole app. The bridge tells it of the group (entered), brings what comes (hear) and
     takes what is to go (due); the panel looks (who, leads) and moves people (put)."""
@@ -43,12 +53,17 @@ class Wings:
         self._owns = owns  # whether this PC created that group: owns(group id)
         self._lock = threading.Lock()
         self._group, self._who, self._leads = "", {}, False
+        self._names = _names(())
         self._leader = None  # whom the others hear
         self._next = None    # when it goes again, by the bridge's clock; 0: now; None: there is nothing to say
 
     @property
     def who(self) -> dict:
         return self._who
+
+    @property
+    def names(self) -> tuple:
+        return self._names
 
     @property
     def leads(self) -> bool:
@@ -60,12 +75,13 @@ class Wings:
         with self._lock:
             if group_id == self._group:
                 return
-            self._group, self._leader, self._who, self._next = group_id, None, {}, None
+            self._group, self._leader, self._who, self._names, self._next = group_id, None, {}, _names(()), None
             self._leads = bool(group_id) and bool(self._owns(group_id))
             kept = self._config.get(KEPT_KEY, None)
-            if self._leads and isinstance(kept, dict) and kept.get("group") == group_id:
-                self._who = _who(kept.get("who"))
-                self._next = 0.0 if self._who else None
+            if self._leads and isinstance(kept, dict):
+                self._names = _names(kept.get("names"))
+                self._who = _who(kept.get("who")) if kept.get("group") == group_id else {}
+                self._next = 0.0 if self._who or any(self._names) else None
 
     def put(self, names, wing) -> str:
         """These pilots to that wing, or to none with 0: "" when done, else why not."""
@@ -76,9 +92,25 @@ class Wings:
                 return "no such wing"
             who = {**self._who, **{name: wing for name in names[:PILOTS_MAX] if isinstance(name, str)}}
             self._who = _who({name: number for name, number in who.items() if number})
-            self._next = 0.0
-            self._config.set(KEPT_KEY, {"group": self._group, "who": self._who})
+            self._changed()
         return ""
+
+    def name(self, wing, name) -> str:
+        """That wing is called so from now on, or by its number with "": "" when done, else why not."""
+        with self._lock:
+            if not self._leads:
+                return NOT_YOURS
+            if type(wing) is not int or not 1 <= wing <= WINGS or not isinstance(name, str):
+                return "no such wing"
+            names = list(self._names)
+            names[wing - 1] = name
+            self._names = _names(names)
+            self._changed()
+        return ""
+
+    def _changed(self):
+        self._next = 0.0
+        self._config.set(KEPT_KEY, {"group": self._group, "who": self._who, "names": list(self._names)})
 
     def came(self, now):
         """Somebody has come to the group."""
@@ -92,7 +124,7 @@ class Wings:
             if not self._leads or self._next is None or now < self._next:
                 return None
             self._next = now + EVERY_S
-            return {"type": WINGS_TYPE, "who": self._who}
+            return {"type": WINGS_TYPE, "who": self._who, "names": list(self._names)}
 
     def hear(self, handle, event, there):
         """What came from `handle`. `there` are the names of who is in the group now."""
@@ -101,4 +133,4 @@ class Wings:
                 return
             if self._leader not in (None, handle) and self._leader in there:
                 return
-            self._leader, self._who = handle, _who(event["who"])
+            self._leader, self._who, self._names = handle, _who(event["who"]), _names(event.get("names"))

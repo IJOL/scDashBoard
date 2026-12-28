@@ -157,7 +157,7 @@ class WebPanel:
         port = port if isinstance(port, int) and not isinstance(port, bool) and 0 <= port <= 65535 else 8765
         self._server = WebServer(self._folder, port, self._door, self.look, self._press,
                                  names=(socket.gethostname(),), on_mouse=self.screen.toggle_mouse,
-                                 on_wing=self._wings.put if self._wings is not None else lambda who, wing: "",
+                                 on_wing=self._wing,
                                  **({"art": self._keeper.drawing} if self._keeper is not None else {}))
         self._server.start()  # raises OSError when another program has the port
         self._subs = [
@@ -227,6 +227,14 @@ class WebPanel:
     def _buttons_ok(self) -> bool:
         """The buttons act when SETTINGS says so and no capture plays."""
         return bool(self._config.get("web.actions")) and not self._replay
+
+    def _wing(self, data):
+        """The server's: a wing that is given a name, or pilots; "" when done, else why not."""
+        if self._wings is None:
+            return "no wings"
+        if "name" in data:
+            return self._wings.name(data.get("wing"), data["name"])
+        return self._wings.put(data.get("who"), data.get("wing"))
 
     def _press(self, name):
         """The server's press: None when the buttons are off (403); the game's

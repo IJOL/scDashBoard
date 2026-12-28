@@ -254,53 +254,108 @@ body.alarm #actions .head .ship-name { color:inherit }
 .bar #contract { left:20px; right:10px }
 .bar #mission .head { left:36px }
 .wide .empty,.bar .empty { grid-column:1/-1 }
-#group .head { position:absolute; left:16px; right:16px; top:14px; display:flex; justify-content:space-between; gap:20px; font-weight:700; font-size:29px; white-space:nowrap }
-#group .head span:first-child { overflow:hidden; text-overflow:ellipsis }
-#group-count { font-size:22px; margin-top:5px; color:#0b0c0e; position:relative }
+#group button,#group input { font:inherit; color:inherit }
+#group .head { position:absolute; left:16px; right:16px; top:14px; display:flex; align-items:center; gap:10px; height:32px; font-weight:700; font-size:29px; white-space:nowrap }
+#group-name { overflow:hidden; text-overflow:ellipsis; flex:1 }
+#group-count { font-size:22px; color:#0b0c0e; position:relative; margin-left:38px }
 #group .wedge { right:0; top:0; width:150px; height:56px; clip-path:polygon(18% 0,100% 0,100% 100%,33% 100%) }
-#pilots { position:absolute; left:14px; right:14px; top:66px; bottom:10px; display:grid; gap:7px; align-content:start; overflow:hidden auto; scrollbar-width:none }
+#sort-out,#name-them { display:none; flex:none; font-size:20px!important; padding:0 14px; height:36px; background:var(--off); color:var(--off-text)!important; transform:skewX(-7deg) }
+.leads #sort-out,.leads:not([data-doing=look]) #name-them { display:block }
+#group:not([data-doing=look]) #sort-out,[data-doing=name] #name-them { background:var(--on); color:var(--on-text)!important }
+#chips { display:flex; gap:6px; min-width:0 }
+.chip { display:flex; align-items:center; justify-content:center; gap:6px; height:38px; padding:0 10px; min-width:0; background:var(--off); color:var(--off-text)!important; transform:skewX(-7deg); font-size:20px!important; font-weight:700!important }
+.chip span { overflow:hidden; text-overflow:ellipsis }
+.chip small { font-size:16px; font-weight:500; opacity:.75 }
+.chip.mine { box-shadow:inset 0 -4px 0 var(--accent) }
+.chip.chosen { background:var(--on); color:var(--on-text)!important }
+.chip.calls { box-shadow:inset 0 0 0 3px #ff3b30 }
+.tall #chips { position:absolute; left:2px; right:0; top:51px; overflow:auto hidden; scrollbar-width:none }
+.tall .chip { flex:1 0 auto }
+.wide [data-doing=look]:not([data-view=alone]) #group-name,.bar [data-doing=look]:not([data-view=alone]) #group-name { display:none }
+.wide #chips,.bar #chips { flex:1 }
+.wide [data-doing=look]:not([data-view=alone]) .wedge,.wide [data-doing=look]:not([data-view=alone]) #group-count,.bar #group .wedge,.bar #group-count { display:none }
+#pilots { position:absolute; left:14px; right:14px; top:66px; bottom:10px; overflow:hidden auto; scrollbar-width:none }
 #pilots::-webkit-scrollbar { display:none }
-.pilot { background:var(--piece); padding:9px 14px 9px; position:relative }
-.pilot.low,.pilot.critical { color:inherit }
-.pilot b { display:block; font-weight:800; font-size:27px; line-height:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.pilot div>span { display:block; font-size:18px; line-height:1.15; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.pilot .doing i,.pilot .where i { font-style:normal; margin-right:.7em }
-.pilot .where { opacity:.7 }
-.pilot .doing,.pilot .where { padding-right:84px }
-.pilot .figure { position:absolute; right:13px; bottom:9px; text-align:right; line-height:.9 }
+.tall [data-doing=look]:not([data-view=alone]) #pilots { top:114px }
+.bar #pilots { left:22px; top:60px }
+.bar #group .head { left:30px; right:18px; top:12px }
+[data-view=all] #pilots { column-gap:14px }
+.wide [data-view=all] #pilots { column-count:2 }
+.bar [data-view=all] #pilots { column-count:2 }
+.block { margin-bottom:11px }
+.block h3 { margin:0; font-size:17px; line-height:24px; font-weight:500; opacity:.7; break-after:avoid }
+.line { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) 40px; gap:10px; align-items:center; height:32px; padding:0 10px; background:var(--piece); margin-bottom:3px; break-inside:avoid; color:inherit; white-space:nowrap }
+.line b { font-weight:700; font-size:21px; overflow:hidden; text-overflow:ellipsis }
+.line i { font-style:normal; font-size:17px; opacity:.75; overflow:hidden; text-overflow:ellipsis }
+.line strong { font-weight:800; font-size:24px; text-align:right }
+.line.away,.pilot.away { opacity:.45 }
+body:not(.alarm) .low strong { color:#f5ab1e }
+body:not(.alarm) .critical strong { color:#ff3b30 }
+.line.missile { box-shadow:inset 0 0 0 2px #ff3b30 }
+.line.missile i { opacity:1 }
+.line.missile b,.line.missile i,.pilot.missile b,.pilot.missile .doing i:first-child { color:#ff3b30; font-weight:800 }
+.line.missile b,.pilot.missile b { animation:calling .5s steps(2,jump-none) infinite }
+[data-view=wing] #pilots { display:grid; gap:8px; align-content:start; grid-template-columns:minmax(0,1fr) }
+.wide [data-view=wing] #pilots,.bar [data-view=wing] #pilots { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.pilot { background:var(--piece); padding:9px 13px 9px; color:inherit; min-width:0 }
+.pilot.missile { box-shadow:inset 0 0 0 3px #ff3b30 }
+.pilot .top { display:flex; align-items:center; gap:12px }
+.pilot .words { flex:1; min-width:0 }
+.pilot b { display:block; font-weight:800; font-size:27px; line-height:1.05; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.pilot .words span,.pilot .where { display:block; font-size:18px; line-height:1.15; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.pilot .words i,.pilot .where i { font-style:normal; margin-right:.7em }
+.pilot .where { opacity:.7; margin-top:2px }
+body:not(.alarm) .pilot .bad { color:#ff3b30; font-weight:700 }
+.pilot .figure { text-align:right; line-height:.9; min-width:62px }
 .pilot strong { display:block; font-weight:800; font-size:47px; line-height:.8 }
 .pilot small { font-size:15px; opacity:.75 }
-.pilot.away { opacity:.45 }
-body:not(.alarm) .pilot.low strong { color:#f5ab1e }
-body:not(.alarm) .pilot.critical strong { color:#ff3b30 }
-.pilot.missile { box-shadow:inset 0 0 0 3px #ff3b30 }
-.pilot.missile b,.pilot.missile .doing i:first-child { color:#ff3b30; font-weight:800 }
-.pilot.missile b { animation:calling .5s steps(2,jump-none) infinite }
+.shield { position:relative; width:54px; height:54px; flex:none }
+.shield svg { width:100%; height:100%; display:block }
+.shield path { stroke:var(--text); stroke-width:6; fill:none }
+body:not(.alarm) .shield .low { stroke:#f5ab1e }
+body:not(.alarm) .shield .gone { stroke:#ff3b30; stroke-dasharray:4 3 }
+.shield span { position:absolute; inset:0; display:grid; place-items:center; font-size:18px; font-weight:700 }
+.facts { display:flex; justify-content:space-between; gap:8px; margin-top:8px }
+.facts span { font-size:18px; line-height:1; color:inherit }
+.facts i { display:block; font-style:normal; font-size:14px; opacity:.7; margin-bottom:3px }
+.facts u { text-decoration:none; font-weight:700 }
+body:not(.alarm) .facts .low u { color:#f5ab1e }
+.broken { margin-top:8px; font-size:17px; line-height:1.1; font-weight:700 }
+body:not(.alarm) .broken { color:#f5ab1e }
+.broken i { font-style:normal; margin-right:.8em }
+#wings { display:none; position:absolute; left:18px; right:18px; bottom:10px; grid-template-columns:repeat(4,minmax(0,1fr)); grid-auto-rows:46px; gap:7px }
+#group:not([data-doing=look]):not(.naming) #wings { display:grid }
+#wings button { background:var(--off); color:var(--off-text); font-weight:700; font-size:20px; text-align:center; transform:skewX(-7deg); opacity:.45; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:0 6px }
+.ready #wings button { background:var(--on); color:var(--on-text); opacity:1 }
+.wide #wings,.bar #wings { grid-template-columns:repeat(7,minmax(0,1fr)); grid-auto-rows:54px }
+.wide [data-doing=name] #wings,.bar [data-doing=name] #wings { grid-template-columns:repeat(6,minmax(0,1fr)) }
+.bar #wings { left:26px }
+[data-doing=move] #pilots { display:grid; gap:7px; align-content:start; bottom:120px; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:54px }
+.wide [data-doing=move] #pilots,.bar [data-doing=move] #pilots { bottom:74px; grid-template-columns:repeat(3,minmax(0,1fr)); grid-auto-rows:46px }
+#group .person { background:var(--piece); display:flex; align-items:center; padding:0 12px; font-size:21px; font-weight:700; text-align:left; min-width:0 }
+.person span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.person small { margin-left:auto; padding-left:8px; font-size:16px; font-weight:500; opacity:.75; flex:none; max-width:50%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#group .person.picked { background:#f3f4f4; color:#0b0c0e }
+.hint { padding:14px 6px; font-size:22px }
+.typed { display:flex; gap:10px; height:46px; margin-bottom:9px }
+.typed b,.typed input { flex:1; min-width:0; background:var(--piece); border:0; outline:0; padding:0 14px; font-size:26px!important; font-weight:700; line-height:46px }
+.typed .empty-name { opacity:.45 }
+.typed button { flex:none; padding:0 22px; background:var(--on); color:var(--on-text)!important; font-weight:700; font-size:22px!important; transform:skewX(-7deg) }
+.keys>div { display:flex; gap:5px; margin-bottom:5px }
+.keys button,.ready-names button { flex:1; height:42px; background:var(--off); color:var(--off-text)!important; text-align:center; font-weight:700; font-size:22px!important }
+.keys .wide-key { flex:2.2 }
+.ready-names { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin-top:4px }
+.tall .ready-names { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.bar .keys button { height:36px }
+.bar .pilot { padding:6px 13px }
+.bar .shield { width:44px; height:44px }
+.bar .facts { margin-top:5px }
+.bar .broken { margin-top:4px }
+.bar .ready-names { grid-template-columns:repeat(8,minmax(0,1fr)) }
+.bar .ready-names button { font-size:15px!important; height:34px }
+#pilots .empty { column-span:all }
 #menu .calls { box-shadow:inset 0 0 0 4px #ff3b30 }
 @keyframes calling { from { color:#ff3b30 } to { color:#f3f4f4 } }
-.pilot em,.person em { font-style:normal; font-weight:800; font-size:.74em; line-height:1.1; display:inline-block; min-width:1.45em; text-align:center; margin-right:.42em; transform:skewX(-7deg); background:var(--off); color:var(--off-text); box-shadow:inset 0 0 0 1px #59656c; vertical-align:.1em }
-.pilot em.mine,.person em.mine { background:var(--on); color:var(--on-text); box-shadow:none }
-#group-wing { margin-left:auto; font-size:21px; margin-top:6px; font-weight:500 }
-#sort-out { display:none; flex:none; font:inherit; font-size:21px; padding:0 18px; height:36px; margin:-2px 34px 0 0; background:var(--off); color:var(--off-text); transform:skewX(-7deg) }
-#group-wing:empty+#sort-out { margin-left:auto }
-.leads #sort-out { display:block }
-.sorting #sort-out { background:var(--on); color:var(--on-text) }
-#wings { display:none; position:absolute; left:18px; right:18px; bottom:10px; height:58px; grid-template-columns:repeat(5,1fr); gap:7px }
-.sorting #wings { display:grid }
-#wings button { background:var(--off); color:var(--off-text); font-weight:700; font-size:21px; text-align:center; transform:skewX(-7deg); opacity:.45 }
-#wings.ready button { background:var(--on); color:var(--on-text); opacity:1 }
-.sorting #pilots { bottom:78px; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:54px }
-.person { background:var(--piece); color:var(--text); display:flex; align-items:center; padding:0 12px; font-size:22px; font-weight:700; text-align:left; min-width:0 }
-.person span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.person small { margin-left:auto; padding-left:8px; font-size:16px; font-weight:500; opacity:.7 }
-.person.picked { background:#f3f4f4; color:#0b0c0e }
-.wide #pilots { grid-template-columns:repeat(2,minmax(0,1fr)) }
-.bar #pilots { grid-template-columns:repeat(2,minmax(0,1fr)); left:22px; right:14px; top:58px }
-.bar #group .head { left:36px; top:12px }
-.wide .sorting #pilots,.bar .sorting #pilots { grid-template-columns:repeat(3,minmax(0,1fr)) }
-.bar #wings { left:26px }
-.bar .sorting #pilots { grid-auto-rows:46px }
-#pilots .empty { grid-column:1/-1 }
 
 #waiting { position:absolute; inset:0; background:#0b0c0e; display:none; z-index:8; padding:40px 24px; color:#f3f4f4 }
 body.nothing #waiting { display:block }

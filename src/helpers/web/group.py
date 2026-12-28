@@ -45,6 +45,10 @@ def pilot(row, shard="", wing=0) -> dict:
         "trouble": _trouble(state, hull if in_ship else health),
         "place": row["location"].split("\u203a")[-1].strip(), "here": row["shard"] == shard if row["shard"] and shard else None,
         "mode": combat.get("mode", "") if in_ship else "", "role": combat.get("crew", "") if alone else "",
+        "shields": [round(face * 100) for face in row["faces"]] if in_ship else [],  # front, rear, left, right; or one for all
+        "speed": combat.get("speed") if in_ship else None, "boost": round(combat["boost"] * 100) if in_ship and "boost" in combat else None,
+        "decoys": combat["cm"][0] if in_ship and "cm" in combat else None, "noise": combat["cm"][1] if in_ship and "cm" in combat else None,
+        "broken": [name for name, _level in combat.get("alarms", ())] if in_ship else [],
         "eva": alone and bool(combat.get("eva")), "air": not (alone and combat.get("air") is False),
     }
 
@@ -93,9 +97,10 @@ class Group:
     def shown(self, on, shard="") -> dict:
         """`on` is the group's switch: off, there is nobody."""
         if not on:
-            return {"state": "off", "name": "", "me": "", "wing": 0, "leads": False, "pilots": []}
+            return {"state": "off", "name": "", "me": "", "wing": 0, "leads": False, "wings": [], "pilots": []}
         in_it = self._state == "connected"
         who = self._wings.who if self._wings is not None and in_it else {}
         mine = who.get(self._me, 0)
         return {"state": "connecting" if self._state == "off" else self._state, "name": self._name, "me": self._me, "wing": mine,
+                "wings": list(self._wings.names) if self._wings is not None and in_it else [],
                 "leads": in_it and self._wings is not None and self._wings.leads, "pilots": pilots(self._rows, shard, who, mine) if in_it else []}

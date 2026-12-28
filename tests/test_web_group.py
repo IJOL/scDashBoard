@@ -35,6 +35,10 @@ def one(*args, **more):
 
 fine = one("a", combat={"mode": "NAV"})
 check("a ship: its hull, its mode and the last name of the place", (fine["hull"], fine["mode"], fine["place"], fine["trouble"], fine["here"]) == (100, "NAV", "Port Tressler", "", True), fine)
+full = one("a", faces=[1, .5, 0, .254], combat={"mode": "SCM", "speed": 212, "boost": .345, "cm": [24, 8], "alarms": [["pwr", "major"], ["thr", "minor"]]})
+check("all that is known of a ship", (full["shields"], full["speed"], full["boost"], full["decoys"], full["noise"], full["broken"]) == ([100, 50, 0, 25], 212, 34, 24, 8, ["pwr", "thr"]), full)
+old = one("a")
+check("an app that says less", (old["speed"], old["boost"], old["decoys"], old["broken"]) == (None, None, None, []), old)
 check("being shot at is not said", one("a", "UNDER FIRE")["state"] == "flying" and one("a", "UNDER FIRE")["trouble"] == "")
 check("a missile is", one("a", "MISSILE")["trouble"] == "missile")
 check("the hull that is low, and critical", (one("a", hull=.49)["trouble"], one("a", hull=.24)["trouble"], one("a", hull=.5)["trouble"]) == ("low", "critical", ""))
@@ -63,7 +67,7 @@ check("the connection lost: nobody is shown with old figures", (group.shown(True
 check("off: nobody", group.shown(False)["pilots"] == [])
 
 class Wings:
-    who, leads = {"Zed": 1, "Ann": 2, "Me": 1, "Hit": 2}, True
+    who, leads, names = {"Zed": 1, "Ann": 2, "Me": 1, "Hit": 2}, True, ("Caza", "")
 
 
 winged = Group(Wings())
@@ -71,7 +75,7 @@ winged.status({"state": "connected", "group": "g", "handle": "Me"})
 winged.rows([row("Ann", hull=.1), row("Bob"), row("Zed"), row("Hit", "MISSILE")])
 seen = winged.shown(True, "eu-1")
 check("a missile first, one's own wing, the others and who has none", [(p["name"], p["wing"]) for p in seen["pilots"]] == [("Hit", 2), ("Zed", 1), ("Ann", 2), ("Bob", 0)], seen)
-check("one's own name and wing, and that one leads", (seen["me"], seen["wing"], seen["leads"]) == ("Me", 1, True))
+check("one's own name and wing, and that one leads", (seen["me"], seen["wing"], seen["leads"], seen["wings"]) == ("Me", 1, True, ["Caza", ""]))
 
 
 class Bus:
