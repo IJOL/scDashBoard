@@ -69,7 +69,8 @@ Guty's touch panel inside the app: `superpowers/specs/2026-12-28-web-panel-desig
 - [x] 26. The game's drawings: the ship that is flown, the icons, the body on foot. The same branch, the same left.
 - [x] 27. The helmet and every accepted contract, from the Game.log (the user's exception of 2026-12-28), read as SCLogAnalyzer does:
       `helpers/gamelog/events.py`. Tried with the 19 logs of LIVE 5.0 that there are. The same branch, the same left.
-- [ ] 28. The touch screen of the PC, without taking the focus from the game.
+- [ ] 28. The touch screen of the PC, without taking the focus from the game (from gutiforall's `ventana_edge.py`). Only for who has a touch
+      screen on the PC where they play. Not begun: when the user says.
 
 ## Ideas on hold
 
