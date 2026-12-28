@@ -172,6 +172,7 @@ SCHEMA = {
     "realtime.group": Field("Group", "The group this PC is in.", hidden=True),
     "realtime.member_id": Field("Member id", "This install's id for the group counts.", hidden=True),
     "realtime.owned": Field("Owned groups", "The owner tokens of the groups this PC created.", hidden=True),
+    "realtime.wings": Field("Wings", "Who is in each wing of the group that this PC leads.", hidden=True),
     "realtime.orders": Field("Groups for orders", "The keys and the numbers of the ones this PC created.", hidden=True),
 
     # The ACTIONS tab's own choices, kept there and never shown here.

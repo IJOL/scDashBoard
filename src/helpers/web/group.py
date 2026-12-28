@@ -9,6 +9,7 @@ tell who shoots nor whether it is worth going; that a missile is coming at them 
 
 from ..core.channels import PARTICIPANTS_CHANNEL, REALTIME_STATUS_CHANNEL
 from ..realtime import payload as p
+from ..realtime.payload import peer_handle
 
 PILOTS_MAX = 40
 LOW, CRITICAL = 50, 25  # of the hull and of the health, as in the rest of the page
@@ -30,9 +31,9 @@ def _trouble(state, figure) -> str:
     return "low" if figure is not None and figure < LOW else ""
 
 
-def pilot(row, shard="") -> dict:
+def pilot(row, shard="", wing=0) -> dict:
     """One participant row (payload.participant_from_envelope) as the page shows it. `here` is
-    False on another server, and None when one of the two is not known."""
+    False on another server, and None when one of the two is not known; `wing` is 0 in none."""
     state = STATES.get(row["status"], "flying" if row["ship"] else "foot")
     away, combat = state in AWAY, row["combat"] or {}
     in_ship = bool(row["ship"]) and not away
@@ -40,7 +41,7 @@ def pilot(row, shard="") -> dict:
     hull = round(row["hull"] * 100) if in_ship else None
     alone = not in_ship and not away
     return {
-        "name": row["handle"], "ship": row["ship"], "state": state, "hull": hull, "health": health,
+        "name": row["handle"], "wing": wing, "ship": row["ship"], "state": state, "hull": hull, "health": health,
         "trouble": _trouble(state, hull if in_ship else health),
         "place": row["location"].split("\u203a")[-1].strip(), "here": row["shard"] == shard if row["shard"] and shard else None,
         "mode": combat.get("mode", "") if in_ship else "", "role": combat.get("crew", "") if alone else "",
@@ -51,10 +52,12 @@ def pilot(row, shard="") -> dict:
 ORDER = {"missile": 0, "critical": 1, "low": 2, "": 3}
 
 
-def pilots(rows, shard="") -> list:
-    """Everybody, whoever is in trouble first, then this server's, then the others, then the menus."""
-    shown = [pilot(row, shard) for row in rows]
-    shown.sort(key=lambda one: (one["state"] in AWAY, one["here"] is False, ORDER[one["trouble"]], one["name"].casefold()))
+def pilots(rows, shard="", who=None, mine=0) -> list:
+    """Everybody: who has a missile coming; then one's own wing, the others in order and who is in
+    none, whoever is in trouble first in each; then another server, and the menus."""
+    shown = [pilot(row, shard, (who or {}).get(row["handle"], 0)) for row in rows]
+    shown.sort(key=lambda one: (one["state"] in AWAY, one["here"] is False, one["trouble"] != "missile", not mine or one["wing"] != mine,
+                                one["wing"] or 99, ORDER[one["trouble"]], one["name"].casefold()))
     return shown[:PILOTS_MAX]
 
 
@@ -62,8 +65,9 @@ class Group:
     """The group as it is now, heard on the bus's two channels. `said` is what they last carried: the
     group says once that it is connected, and the panel may be opened later."""
 
-    def __init__(self):
-        self._rows, self._state, self._name = [], "off", ""
+    def __init__(self, wings=None):
+        self._rows, self._state, self._name, self._me = [], "off", "", ""
+        self._wings = wings  # helpers.realtime.wings.Wings, or None
 
     def listen(self, bus, said) -> list:
         """Hears the bus from now on; the subscriptions, for whoever wants to end them."""
@@ -80,6 +84,7 @@ class Group:
         state = content.get("state")
         if state == "connected":
             self._state, self._name = state, str(content.get("group") or "")
+            self._me = peer_handle(content.get("handle"))
         elif state in ("connecting", "error", "stale"):
             self._state, self._rows = "connecting" if state == "connecting" else "error", []
         elif state == "disabled":
@@ -88,6 +93,9 @@ class Group:
     def shown(self, on, shard="") -> dict:
         """`on` is the group's switch: off, there is nobody."""
         if not on:
-            return {"state": "off", "name": "", "pilots": []}
-        return {"state": "connecting" if self._state == "off" else self._state, "name": self._name,
-                "pilots": pilots(self._rows, shard) if self._state == "connected" else []}
+            return {"state": "off", "name": "", "me": "", "wing": 0, "leads": False, "pilots": []}
+        in_it = self._state == "connected"
+        who = self._wings.who if self._wings is not None and in_it else {}
+        mine = who.get(self._me, 0)
+        return {"state": "connecting" if self._state == "off" else self._state, "name": self._name, "me": self._me, "wing": mine,
+                "leads": in_it and self._wings is not None and self._wings.leads, "pilots": pilots(self._rows, shard, who, mine) if in_it else []}

@@ -526,6 +526,12 @@ It has four pages, and on a touch bar the first two show together:
   server comes after, dimmed. That somebody is being shot at is not said there. Joining and
   making groups is in the GROUPS tab.
 
+  **Wings.** Whoever created the group has a button there, WINGS: touch the pilots, then one of
+  the four wings or NO WING, and DONE. Everybody sees the number beside each name, and their own
+  wing first. They stay when who leads goes away or starts the app again, and last as long as the
+  group. A wing does nothing in anybody's game. It travels as one more kind of event of the
+  group's channel, `wings`, that an app older than this lets pass.
+
 The helmet, the list of objectives and the other contracts come from the Game.log, for the
 telemetry does not say them: with *Read the Game.log* off, or after a patch that changes its
 lines, the helmet says nothing and Mission has the tracked contract alone. An objective that is

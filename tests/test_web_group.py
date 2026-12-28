@@ -62,6 +62,18 @@ group.status({"state": "stale"})
 check("the connection lost: nobody is shown with old figures", (group.shown(True)["state"], group.shown(True)["pilots"]) == ("error", []))
 check("off: nobody", group.shown(False)["pilots"] == [])
 
+class Wings:
+    who, leads = {"Zed": 1, "Ann": 2, "Me": 1, "Hit": 2}, True
+
+
+winged = Group(Wings())
+winged.status({"state": "connected", "group": "g", "handle": "Me"})
+winged.rows([row("Ann", hull=.1), row("Bob"), row("Zed"), row("Hit", "MISSILE")])
+seen = winged.shown(True, "eu-1")
+check("a missile first, one's own wing, the others and who has none", [(p["name"], p["wing"]) for p in seen["pilots"]] == [("Hit", 2), ("Zed", 1), ("Ann", 2), ("Bob", 0)], seen)
+check("one's own name and wing, and that one leads", (seen["me"], seen["wing"], seen["leads"]) == ("Me", 1, True))
+
+
 class Bus:
     def subscribe(self, channel, callback):
         return channel

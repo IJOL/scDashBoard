@@ -189,6 +189,8 @@ class _Handler(BaseHTTPRequestHandler):
                 self._enter(web)
             elif path == "/press" and method == "POST":
                 self._press(web)
+            elif path == "/wing" and method == "POST":
+                self._wing(web)
             elif path == "/mouse" and method == "POST":
                 self._mouse(web)
             elif method == "POST":
@@ -253,6 +255,12 @@ class _Handler(BaseHTTPRequestHandler):
             return
         web._on_mouse()
         self._json(200, {})
+
+    def _wing(self, web):
+        """POST /wing: pilots of the group to a wing. It does nothing in the game."""
+        data = self._from_the_page()
+        if data is not None:
+            self._json(200, {"why": web._on_wing(data.get("who"), data.get("wing"))})
 
     def _from_the_page(self):
         """The JSON of a POST of our own page, by a device that is in; None once it was refused."""
@@ -424,7 +432,7 @@ class WebServer:
     port is in use; stop() ends every page and leaves no thread of it."""
 
     def __init__(self, folder: Path, port: int, door, look, press, names=(), beat_s=BEAT_S,
-                 art=lambda kind, name: None, on_mouse=lambda: None):
+                 art=lambda kind, name: None, on_mouse=lambda: None, on_wing=lambda who, wing: ""):
         self._folder = Path(folder)
         self._port = port
         self._door = door
@@ -432,6 +440,7 @@ class WebServer:
         self._press = press
         self._art = art
         self._on_mouse = on_mouse
+        self._on_wing = on_wing
         self._invited = ""  # the token of the page on a touch screen of this PC
         self._names = tuple(names)
         self._beat_s = beat_s

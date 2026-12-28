@@ -48,7 +48,8 @@
     "group": null,
     "member_id": "",
     "owned": null,
-    "orders": null
+    "orders": null,
+    "wings": null
   },
   "web": {
     "enabled": false,

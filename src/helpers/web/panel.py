@@ -75,7 +75,7 @@ class WebPanel:
     """
 
     def __init__(self, bus, config, press, folder=None, clock=time.monotonic, keeper=None,
-                 log=lambda: None, group=dict):
+                 log=lambda: None, group=dict, wings=None):
         self._bus = bus
         self._config = config
         self._press_game = press
@@ -92,7 +92,8 @@ class WebPanel:
         self._stop = threading.Event()
         self._last = ""    # the last JSON told, so an unchanged state is not sent
         self._replay = False  # the last frame carries a capture's mark
-        self._group = Group()
+        self._group = Group(wings)
+        self._wings = wings
         self._group_said = group  # gives what the group last told (AppServices)
         self._shard = ""  # the server where the player is, to tell who is in another
 
@@ -156,6 +157,7 @@ class WebPanel:
         port = port if isinstance(port, int) and not isinstance(port, bool) and 0 <= port <= 65535 else 8765
         self._server = WebServer(self._folder, port, self._door, self.look, self._press,
                                  names=(socket.gethostname(),), on_mouse=self.screen.toggle_mouse,
+                                 on_wing=self._wings.put if self._wings is not None else lambda who, wing: "",
                                  **({"art": self._keeper.drawing} if self._keeper is not None else {}))
         self._server.start()  # raises OSError when another program has the port
         self._subs = [

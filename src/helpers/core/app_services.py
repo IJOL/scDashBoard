@@ -23,6 +23,8 @@ import logging
 
 import wx
 
+from ..realtime.groups import owned_token
+from ..realtime.wings import Wings
 from ..services.meeting import Meeting
 from ..services.orders_desk import OrdersDesk
 from .channels import CHAT_CHANNEL, GAMELOG_CHANNEL, PARTICIPANTS_CHANNEL
@@ -76,6 +78,7 @@ class AppServices:
         self._closed = False
         self.orders = OrdersDesk(bus, config, self)
         self.meeting = Meeting()
+        self.wings = Wings(config, lambda group: bool(owned_token(config, group)))
 
     # -- the parts ---------------------------------------------------------------
 
@@ -85,7 +88,7 @@ class AppServices:
 
         def make_realtime(bus, config):
             from ..realtime.bridge import RealtimeBridge
-            bridge = RealtimeBridge(bus, config, channel_override=self._channel_override, places=self._places, meeting=self.meeting)
+            bridge = RealtimeBridge(bus, config, channel_override=self._channel_override, places=self._places, meeting=self.meeting, wings=self.wings)
             bridge.attach(self.orders)
             return bridge
 
@@ -102,7 +105,7 @@ class AppServices:
 
         def make_web(bus, config):
             from ..web.panel import WebPanel
-            return WebPanel(bus, config, self.trigger_action, keeper=self._keeper, log=self._log_says, group=self._group_said)
+            return WebPanel(bus, config, self.trigger_action, keeper=self._keeper, log=self._log_says, group=self._group_said, wings=self.wings)
 
         return {"realtime": make_realtime, "gamelog": make_gamelog, "overlay": make_overlay, "web": make_web}
 
