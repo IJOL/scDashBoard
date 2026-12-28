@@ -115,7 +115,7 @@ SHIP = {"name": "Cutlass Black", "class": "DRAK_Cutlass_Black", "hull": 86, "alt
         "on": {"power": True, "engines": True, "shields": True, "weapons": True, "lights": True, "gear": False, "vtol": False,
                "quantum": False, "decoupled": False, "gsafe": True, "limiter": False, "doors": False, "locks": True},
         "moving": [], "jump": None}
-FOOT = {"eva": False, "health": 100, "ceiling": 100, "oxygen": 98, "breathable": False, "armistice": False, "crimes": 0,
+FOOT = {"eva": False, "seated": False, "health": 100, "ceiling": 100, "oxygen": 98, "breathable": False, "armistice": False, "crimes": 0,
         "food": 64, "drink": 51, "heart": 72, "outside": -38}
 
 

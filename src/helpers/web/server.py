@@ -21,6 +21,7 @@ one action and answers dict | None (None when the buttons are off: 403).
 
 import json
 import logging
+import sys
 import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -34,7 +35,7 @@ log = logging.getLogger(__name__)
 MAX_BODY = 1024        # a body over this is refused: the page's bodies are small
 MAX_AGE = 31536000     # the cookie's Max-Age: a year, "each device is asked once"
 COOKIE_NAME = "scdash"
-BEAT_S = 10.0          # a comment every this many seconds, so a page that went is found
+BEAT_S = 1.0           # a beat every this many second, so a page that went is found
 
 # The files the page draws, by their ending; the pages themselves (panel.html,
 # enter.html) are served at / and are not in the table, and nothing else is.
@@ -59,7 +60,7 @@ class _Page:
     def __init__(self):
         self.lock = threading.Lock()
         self.text = None                    # the newest state not yet sent
-        self.wake = threading.Event()       # a state arrived, or it is time for a comment
+        self.wake = threading.Event()       # a state arrived, or it is time for a beat
         self.end = threading.Event()        # drop() or stop(): this page ends
 
 
@@ -72,6 +73,13 @@ class _Server(ThreadingHTTPServer):
     allow_reuse_address = False
     web = None  # the WebServer that owns it
 
+    def handle_error(self, request, client_address):
+        """The default prints a traceback to stderr, which the windowed exe does
+        not have: the log takes the type of the fault, nothing of the request."""
+        exc = sys.exc_info()[1]
+        log.error("the web panel's server faulted on a request: %s",
+                  type(exc).__name__ if exc is not None else "unknown")
+
 
 class _Handler(BaseHTTPRequestHandler):
     """One request. The routing is the plan's table; the log takes nothing of
@@ -79,6 +87,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     protocol_version = "HTTP/1.0"  # every answer ends at its body; the stream ends when it ends
     server_version = "scdash"
+    timeout = 10.0           # a phone that sleeps does not leave its thread stuck in write()
 
     def version_string(self):
         return self.server_version  # the Python version is nobody's business here
@@ -250,7 +259,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(403, {"wait": 0})
 
     def _stream(self, web):
-        """GET /stream: the state now, then each change; a comment every beat,
+        """GET /stream: the state now, then each change; a beat every second,
         so a page that closed its socket is gone from pages."""
         if not self._in():
             self._reply(401)
@@ -270,10 +279,11 @@ class _Handler(BaseHTTPRequestHandler):
                 if web._stopping or page.end.is_set():
                     break
                 with page.lock:
+                    page.wake.clear()  # the wake is spent: else wait() returns at once for ever
                     text = page.text
                     page.text = None
                 if text is None:
-                    self.wfile.write(b": beat\n\n")  # a comment: the page is there, and alive
+                    self.wfile.write(b"event: beat\ndata: 1\n\n")  # a beat the page can hear
                 else:
                     self.wfile.write(b"data: " + text.encode("utf-8") + b"\n\n")
                 self.wfile.flush()
@@ -339,7 +349,7 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 def _cookie_line(value):
-    return f"{COOKIE_NAME}={value}; HttpOnly; SameSite=Strict; Path=/; Max-Age={MAX_AGE}"
+    return f"{COOKIE_NAME}={value}; HttpOnly; SameSite=Lax; Path=/; Max-Age={MAX_AGE}"
 
 
 class WebServer:

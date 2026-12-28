@@ -81,7 +81,6 @@ class WebPanel:
         self._door = None
         self._server = None
         self._code = ""
-        self._address = ""
         self._subs = []
         self._thread = None
         self._stop = threading.Event()
@@ -102,13 +101,16 @@ class WebPanel:
 
     @property
     def address(self) -> str:
-        """The address of the panel on this PC: http://192.168.1.20:8765."""
-        return self._address
+        """The address of the panel on this PC: http://192.168.1.20:8765. Asked
+        each time: the Wi-Fi can come up after the app starts, and a start
+        before it would say 127.0.0.1 for ever."""
+        server = self._server
+        return f"http://{address_of_this_pc()}:{server.port}" if server is not None else ""
 
     @property
     def invitation(self) -> str:
         """The address with the code: http://192.168.1.20:8765/4821."""
-        return f"{self._address}/{self._code}"
+        return f"{self.address}/{self._code}"
 
     @property
     def pages(self) -> int:
@@ -141,7 +143,6 @@ class WebPanel:
         self._server = WebServer(self._folder, port, self._door, self.look, self._press,
                                  names=(socket.gethostname(),))
         self._server.start()  # raises OSError when another program has the port
-        self._address = f"http://{address_of_this_pc()}:{self._server.port}"
         self._subs = [
             self._bus.subscribe(FRAME_CHANNEL, self._on_frame),
             self._bus.subscribe(STATUS_CHANNEL, self._on_status),

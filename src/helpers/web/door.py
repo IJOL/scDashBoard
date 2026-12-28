@@ -64,7 +64,8 @@ def own_host(host, names) -> bool:
             return False
         if ":" in host:
             host, port = host.split(":", 1)
-    if port and not (port.isdigit() and 0 < int(port) <= 65535):
+    # isascii() too: "²".isdigit() is true, and int() refuses it — an odd port is a plain no
+    if port and not (port.isdigit() and port.isascii() and 0 < int(port) <= 65535):
         return False
     if not host:
         return False
@@ -145,8 +146,10 @@ class Door:
             now = self._clock()
             if now < self._pause_until:
                 return None
-            if not isinstance(code, str) or not hmac.compare_digest(code.encode("utf-8"),
-                                                                    self._code.encode("utf-8")):
+            # isascii() before the encode: a lone surrogate ("\ud800") raises in encode(), and
+            # a code that is no ASCII is no code — a plain no, never a raise
+            if not isinstance(code, str) or not code.isascii() or not hmac.compare_digest(code.encode("utf-8"),
+                                                                                          self._code.encode("utf-8")):
                 self._wrong += 1
                 if self._wrong >= WRONG_MAX:
                     self._pause_until = now + PAUSE_S

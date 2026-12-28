@@ -49,6 +49,11 @@
     return boxes.map(function (box) { return box.value; }).join("");
   }
 
+  function reset() {
+    boxes.forEach(function (box) { box.value = ""; });  // a wrong code: empty them ...
+    boxes[0].focus();                                    // ... and go to the first
+  }
+
   function send(what) {
     if (sending) return;
     sending = true;
@@ -63,14 +68,15 @@
       }
       answer.json().then(function (data) {
         if (answer.status === 429) tell("Too many tries: wait " + data.wait + " s");
-        else tell("Wrong code");
+        else { tell("Wrong code"); reset(); }
         sending = false;
       }, function () {
         tell("Wrong code");
+        reset();
         sending = false;
       });
     }, function () {
-      tell("Wrong code");
+      tell("Cannot reach the PC");  // the fetch itself failed: the PC is not there
       sending = false;
     });
   }

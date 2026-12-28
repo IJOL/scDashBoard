@@ -183,7 +183,7 @@ def with_the_code():
         status, headers = site.enter()
         check("the address with the code: in, and to /", (status, headers.get("Location")) == (303, "/"), (status, headers))
         flags = headers.get("Set-Cookie", "")
-        check("its cookie", all(f in flags for f in ("scdash=", "HttpOnly", "SameSite=Strict", "Path=/", "Max-Age=31536000")), flags)
+        check("its cookie", all(f in flags for f in ("scdash=", "HttpOnly", "SameSite=Lax", "Path=/", "Max-Age=31536000")), flags)
         check("then / is the panel", "THE PANEL" in site.ask("GET", "/")[2])
         check("another cookie beside ours does no harm", "THE PANEL" in site.ask("GET", "/", cookie=f"a=1; {site.cookie}; b=2")[2])
         status, headers, text = site.ask("GET", "/", cookie=None)

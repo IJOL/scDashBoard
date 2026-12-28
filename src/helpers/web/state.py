@@ -34,6 +34,7 @@ MISL_LOCKED = (ANN + "MAJOR_ON", ANN + "MINOR_ON", ANN + "MINOR_FLASHING")  # LO
 
 LOCO_ON_FOOT = "ACTOR_LOCOMOTION_STATE_ON_FOOT"
 LOCO_EVA = "ACTOR_LOCOMOTION_STATE_EVA"
+LOCO_SEATED = "ACTOR_LOCOMOTION_STATE_SEATED"  # in somebody else's ship: no vehicle of its own
 
 QT_ALIGNING = "QUANTUM_TRAVEL_STATE_ALIGNING"
 QT_TRAVELING = "QUANTUM_TRAVEL_STATE_TRAVELING"
@@ -66,6 +67,31 @@ def _whole(value):
     return None if number is None else int(number)
 
 
+def _whole_in(message, key):
+    """A whole figure of a message that is there: 0 when the key is left out
+    (proto3 omits it), None when the message is not there or it is no figure."""
+    if not isinstance(message, dict):
+        return None
+    value = message.get(key)
+    if value is None:
+        return 0
+    number = figure(value)
+    return None if number is None else int(number)
+
+
+def _round_in(message, key):
+    """A rounded figure of a message that is there: 0 when the key is left out,
+    None when the message is not there or it is no figure. Rounded, not cut:
+    -38.6 is -39, not -38."""
+    if not isinstance(message, dict):
+        return None
+    value = message.get(key)
+    if value is None:
+        return 0
+    number = figure(value)
+    return None if number is None else round(number)
+
+
 def _reading(message, key):
     """A key of a message that is there: the figure, 0 when proto3 leaves it
     out, None when what comes is no figure (helpers.overlay.state's own rule)."""
@@ -83,11 +109,13 @@ def _count(value):
 
 def _gauge(vitals, key):
     """(the current, the maximum) of a vitals gauge, each a figure or None: a
-    gauge that the game did not send is unknown, and not a zero."""
+    gauge that the game did not send is unknown, and not a zero. A gauge that
+    is there without `current` says 0 (a pilot who is down), not unknown."""
     gauge = (vitals or {}).get(key)
     if not isinstance(gauge, dict):
         return None, None
-    return figure(gauge.get("current")), figure(gauge.get("max"))
+    current = gauge.get("current")
+    return (0.0 if current is None else figure(current)), figure(gauge.get("max"))
 
 
 def _place_of(part):
@@ -284,6 +312,7 @@ class PageState:
                 if actor is not None and now - actor[1] <= STALE_S:
                     loco = (actor[0].get("state") or {}).get("locomotion") or ""
                 on_foot = loco in (LOCO_ON_FOOT, LOCO_EVA)
+                seated = loco == LOCO_SEATED
                 vehicle = self._parts.get("vehicle")
                 has_vehicle = vehicle is not None and now - vehicle[1] <= STALE_S
                 if has_vehicle and not (on_foot and not self._vehicle_in_frame):
@@ -291,6 +320,11 @@ class PageState:
                     where = "ship"
                 elif on_foot:
                     foot = self._foot(actor[0])
+                    where = "foot"
+                elif seated:
+                    # in somebody else's ship: no vehicle of its own, so the foot,
+                    # with seated true — today it would be nobody
+                    foot = self._foot(actor[0], seated=True)
                     where = "foot"
             place = ""
             if shows and where:
@@ -375,8 +409,8 @@ class PageState:
             "decoupled": self._opposite(_active(flight, "ifcs_coupled")),
             "gsafe": _active(flight, "ifcs_g_safe"),
             "limiter": _active(flight, "ifcs_speed_limiter"),
-            "doors": self._door_state(v.get("doors"), "open_state", "DOOR_OPEN_STATE_OPENED"),
-            "locks": self._door_state(v.get("doors"), "lock_state", "DOOR_LOCK_STATE_LOCKED"),
+            "doors": self._door_state(v.get("doors"), "open_state", "DOOR_OPEN_STATE_OPENED", "DOOR_OPEN_STATE_CLOSED"),
+            "locks": self._door_state(v.get("doors"), "lock_state", "DOOR_LOCK_STATE_LOCKED", "DOOR_LOCK_STATE_UNLOCKED"),
         }
         return {"name": (v.get("name") or "").strip() or ship_name(v.get("class_name")),
                 "class": v.get("class_name") or "",
@@ -413,8 +447,18 @@ class PageState:
         return None if active is None else not active
 
     @staticmethod
-    def _door_state(message, key, wanted):
-        return None if not isinstance(message, dict) else bool(message.get(key) == wanted)
+    def _door_state(message, key, wanted, shut):
+        """True for the wanted state (open, locked), False for the shut one
+        (closed, unlocked), and None (not known) when the game says nothing of
+        it: the key left out, UNSPECIFIED, or no message at all."""
+        if not isinstance(message, dict):
+            return None
+        state = message.get(key)
+        if state == wanted:
+            return True
+        if state == shut:
+            return False
+        return None
 
     @staticmethod
     def _jump(quantum, quantum_state):
@@ -433,10 +477,12 @@ class PageState:
             jump["left"] = figure(quantum.get("remaining_distance_m"))
         return jump
 
-    def _foot(self, part):
+    def _foot(self, part, seated=False):
         """The on-foot dict from the actor sub-frame: the body's figures, what
-        the suit says and the place. Health is the fraction of its ceiling;
-        oxygen comes 0 to 1 in the frame; food and drink are 0 to 100."""
+        the suit says and the place. Health is the body's own figure, never
+        over its ceiling (which tells the max); oxygen comes 0 to 1 in the
+        frame; food and drink are 0 to 100. `seated`: in somebody else's ship
+        (no vehicle of its own), not on foot."""
         state = part.get("state") if isinstance(part.get("state"), dict) else {}
         vitals = part.get("vitals") if isinstance(part.get("vitals"), dict) else None
         environment = part.get("environment") if isinstance(part.get("environment"), dict) else None
@@ -444,14 +490,17 @@ class PageState:
         current, maximum = _gauge(vitals, "health")
         if current is None:
             health = None
-        elif maximum and maximum > 0:
-            health = _hundred(current / maximum)
         else:
-            health = _hundred(current)
+            # the body's own figure, never over its max: 95 of 95 says 95, and
+            # the ceiling tells the max; over 100 is allowed (a max over 100)
+            if maximum is not None and maximum > 0:
+                current = min(current, maximum)
+            health = _whole(current)
         oxygen, _ = _gauge(vitals, "oxygen")
         food, _ = _gauge(vitals, "hunger")
         drink, _ = _gauge(vitals, "thirst")
         return {"eva": state.get("locomotion") == LOCO_EVA,
+                "seated": seated,
                 "health": health,
                 "ceiling": None if maximum is None else _hundred(maximum / 100.0),
                 "oxygen": None if oxygen is None else _hundred(oxygen),
@@ -460,5 +509,5 @@ class PageState:
                 "crimes": _count(state.get("crime_stat")),
                 "food": None if food is None else _hundred(food / 100.0),
                 "drink": None if drink is None else _hundred(drink / 100.0),
-                "heart": _whole((vitals or {}).get("heart_rate")),
-                "outside": _whole((environment or {}).get("external_temperature"))}
+                "heart": _whole_in(vitals, "heart_rate"),
+                "outside": _round_in(environment, "external_temperature")}
