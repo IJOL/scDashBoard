@@ -125,7 +125,7 @@ const SHIP_KEYS = [
 ];
 const gesture = (action, name) => ["", name, "", "", ["", ""], ["", action]];
 const FOOT_KEYS = [
-  ["helmet", "Helmet", "large", "", ["", "On or off"], ["", "toggleEquipHelmet"]],
+  ["helmet", "Helmet", "large", "helmet", ["On", "Off"], ["toggleEquipHelmet", "toggleEquipHelmet"]],
   ["flashlight", "Flashlight", "large", "", ["", "On or off"], ["", "toggle_flashlight"]],
   ["visor", "Visor", "large", "", ["", "Wipe it"], ["", "visor_wipe"]],
   ["inventory", "Inventory", "large", "", ["", "Open"], ["", "pc_pit_inventory"]],
@@ -144,7 +144,8 @@ const REFUSED = {
 
 let state = null;
 function isOn(key) {
-  const ship = state && state.ship;
+  const ship = state && state.ship, foot = state && state.foot;
+  if (key[3] === "helmet") return foot && foot.helmet ? foot.helmet.on : null;
   if (!key[3] || !ship) return null;
   if (key[3] === "scm" || key[3] === "nav") return ship.mode == null ? null : ship.mode.toLowerCase() === key[3];
   return ship.on[key[3]];
@@ -201,7 +202,9 @@ function lay(wanted) {
   toggle($("keys"), "gestures", wanted === FOOT_KEYS);
   keyElements = build($("keys"), wanted, wanted === FOOT_KEYS ? 34 : 31);
 }
-build($("quick"), FOOT_KEYS.slice(0, 4), 32);
+const quickHelmet = build($("quick"), FOOT_KEYS.slice(0, 4), 32)[0];
+const HELMET_AT = { hand: "In the hand", belt: "On the belt", stored: "Stored" };
+const helmetSays = helmet => !helmet ? "On or off" : helmet.on ? "On" : HELMET_AT[helmet.where] || "Off";
 
 const plates = [0, 1, 2, 3].map(() => {
   const el = make("div", "", "plate"), words = make("div");
@@ -317,8 +320,11 @@ function showFoot(foot) {
   toggle($("second-figure"), "long", false);
   level($("second-figure"), foot.oxygen, 50, 25);
   say($("climb"), "");
-  const breathing = foot.oxygen != null && foot.oxygen < 95;
-  plate(0, "Air", foot.breathable == null ? NONE : foot.breathable ? "Breathable" : "No air", foot.breathable !== false ? "" : breathing ? "alert" : "on");
+  const breathing = foot.oxygen != null && foot.oxygen < 95, helmet = foot.helmet, bare = helmet && !helmet.on;
+  toggle(body, "helmeted", helmet && helmet.on);
+  toggle(quickHelmet, "on", helmet && helmet.on);
+  say(quickHelmet.querySelector("span"), helmet ? helmetSays(helmet) : "");
+  plate(0, "Air", foot.breathable == null ? NONE : foot.breathable ? "Breathable" : bare ? "No helmet" : "No air", foot.breathable !== false ? "" : breathing || bare ? "alert" : "on");
   plate(1, "Zone", foot.armistice == null ? NONE : foot.armistice ? "Armistice" : "Not safe", foot.armistice ? "on" : "");
   plate(2, "Crimes", foot.crimes == null ? NONE : foot.crimes ? `Wanted, ${foot.crimes}` : "None", foot.crimes ? "alert" : "");
   plates[3].style.display = "none";
@@ -327,30 +333,55 @@ function showFoot(foot) {
     ["Heart", foot.heart == null ? NONE : String(foot.heart)], ["Outside", foot.outside == null ? NONE : foot.outside + " \u00b0C"]]);
 }
 
-function showMission(mission) {
-  say($("giver"), mission && mission.giver || "");
-  const box = $("contract");
-  if (!mission) {
-    if (said.get("contract") === "") return;
-    said.set("contract", "");
-    const empty = make("div", "", "empty");
-    empty.append(make("b", "No mission"), "Track a contract in the mobiGlas and it shows here.");
-    box.replaceChildren(empty);
-    return;
-  }
-  const seconds = mission.ends == null ? null : Math.max(0, Math.round(mission.ends - Date.now() / 1000));
-  const key = JSON.stringify([mission, seconds]);
+// "Neutralize 0/3" and "Neutralize 1/3" are the same objective.
+const bare = text => text.toLowerCase().replace(/\d+\s*\/\s*\d+/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const amount = (done, total) => total ? `${done} of ${total}` : "";
+function showMission(next) {
+  const { mission, others, ended } = next, box = $("contract");
+  say($("giver"), mission && mission.giver || (others.length ? `${others.length} accepted` : ""));
+  const seconds = !mission || mission.ends == null ? null : Math.max(0, Math.round(mission.ends - Date.now() / 1000));
+  const key = JSON.stringify([mission, others, ended, seconds]);
   if (said.get("contract") === key) return;
   said.set("contract", key);
-  const card = make("div", "", "objective"), title = make("div", "", "title");
-  title.append(make("span", mission.title), make("b", mission.total ? `${mission.done} of ${mission.total}` : ""));
-  card.append(title, make("div", mission.objective || "No objective in sight", "text"));
-  if (seconds != null) {
-    const left = make("div", "Time left ", "left");
-    left.append(make("b", clock(seconds)));
-    card.append(left);
+  const parts = [], beside = make("div", "", "right");
+  if (mission) {
+    const card = make("div", "", "objective"), title = make("div", "", "title");
+    title.append(make("span", mission.title), make("b", amount(mission.done, mission.total)));
+    card.append(title, make("div", mission.objective || "No objective in sight", "text"));
+    if (seconds != null) {
+      const left = make("div", "Time left ", "left");
+      left.append(make("b", clock(seconds)));
+      card.append(left);
+    }
+    parts.push(card, beside);
+    if (mission.objectives.length) {
+      const list = make("div", "", "list"), now = bare(mission.objective);
+      for (const one of mission.objectives) {
+        const row = make("div", "", one.state + (one.state === "pending" && bare(one.text) === now ? " now" : "")), words = make("span", one.text);
+        if (one.optional) words.append(make("em", " (optional)"));
+        row.append(make("i"), words);
+        list.append(row);
+      }
+      beside.append(list);
+    }
+  } else if (!others.length) {
+    const empty = make("div", "", "empty");
+    empty.append(make("b", "No mission"), "Track a contract in the mobiGlas and it shows here.");
+    parts.push(empty);
   }
-  box.replaceChildren(card);
+  if (others.length || ended) {
+    const rest = make("div", "", "others");
+    const add = (title, right, under) => {
+      const row = make("div");
+      row.append(make("b", title), make("u", right));
+      if (under) row.append(make("span", under));
+      rest.append(row);
+    };
+    if (ended) add(ended.title, ended.how === "completed" ? "Completed" : "Failed");
+    for (const one of others) add(one.title, amount(one.done, one.total), one.objective);
+    (mission ? beside : { append: el => parts.push(el) }).append(rest);
+  }
+  box.replaceChildren(...parts);
 }
 
 const LINKS = {
@@ -379,12 +410,12 @@ function show(next) {
     const key = keys[index], on = isOn(key), going = next.ship && (next.ship.moving.includes(key[3]) || key[3] === "nav" && on && next.ship.spooling);
     toggle(el, "on", on);
     toggle(el, "moving", going);
-    say(el.querySelector("span"), going ? key[3] === "nav" ? "Spooling" : "Moving" : key[3] && on == null ? "" : key[4][on ? 0 : 1]);
+    say(el.querySelector("span"), key[3] === "helmet" ? helmetSays(next.foot && next.foot.helmet) : going ? key[3] === "nav" ? "Spooling" : "Moving" : key[3] && on == null ? "" : key[4][on ? 0 : 1]);
   });
-  showMission(next.mission);
+  showMission(next);
 }
 window.show = show;
-setInterval(() => { if (state && state.where && state.mission && state.mission.ends != null) showMission(state.mission); }, 1000);
+setInterval(() => { if (state && state.where && state.mission && state.mission.ends != null) showMission(state); }, 1000);
 
 /* ---- the stream ---- */
 const SILENCE_MS = 3000, AGAIN_MS = 2000;

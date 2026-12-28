@@ -102,7 +102,7 @@ class AppServices:
 
         def make_web(bus, config):
             from ..web.panel import WebPanel
-            return WebPanel(bus, config, self.trigger_action, keeper=self._keeper)
+            return WebPanel(bus, config, self.trigger_action, keeper=self._keeper, log=self._log_says)
 
         return {"realtime": make_realtime, "gamelog": make_gamelog, "overlay": make_overlay, "web": make_web}
 
@@ -124,6 +124,11 @@ class AppServices:
     def overlay(self):
         """The live overlay, or None."""
         return self._overlay
+
+    def _log_says(self):
+        """What only the Game.log says (GameLogService.seen), or None while it is not read."""
+        reader = self._parts.get("gamelog")
+        return reader.seen() if reader is not None else None
 
     @property
     def web(self):

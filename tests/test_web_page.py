@@ -46,7 +46,7 @@ for name, known in (("ship", ship), ("foot", foot), ("mission", mission), ("next
     read = set(re.findall(rf"(?<![\w.]){name}\.(\w+)", js))
     check(f"what it reads of {name} exists", read and read <= set(known), read - set(known))
 check("what it reads of ship.on exists", set(re.findall(r"ship\.on\.(\w+)", js)) <= set(ship["on"]))
-keys = set(re.findall(r'^  \["\w*", "[^"]+", "\w*", "(\w+)"', js, re.M)) - {"scm", "nav"}
+keys = set(re.findall(r'^  \["\w*", "[^"]+", "\w*", "(\w+)"', js, re.M)) - {"scm", "nav", "helmet"}
 check("... and each button's own", keys and keys <= set(ship["on"]), keys - set(ship["on"]))
 
 # --- what it says, and to whom

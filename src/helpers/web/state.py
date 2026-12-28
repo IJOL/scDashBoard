@@ -161,6 +161,18 @@ def _active(flight, name):
     return None if not isinstance(message, dict) else bool(message.get("active"))
 
 
+def _title(text):
+    """A contract's title to compare: the log's may have the reputation beside it, in brackets."""
+    return " ".join(text.split("[")[0].casefold().split())
+
+
+def _other(contract):
+    """One that is not tracked: what comes next in it, and how much is done."""
+    needed = [one for one in contract["objectives"] if not one["optional"]]
+    comes = next((one["text"] for one in needed if one["state"] == "pending"), "")
+    return {"title": contract["title"], "objective": comes, "done": sum(one["state"] in ("done", "passed") for one in needed), "total": len(needed)}
+
+
 class Warnings:
     """The warnings of the whole window, from the annunciators of one frame.
 
@@ -214,9 +226,10 @@ class PageState:
     clock give the same dict, so the panel sends a state only when it changed.
     """
 
-    def __init__(self, clock=time.monotonic, atlas=lambda: None):
+    def __init__(self, clock=time.monotonic, atlas=lambda: None, log=lambda: None):
         self._clock = clock
         self._atlas = atlas  # gives the atlas of the game in use, or None: the page's drawings are of it
+        self._log = log      # gives what only the Game.log says (GameLogService.seen), or None
         self._lock = threading.Lock()
         self._warnings = Warnings(clock)
         self._cache = MissionCache()  # the revision-gated cache of the tracked contract
@@ -336,8 +349,23 @@ class PageState:
                     "buttons": bool(buttons) and not self._replay and shows,
                     "where": where, "place": place, "ship": ship, "foot": foot,
                     "warning": self._warnings.look(ann),
-                    "mission": self._mission() if shows else None,
+                    **self._from_the_log(foot, self._mission() if shows else None, shows and where),
                     "art": self._art(ship)}
+
+    def _from_the_log(self, foot, mission, shows):
+        """The mission with all its objectives, the other contracts and the one that has just ended;
+        and the helmet, on `foot`. A capture that is played has none of it: it is of another moment."""
+        log = self._log() if shows and not self._replay else None
+        contracts = list(log["active"]) if log else []
+        if foot is not None:
+            foot["helmet"] = log["helmet"] if log else None
+        if mission is not None:
+            ident, title = self._details.get("contract_id"), _title(mission["title"])
+            found = next((one for one in contracts if ident and one["contract"] == ident), None) or next(
+                (one for one in reversed(contracts) if _title(one["title"]) == title), None)
+            mission["objectives"] = found["objectives"] if found else []
+            contracts = [one for one in contracts if one is not found]
+        return {"mission": mission, "others": [_other(one) for one in reversed(contracts)], "ended": log["ended"] if log else None}
 
     def _art(self, ship):
         """Which game the drawings are of, and the one of the ship: "" when it has none."""

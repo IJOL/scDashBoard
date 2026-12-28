@@ -103,8 +103,8 @@ class MissionTracker:
     Telemetry only exposes the tracked contract's title, its current
     objective and counts; the log notifications carry every objective text
     and its completion, which is what the main window's mission box shows.
-    Mission end is NOT taken from the log (no MissionEnded line exists in
-    the available 5.0 logs): the caller clears the snapshot when telemetry
+    Mission end is NOT taken from the log (no MissionEnded line existed in
+    the PTU's 5.0 logs; LIVE has one, which contracts.py reads): the caller clears the snapshot when telemetry
     says the contract is gone.
     """
 

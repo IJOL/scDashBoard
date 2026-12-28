@@ -29,14 +29,18 @@ def _ship(**changes):
 
 def _state(**changes):
     state = {"link": "live", "replay": False, "buttons": True, "where": "ship", "place": "Everus Harbor", "ship": _ship(), "foot": None,
-             "warning": {"name": "", "full": False}, "mission": None, "art": None}
+             "warning": {"name": "", "full": False}, "mission": None, "others": [], "ended": None, "art": None}
     state.update(changes)
     return state
 
 
-MISSION = {"title": "Bounty Hunt: Medium Threat", "giver": "Bounty Guild", "objective": "Neutralize the target ship", "done": 1, "total": 3, "ends": None}
+MISSION = {"title": "Bounty Hunt: Medium Threat", "giver": "Bounty Guild", "objective": "Neutralize the target ship", "done": 1, "total": 3, "ends": None,
+           "objectives": [{"text": "Go to Padre's Storage", "state": "done", "optional": False}, {"text": "Scan the wreck", "state": "passed", "optional": False},
+                          {"text": "Neutralize the target ship", "state": "pending", "optional": False}, {"text": "Recover the cargo 0/4", "state": "pending", "optional": True}]}
+OTHERS = [{"title": "Courier: Medical Supplies", "objective": "Pick up the box at Everus Harbor", "done": 0, "total": 2},
+          {"title": "Hauling: Quantanium", "objective": "Deliver 12/46 SCU to Port Tressler", "done": 1, "total": 3}]
 FOOT = {"eva": False, "seated": False, "health": 41, "ceiling": 95, "oxygen": 72, "breathable": False, "armistice": False, "crimes": 0, "food": 64, "drink": 12,
-        "heart": 122, "outside": -38}
+        "heart": 122, "outside": -38, "helmet": {"on": True, "where": ""}}
 STATES = {
     "ship": _state(),
     "foot": _state(where="foot", place="New Babbage", ship=None, foot=FOOT),
@@ -45,7 +49,7 @@ STATES = {
     "targeted": _state(warning={"name": "targeted", "full": True}),
     "locked": _state(warning={"name": "locked", "full": True}),
     "missile": _state(warning={"name": "missile", "full": True}),
-    "mission": _state(mission=MISSION),
+    "mission": _state(mission=MISSION, others=OTHERS, ended={"title": "Bounty Hunt: Low Threat", "how": "completed"}),
     "waiting": _state(link="no_game", buttons=False, where="", place="", ship=None),
 }
 

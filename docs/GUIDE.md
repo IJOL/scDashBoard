@@ -514,7 +514,16 @@ It has three pages, and on a touch bar the first two show together:
 - **Actions**: 18 buttons in a ship and 20 on foot. A touch does in the game what the button
   says, once. Power, engines, shields and weapons are switched off only by holding them.
   What cannot be undone, such as ejecting, is not there.
-- **Mission**: the contract that you track, its objective and the time left.
+- **Mission**: the contract that you track, its objectives and the time left; under it the
+  others that you have accepted, and for two minutes the one that has just ended.
+
+The helmet, the list of objectives and the other contracts come from the Game.log, for the
+telemetry does not say them: with *Read the Game.log* off, or after a patch that changes its
+lines, the helmet says nothing and Mission has the tracked contract alone. An objective that is
+dimmed with no tick is one that was left behind and that the game never said was done.
+
+A capture that you play in CAPTURES shows on the panel too, with a REPLAY mark: its buttons do
+nothing, and there is no helmet nor list, which a capture does not have.
 
 A warning takes the whole window, whichever page is open:
 

@@ -292,3 +292,11 @@ body.foot.has-body:not(.tall) #body { display:block }
 #alive.low { color:#f5ab1e }
 #alive.critical { color:#ff2f36 }
 .pieces i { position:absolute; inset:0; background:currentColor }
+#worn-helmet { position:absolute; left:50%; top:0; height:100%; aspect-ratio:1; transform:translateX(-50%); overflow:visible; display:none }
+body.helmeted #worn-helmet { display:block }
+.bar #body,.wide #body { overflow:visible }
+#worn-helmet .shell { fill:var(--accent); stroke:var(--back); stroke-width:1.2 }
+#worn-helmet .glass { fill:var(--black) }
+
+/* An objective that is behind and that nobody said was done. */
+.list .passed { opacity:.5 }

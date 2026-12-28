@@ -67,7 +67,8 @@ Guty's touch panel inside the app: `superpowers/specs/2026-12-28-web-panel-desig
 - [x] 25. The server, the page with its buttons, the code, SETTINGS and the tray. Built and tried in a browser with an invented
       flight, 2026-12-28, on the branch `web-panel`. Left: the user's phone, Guty's touch bar, the game (`live-session.md`, 9), and joining it to main.
 - [x] 26. The game's drawings: the ship that is flown, the icons, the body on foot. The same branch, the same left.
-- [ ] 27. The helmet and every accepted contract, from the Game.log (the user's exception of 2026-12-28).
+- [x] 27. The helmet and every accepted contract, from the Game.log (the user's exception of 2026-12-28), read as SCLogAnalyzer does:
+      `helpers/gamelog/events.py`. Tried with the 19 logs of LIVE 5.0 that there are. The same branch, the same left.
 - [ ] 28. The touch screen of the PC, without taking the focus from the game.
 
 ## Ideas on hold

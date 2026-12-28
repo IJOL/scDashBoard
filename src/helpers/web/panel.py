@@ -71,14 +71,15 @@ class WebPanel:
     pages, address, invitation and code are what SETTINGS asks for.
     """
 
-    def __init__(self, bus, config, press, folder=None, clock=time.monotonic, keeper=None):
+    def __init__(self, bus, config, press, folder=None, clock=time.monotonic, keeper=None,
+                 log=lambda: None):
         self._bus = bus
         self._config = config
         self._press_game = press
         self._clock = clock
         self._folder = Path(folder) if folder is not None else resource_dir() / "web"
         self._keeper = keeper  # who has the game's drawings (AtlasKeeper), or None
-        self._state = PageState(clock=clock, atlas=lambda: getattr(keeper, "atlas", None))
+        self._state = PageState(clock=clock, atlas=lambda: getattr(keeper, "atlas", None), log=log)
         self._door = None
         self._server = None
         self._code = ""

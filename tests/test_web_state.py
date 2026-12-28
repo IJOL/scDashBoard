@@ -117,7 +117,7 @@ SHIP = {"name": "Cutlass Black", "class": "DRAK_Cutlass_Black", "hull": 86, "alt
                "quantum": False, "decoupled": False, "gsafe": True, "limiter": False, "doors": False, "locks": True},
         "moving": [], "jump": None}
 FOOT = {"eva": False, "seated": False, "health": 100, "ceiling": 100, "oxygen": 98, "breathable": False, "armistice": False, "crimes": 0,
-        "food": 64, "drink": 51, "heart": 72, "outside": -38}
+        "food": 64, "drink": 51, "heart": 72, "outside": -38, "helmet": None}
 
 
 def the_ship():
@@ -126,7 +126,7 @@ def the_ship():
     same("a ship: nobody on foot", out["foot"], None)
     same("a ship: the rest", {k: out[k] for k in out if k not in ("ship", "foot")},
          {"link": "live", "replay": False, "buttons": True, "where": "ship", "place": "Everus Harbor",
-          "warning": {"name": "", "full": False}, "mission": None, "art": None})
+          "warning": {"name": "", "full": False}, "mission": None, "others": [], "ended": None, "art": None})
 
 
 def on_foot():
@@ -273,7 +273,7 @@ def old_figures():
     state, clock = page()
     same("before the first frame", state.shown(True),
          {"link": "no_game", "replay": False, "buttons": False, "where": "", "place": "", "ship": None, "foot": None,
-          "warning": {"name": "", "full": False}, "mission": None, "art": None})
+          "warning": {"name": "", "full": False}, "mission": None, "others": [], "ended": None, "art": None})
     state.heard(ship_frame())
     clock.now += 2.9
     same("2.9 s old: still there", state.shown(True)["where"], "ship")
@@ -340,7 +340,7 @@ def the_mission():
         return ship_frame(change)
     state, clock = page()
     state.heard(with_contract(4, details))
-    wanted = {"title": "Bounty Hunt", "giver": "Bounty Guild", "objective": "Neutralize the target", "done": 1, "total": 3, "ends": 1798470965.0}
+    wanted = {"title": "Bounty Hunt", "giver": "Bounty Guild", "objective": "Neutralize the target", "done": 1, "total": 3, "ends": 1798470965.0, "objectives": []}
     same("the mission", state.shown(True)["mission"], wanted)
     clock.now += 0.1
     state.heard(with_contract(4))
@@ -354,7 +354,45 @@ def the_mission():
     plain = {"title": "Courier"}
     state.heard(with_contract(6, plain))
     same("the mission: what it leaves out", state.shown(True)["mission"],
-         {"title": "Courier", "giver": "", "objective": "", "done": 0, "total": 0, "ends": None})
+         {"title": "Courier", "giver": "", "objective": "", "done": 0, "total": 0, "ends": None, "objectives": []})
+
+
+def from_the_log():
+    def one(ident, title, *objectives, contract=""):
+        return {"id": ident, "contract": contract, "title": title, "objectives": [{"text": t, "state": s, "optional": o} for t, s, o in objectives]}
+    log = {"helmet": {"on": True, "where": ""}, "ended": {"title": "Old one", "how": "failed"}, "active": [
+        one("m1", "Bounty Hunt [175 Rep]", ("Go there", "done", False), ("Neutralize the target", "pending", False), ("Look around", "pending", True), contract="c"),
+        one("m2", "Courier", ("Pick it up 0/3", "done", False), ("Leave it", "pending", False)), one("m3", "Empty one")]}
+    details = {"contract_id": "c", "title": "Bounty Hunt", "current_objective": {"text": "Neutralize the target"}, "objectives_completed": 1, "objectives_total": 2}
+
+    def tracking(details=details):
+        def change(frame):
+            frame["actor"]["state"]["tracked_contract"] = {"revision": 1, "details": details}
+        return change
+    given = [log]
+    state = PageState(clock=Clock(), log=lambda: given[0])
+    state.heard(ship_frame(tracking()))
+    out = state.shown(True)
+    same("the tracked contract, by its id, with all its objectives", out["mission"]["objectives"], log["active"][0]["objectives"])
+    same("the others, the newest first, each with what comes next", out["others"],
+         [{"title": "Empty one", "objective": "", "done": 0, "total": 0}, {"title": "Courier", "objective": "Leave it", "done": 1, "total": 2}])
+    same("the one that has ended", out["ended"], {"title": "Old one", "how": "failed"})
+    state.heard(ship_frame(tracking({**details, "contract_id": "", "title": "Courier"})))
+    same("with no id, by its title", (len(state.shown(True)["mission"]["objectives"]), [o["title"] for o in state.shown(True)["others"]]), (2, ["Empty one", "Bounty Hunt [175 Rep]"]))
+    state.heard(ship_frame(tracking({**details, "contract_id": "z", "title": "Of nobody"})))
+    same("one that the log does not have", (state.shown(True)["mission"]["objectives"], len(state.shown(True)["others"])), ([], 3))
+    state.heard(ship_frame())
+    same("none tracked: all of them are others", (state.shown(True)["mission"], len(state.shown(True)["others"])), (None, 3))
+    state.heard(foot_frame())
+    same("the helmet", state.shown(True)["foot"]["helmet"], {"on": True, "where": ""})
+    replay = foot_frame()
+    replay[REPLAY_KEY] = {"speed": 1.0}
+    state.heard(replay)
+    out = state.shown(True)
+    same("a capture that is played shows nothing of the log: it is of another moment", (out["foot"]["helmet"], out["others"], out["ended"]), (None, [], None))
+    given[0] = None
+    state.heard(foot_frame())
+    same("the log switched off", (state.shown(True)["foot"]["helmet"], state.shown(True)["others"]), (None, []))
 
 
 def the_drawings():
@@ -411,7 +449,7 @@ def the_warnings():
 
 for title, body in (("a ship", the_ship), ("on foot", on_foot), ("left out", left_out), ("no data", no_data), ("whole numbers", whole_numbers), ("every figure", every_figure),
                     ("moving parts", moving_parts), ("the jump", the_jump), ("from one to another", from_one_to_another), ("old figures", old_figures),
-                    ("the link", the_link), ("a replay", a_replay), ("nothing private", nothing_private), ("the mission", the_mission), ("the drawings", the_drawings),
+                    ("the link", the_link), ("a replay", a_replay), ("nothing private", nothing_private), ("the mission", the_mission), ("from the log", from_the_log), ("the drawings", the_drawings),
                     ("the warnings", the_warnings)):
     section(title, body)
 

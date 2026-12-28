@@ -11,16 +11,24 @@ The panel shows the kinds the approved design knows (kill,
 ship_destroyed, hangar_queue, hangar_granted); marker events are published
 for future UI and ignored by the panel's event line.
 
+For the web panel (2026-12-28) the same lines become events too, as in SCLogAnalyzer (events.py),
+and two readers hear them: the helmet and every accepted contract. They publish nothing: `seen()`
+gives what they know, to whoever asks.
+
 The file is the Game.log of the install in use (GameEnvironment, resolved
 on every poll), so switching between PTU and LIVE needs no restart.
 """
 
 import logging
 import threading
+import time
 
 from ..core.channels import GAMELOG_CHANNEL, GAMELOG_MISSION_CHANNEL
 from ..core.config_utils import ConfigManager
 from ..core.game_env import GameEnvironment
+from .contracts import Contracts
+from .events import Detector
+from .helmet import Helmet
 from .patterns import LogParser, MissionTracker
 
 log = logging.getLogger(__name__)
@@ -40,6 +48,9 @@ class GameLogService:
         self._parser = LogParser()
         self._mission = MissionTracker()
         self._last_mission = None
+        self._detector, self._helmet, self._contracts = Detector(), Helmet(), Contracts()
+        self._seeing = threading.Lock()  # seen() is asked from another thread
+        self._faults = set()
         self._pos = 0
         self._primed = False   # first poll parses without publishing (item 18)
         self._head = None      # first line of the file: session signature
@@ -58,7 +69,40 @@ class GameLogService:
             thread.join(timeout)
         self._thread = None
 
+    def seen(self, now=None) -> dict:
+        """What only the log says, as it is now: {"helmet", "active", "ended"} (helmet.py and
+        contracts.py)."""
+        now = time.time() if now is None else now
+        with self._seeing:
+            return {"helmet": self._helmet.look(now), **self._contracts.look(now)}
+
     # -- internals -----------------------------------------------------------
+
+    def _from_the_start(self):
+        self._pos = 0
+        self._parser.reset()
+        self._mission.reset()
+        with self._seeing:
+            for one in (self._detector, self._helmet, self._contracts):
+                one.reset()
+
+    def _see(self, line):
+        events = self._detector.detect(line)
+        if not events:
+            return
+        with self._seeing:
+            self._tell(events)
+
+    def _tell(self, events):
+        for name, data in events:
+            for reader in (self._helmet, self._contracts):
+                try:
+                    reader.hear(name, data)
+                except Exception as exc:  # something that a patch has changed: the others go on
+                    fault = type(reader).__name__, name, type(exc).__name__
+                    if fault not in self._faults:
+                        self._faults.add(fault)
+                        log.warning("the Game.log reader %s failed on %s: %s (said once)", *fault)
 
     def _run(self):
         while not self._stop.is_set():
@@ -86,10 +130,8 @@ class GameLogService:
                 # The other game (PTU <-> LIVE) is running now: its log is
                 # a different session, read from its start.
                 log.info("following %s", path)
-                self._pos = 0
                 self._head = None
-                self._parser.reset()
-                self._mission.reset()
+                self._from_the_start()
             self._path = path
 
         try:
@@ -101,14 +143,10 @@ class GameLogService:
         if self._head is not None and head is not None and head != self._head:
             # The game restarted: a new log even when it already grew past
             # the old offset (review item 20).
-            self._pos = 0
-            self._parser.reset()
-            self._mission.reset()
+            self._from_the_start()
         elif size < self._pos:
             # The game started again and rotated the log: start over.
-            self._pos = 0
-            self._parser.reset()
-            self._mission.reset()
+            self._from_the_start()
         self._head = head
 
         if size == self._pos:
@@ -127,6 +165,7 @@ class GameLogService:
             if not raw:
                 continue
             line = self._decode(raw)
+            self._see(line)
             try:
                 events = self._parser.feed(line) + self._mission.feed(line)
             except Exception:

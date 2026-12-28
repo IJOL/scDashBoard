@@ -492,6 +492,36 @@ def drawings_through_the_panel():
         site.close()
 
 
+def the_log_through_the_app():
+    """AppServices gives the panel the log that runs, whichever started first."""
+    config = FakeConfig(**{"gamelog.enabled": True, "overlay.enabled": False, "realtime.enabled": False, "telemetry.auto_connect": False})
+    bus = MessageBus()
+    bus.start()
+
+    class Log:
+        seen = staticmethod(lambda: {"helmet": {"on": True, "where": ""}, "active": [], "ended": {"title": "Courier", "how": "completed"}})
+
+        def start(self):
+            pass
+
+        stop = start
+
+    class Nothing:
+        is_running = playing = False
+    services = AppServices(bus, config, Nothing(), Nothing(), factories={"gamelog": lambda b, c: Log()})
+    try:
+        services.start("web")
+        bus.publish(FRAME_CHANNEL, ship())
+        check("without the log: nothing of it", until(lambda: json.loads(services.web.look())["where"] == "ship") and json.loads(services.web.look())["ended"] is None)
+        services.start("gamelog")
+        check("switched on later: at once", json.loads(services.web.look())["ended"] == {"title": "Courier", "how": "completed"}, services.web.look())
+        services.stop("gamelog")
+        check("switched off again: gone", json.loads(services.web.look())["ended"] is None)
+    finally:
+        services.close()
+        bus.stop()
+
+
 def no_answer():
     def press(_name):
         raise ActionCallError("NOT_CONNECTED")
@@ -571,7 +601,7 @@ def the_log():
 try:
     for title, body in (("without the code", without_the_code), ("with the code", with_the_code), ("wrong codes", wrong_codes),
                         ("only from our page", only_from_our_page), ("the presses", the_presses), ("the files", the_files), ("the drawings", the_drawings), ("the stream", the_stream),
-                        ("a slow page", a_slow_page), ("the panel", the_panel), ("its pace", its_pace), ("drawings through the panel", drawings_through_the_panel), ("no answer", no_answer), ("the port", the_port),
+                        ("a slow page", a_slow_page), ("the panel", the_panel), ("its pace", its_pace), ("drawings through the panel", drawings_through_the_panel), ("the log through the app", the_log_through_the_app), ("no answer", no_answer), ("the port", the_port),
                         ("the real door", the_real_door), ("the log", the_log)):
         section(title, body)
 finally:

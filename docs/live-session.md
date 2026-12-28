@@ -62,5 +62,7 @@ Before: stop qwen4 (port 8088; ask if I did not start it) and tell the user that
    b. A press of each kind: lights, gear, SCM and NAV, a system held to switch it off, the helmet, a gesture. Does each button
       then say how the thing is?
    c. Two devices at once; the phone asleep for a minute and awake again; the Wi-Fi off and on.
+   d. The helmet: on, off to the hand, to the belt, stored, and dropped on the ground: nobody has seen what the log says of that.
+   e. Two contracts at once, one shared, one abandoned: do they come and go from Mission?
 
 After it: push main and publish the release (the user's decision of 2026-12-25).
