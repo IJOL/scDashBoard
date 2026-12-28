@@ -109,7 +109,7 @@ class WebSection:
             Row(FixedLabel("Which screen", LABEL_W), self._slot, gap=10, align="center"),
             self.elsewhere,
             Label(SCREEN_HELP, color=T.dim, size=T.size_small), Label(FOCUS_HELP, color=T.dim, size=T.size_small),
-            Row(FixedLabel("Keep the mouse out of it", LABEL_W), self.mouse, gap=10, align="center"),
+            Row(FixedLabel("Lock the mouse out", LABEL_W), self.mouse, gap=10, align="center"),
             Label(MOUSE_HELP, color=T.dim, size=T.size_small), gap=4)
         self._inside.visible = self.error.visible = self.touch.visible = False
         self.rows = [self.error, self._inside, self.touch]

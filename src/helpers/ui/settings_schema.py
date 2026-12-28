@@ -82,7 +82,7 @@ SCHEMA = {
     "web.actions": Field("Buttons act on the game", "Off, the panel only shows.", kind="bool"),
     "web.port": Field("Port", "The number at the end of the address.", kind="int", minimum=1024, maximum=65535, advanced=True),
     "web.screen": Field("Touch screen", "The screen of this PC where the panel opens.", hidden=True),  # with rows of their own: web_section.py
-    "web.mouse_out": Field("Keep the mouse out of it", "The pointer cannot enter that screen.", hidden=True),
+    "web.mouse_out": Field("Lock the mouse out", "The pointer cannot enter that screen.", hidden=True),
     "web.code": Field("Code", "What a device is asked once.", hidden=True),
     "web.secret": Field("Secret", "What the devices that are in are known by.", hidden=True),
 

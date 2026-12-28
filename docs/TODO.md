@@ -74,6 +74,7 @@ Guty's touch panel inside the app: `superpowers/specs/2026-12-28-web-panel-desig
       once and the window in front stays. Left: a real touch screen, the game in front, and the mouse kept out (`live-session.md`, 9).
 - [x] 30. That touch screen is found by itself, a button opens the panel on it, and a link opens the browser, with no code on this PC. Made for
       Guty's Xeneon Edge (2560x720). Left: seeing it on his (`live-session.md`, 9).
+- [x] 31. The mouse locked out of the touch panel says so all the time, and how to undo it (Guty, 2026-12-28). Left: with real windows, on his.
 - [x] 29. The overlay tells the helmet, and the hull and the health with their %. Left: seeing it in the game.
 
 ## Ideas on hold

@@ -65,6 +65,6 @@ Before: stop qwen4 (port 8088; ask if I did not start it) and tell the user that
    d. The helmet: on, off to the hand, to the belt, stored, and dropped on the ground: nobody has seen what the log says of that.
    e. Two contracts at once, one shared, one abandoned: do they come and go from Mission?
    f. On a touch screen of the PC (Guty's): touch it while you fly, does the game keep the keyboard and the mouse? Two fingers, a slide
-      over Mission, *Keep the mouse out of it*, and Ctrl+Alt+B with the game in front.
+      over Mission, *Lock the mouse out*, and Ctrl+Alt+B with the game in front.
 
 After it: push main and publish the release (the user's decision of 2026-12-25).

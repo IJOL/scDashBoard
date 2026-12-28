@@ -552,9 +552,12 @@ Setup.
 
 The panel fills the screen, in Chrome or Edge with no bars nor borders, and touching it does not take the keyboard from
 the game. Opening it does take it for a moment, so it opens with the panel only
-when the game is closed; with the game open, press the button and click on the game after. *Keep the
-mouse out of it* stops the pointer from entering that screen: Ctrl+Alt+B, or the panel's own
-Mouse button, changes it.
+when the game is closed; with the game open, press the button and click on the game after.
+
+**So that the mouse does not leave the game for the panel**, lock it out: Ctrl+Alt+B, in the game
+too, or *Lock mouse* on the panel, or *Lock the mouse out* in SETTINGS. The pointer cannot enter
+that screen, and your fingers go on working. While it is locked, a strip along the bottom of the
+panel says so and how to undo it: the same keys, or a touch on the strip.
 
 The silhouettes, the icons and the body are the game's own, read from your `Data.p4k` when
 they are needed: they are not in the app, and go nowhere but to your own devices. A ship

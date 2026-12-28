@@ -53,6 +53,8 @@ check("... and each button's own", keys and keys <= set(ship["on"]), keys - set(
 everything = html + css + js + icons
 check("nothing from elsewhere", not re.search(r"https?://|//cdn|@import", everything))
 check("the browser offers no translation over it", all('translate="no"' in page and 'content="notranslate"' in page for page in (html, (WEB / "enter.html").read_text(encoding="utf-8"))))
+sign = re.search(r'<button id="mouse-sign">(.*?)</button>', html)
+check("the locked mouse says how it is let in, outside the stage that is scaled", sign is not None and "Ctrl+Alt+B" in sign.group(1) and html.index("mouse-sign") > html.index('id="waiting"') and "body.mouse-out #mouse-sign" in css)
 check("no handler inside the HTML", not re.search(r"<[^>]*\son\w+=", html))
 check("no Spanish", not re.search(r"[\u00e1\u00e9\u00ed\u00f3\u00fa\u00f1\u00bf\u00a1]|\b(casco|mandos|nave|mision|conexion|puesto|misil|fijado|apuntado|raton|tren|luces)\b", everything, re.I))
 filled = [line.strip() for line in js.splitlines() if "innerHTML" in line]

@@ -17,7 +17,9 @@ function say(el, text, unit = "") {
 /* ---- the stage: 390 x 750, 844 x 390 or 1280 x 360, scaled to the window ---- */
 const SIZES = { tall: [390, 750], wide: [844, 390], bar: [1280, 360] };
 function fit() {
-  const w = innerWidth, h = innerHeight, shape = w / h >= 2.9 && w >= 1000 ? "bar" : w > h ? "wide" : "tall";
+  const sign = body.classList.contains("mouse-out") ? Math.round(innerHeight * .065) : 0;  // the strip that says so
+  body.style.setProperty("--sign", sign + "px");
+  const w = innerWidth, h = innerHeight - sign, shape = w / h >= 2.9 && w >= 1000 ? "bar" : w > h ? "wide" : "tall";
   const scale = Math.min(w / SIZES[shape][0], h / SIZES[shape][1]), stage = $("stage");
   for (const name in SIZES) toggle(body, name, name === shape);
   stage.style.width = w / scale + "px";
@@ -438,10 +440,12 @@ function scroller(el) {
 }
 function showMouse(out) {
   if (mouseOut === out) return;
-  if (mouseOut !== null) note(out ? "The mouse stays out of here. Ctrl+Alt+B, or this button, lets it in" : "The mouse can come in", out ? 5000 : 2500);
+  if (mouseOut !== null && !out) note("The mouse can come in");
   mouseOut = out;
   toggle($("mouse"), "chosen", out);
-  $("mouse").textContent = out ? "Mouse out" : "Mouse";
+  $("mouse").textContent = out ? "Unlock mouse" : "Lock mouse";
+  toggle(body, "mouse-out", out);  // and it stays said, with how to undo it
+  fit();
 }
 function touched(what) {
   if (what.t === "mouse") return showMouse(what.out);
@@ -471,7 +475,7 @@ window.touched = touched;
 if (SCREEN) {
   body.classList.add("screen");
   showMouse(false);
-  $("mouse").addEventListener("click", () => fetch("mouse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ screen: SCREEN }) }).catch(() => note("Cannot reach the PC")));
+  for (const id of ["mouse", "mouse-sign"]) $(id).addEventListener("click", () => fetch("mouse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ screen: SCREEN }) }).catch(() => note("Cannot reach the PC")));
 }
 
 /* ---- the stream ---- */

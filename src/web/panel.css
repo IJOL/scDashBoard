@@ -303,6 +303,11 @@ body.helmeted #worn-helmet { display:block }
 
 /* On a touch screen of the PC: the mouse is kept out of it, or let in. */
 #menu #mouse { display:none }
+#mouse-sign { display:none }
+/* a strip of its own under the stage, which fit() makes smaller: it covers no button */
+body.mouse-out #mouse-sign { display:block; position:fixed; left:0; right:0; bottom:0; height:var(--sign); z-index:6; background:#f5ab1e; color:#120c00; text-align:center;
+  font:500 calc(var(--sign)*.62)/var(--sign) Saira,sans-serif; white-space:nowrap; overflow:hidden }
+#mouse-sign b { font-weight:800; margin-right:.5em }
 body.screen #menu #mouse { display:grid; font-size:17px }
 .screen.bar #menu,.screen.wide #menu { grid-template-rows:none; grid-auto-rows:1fr }
 .screen.bar #menu #mouse,.screen.wide #menu #mouse { position:absolute; left:0; right:0; bottom:0; height:46px; background:#000; border-top:1px solid #2a3137 }
