@@ -170,6 +170,16 @@ SCHEMA = {
     "realtime.owned": Field("Owned groups", "The owner tokens of the groups this PC created.", hidden=True),
     "realtime.orders": Field("Groups for orders", "The keys and the numbers of the ones this PC created.", hidden=True),
 
+    # The web panel's keys (helpers.web): hidden until the WEB PANEL section of
+    # SETTINGS gives them their rows (plan 2026-12-28-web-panel-1, Task 5) —
+    # APPLICATION holds no config key, and the code and the secret are never
+    # shown as settings.
+    "web.enabled": Field("Web panel", hidden=True),
+    "web.actions": Field("Buttons act on the game", hidden=True),
+    "web.port": Field("Port", hidden=True),
+    "web.code": Field("Web panel code", hidden=True),
+    "web.secret": Field("Web panel secret", hidden=True),
+
     # The ACTIONS tab's own choices, kept there and never shown here.
     "actions.favourites": Field("Favourite actions", "The game's names of the actions marked.", hidden=True),
     "actions.hold_ms": Field("Hold lengths", "How long HOLD holds each action.", hidden=True),

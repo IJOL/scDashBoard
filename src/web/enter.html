@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>scDashBoard — the code</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: #101418; color: #e8ecef; font-family: system-ui, sans-serif;
+  }
+  main { text-align: center; padding: 24px; width: min(420px, 94vw); }
+  h1 { font-size: 1.3rem; letter-spacing: 0.25em; margin: 0 0 10px; font-weight: 600; }
+  .hint { color: #9aa7b0; margin: 0 0 30px; }
+  form { display: flex; gap: 12px; justify-content: center; }
+  input {
+    width: 62px; height: 84px; font-size: 2.4rem; text-align: center; caret-color: #b0a060;
+    background: #1a2026; color: #e8ecef; border: 2px solid #2c3640; border-radius: 10px; outline: none;
+  }
+  input:focus { border-color: #b0a060; }
+  .say { min-height: 1.6em; margin: 26px 0 0; color: #d09a9a; }
+</style>
+</head>
+<body>
+<main>
+  <h1>SCDASHBOARD</h1>
+  <p class="hint">The code is in SETTINGS, on your PC</p>
+  <form id="door" autocomplete="off">
+    <input inputmode="numeric" maxlength="1" aria-label="first digit">
+    <input inputmode="numeric" maxlength="1" aria-label="second digit">
+    <input inputmode="numeric" maxlength="1" aria-label="third digit">
+    <input inputmode="numeric" maxlength="1" aria-label="fourth digit">
+  </form>
+  <p class="say" id="say" role="status"></p>
+</main>
+<script>
+  "use strict";
+  var boxes = Array.prototype.slice.call(document.querySelectorAll("input"));
+  var say = document.getElementById("say");
+  var sending = false;
+
+  function tell(text) {
+    say.textContent = text;
+  }
+
+  function code() {
+    return boxes.map(function (box) { return box.value; }).join("");
+  }
+
+  function send(what) {
+    if (sending) return;
+    sending = true;
+    fetch("/enter", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({code: what})
+    }).then(function (answer) {
+      if (answer.status === 200) {
+        window.location = "/";  // in: the page is at /
+        return;
+      }
+      answer.json().then(function (data) {
+        if (answer.status === 429) tell("Too many tries: wait " + data.wait + " s");
+        else tell("Wrong code");
+        sending = false;
+      }, function () {
+        tell("Wrong code");
+        sending = false;
+      });
+    }, function () {
+      tell("Wrong code");
+      sending = false;
+    });
+  }
+
+  boxes.forEach(function (box, i) {
+    box.addEventListener("input", function () {
+      box.value = box.value.replace(/\D/g, "").slice(-1);  // one digit, whatever was typed
+      if (box.value && i < boxes.length - 1) boxes[i + 1].focus();
+      if (code().length === 4) send(code());  // sent by themselves at the fourth
+    });
+    box.addEventListener("keydown", function (event) {
+      if (event.key === "Backspace" && !box.value && i > 0) boxes[i - 1].focus();
+    });
+  });
+
+  // the address with the code that is no code (/4821): the door says so
+  if (/^\/\d{4}$/.test(window.location.pathname)) tell("Wrong code");
+  boxes[0].focus();
+</script>
+</body>
+</html>

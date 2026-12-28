@@ -311,7 +311,7 @@ def power_initial_checks():
     env.page.refresh()
     switches = {part: env.page.power[part].switch.value for part in PARTS}
     check("the switches show the saved settings",
-          switches == {"telemetry": True, "realtime": False, "gamelog": False, "overlay": True}, switches)
+          switches == {"telemetry": True, "realtime": False, "gamelog": False, "overlay": True, "web": False}, switches)
     check("telemetry running with no status yet: connecting to the configured target",
           env.line("telemetry") == "Connecting to 127.0.0.1:2942\u2026", env.line("telemetry"))
     check("telemetry dot busy while connecting", env.dot("telemetry") == "busy", env.dot("telemetry"))

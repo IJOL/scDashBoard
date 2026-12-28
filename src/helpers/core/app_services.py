@@ -1,7 +1,7 @@
 """The app's parts, owned in one place.
 
 AppServices is the only way to start and stop the app's parts — telemetry,
-the group (realtime), Game.log and the overlay — so the POWER switches, the
+the group (realtime), Game.log, the overlay and the web panel — so the POWER switches, the
 tray menu and gui.py share one owner. Building it starts nothing: every part
 starts on its switch (start_configured) or on demand (start), and the switch
 is the setting (set_enabled saves the key and applies it now).
@@ -29,15 +29,16 @@ from .channels import CHAT_CHANNEL, GAMELOG_CHANNEL, PARTICIPANTS_CHANNEL
 
 log = logging.getLogger(__name__)
 
-PARTS = ("telemetry", "realtime", "gamelog", "overlay")
+PARTS = ("telemetry", "realtime", "gamelog", "overlay", "web")
 # start_configured's order: the overlay first, so it hears telemetry's first status
-START_ORDER = ("overlay", "telemetry", "realtime", "gamelog")
+START_ORDER = ("overlay", "telemetry", "realtime", "gamelog", "web")
 
 SWITCH_KEYS = {
     "telemetry": "telemetry.auto_connect",
     "realtime": "realtime.enabled",
     "gamelog": "gamelog.enabled",
     "overlay": "overlay.enabled",
+    "web": "web.enabled",
 }
 
 CAPTURE_PLAYING = "a capture is playing; live telemetry stays off until it stops"
@@ -98,7 +99,11 @@ class AppServices:
             overlay.show()
             return overlay
 
-        return {"realtime": make_realtime, "gamelog": make_gamelog, "overlay": make_overlay}
+        def make_web(bus, config):
+            from ..web.panel import WebPanel
+            return WebPanel(bus, config, lambda name: self.trigger_action(name))
+
+        return {"realtime": make_realtime, "gamelog": make_gamelog, "overlay": make_overlay, "web": make_web}
 
     def running(self, part) -> bool:
         """Whether the part runs now."""
@@ -118,6 +123,11 @@ class AppServices:
     def overlay(self):
         """The live overlay, or None."""
         return self._overlay
+
+    @property
+    def web(self):
+        """The live web panel, or None."""
+        return self._parts.get("web")
 
     @property
     def captures(self):

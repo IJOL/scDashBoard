@@ -53,7 +53,8 @@ NO_GROUP_YET = "In no group yet"
 NO_GROUP_OFF = "In no group (the group is off)"
 DEFAULT_TARGET = "127.0.0.1:2942"
 FPS_WINDOW_S = 1.0
-PART_NAMES = {"telemetry": "Telemetry", "realtime": "Group", "gamelog": "Game.log", "overlay": "Overlay"}
+PART_NAMES = {"telemetry": "Telemetry", "realtime": "Group", "gamelog": "Game.log", "overlay": "Overlay",
+              "web": "Web panel"}
 PLAYING_STATES = ("playing", "paused")
 GAMELOG_LOOKUP_EVERY = 20  # refreshes: the install in use is looked up again every 5 s
 
@@ -369,6 +370,13 @@ class StatusPage:
             return self._off_view("overlay")
         return "ok", "On screen"
 
+    def _web_view(self):
+        """The web panel's line: its address while it runs, else off or why."""
+        if not self._services.running("web"):
+            return self._off_view("web")
+        panel = getattr(self._services, "web", None)
+        return "ok", panel.address if panel is not None and getattr(panel, "address", "") else "On the network"
+
     # -- refresh -----------------------------------------------------------------------------
 
     def refresh(self):
@@ -393,7 +401,7 @@ class StatusPage:
             if self._participants:
                 self._on_participants([])  # the group is gone with the bridge
         views = {"telemetry": self._telemetry_view(), "realtime": self._realtime_view(),
-                 "gamelog": self._gamelog_view(), "overlay": self._overlay_view()}
+                 "gamelog": self._gamelog_view(), "overlay": self._overlay_view(), "web": self._web_view()}
         playing = bool(getattr(self._captures, "playing", False))
         for part, (state, line) in views.items():
             row = self.power[part]

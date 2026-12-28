@@ -1,0 +1,214 @@
+"""The part of the app that joins the web panel to the bus (helpers.web.panel).
+
+WebPanel is the app's part "web": it listens to the frames the telemetry
+service already publishes (no second connection to the game), turns them into
+what the page shows (helpers.web.state), keeps the door (helpers.web.door),
+and serves (helpers.web.server). One thread asks PageState.shown every 0.1 s
+and tells the pages when the JSON is another: at most ten messages a second,
+only when what is shown changed.
+
+The code and the secret are made once, saved in the config, and kept by the
+next start; NEW CODE (renew_code) changes the code, saves it, and puts every
+device out. Nothing of the code, the secret or a cookie is ever logged, and
+the address is this PC's own (address_of_this_pc), with the code only in the
+invitation SETTINGS shows as a QR code.
+"""
+
+import json
+import logging
+import socket
+import threading
+import time
+from pathlib import Path
+
+from ..core.channels import FRAME_CHANNEL, STATUS_CHANNEL
+from ..core.paths import resource_dir
+from ..core.telemetry_client import ActionCallError
+from ..services.capture import REPLAY_KEY
+from .door import Door, new_code, new_secret
+from .server import WebServer
+from .state import PageState
+
+log = logging.getLogger(__name__)
+
+POLL_S = 0.1  # how often the state is asked: at most ten messages a second
+
+
+def address_of_this_pc() -> str:
+    """Guty's way: a UDP socket "connected" to 192.0.2.1 (TEST-NET-1, which
+    sends nothing) — the OS says which address it would go out by. 127.0.0.1
+    when there is no network."""
+    try:
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            probe.connect(("192.0.2.1", 9))
+            return probe.getsockname()[0]
+        finally:
+            probe.close()
+    except OSError:
+        return "127.0.0.1"
+
+
+def _is_secret(value) -> bool:
+    """Whether a saved secret is one of ours: 32 bytes in hex."""
+    if not isinstance(value, str) or len(value) != 64:
+        return False
+    try:
+        return len(bytes.fromhex(value)) == 32
+    except ValueError:
+        return False
+
+
+class WebPanel:
+    """The web panel as a part of the app: `bus` to hear the frames, `config`
+    for the switch and the code, `press(name)` to the game's door — the answer
+    as (status, message), or ActionCallError when the game does not answer.
+    `folder` is where the page is (the app's own when None), `clock` the time.
+
+    start() makes the code and the secret when they are not saved yet, opens
+    the server and listens; a port in use raises OSError, as the server does.
+    stop() leaves no thread and no subscription. look() is the JSON of now;
+    pages, address, invitation and code are what SETTINGS asks for.
+    """
+
+    def __init__(self, bus, config, press, folder=None, clock=time.monotonic):
+        self._bus = bus
+        self._config = config
+        self._press_game = press
+        self._clock = clock
+        self._folder = Path(folder) if folder is not None else resource_dir() / "web"
+        self._state = PageState(clock=clock)
+        self._door = None
+        self._server = None
+        self._code = ""
+        self._address = ""
+        self._subs = []
+        self._thread = None
+        self._stop = threading.Event()
+        self._last = ""    # the last JSON told, so an unchanged state is not sent
+        self._replay = False  # the last frame carries a capture's mark
+
+    # -- what SETTINGS and POWER read --------------------------------------------------
+
+    @property
+    def server(self):
+        """The WebServer, once started."""
+        return self._server
+
+    @property
+    def code(self) -> str:
+        """The code of four digits the devices type."""
+        return self._code
+
+    @property
+    def address(self) -> str:
+        """The address of the panel on this PC: http://192.168.1.20:8765."""
+        return self._address
+
+    @property
+    def invitation(self) -> str:
+        """The address with the code: http://192.168.1.20:8765/4821."""
+        return f"{self._address}/{self._code}"
+
+    @property
+    def pages(self) -> int:
+        """How many devices are in."""
+        return self._server.pages if self._server is not None else 0
+
+    def look(self) -> str:
+        """The JSON of now: the state the page shows, with the buttons as the
+        settings say."""
+        return json.dumps(self._state.shown(self._buttons_ok()))
+
+    # -- starting and stopping ----------------------------------------------------------
+
+    def start(self):
+        """The code and the secret, made once and saved; the server on its
+        port; the bus heard; the state asked every 0.1 s. A port in use raises
+        OSError and leaves nothing started."""
+        secret = self._config.get("web.secret") or ""
+        if not _is_secret(secret):
+            secret = new_secret()
+            self._config.set("web.secret", secret)
+        code = self._config.get("web.code") or ""
+        if not (isinstance(code, str) and len(code) == 4 and code.isascii() and code.isdigit()):
+            code = new_code()
+            self._config.set("web.code", code)
+        self._code = code
+        self._door = Door(secret, code, clock=self._clock)
+        port = self._config.get("web.port")
+        port = port if isinstance(port, int) and not isinstance(port, bool) and 0 <= port <= 65535 else 8765
+        self._server = WebServer(self._folder, port, self._door, self.look, self._press,
+                                 names=(socket.gethostname(),))
+        self._server.start()  # raises OSError when another program has the port
+        self._address = f"http://{address_of_this_pc()}:{self._server.port}"
+        self._subs = [
+            self._bus.subscribe(FRAME_CHANNEL, self._on_frame),
+            self._bus.subscribe(STATUS_CHANNEL, self._on_status),
+        ]
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._poll, name="web-panel", daemon=True)
+        self._thread.start()
+        log.info("the web panel serves on port %d", self._server.port)  # the port, never the code
+
+    def stop(self):
+        """The poll thread, the subscriptions and the server: nothing of this
+        panel is left. A second stop does nothing."""
+        self._stop.set()
+        thread, self._thread = self._thread, None
+        if thread is not None:
+            thread.join(timeout=2.0)
+        for subscription_id in self._subs:
+            self._bus.unsubscribe(subscription_id)
+        self._subs = []
+        server, self._server = self._server, None
+        if server is not None:
+            server.stop()
+
+    def renew_code(self):
+        """NEW CODE: another code, saved; every device is put out — the cookies
+        of the old code stop being known, and the pages end."""
+        self._code = new_code()
+        self._config.set("web.code", self._code)
+        self._door.renew(self._code)
+        if self._server is not None:
+            self._server.drop()
+
+    # -- the bus ---------------------------------------------------------------------------
+
+    def _on_frame(self, message):
+        frame = message.content
+        if not isinstance(frame, dict):
+            return
+        self._replay = bool(frame.get(REPLAY_KEY))
+        self._state.heard(frame)
+
+    def _on_status(self, message):
+        self._state.status(message.content)
+
+    def _poll(self):
+        """Every 0.1 s the state of now; told to the pages when it is another."""
+        while not self._stop.wait(POLL_S):
+            if self._server is None:
+                return
+            text = self.look()
+            if text != self._last:
+                self._last = text
+                self._server.tell(text)
+
+    # -- the game's door --------------------------------------------------------------------
+
+    def _buttons_ok(self) -> bool:
+        """The buttons act when SETTINGS says so and no capture plays."""
+        return bool(self._config.get("web.actions")) and not self._replay
+
+    def _press(self, name):
+        """The server's press: None when the buttons are off (403); the game's
+        answer as a dict, or its reason when the game does not answer."""
+        if not self._buttons_ok():
+            return None
+        try:
+            status, message = self._press_game(name)
+        except ActionCallError as exc:
+            return {"status": exc.code, "message": ""}
+        return {"status": status, "message": message}

@@ -49,6 +49,13 @@
     "owned": null,
     "orders": null
   },
+  "web": {
+    "enabled": false,
+    "actions": true,
+    "port": 8765,
+    "code": "",
+    "secret": ""
+  },
   "actions": {
     "favourites": [],
     "hold_ms": null
