@@ -92,6 +92,7 @@ class MadeUp:
         self.did, self.clip, self.keys, self.process = [], FREE, False, None
         self.covering, self.page_there = threading.Event(), True
         self.messages = []
+        self.game = None  # where its window is, when it is in front
 
     def screens(self):
         return list(self._screens)
@@ -124,6 +125,9 @@ class MadeUp:
 
     def pointer_place(self):
         return self.clip
+
+    def game_place(self):
+        return self.game
 
     def shut_pointer(self, rect):
         self.did.append(("pointer", rect))
@@ -207,6 +211,15 @@ def the_mouse():
     desk.clip = (100, 100, 900, 700)
     time.sleep(0.03)
     check("the game holds it in a smaller place: left there", desk.clip == (100, 100, 900, 700) and len(desk.did) == count, desk.did[count:])
+    desk.clip = MAIN
+    game = desk.game = (200, 100, 1800, 1000)
+    check("the game in front: the mouse does not leave its window", until(lambda: desk.clip == game), desk.clip)
+    desk.game = None
+    check("another program in front: only kept out of the panel", until(lambda: desk.clip == MAIN), desk.clip)
+    desk.game = (0, 0, 2560, 2160)
+    time.sleep(0.03)
+    check("a game that is under the panel too keeps nothing", desk.clip == MAIN, desk.clip)
+    desk.game = None
     desk.keys = False
     time.sleep(0.01)
     screen.toggle_mouse()  # the page's button, or SETTINGS
@@ -284,8 +297,53 @@ def the_real_screens():
     check("the real screens are read", found and all(right > left and bottom > top for left, top, right, bottom in found), found)
 
 
+def the_real_window():
+    """Our window over another, and what a finger and a mouse leave of its arrow."""
+    from helpers.web import desktop as d
+    desk, sent, box = d.Desktop(), [], {}
+    u, rect = desk._user32, (0, 300, 400, 400)
+    arrows = []
+    real = u.ShowCursor
+    u.ShowCursor = lambda on: arrows.append(bool(on)) or real(on)
+
+    def live():
+        page, game, wiki = (u.CreateWindowExW(d.WS_EX_NOACTIVATE, "Static", title, d.WS_POPUP, *place, None, None, None, None)
+                            for title, place in (("page", (0, 300, 400, 100)), ("Star Citizen ", (0, 0, 400, 300)), ("Star Citizen Wiki", (50, 50, 40, 40))))
+        box["windows"] = page, game, wiki
+        desk.cover(page, rect, lambda message, wparam, lparam: s.touch_of(message, wparam, lparam, rect) is not None and not sent.append(message), lambda: True)
+    u.GetForegroundWindow = lambda: box.get("front")
+    u.SetForegroundWindow = lambda window: box.__setitem__("front", window)
+    thread = threading.Thread(target=live, daemon=True)
+    thread.start()
+    until(lambda: desk._over)
+    page, game, wiki = box["windows"]
+    for window, wanted in ((game, (0, 0, 400, 300)), (wiki, None), (None, None)):
+        box["front"] = window
+        check(f"the game's place, with window {[game, wiki, None].index(window)} in front", desk.game_place() == wanted, desk.game_place())
+    box["front"] = game
+    time.sleep(0.2)
+    box["front"] = page
+    check("the browser comes to the front: the game is put back", until(lambda: box["front"] == game))
+    check("no arrow at first", arrows == [False], arrows)
+
+    def post(message, wparam=0):
+        count = len(sent)
+        u.PostMessageW(desk._over, message, wparam, 0)
+        until(lambda: len(sent) > count)
+    post(s.WM_POINTERDOWN, 1 | 4 << 16)
+    post(s.WM_POINTERUP, 1)
+    check("... nor after a finger, which would leave it over the game", arrows == [False], arrows)
+    post(s.WM_MOUSEMOVE)
+    check("a real mouse has it", arrows == [False, True], arrows)
+    post(s.WM_POINTERDOWN, 2 | 4 << 16)
+    check("a finger again takes it away", arrows == [False, True, False], arrows)
+    desk.uncover()
+    thread.join(3)
+    check("closed: the count is as it was", not thread.is_alive() and arrows.count(True) == arrows.count(False), arrows)
+
+
 for title, body in (("from start to end", from_start_to_end), ("the touches", the_touches), ("the mouse", the_mouse), ("when it cannot", when_it_cannot),
-                    ("with the app", with_the_app), ("the one that is found", the_one_that_is_found), ("the real screens", the_real_screens)):
+                    ("with the app", with_the_app), ("the one that is found", the_one_that_is_found), ("the real screens", the_real_screens), ("the real window", the_real_window)):
     section(title, body)
 
 print()

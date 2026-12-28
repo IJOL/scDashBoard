@@ -34,7 +34,7 @@ def find_touch(screens, touch):
     return next(iter([s for s in touched if s in bars] + touched + bars), None)
 
 
-def _common(a, b):
+def meet(a, b):
     both = max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])
     return both if both[2] > both[0] and both[3] > both[1] else None
 
@@ -55,14 +55,14 @@ def free_zone(screens, panel):
     sides = [side for side in ((left, top, right, panel[1]), (left, panel[3], right, bottom), (left, top, panel[0], bottom), (panel[2], top, right, bottom))
              if side[2] > side[0] and side[3] > side[1]]
     main = next((s for s in others if s[:2] == (0, 0)), max(others, key=_area))
-    best = max(sides, key=lambda side: (_area(_common(side, main)), sum(_area(_common(side, s)) for s in others)), default=None)
-    return best if best and _common(best, main) else None
+    best = max(sides, key=lambda side: (_area(meet(side, main)), sum(_area(meet(side, s)) for s in others)), default=None)
+    return best if best and meet(best, main) else None
 
 
 def confine(now, zone):
     """The rectangle for the pointer, which has `now`: when a game holds it in a smaller place
     that is inside the zone, it stays there."""
-    return _common(now, zone) or zone
+    return meet(now, zone) or zone
 
 
 def _xy(lparam):

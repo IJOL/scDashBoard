@@ -20,13 +20,15 @@ WS_POPUP = 0x80000000
 WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_EX_TOOLWINDOW, WS_EX_LAYERED = 0x08000000, 0x8, 0x80, 0x80000
 GWL_EXSTYLE, LWA_ALPHA, HWND_TOPMOST = -20, 2, -1
 SWP_NOACTIVATE, SWP_SHOWWINDOW = 0x10, 0x40
-WM_DESTROY, WM_CLOSE, WM_MOUSEACTIVATE, WM_TIMER, WM_POINTERACTIVATE = 0x2, 0x10, 0x21, 0x113, 0x24B
+WM_DESTROY, WM_CLOSE, WM_SETCURSOR, WM_MOUSEACTIVATE, WM_TIMER, WM_POINTERACTIVATE = 0x2, 0x10, 0x20, 0x21, 0x113, 0x24B
+MOUSE_MESSAGES, POINTER_MESSAGES = range(0x200, 0x20F), range(0x245, 0x24A)  # WM_MOUSEMOVE to WM_MOUSEHWHEEL; WM_POINTERUPDATE to WM_POINTERENTER
 MA_NOACTIVATE = 3
 IDC_ARROW = 32512
 VK_B = 0x42
 CLASS = "scDashBoardTouch"
 TICK_MS = 50
 DEVICE_TOUCH = 3  # POINTER_DEVICE_TYPE_TOUCH: neither a pen nor a touch pad
+GAME_TITLE = "star citizen"
 BROWSERS = (r"Google\Chrome\Application\chrome.exe", r"Microsoft\Edge\Application\msedge.exe")
 
 LRESULT = ctypes.c_ssize_t
@@ -62,6 +64,7 @@ def _user32():
     for name, result, args in (
             ("EnumDisplayMonitors", B, [wintypes.HDC, R, ENUM_MONITORS, L]), ("EnumWindows", B, [ENUM_WINDOWS, L]), ("IsWindowVisible", B, [H]), ("IsWindow", B, [H]),
             ("GetWindowThreadProcessId", wintypes.DWORD, [H, ctypes.POINTER(wintypes.DWORD)]), ("GetClassNameW", I, [H, wintypes.LPWSTR, I]),
+            ("GetWindowTextW", I, [H, wintypes.LPWSTR, I]), ("GetWindowRect", B, [H, R]), ("ShowCursor", I, [B]), ("SetCursor", wintypes.HANDLE, [wintypes.HANDLE]),
             ("GetForegroundWindow", H, []), ("SetForegroundWindow", B, [H]), ("GetWindowLongPtrW", ctypes.c_ssize_t, [H, I]),
             ("SetWindowLongPtrW", ctypes.c_ssize_t, [H, I, ctypes.c_ssize_t]), ("SetWindowPos", B, [H, H, I, I, I, I, U]), ("PostMessageW", B, [H, U, W, L]),
             ("WindowFromPoint", H, [wintypes.POINT]), ("ClipCursor", B, [R]), ("GetClipCursor", B, [R]), ("DefWindowProcW", LRESULT, [H, U, W, L]),
@@ -160,6 +163,14 @@ class Desktop:
         if window:
             self._user32.SetForegroundWindow(window)
 
+    def game_place(self):
+        """The rectangle of the game's window while it is in front, or None. By its title: nothing of
+        the game itself is opened. A browser's window has more in its title, and is another thing."""
+        window, title, rect = self._user32.GetForegroundWindow(), ctypes.create_unicode_buffer(64), wintypes.RECT()
+        if not window or not self._user32.GetWindowTextW(window, title, 64) or title.value.strip().lower() != GAME_TITLE:
+            return None
+        return _rect(rect) if self._user32.GetWindowRect(window, ctypes.byref(rect)) else None
+
     def pointer_place(self):
         rect = wintypes.RECT()
         self._user32.GetClipCursor(ctypes.byref(rect))
@@ -206,14 +217,37 @@ class Desktop:
     def cover(self, page, rect, on_message, on_tick):
         """Put our window over the page and stay until it is closed: `uncover`, or `on_tick` that
         gives False, which is asked every TICK_MS. `on_message(message, wparam, lparam)` gives True
-        for what it takes."""
+        for what it takes.
+
+        The arrow: after a touch the pointer is that of the last window touched, which is ours. The game
+        reads the mouse by itself and Windows is not told that it is over the game again: it went on
+        drawing our arrow there until one left the game and came back (seen in the game on a Xeneon
+        Edge, 2026-12-28). So with a finger our window has no arrow, and only a real mouse brings it."""
         user32, instance = self._user32, self._kernel32.GetModuleHandleW(None)
         middle = (rect[0] + rect[2]) // 2
         points = [wintypes.POINT(middle, y) for y in (rect[1] + 4, (rect[1] + rect[3]) // 2, rect[3] - 6)]
 
+        arrow, shown, before = user32.LoadCursorW(None, ctypes.c_void_p(IDC_ARROW)), [True], [None]
+
+        def show_arrow(on):
+            if on != shown[0]:
+                shown[0] = on
+                user32.ShowCursor(on)  # a count of this thread's own, and not the game's
+            user32.SetCursor(arrow if on else None)
+
         def procedure(window, message, wparam, lparam):
             try:
+                if message == WM_SETCURSOR:
+                    show_arrow(shown[0])
+                    return 1
+                if message in MOUSE_MESSAGES or message in POINTER_MESSAGES:
+                    show_arrow(message in MOUSE_MESSAGES)
                 if message == WM_TIMER:
+                    front = user32.GetForegroundWindow()
+                    if front == page and before[0]:
+                        user32.SetForegroundWindow(before[0])  # the browser is never left in front
+                    elif front and front not in (page, window):
+                        before[0] = front
                     if not user32.IsWindow(page) or on_tick() is False:
                         user32.DestroyWindow(window)
                     elif any(user32.WindowFromPoint(point) != window for point in points):  # the taskbar, or another program
@@ -231,7 +265,7 @@ class Desktop:
                 log.exception("the window over the web panel failed on message %#x", message)
             return user32.DefWindowProcW(window, message, wparam, lparam)
         keep = WNDPROC(procedure)  # Windows holds only its address
-        kind = _WndClass(lpfnWndProc=keep, hInstance=instance, hCursor=user32.LoadCursorW(None, ctypes.c_void_p(IDC_ARROW)), lpszClassName=CLASS)
+        kind = _WndClass(lpfnWndProc=keep, hInstance=instance, lpszClassName=CLASS)
         if not user32.RegisterClassW(ctypes.byref(kind)):
             raise ctypes.WinError(ctypes.get_last_error())
         try:
@@ -242,6 +276,7 @@ class Desktop:
                 raise ctypes.WinError(ctypes.get_last_error())
             user32.SetLayeredWindowAttributes(window, 0, 1, LWA_ALPHA)  # 1 of 255: nobody sees it, and it has the touches
             self._raise(window, rect)
+            show_arrow(False)
             user32.SetTimer(window, 1, TICK_MS, None)
             self._over = window
             message = wintypes.MSG()
@@ -249,6 +284,7 @@ class Desktop:
                 user32.DispatchMessageW(ctypes.byref(message))
         finally:
             self._over = None
+            show_arrow(True)
             user32.UnregisterClassW(CLASS, instance)
 
     def uncover(self):

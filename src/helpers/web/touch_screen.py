@@ -3,7 +3,8 @@
 The page opens over the whole of that screen in a browser of its own, and over it goes a window of
 ours that nobody sees: it takes the touches without ever being activated, so the game keeps the
 keyboard, and hands them to the page through the web panel's stream. With `mouse_out` the pointer
-cannot enter that screen.
+cannot enter that screen, and while the game is in front it cannot leave the game at all: a click
+on another screen would take the player out of it.
 
 Opening takes the focus for a second or two, for a browser that starts has it. So it opens with the
 web panel only when the game is not running, or when the player clicks OPEN; and what has been
@@ -16,7 +17,7 @@ import threading
 import time
 from pathlib import Path
 
-from .screens import (WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, browser_command, confine, find_touch, free_zone, name_of,
+from .screens import (WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, browser_command, confine, find_touch, free_zone, meet, name_of,
                       touch_of)
 
 log = logging.getLogger(__name__)
@@ -50,7 +51,7 @@ class TouchScreen:
         self._closing = threading.Event()
         self._pressed = False   # the mouse's button, on our window
         self._keys = True       # Ctrl+Alt+B at the last look
-        self._shut = False      # the pointer is kept out by us now
+        self._shut = None       # where the pointer is kept by us now
         self.state, self.error = "", ""
 
     # -- what SETTINGS sees ------------------------------------------------------------
@@ -157,12 +158,12 @@ class TouchScreen:
             desktop.give_front(front)
             self.state, zone, ticks = "open", free_zone(screens, rect), [0]
             desktop.cover(window, rect, lambda message, wparam, lparam: self._message(server, rect, message, wparam, lparam),
-                          lambda: self._tick(server, zone, ticks))
+                          lambda: self._tick(server, zone, ticks, rect))
             return "" if self._closing.is_set() else "the browser was closed"
         finally:
             server.forget_screen()
             if self._shut:
-                self._shut = False
+                self._shut = None
                 desktop.shut_pointer(None)
             desktop.end(process, job)
 
@@ -191,7 +192,7 @@ class TouchScreen:
         server.touch(touch)
         return True
 
-    def _tick(self, server, zone, ticks) -> bool:
+    def _tick(self, server, zone, ticks, panel=None) -> bool:
         """Twenty times a second: the keys, and the pointer in its place, for the game and Windows
         let it go whenever another window comes in front."""
         if self._closing.is_set():
@@ -202,13 +203,18 @@ class TouchScreen:
         self._keys = keys
         out = self.mouse_out and zone is not None
         if out:
+            game = self._desktop.game_place()
+            if game is not None and not (panel and meet(game, panel)):
+                zone = game
+            if self._shut and zone != self._shut:
+                self._desktop.shut_pointer(None)  # from the game to another program, or back
             now = self._desktop.pointer_place()
             wanted = confine(now, zone)
             if wanted != now:
                 self._desktop.shut_pointer(wanted)
-            self._shut = True
+            self._shut = zone
         elif self._shut:
-            self._shut = False
+            self._shut = None
             self._desktop.shut_pointer(None)
         if ticks[0] % TELL_MOUSE_TICKS == 0 or out != getattr(self, "_told", None):
             self._told = out

@@ -256,6 +256,7 @@ body.alarm #actions .head .ship-name { color:inherit }
 .wide .empty,.bar .empty { grid-column:1/-1 }
 #waiting { position:absolute; inset:0; background:#0b0c0e; display:none; z-index:8; padding:40px 24px; color:#f3f4f4 }
 body.nothing #waiting { display:block }
+body.nothing #menu { z-index:9 }  /* the pages and the mouse's button can be reached while it waits */
 #waiting .big { font-size:150px }
 #waiting p { font-weight:700; font-size:28px; line-height:1.15; margin-top:26px; max-width:560px }
 #waiting p+p { font-weight:500; font-size:20px; margin-top:10px }
