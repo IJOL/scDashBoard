@@ -103,6 +103,7 @@ check("one windowed exe named scDashBoard",
 check("template and icon bundled, gui.py last",
       f"{ROOT / 'src' / 'config.json.template'};." in args
       and f"{ROOT / 'src' / 'assets' / 'scDashBoard.ico'};assets" in args and args[-1] == str(ROOT / "src" / "gui.py"))
+check("the web panel's page is bundled, and it is there", f"{ROOT / 'src' / 'web'};web" in args and (ROOT / "src" / "web" / "panel.html").is_file())
 check("the icon file exists", (ROOT / "src" / "assets" / "scDashBoard.ico").is_file())
 
 
@@ -237,6 +238,12 @@ print(sorted(names - set(sys.modules) - {"wxhud.testing"}))
                         to_read.append(module)
     ours = {".".join(path.relative_to(folder).with_suffix("").parts).removesuffix(".__init__") for part, folder in folders.items() for path in (folder / part).rglob("*.py")}
     check("every module is reached from gui.py by its imports, as the exe is made", ours - {"wxhud.testing"} <= reached, sorted(ours - {"wxhud.testing"} - reached))
+    from helpers.core import paths
+    real = paths.resource_dir
+    paths.resource_dir = lambda: Path(tmp)  # a build that has lost the page
+    code = gui.self_test(out)
+    paths.resource_dir = real
+    check("the self-test misses the web panel's page", code == 1 and "bundled page missing" in out.read_text(encoding="utf-8"), out.read_text(encoding="utf-8"))
     code = gui.self_test(out)
     check("self-test writes ok and the version", code == 0
           and out.read_text(encoding="utf-8").strip() == f"ok {read_fields((ROOT / 'src' / 'version.py').read_text(encoding='utf-8')) and __import__('version').VERSION}",

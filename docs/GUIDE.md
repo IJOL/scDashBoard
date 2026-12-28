@@ -495,6 +495,42 @@ pointer moves. Those two buttons answer to the mouse only: a held Enter
 repeats itself, and on a focused button it would send the action again and
 again.
 
+### The web panel
+
+A panel for a phone, a tablet or a touch screen of your home network, by gutiforall. It is
+off until you switch it on: tray icon menu › Web panel, or SETTINGS › WEB PANEL.
+
+1. Switch it on. The first time, Windows asks whether to let it through its firewall: allow
+   it on **private networks**.
+2. Scan the QR code in SETTINGS with the phone and the panel opens. Or type the address in
+   any browser, and then the code of four digits. Each device is asked once.
+
+It has three pages, and on a touch bar the first two show together:
+
+- **Ship** (Pilot, on foot): the hull and the height over the ground, or your health and
+  oxygen; SCM or NAV, lights, gear, fuel and countermeasures. In a jump, the time and the
+  distance left. A dash is something that the game does not say.
+- **Actions**: 18 buttons in a ship and 20 on foot. A touch does in the game what the button
+  says, once. Power, engines, shields and weapons are switched off only by holding them.
+  What cannot be undone, such as ejecting, is not there.
+- **Mission**: the contract that you track, its objective and the time left.
+
+A warning takes the whole window, whichever page is open:
+
+| It says | The game's light |
+| --- | --- |
+| `TARGETED` | Somebody has selected you. It fills the window for two seconds and then leaves a frame |
+| `LOCKED` | A missile is locking on you |
+| `MISSILE` | One is on its way: it blinks |
+
+*Buttons act on the game* off leaves the panel only to look at. **NEW CODE** puts every
+device out until it has the new one. Five wrong codes stop everybody who is not in yet
+for 30 seconds. The panel is not encrypted: use it on your network at home, not on a
+public one. If the port is taken, POWER says so; another one is in SETTINGS › WEB PANEL ›
+ADVANCED.
+
+`tools/dev/web_panel.py` serves it with invented figures, without the game.
+
 ### Orders
 
 A group can be made for orders: what its creator presses in ACTIONS is done, at the
@@ -648,6 +684,8 @@ src/helpers/realtime/         the group: its server, payload shaping and
                               the broadcast/presence session thread
 src/helpers/gamelog/          Game.log residual patterns and tailing service
 src/helpers/atlas/            the game's planets, places and maps, read from its Data.p4k
+src/helpers/web/              the web panel: what it shows, who may come in, its server
+src/web/                      its page, by gutiforall
 src/helpers/ui/               main window: STATUS, GROUPS, ACTIONS, SETTINGS and CAPTURES
                               pages, the settings model and schema
 packages/wxhud/               the drawn toolkit (put on the path, never installed)

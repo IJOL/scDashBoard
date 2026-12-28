@@ -56,4 +56,11 @@ Before: stop qwen4 (port 8088; ask if I did not start it) and tell the user that
    e. A jump to a planet: the strip, and the planet's disc. Get up from the seat and sit down again: does it go on where it was?
    f. With a friend: `MEET HERE`, and where each one sees the other.
 
+9. **The web panel** (2026-12-28), on a phone or a tablet, and on Guty's touch bar in its browser.
+   a. RADR and MISL, with 1: does `TARGETED` come when somebody selects you? Is MISL steady while a missile is locking and
+      blinking once it is on its way? That is what the panel takes them for, and nobody has seen it yet.
+   b. A press of each kind: lights, gear, SCM and NAV, a system held to switch it off, the helmet, a gesture. Does each button
+      then say how the thing is?
+   c. Two devices at once; the phone asleep for a minute and awake again; the Wi-Fi off and on.
+
 After it: push main and publish the release (the user's decision of 2026-12-25).

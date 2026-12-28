@@ -140,13 +140,17 @@ def self_test(out_path) -> int:
             "helpers.realtime.pace",
             "helpers.atlas.build", "helpers.atlas.picture", "helpers.services.atlas_keeper",
             "helpers.gamelog.service", "helpers.services.updater", "helpers.services.game_setup", "helpers.services.orders_desk",
+            "helpers.web.panel", "helpers.web.server", "helpers.ui.web_section", "segno",
         ):
             importlib.import_module(module)
-        from helpers.core import config_utils
+        from helpers.core import config_utils, paths
         from version import VERSION
 
         if not config_utils.TEMPLATE_PATH.is_file():
             raise FileNotFoundError(f"bundled template missing: {config_utils.TEMPLATE_PATH}")
+        page = paths.resource_dir() / "web" / "panel.html"
+        if not page.is_file():
+            raise FileNotFoundError(f"bundled page missing: {page}")
         out.write_text(f"ok {VERSION}\n", encoding="utf-8")
         return 0
     except Exception as exc:  # report anything, the point is to see it

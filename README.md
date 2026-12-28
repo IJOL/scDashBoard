@@ -254,7 +254,8 @@ use. Do not share it, nor a `USER.cfg` that has it.
 | Make the overlay larger or smaller | Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click `+` or `−`, or SETTINGS › OVERLAY › Zoom |
 | Switch full / compact | Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click `COMPACT` or `FULL`, or SETTINGS › OVERLAY › Compact layout |
 | Switch PVE / PVP | Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click `PVP` or `PVE`, or SETTINGS › OVERLAY › Mode |
-| Turn a part on or off | STATUS › POWER: telemetry, group, Game.log and overlay each have a switch |
+| Turn a part on or off | STATUS › POWER: telemetry, group, Game.log, overlay and web panel each have a switch |
+| Open the panel on a phone, a tablet or a touch screen | Tray icon menu › Web panel, or SETTINGS › WEB PANEL; then scan its QR code |
 | Join or create a group | GROUPS: JOIN beside a group (with its password if it is private), or NEW GROUP › CREATE |
 | Write to your group from the game | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Home</kbd>, or `CHAT` on the overlay held with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>: write, Enter sends, Esc closes. SETTINGS › OVERLAY › Chat key changes the key |
 | Write to your group from the window | GROUPS › CHAT: write and press Enter |
@@ -360,7 +361,11 @@ GDI+ through `ctypes` ·
 [gRPC](https://grpc.io/) and [protobuf](https://protobuf.dev/) ·
 [Cloudflare Workers](https://workers.cloudflare.com/) for the group's server ·
 [realtime-py](https://github.com/supabase/supabase-py) for its channels ·
+[Segno](https://github.com/heuer/segno) for the QR code ·
 [PyInstaller](https://pyinstaller.org/) and GitHub Actions for the releases
+
+The web panel is the work of [gutiforall](https://github.com/gutiforall), who made it for his own touch
+screen and let us bring it in. Its typeface is Saira Extra Condensed (SIL Open Font License 1.1).
 
 ## Roadmap
 

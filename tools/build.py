@@ -42,6 +42,7 @@ def pyinstaller_args(root: Path) -> list:
         "--paths", str(wxhud_src),
         "--add-data", f"{src / 'config.json.template'};.",
         "--add-data", f"{src / 'assets' / 'scDashBoard.ico'};assets",
+        "--add-data", f"{src / 'web'};web",
         str(src / "gui.py"),
     ]
 
