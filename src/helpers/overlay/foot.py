@@ -15,7 +15,7 @@ sent to the group, and `overlay.balance` leaves its cell out.
 
 from .panel import (
     A, AMBER, CW, DARK, DIM, GREEN, OWN_H, RED, TEXT, WHITE, COMPACT_BARS, blink, fit, health_ceiling, hull_color,
-    own_bars, own_chips, status_line,
+    own_bars, own_chips, percent, status_line,
 )
 from .state import Person
 
@@ -139,7 +139,7 @@ def _ring(c, S, cx, cy, ceiling):
         c.arc(cx, cy, radius, 0, min(359.9, 360 * value), A(hull_color(value)), stroke)
     if ceiling < 100:
         c.arc(cx, cy, radius, 360 * ceiling / 100, 360 * (100 - ceiling) / 100, A(RED, OUT_OF_REACH), stroke)
-    c.text(cx, cy + 6, f"{S.health:.0f}", 17, A(WHITE if value else RED), "c", 700)
+    percent(c, cx, cy + 6.5, S.health, WHITE if value else RED)
 
 
 def _figures(c, S):
@@ -199,7 +199,7 @@ def compact_own(c, S):
     x_right = CW - 12
     p = _person(S)
     number_color = hull_color(S.health / 100) if S.health > 0 else RED
-    c.text(12, 21, f"{S.health:.0f}", 13, A(number_color), "l", 700)
+    c.text(12, 21, f"{S.health:.0f}%", 13, A(number_color), "l", 700)
     c.text(46, 21, fit(c, S.handle or "PILOT", 13, 146, 600), 13, A(TEXT), "l", 600)
     x, width = COMPACT_BARS
     value = S.health / 100

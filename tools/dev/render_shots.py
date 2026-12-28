@@ -255,6 +255,7 @@ def foot_state():
     tracker.add_event("contract_accepted", "Recover the Lost Cargo", 48.6)
     tracker.update(foot_frame(1), 48.0)
     S = tracker.update(foot_frame(2), 50.6)
+    S.helmet = {"on": True, "where": ""}
     S.wall = 1_800_000_000.0  # 42:10 before the contract ends
     return S
 

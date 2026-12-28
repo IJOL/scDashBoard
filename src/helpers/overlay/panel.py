@@ -132,6 +132,7 @@ WORDS_KEEP = {W: 330, CW: 200}  # of my line for the mission's words, however lo
 SEPARATOR = "  >  "         # between a contract's title and its objective
 PLACE_MIN = 30               # a name cut to less than this says nothing
 ROW_TITLE = (214, 170, 84)
+RING_SIZE, SIGN_SIZE = 19, 10  # the figure in the compass or in the health's ring, and its %
 ROW_TITLE_PART = 0.4         # of a row's column for the title, when the place needs the rest
 
 
@@ -387,16 +388,24 @@ def own_bars(S):
 
 def own_chips(S):
     """[(text, color)] for the own block's chip row on foot: NO AIR where the
-    air cannot be breathed, so the helmet is needed (the API says nothing about
-    whether it is on), the blood's oxygen once it is under 95 (the design of
+    air cannot be breathed, so the helmet is needed; whether it is on, which only the
+    Game.log says (S.helmet, None when it is not known), in red when it is off there;
+    the blood's oxygen once it is under 95 (the design of
     2026-12-27: it reads 100 nearly always, so it gets no cell), and the
     intoxication, amber at 1 and red over it. In a ship none of them shows, as
     NO AIR does not."""
     if S.ship or S.dead:
         return []
     out = []
-    if not getattr(S, "breathable", True):
+    airless, helmet = not getattr(S, "breathable", True), getattr(S, "helmet", None)
+    if helmet is not None and not helmet["on"] and airless:
+        out.append(("NO HELMET", RED))
+    if airless:
         out.append(("NO AIR", AMBER))
+    if helmet is not None and helmet["on"]:
+        out.append(("HELMET ON", GREEN))
+    elif helmet is not None and not airless:
+        out.append(("HELMET OFF", DIM))
     person = getattr(S, "person", None)
     oxygen = getattr(person, "oxygen", None)
     if oxygen is not None and oxygen < 95:
@@ -643,7 +652,7 @@ class Changes:
             self._of_the_place(S),
             status_line(S),
             tuple(alarms(S)) if S.ship else (
-                round(S.hunger), round(S.thirst), S.breathable
+                round(S.hunger), round(S.thirst), S.breathable, str(getattr(S, "helmet", None))
             ),
             (blink(t, 2.2), blink(t, 2.2, 0.75)) if hot or any_fire or flashing else 0,
             blink(t, 4) if S.under_fire else 0,
@@ -721,6 +730,16 @@ class Changes:
 
 # --- drawing --------------------------------------------------------------------
 
+def percent(c, cx, y, value, color):
+    """A figure in the middle of its ring, large and with its sign: the first thing that is looked
+    for (2026-12-28, user, after gutiforall's panel)."""
+    number = f"{value:.0f}"
+    wide, sign = c.text_width(number, RING_SIZE, 700), c.text_width("%", SIGN_SIZE, 700)
+    left = cx - (wide + sign) / 2
+    c.text(left, y, number, RING_SIZE, A(color), "l", 700)
+    c.text(left + wide, y, "%", SIGN_SIZE, A(color, 0.85), "l", 700)
+
+
 def _compass(c, S, cx, cy):
     """Shield compass around the hull number. On foot there is a health ring
     instead, and foot.py draws it."""
@@ -762,7 +781,7 @@ def _compass(c, S, cx, cy):
     hull_color_value = (
         RED if S.disabled else (TEXT if S.hull > 0.9 else hull_color(S.hull))
     )
-    c.text(cx, cy + 6, f"{S.hull * 100:.0f}", 17, A(hull_color_value), "c", 700)
+    percent(c, cx, cy + 6.5, S.hull * 100, hull_color_value)
 
 
 def _own(c, S):
@@ -1040,7 +1059,7 @@ def _compact_own(c, S):
         return
     t = S.t
     x_right = CW - 12
-    number = f"{S.hull * 100:.0f}"
+    number = f"{S.hull * 100:.0f}%"
     number_color = RED if S.disabled else (TEXT if S.hull > 0.9 else hull_color(S.hull))
     c.text(12, 21, number, 13, A(number_color), "l", 700)
     c.text(46, 21, fit(c, S.name, 13, 146, 600), 13, A(TEXT), "l", 600)

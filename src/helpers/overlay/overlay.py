@@ -180,11 +180,12 @@ class Overlay:
     (helpers.services.atlas_keeper): both None while there is no atlas."""
 
     def __init__(self, bus, config: ConfigManager | None = None, inputs=None, say=None, orders=lambda: None,
-                 places=lambda: None, maps=None, turns=None, meeting=None):
+                 places=lambda: None, maps=None, turns=None, meeting=None, log=lambda: None):
         self._bus = bus
         self._config = config or ConfigManager.get_instance()
         self._input = inputs or Win32Input()  # modifier keys, cursor, virtual screen
         self._orders = orders
+        self._log = log  # what only the Game.log says (GameLogService.seen), or None
         self._places = places  # gives the finder of the game's places that there is, or None
         self._globes = Globes(maps)
         self._maps = FlatMaps(maps)
@@ -640,6 +641,8 @@ class Overlay:
         # shows once after Stop: the state is the one tracker's, never both.
         state.chat = (self._replay_tracker if state.replay else self._tracker).chat()
         state.install = self._install_name(now)  # LIVE in `LIVE · MENU`
+        said = None if state.replay else self._log()  # a capture is of another moment
+        state.helmet = said["helmet"] if said else None
         state.view = self._view()
         # The time of day, for the contract's time left (none in a capture
         # played days later), and the switch of the balance, which is the
