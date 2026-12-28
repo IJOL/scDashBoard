@@ -8,7 +8,7 @@ const ALONE = {
   off: ["No group", "Join one in the GROUPS tab of scDashBoard."], connecting: ["Connecting", "The group's server has not answered yet."],
   error: ["No connection", "The group's server cannot be reached. It is tried again by itself."], connected: ["Nobody else", "Whoever joins this group shows here."],
 };
-const BROKEN = { pwr: "Power", wpn: "Weapons", thr: "Thrusters", shld: "Shields", cool: "Coolers", qdrv: "Quantum drive" };
+const LIGHTS = { pwr: "Power", wpn: "Weapons", thr: "Thrusters", shld: "Shields", cool: "Coolers", qdrv: "Quantum drive" };
 const READY = ["Fighters", "FPS", "Capitals", "Bombers", "Support", "Medics", "Cargo", "Reserve"];
 const KEYS = ["1234567890", "QWERTYUIOP", "ASDFGHJKL\u00d1", "ZXCVBNM-"];
 const NAME_MAX = 14, ALL = "all";
@@ -101,10 +101,10 @@ function card(pilot) {
       fact("Decoys", pilot.decoys == null ? NONE : String(pilot.decoys), pilot.decoys != null && pilot.decoys <= 8), fact("Noise", pilot.noise == null ? NONE : String(pilot.noise)),
       fact("Health", percent(pilot.health), pilot.health < 50));
     box.append(facts);
-    if (pilot.broken.length) {
-      const broken = make("div", "", "broken");
-      broken.append(...pilot.broken.map(one => make("i", BROKEN[one] || one)));
-      box.append(broken);
+    if (pilot.lights.length) {
+      const lights = make("div", "", "lights");
+      lights.append(make("span", "Warnings"), ...pilot.lights.map(([name, red]) => make("i", LIGHTS[name] || name, red ? "red" : "")));
+      box.append(lights);
     }
   }
   return box;

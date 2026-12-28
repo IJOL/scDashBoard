@@ -523,7 +523,9 @@ It has four pages, and on a touch bar the first two show together:
   of their squad: what they fly or what they do, and the hull of their ship, or their health when
   they are on foot or in somebody's seat. Touch a squad at the top and its pilots have all that is
   known of them: the shields side by side of the ship, the speed, the boost, the decoys and the
-  noises, the health, what is broken and the place. In each squad whoever has a missile coming is
+  noises, the health, the place and the warning lights of the ship that are on. A light is a whole
+  system (power, weapons, thrusters, shields, coolers, quantum drive) and not always damage: the
+  game does not say the state of each component. In each squad whoever has a missile coming is
   first, with the name blinking, and there is a red mark on the squad and on the page's button from
   any other page; then disabled, down or under 25 %, and then under 50 %. Whoever is on another
   server comes after, dimmed. That somebody is being shot at is not said there. Joining and making

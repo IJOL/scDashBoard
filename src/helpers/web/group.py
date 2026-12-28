@@ -48,7 +48,9 @@ def pilot(row, shard="", wing=0) -> dict:
         "shields": [round(face * 100) for face in row["faces"]] if in_ship else [],  # front, rear, left, right; or one for all
         "speed": combat.get("speed") if in_ship else None, "boost": round(combat["boost"] * 100) if in_ship and "boost" in combat else None,
         "decoys": combat["cm"][0] if in_ship and "cm" in combat else None, "noise": combat["cm"][1] if in_ship and "cm" in combat else None,
-        "broken": [name for name, _level in combat.get("alarms", ())] if in_ship else [],
+        # The ship's warning lights, [name, whether it is red]. Not what is broken: with the hull whole, thr is red with
+        # the engines off and shld while the shields come up (gutiforall's recordings of 5.0, 2026-11 and 12).
+        "lights": [[name, level == "major"] for name, level in combat.get("alarms", ())] if in_ship else [],
         "eva": alone and bool(combat.get("eva")), "air": not (alone and combat.get("air") is False),
     }
 

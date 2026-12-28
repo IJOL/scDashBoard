@@ -320,9 +320,11 @@ body:not(.alarm) .shield .gone { stroke:#ff3b30; stroke-dasharray:4 3 }
 .facts i { display:block; font-style:normal; font-size:14px; opacity:.7; margin-bottom:3px }
 .facts u { text-decoration:none; font-weight:700 }
 body:not(.alarm) .facts .low u { color:#f5ab1e }
-.broken { margin-top:8px; font-size:17px; line-height:1.1; font-weight:700 }
-body:not(.alarm) .broken { color:#f5ab1e }
-.broken i { font-style:normal; margin-right:.8em }
+.lights { margin-top:8px; font-size:17px; line-height:1.1; font-weight:700 }
+.lights span { font-weight:500; opacity:.7; margin-right:.8em }
+body:not(.alarm) .lights i { color:#f5ab1e }
+body:not(.alarm) .lights .red { color:#ff3b30 }
+.lights i { font-style:normal; margin-right:.8em }
 #wings { display:none; position:absolute; left:18px; right:18px; bottom:10px; grid-template-columns:repeat(4,minmax(0,1fr)); grid-auto-rows:46px; gap:7px }
 #group:not([data-doing=look]):not(.naming) #wings { display:grid }
 #wings button { background:var(--off); color:var(--off-text); font-weight:700; font-size:20px; text-align:center; transform:skewX(-7deg); opacity:.45; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:0 6px }
@@ -350,7 +352,7 @@ body:not(.alarm) .broken { color:#f5ab1e }
 .bar .pilot { padding:6px 13px }
 .bar .shield { width:44px; height:44px }
 .bar .facts { margin-top:5px }
-.bar .broken { margin-top:4px }
+.bar .lights { margin-top:4px }
 .bar .ready-names { grid-template-columns:repeat(8,minmax(0,1fr)) }
 .bar .ready-names button { font-size:15px!important; height:34px }
 #pilots .empty { column-span:all }
