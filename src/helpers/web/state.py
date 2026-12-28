@@ -22,6 +22,7 @@ disk.
 import threading
 import time
 
+from ..atlas.drawings import ship_of
 from ..overlay.state import GAME_PHASES, MODES, MissionCache, figure, ship_name
 from ..services.capture import REPLAY_KEY
 
@@ -54,17 +55,10 @@ def _hundred(fraction):
     if fraction is None:
         return None
     scaled = min(100.0, max(0.0, fraction * 100.0))
-    whole = int(scaled)
+    whole = int(scaled + 0.001)  # 0.57 * 100 is 56.99999999999999
     if whole == 0 and fraction > 0:
         whole = 1
     return whole
-
-
-def _whole(value):
-    """A figure as a whole number without the 0-to-100 of a gauge (the heart,
-    the temperature outside): 72.0 is 72, -38.0 is -38; None when it is not one."""
-    number = figure(value)
-    return None if number is None else int(number)
 
 
 def _whole_in(message, key):
@@ -220,8 +214,9 @@ class PageState:
     clock give the same dict, so the panel sends a state only when it changed.
     """
 
-    def __init__(self, clock=time.monotonic):
+    def __init__(self, clock=time.monotonic, atlas=lambda: None):
         self._clock = clock
+        self._atlas = atlas  # gives the atlas of the game in use, or None: the page's drawings are of it
         self._lock = threading.Lock()
         self._warnings = Warnings(clock)
         self._cache = MissionCache()  # the revision-gated cache of the tracked contract
@@ -341,7 +336,13 @@ class PageState:
                     "buttons": bool(buttons) and not self._replay and shows,
                     "where": where, "place": place, "ship": ship, "foot": foot,
                     "warning": self._warnings.look(ann),
-                    "mission": self._mission() if shows else None}
+                    "mission": self._mission() if shows else None,
+                    "art": self._art(ship)}
+
+    def _art(self, ship):
+        """Which game the drawings are of, and the one of the ship: "" when it has none."""
+        atlas = self._atlas()
+        return None if atlas is None else {"build": atlas.build, "ship": ship_of(atlas, ship["class"]) if ship else ""}
 
     def _link(self, fresh):
         """live with a frame now; passphrase when the game asks for it; waiting
@@ -495,7 +496,7 @@ class PageState:
             # the ceiling tells the max; over 100 is allowed (a max over 100)
             if maximum is not None and maximum > 0:
                 current = min(current, maximum)
-            health = _whole(current)
+            health = _hundred(current / 100.0)
         oxygen, _ = _gauge(vitals, "oxygen")
         food, _ = _gauge(vitals, "hunger")
         drink, _ = _gauge(vitals, "thirst")

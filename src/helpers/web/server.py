@@ -35,7 +35,7 @@ log = logging.getLogger(__name__)
 MAX_BODY = 1024        # a body over this is refused: the page's bodies are small
 MAX_AGE = 31536000     # the cookie's Max-Age: a year, "each device is asked once"
 COOKIE_NAME = "scdash"
-BEAT_S = 1.0           # a beat every this many second, so a page that went is found
+BEAT_S = 1.0           # a beat every so many seconds, so a page that went is found
 
 # The files the page draws, by their ending; the pages themselves (panel.html,
 # enter.html) are served at / and are not in the table, and nothing else is.
@@ -77,6 +77,8 @@ class _Server(ThreadingHTTPServer):
         """The default prints a traceback to stderr, which the windowed exe does
         not have: the log takes the type of the fault, nothing of the request."""
         exc = sys.exc_info()[1]
+        if isinstance(exc, OSError):
+            return  # a phone that went away in the middle: it happens all the time
         log.error("the web panel's server faulted on a request: %s",
                   type(exc).__name__ if exc is not None else "unknown")
 
@@ -97,16 +99,16 @@ class _Handler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         pass  # nothing of a request reaches the log: its path can carry the code
 
-    def send_response(self, code, message=None):
+    def send_response(self, code, message=None, keep="no-store"):
         super().send_response(code, message)
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", keep)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
 
     # -- answering -------------------------------------------------------------------
 
-    def _reply(self, status, body=b"", content_type="text/plain; charset=utf-8", extra=()):
-        self.send_response(status)
+    def _reply(self, status, body=b"", content_type="text/plain; charset=utf-8", extra=(), keep="no-store"):
+        self.send_response(status, keep=keep)
         self.send_header("Content-Type", content_type)
         for key, value in extra:
             self.send_header(key, value)
@@ -212,7 +214,24 @@ class _Handler(BaseHTTPRequestHandler):
         if path.startswith("/files/"):
             self._file(path[len("/files/"):], web)
             return
+        if path.startswith("/art/"):
+            self._drawing(path[len("/art/"):], web)
+            return
         self._reply(404)
+
+    def _drawing(self, what, web):
+        """GET /art/<kind>/<name>: one of the game's drawings, for a device that is in. The name is
+        only ever looked up (AtlasKeeper.drawing). Its address has the game's version in it, so a
+        browser may keep it; and as a page of its own nothing in it runs."""
+        if not self._in():
+            self._reply(401)
+            return
+        kind, _, name = what.partition("/")
+        found = web._art(kind, name) if name and len(name) <= 64 else None
+        if found is None:
+            self._reply(404)
+            return
+        self._reply(200, *found, (("Content-Security-Policy", "default-src 'none'"),), keep="private, max-age=86400")
 
     def _code(self, code, web):
         """The address with the code: the right one gives the cookie and 303
@@ -360,12 +379,14 @@ class WebServer:
     names and `beat_s` the stream's comment. start() raises OSError when the
     port is in use; stop() ends every page and leaves no thread of it."""
 
-    def __init__(self, folder: Path, port: int, door, look, press, names=(), beat_s=BEAT_S):
+    def __init__(self, folder: Path, port: int, door, look, press, names=(), beat_s=BEAT_S,
+                 art=lambda kind, name: None):
         self._folder = Path(folder)
         self._port = port
         self._door = door
         self._look = look
         self._press = press
+        self._art = art
         self._names = tuple(names)
         self._beat_s = beat_s
         self._server = None

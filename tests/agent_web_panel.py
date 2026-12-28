@@ -378,7 +378,7 @@ def the_foot():
     def over(frame):
         frame["actor"]["vitals"]["health"] = {"current": 150.0, "max": 150.0}
     got = shown(foot_frame(over))["foot"]
-    check("8 health: over 100 is allowed, never over the max", got["health"] == 150, got["health"])
+    check("8 health: a figure over 100 says 100: the page writes a %", got["health"] == 100, got["health"])
 
     def down(frame):
         frame["actor"]["vitals"]["health"] = {"max": 100.0}  # no current: a pilot who is down

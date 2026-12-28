@@ -10,6 +10,7 @@ hand. No game, no window, no config.
 import copy
 import json
 import sys
+import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -125,7 +126,7 @@ def the_ship():
     same("a ship: nobody on foot", out["foot"], None)
     same("a ship: the rest", {k: out[k] for k in out if k not in ("ship", "foot")},
          {"link": "live", "replay": False, "buttons": True, "where": "ship", "place": "Everus Harbor",
-          "warning": {"name": "", "full": False}, "mission": None})
+          "warning": {"name": "", "full": False}, "mission": None, "art": None})
 
 
 def on_foot():
@@ -200,10 +201,25 @@ def no_data():
 
 
 def whole_numbers():
-    for value, wanted in ((1.0, 100), (0.999, 99), (0.5, 50), (0.004, 1), (0.0, 0), (1.2, 100), (-0.1, 0)):
+    for value, wanted in ((1.0, 100), (0.999, 99), (0.5, 50), (0.004, 1), (0.0, 0), (1.2, 100), (-0.1, 0), (0.57, 57), (0.29, 29), (0.5699999928474426, 57)):
         def hull(frame, value=value):
             frame["vehicle"]["state"]["health"] = value
         same(f"whole numbers: a hull of {value}", shown(ship_frame(hull))["ship"]["hull"], wanted)
+
+
+def every_figure():
+    for value in range(101):
+        def body(frame, value=float(value)):
+            frame["actor"]["vitals"].update(health={"current": value, "max": 100.0}, hunger={"current": value, "max": 100.0},
+                                            thirst={"current": value, "max": 100.0}, oxygen={"current": value / 100, "max": 1.0})
+        got = shown(foot_frame(body))["foot"]
+        if [got[key] for key in ("health", "food", "drink", "oxygen")] != [value] * 4:
+            check(f"every figure is itself: {value}", False, got)
+    check("every figure from 0 to 100 is itself", True)
+
+    def barely(frame):
+        frame["actor"]["vitals"]["health"]["current"] = 0.3
+    same("somebody alive never says 0", shown(foot_frame(barely))["foot"]["health"], 1)
 
 
 def moving_parts():
@@ -257,7 +273,7 @@ def old_figures():
     state, clock = page()
     same("before the first frame", state.shown(True),
          {"link": "no_game", "replay": False, "buttons": False, "where": "", "place": "", "ship": None, "foot": None,
-          "warning": {"name": "", "full": False}, "mission": None})
+          "warning": {"name": "", "full": False}, "mission": None, "art": None})
     state.heard(ship_frame())
     clock.now += 2.9
     same("2.9 s old: still there", state.shown(True)["where"], "ship")
@@ -341,6 +357,18 @@ def the_mission():
          {"title": "Courier", "giver": "", "objective": "", "done": 0, "total": 0, "ends": None})
 
 
+def the_drawings():
+    atlas = types.SimpleNamespace(build="9.9.9.123", ships={"drak_cutlass": (0, 0, 0, 0)})
+    given = [atlas]
+    state = PageState(clock=Clock(), atlas=lambda: given[0])
+    state.heard(ship_frame())
+    same("the drawings: of which game, and of which ship", state.shown(True)["art"], {"build": "9.9.9.123", "ship": "drak_cutlass"})
+    state.heard({"game": {"state": "GAME_STATE_IN_GAME"}, "actor": actor(), "vehicle": {"state": {"class_name": "XIAN_Scout"}}})
+    same("... a ship with none", state.shown(True)["art"], {"build": "9.9.9.123", "ship": ""})
+    given[0] = None
+    same("... no atlas", state.shown(True)["art"], None)
+
+
 def the_warnings():
     def look(clock, warnings, at, radr="OFF", misl="OFF"):
         clock.now = 1000.0 + at
@@ -371,9 +399,9 @@ def the_warnings():
         same(f"no lights {nothing}", (got["name"], got["full"]), ("", False))
 
 
-for title, body in (("a ship", the_ship), ("on foot", on_foot), ("left out", left_out), ("no data", no_data), ("whole numbers", whole_numbers),
+for title, body in (("a ship", the_ship), ("on foot", on_foot), ("left out", left_out), ("no data", no_data), ("whole numbers", whole_numbers), ("every figure", every_figure),
                     ("moving parts", moving_parts), ("the jump", the_jump), ("from one to another", from_one_to_another), ("old figures", old_figures),
-                    ("the link", the_link), ("a replay", a_replay), ("nothing private", nothing_private), ("the mission", the_mission),
+                    ("the link", the_link), ("a replay", a_replay), ("nothing private", nothing_private), ("the mission", the_mission), ("the drawings", the_drawings),
                     ("the warnings", the_warnings)):
     section(title, body)
 

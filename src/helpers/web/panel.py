@@ -71,13 +71,14 @@ class WebPanel:
     pages, address, invitation and code are what SETTINGS asks for.
     """
 
-    def __init__(self, bus, config, press, folder=None, clock=time.monotonic):
+    def __init__(self, bus, config, press, folder=None, clock=time.monotonic, keeper=None):
         self._bus = bus
         self._config = config
         self._press_game = press
         self._clock = clock
         self._folder = Path(folder) if folder is not None else resource_dir() / "web"
-        self._state = PageState(clock=clock)
+        self._keeper = keeper  # who has the game's drawings (AtlasKeeper), or None
+        self._state = PageState(clock=clock, atlas=lambda: getattr(keeper, "atlas", None))
         self._door = None
         self._server = None
         self._code = ""
@@ -141,7 +142,8 @@ class WebPanel:
         port = self._config.get("web.port")
         port = port if isinstance(port, int) and not isinstance(port, bool) and 0 <= port <= 65535 else 8765
         self._server = WebServer(self._folder, port, self._door, self.look, self._press,
-                                 names=(socket.gethostname(),))
+                                 names=(socket.gethostname(),),
+                                 **({"art": self._keeper.drawing} if self._keeper is not None else {}))
         self._server.start()  # raises OSError when another program has the port
         self._subs = [
             self._bus.subscribe(FRAME_CHANNEL, self._on_frame),

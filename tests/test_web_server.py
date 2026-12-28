@@ -15,6 +15,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -288,6 +289,30 @@ def the_files():
         site.close()
 
 
+def the_drawings():
+    asked = []
+
+    def art(kind, name):
+        asked.append((kind, name))
+        return {("ship", "drak_cutlass"): (b"PNG of ours", "image/png"), ("icon", "vtol"): (b"<svg/>", "image/svg+xml"),
+                ("icon", "body/head"): (b"<svg>1</svg>", "image/svg+xml")}.get((kind, name))
+    site = Site(art=art)
+    try:
+        check("a drawing without the code: no", site.ask("GET", "/art/ship/drak_cutlass", cookie=None)[0] == 401 and asked == [], asked)
+        site.enter()
+        for path, body, kind in (("ship/drak_cutlass?9.9.9", "PNG of ours", "image/png"), ("icon/vtol", "<svg/>", "image/svg+xml"), ("icon/body/head?1", "<svg>1</svg>", "image/svg+xml")):
+            status, headers, text = site.ask("GET", "/art/" + path)
+            check(f"a drawing: {path}", (status, text, headers.get("Content-Type")) == (200, body, kind), (status, headers, text))
+            check("... which the browser may keep, and nothing in it runs", (headers.get("Cache-Control"), headers.get("Content-Security-Policy"), headers.get("X-Content-Type-Options"))
+                  == ("private, max-age=86400", "default-src 'none'", "nosniff"), headers)
+        check("... and the rest is still not kept", site.ask("GET", "/")[1].get("Cache-Control") == "no-store")
+        for path in ("ship/none", "ship/", "ship", "", "icon/../vtol", "ship/%2e%2e%2fdrak_cutlass", "icon/" + "x" * 300):
+            check(f"no such drawing: {path[:30]!r}", site.ask("GET", "/art/" + path)[0] == 404)
+        check("another host: no", site.ask("GET", "/art/icon/vtol", Host="evil.example")[0] == 403)
+    finally:
+        site.close()
+
+
 def the_stream():
     before = set(threading.enumerate())
     site = Site(beat_s=0.2)
@@ -298,6 +323,7 @@ def the_stream():
         site.now = '{"n": 1}'
         site.server.tell(site.now)
         check("both hear a change", (next_state(first), next_state(second)) == ('{"n": 1}', '{"n": 1}'))
+        second.fp.readline()  # the empty line that ends the change
         beats = [second.fp.readline() for _ in range(6)]
         check("with nothing new, a beat that the page can hear", [line.strip() for line in beats] == [b"event: beat", b"data: 1", b""] * 2, beats)
         first.close()
@@ -361,10 +387,10 @@ def ship(hull=0.86):
 class PanelSite(Site):
     """The same questions, asked to a WebPanel on a bus."""
 
-    def __init__(self, config=None, press=None):
+    def __init__(self, config=None, press=None, keeper=None):
         self.bus, self.config, self.pressed = CountingBus(), config or FakeConfig(), []
         self.bus.start()
-        self.panel = WebPanel(self.bus, self.config, press or (lambda name: (self.pressed.append(name), ("OK", ""))[1]), folder=FOLDER)
+        self.panel = WebPanel(self.bus, self.config, press or (lambda name: (self.pressed.append(name), ("OK", ""))[1]), folder=FOLDER, keeper=keeper)
         self.panel.start()
         self.server = self.panel.server
         self.host = f"127.0.0.1:{self.server.port}"
@@ -449,6 +475,23 @@ def its_pace():
         site.close()
 
 
+def drawings_through_the_panel():
+    class Keeper:
+        atlas = types.SimpleNamespace(build="9.9.9.123", ships={"drak_cutlass": (0, 0, 0, 0)})
+
+        @staticmethod
+        def drawing(kind, name):
+            return (b"PNG of ours", "image/png") if (kind, name) == ("ship", "drak_cutlass") else None
+    site = PanelSite(keeper=Keeper())
+    try:
+        site.enter()
+        site.bus.publish(FRAME_CHANNEL, ship())
+        check("the page is told of the ship that is flown", until(lambda: json.loads(site.panel.look())["art"] == {"build": "9.9.9.123", "ship": "drak_cutlass"}), site.panel.look())
+        check("... and gets its drawing", site.ask("GET", "/art/ship/drak_cutlass?9.9.9.123")[2] == "PNG of ours")
+    finally:
+        site.close()
+
+
 def no_answer():
     def press(_name):
         raise ActionCallError("NOT_CONNECTED")
@@ -527,8 +570,8 @@ def the_log():
 
 try:
     for title, body in (("without the code", without_the_code), ("with the code", with_the_code), ("wrong codes", wrong_codes),
-                        ("only from our page", only_from_our_page), ("the presses", the_presses), ("the files", the_files), ("the stream", the_stream),
-                        ("a slow page", a_slow_page), ("the panel", the_panel), ("its pace", its_pace), ("no answer", no_answer), ("the port", the_port),
+                        ("only from our page", only_from_our_page), ("the presses", the_presses), ("the files", the_files), ("the drawings", the_drawings), ("the stream", the_stream),
+                        ("a slow page", a_slow_page), ("the panel", the_panel), ("its pace", its_pace), ("drawings through the panel", drawings_through_the_panel), ("no answer", no_answer), ("the port", the_port),
                         ("the real door", the_real_door), ("the log", the_log)):
         section(title, body)
 finally:

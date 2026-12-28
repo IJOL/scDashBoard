@@ -55,7 +55,7 @@ class AppServices:
     """
 
     def __init__(self, bus, config, service, captures, factories=None, channel_override=None, places=lambda: None,
-                 maps=None, turns=None):
+                 maps=None, turns=None, keeper=None):
         self._bus = bus
         self._config = config
         self._service = service
@@ -64,6 +64,7 @@ class AppServices:
         self._places = places  # gives the finder of the game's places that there is, or None
         self._maps = maps      # (body, width) -> a planet's flat map, or None
         self._turns = turns    # how the planets turn (helpers.atlas.turn.Turns)
+        self._keeper = keeper  # who has the game's drawings, for the web panel (AtlasKeeper), or None
         self._factories = self._default_factories()
         if factories:
             self._factories.update(factories)
@@ -101,7 +102,7 @@ class AppServices:
 
         def make_web(bus, config):
             from ..web.panel import WebPanel
-            return WebPanel(bus, config, lambda name: self.trigger_action(name))
+            return WebPanel(bus, config, self.trigger_action, keeper=self._keeper)
 
         return {"realtime": make_realtime, "gamelog": make_gamelog, "overlay": make_overlay, "web": make_web}
 
