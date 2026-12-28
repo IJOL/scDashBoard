@@ -6,9 +6,9 @@ hand. MATURITY is a mineral per MINOR version; PATCH is the commit hash.
 
 MAJOR = 0
 MINOR = 2
-RELEASE = 2
+RELEASE = 3
 MATURITY = "hephaestanite"
-PATCH = "1ab73b5"
+PATCH = "1f08d24"
 VERSION = f"v{MAJOR}.{MINOR}.{RELEASE}-{PATCH}-{MATURITY}"
 __version__ = VERSION
 
@@ -20,6 +20,5 @@ def get_version():
 
 # Recent commit subjects, newest first (written by tools/build.py).
 COMMIT_MESSAGES = [
-    "1ab73b5: Open the web panel from SETTINGS: a link for the browser, a button for the touch screen",
-    "08d7125: Find the touch screen by itself, and open the panel on it from one address",
+    "1f08d24: Say on the touch panel that the mouse is locked out, and how to let it in",
 ]
