@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>scDashBoard</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0c0e">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="files/panel.css">
+</head>
+<body class="tall nothing" data-page="main">
+<div id="stage">
+  <section class="page" id="main">
+    <div class="floor"></div><div class="wedge"></div><div class="stripe"></div>
+    <img id="craft" alt="" src="files/ship.webp">
+    <div class="at word"><div class="big" id="warning"></div><p id="warning-says"></p></div>
+    <div class="at" id="first"><div class="label" id="first-name"></div><div class="big num" id="first-figure"></div><div id="ceiling"></div></div>
+    <div id="quick"></div>
+    <div class="at" id="decoys"><div class="label">Decoys</div><div class="big num" id="decoys-left"></div></div>
+    <div class="who"><b id="who"></b><span id="place"></span></div>
+    <div class="at" id="second"><div class="label" id="second-name"></div><div class="big num u" id="second-figure"></div><div id="climb"></div></div>
+    <div id="plates"></div>
+    <div id="figures"></div>
+  </section>
+  <section class="page" id="actions">
+    <div class="wedge"></div>
+    <div class="head"><span id="actions-figure"></span><span class="ship-name" id="actions-who"></span></div>
+    <div id="keys"></div>
+  </section>
+  <section class="page" id="mission">
+    <div class="wedge"></div>
+    <div class="head">Mission<span id="giver"></span></div>
+    <div id="contract"></div>
+  </section>
+  <nav id="menu"><button data-page="main">Ship</button><button data-page="actions">Actions</button><button data-page="mission">Mission</button></nav>
+  <div id="replay">REPLAY</div>
+  <div id="frame"></div>
+  <div id="note" role="status"></div>
+  <div id="waiting"><div class="big">SC</div><p id="waiting-for"></p><p id="waiting-says"></p></div>
+</div>
+<script src="files/icons.js"></script>
+<script src="files/panel.js"></script>
+</body>
+</html>

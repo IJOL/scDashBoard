@@ -1,0 +1,68 @@
+r"""The web panel's page (src/web): what it presses, reads and says.
+
+Run from the project root:  .venv\Scripts\python.exe -B tests\test_web_page.py
+
+Plan 2026-12-28-web-panel-1, Task 4. It reads the files; no browser and no server.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "src" / "web"
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "tools" / "dev"))
+
+from web_panel import STATES  # noqa: E402
+
+failures = []
+
+
+def check(name, cond, detail=""):
+    print(("OK   " if cond else "FAIL ") + name + (f"  [{detail}]" if detail and not cond else ""))
+    if not cond:
+        failures.append(name)
+
+
+html, css, js, icons = ((WEB / name).read_text(encoding="utf-8") for name in ("panel.html", "panel.css", "panel.js", "icons.js"))
+
+# --- what it presses
+from helpers.web.buttons import ACTIONS  # noqa: E402
+
+pressed = set(re.findall(r'"((?:v|emote)_\w+|toggleEquipHelmet|toggle_flashlight|visor_wipe|pc_pit_inventory)"', js))
+check("every action of the page is one that the server takes", pressed <= ACTIONS, pressed - ACTIONS)
+check("... and every one that it takes has its button", ACTIONS <= pressed, ACTIONS - pressed)
+check("every button's icon is there", set(re.findall(r'^  \["(\w+)", "', js, re.M)) <= set(re.findall(r"^  (\w+):", icons, re.M)))
+
+# --- what it reads
+ship, foot, mission = STATES["ship"]["ship"], STATES["foot"]["foot"], STATES["mission"]["mission"]
+for name, known in (("ship", ship), ("foot", foot), ("mission", mission), ("next", STATES["ship"]), ("jump", STATES["jump"]["ship"]["jump"])):
+    read = set(re.findall(rf"(?<![\w.]){name}\.(\w+)", js))
+    check(f"what it reads of {name} exists", read and read <= set(known), read - set(known))
+check("what it reads of ship.on exists", set(re.findall(r"ship\.on\.(\w+)", js)) <= set(ship["on"]))
+keys = set(re.findall(r'^  \["\w*", "[^"]+", "\w*", "(\w+)"', js, re.M)) - {"scm", "nav"}
+check("... and each button's own", keys and keys <= set(ship["on"]), keys - set(ship["on"]))
+
+# --- what it says, and to whom
+everything = html + css + js + icons
+check("nothing from elsewhere", not re.search(r"https?://|//cdn|@import", everything))
+check("no handler inside the HTML", not re.search(r"<[^>]*\son\w+=", html))
+check("no Spanish", not re.search(r"[\u00e1\u00e9\u00ed\u00f3\u00fa\u00f1\u00bf\u00a1]|\b(casco|mandos|nave|mision|conexion|puesto|misil|fijado|apuntado|raton|tren|luces)\b", everything, re.I))
+filled = [line.strip() for line in js.splitlines() if "innerHTML" in line]
+check("HTML is only ever made of our own icons", filled and all("svg(" in line for line in filled), filled)
+for words in ("TARGETED", "somebody has selected you", "LOCKED", "a missile is locking on you", "MISSILE", "incoming", "Waiting for the game",
+              "The game asks for its passphrase", "Cannot reach the PC", "Buttons are off in SETTINGS", "REPLAY", "Altitude", "Oxygen", "Hull", "Health"):
+    check(f"it says: {words}", words in everything)
+
+# --- its files
+named = {name.removeprefix("files/") for name in re.findall(r'(?:src|href)="([^"]+)"', html) if not name.startswith("data:")}
+named |= set(re.findall(r'url\("([^"]+)"\)', css))
+check("every file that it names is there", len(named) == 7 and all((WEB / name).is_file() for name in named), sorted(named))
+check("the typeface's licence goes with it", (WEB / "fonts" / "OFL.txt").is_file())
+
+print()
+if failures:
+    print(f"FAILURES: {len(failures)}: " + ", ".join(failures))
+    sys.exit(1)
+print("FAILURES: none")

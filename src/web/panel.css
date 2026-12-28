@@ -1,0 +1,269 @@
+/* The look of the web panel, by gutiforall. Three layouts, that panel.js puts on the body by the window's
+   shape: .bar (a touch bar), .wide (on its side) and .tall (upright). Everything is in the stage's own
+   pixels, and the stage is scaled to the window. */
+@font-face { font-family: Saira; font-weight: 500; src: url("fonts/saira-extra-condensed-latin-500-normal.woff2") format("woff2") }
+@font-face { font-family: Saira; font-weight: 700; src: url("fonts/saira-extra-condensed-latin-700-normal.woff2") format("woff2") }
+@font-face { font-family: Saira; font-weight: 800; src: url("fonts/saira-extra-condensed-latin-800-normal.woff2") format("woff2") }
+:root { --accent:#a9b4bb; --black:#0b0c0e; --back:#0b0c0e; --ground:#171b1f; --text:#f3f4f4; --on:var(--accent); --on-text:var(--black); --off:#1c2126; --off-text:#dfe5e8; --piece:#15191d }
+* { box-sizing:border-box; margin:0; -webkit-tap-highlight-color:transparent }
+html,body { height:100%; overflow:hidden; background:var(--back); overscroll-behavior:none; touch-action:manipulation; user-select:none; -webkit-user-select:none }
+#stage { position:absolute; left:0; top:0; transform-origin:0 0; overflow:hidden; font-family:Saira,sans-serif; font-weight:500; color:var(--text); background:var(--back); line-height:1 }
+.at { position:absolute }
+.big { font-weight:800; line-height:.74; letter-spacing:-.02em; white-space:nowrap }
+.label { font-size:19px }
+button { font:inherit; color:inherit; border:0; background:none; padding:0; text-align:left; cursor:pointer }
+.page { position:absolute; inset:0; display:none }
+.wedge,.stripe,.floor { position:absolute }
+.wedge { background:var(--accent) }
+.stripe { background:var(--accent); opacity:.5 }
+.floor { background:var(--ground) }
+body.locked,body.missile { --back:#ff2027; --ground:#d30d14; --text:#fff; --on:#fff; --on-text:#b30b12; --off:#7d080e; --off-text:#fff; --piece:#b80a11 }
+body.targeted { --back:#f5ab1e; --ground:#d98f08; --text:#120c00; --on:#120c00; --on-text:#f5ab1e; --off:#d98f08; --off-text:#120c00; --piece:#e39a10 }
+body.missile.blink { --back:#0b0c0e; --ground:#1d0709; --text:#ff3a40; --on:#ff3a40; --on-text:#0b0c0e; --off:#3a0a0d; --off-text:#ff3a40; --piece:#1d0709 }
+body.missile #actions .key { --on:#fff; --on-text:#b30b12; --off:#7d080e; --off-text:#fff }
+body.alarm .wedge,body.alarm .stripe,body.alarm .who { display:none }
+#frame { position:absolute; inset:0; border:9px solid #f5ab1e; pointer-events:none; display:none; z-index:5 }
+body.framed #frame { display:block }
+.word { display:none }
+body.alarm .word { display:block }
+#menu { position:absolute; display:grid; background:#000; font-size:20px; z-index:3 }
+#menu button { display:grid; place-items:center; text-align:center; width:100%; height:100% }
+body.alarm #menu { background:#0000004d }
+#menu .chosen { background:var(--on); color:var(--on-text); font-weight:700 }
+.tall #menu { left:0; right:0; bottom:0; height:52px; grid-auto-flow:column; grid-auto-columns:1fr }
+.wide #menu { left:0; top:0; bottom:0; width:84px }
+.bar #menu { right:0; top:0; bottom:0; width:84px }
+.bar #menu [data-page=main] { display:none }
+.tall .page { bottom:52px }
+.wide .page { left:84px }
+.tall[data-page=main] #main,.wide[data-page=main] #main,.tall[data-page=actions] #actions,.wide[data-page=actions] #actions,.tall[data-page=mission] #mission,.wide[data-page=mission] #mission { display:block }
+.bar #main { display:block; right:auto; width:572px }
+.bar #actions,.bar #mission { left:572px; right:84px }
+.bar[data-page=main] #actions,.bar[data-page=actions] #actions,.bar[data-page=mission] #mission { display:block }
+#second-name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-bottom:3px; margin-bottom:-3px }
+#climb { white-space:nowrap }
+.bar.jump #climb { left:190px }
+.bar.jump #climb span { display:block; font-size:18px }
+.wide.jump #climb { left:262px }
+#craft { position:absolute; filter:brightness(1.5) contrast(1.15) }
+body.targeted #craft { filter:brightness(0) }
+.num { display:flex; margin-top:13px }
+.num small { font-size:.3em; font-weight:700; letter-spacing:0; line-height:.8; margin:.02em 0 0 .1em }
+.num.u small { font-size:.36em; font-weight:500; align-self:flex-end; margin:0 0 0 .14em; line-height:.74 }
+.low { color:#f5ab1e }
+.critical { color:#ff2f36 }
+body.alarm .low,body.alarm .critical { color:inherit }
+.plate { position:relative; display:block }
+.plate>i { position:absolute; inset:0; transform:skewX(-7deg); background:var(--off) }
+.plate>div { position:absolute; inset:0; color:var(--off-text) }
+.plate.on>i { background:var(--on) }
+.plate.on>div { color:var(--on-text) }
+.plate.moving>i { background:repeating-linear-gradient(115deg,#454d52 0 9px,#1c2126 9px 18px) }
+#plates { position:absolute; display:grid; grid-template-columns:repeat(4,1fr); gap:8px; height:62px }
+#plates .plate>div { padding:9px 9px 0 12px }
+#plates b { display:flex; justify-content:space-between; font-weight:700; font-size:25px; line-height:25px }
+#plates .strong b { font-weight:800; font-size:30px }
+#plates span { display:block; font-size:16.5px; margin-top:4px }
+#plates .plate:not(.on) .x { opacity:.8 }
+#figures { position:absolute; display:flex; justify-content:space-between; font-size:17px }
+#figures b { display:block; font-weight:700; font-size:34px; margin-top:3px; white-space:nowrap }
+.who { position:absolute; text-align:right; font-weight:700; font-size:23px; line-height:1.05; color:#0b0c0e }
+.who span { font-weight:500; font-size:18px; display:block }
+#decoys { display:none }
+body.alarm #decoys { display:block }
+body.alarm #second,body.alone #second { display:none }
+body.alarm .decoys-figure { display:none }
+.tall #first { left:18px; top:20px }
+.tall #first .num { font-size:190px }
+.tall #first .num.three { font-size:146px }
+.tall #main .wedge { right:0; top:0; width:176px; height:330px; clip-path:polygon(0 0,100% 0,100% 100%) }
+.tall #main .stripe { right:0; top:0; width:203px; height:330px; clip-path:polygon(4.5% 0,9% 0,96% 100%,91% 100%) }
+.tall #main .floor { left:0; right:0; bottom:-52px; height:374px; clip-path:polygon(0 24%,100% 0,100% 100%,0 100%) }
+.tall .who { right:16px; top:20px }
+.tall #craft { left:50%; top:140px; height:calc(100% - 468px); transform:translateX(-50%) }
+.tall.alone #craft { top:176px; height:calc(100% - 350px) }
+.tall #second { left:18px; right:18px; bottom:190px }
+.tall #second .num { font-size:128px }
+.tall #second .num.long { font-size:104px }
+.tall #climb { position:absolute; right:0; bottom:-2px }
+#climb { font-weight:700; font-size:26px; text-align:right }
+#climb span { font-weight:500; font-size:19px }
+.tall #plates svg { display:none }
+.tall #plates { left:21px; right:21px; bottom:94px }
+.tall #figures { left:18px; right:18px; bottom:12px }
+.tall.alarm #first { top:auto; bottom:176px }
+.tall.alarm #first .num,.tall #decoys .num { font-size:128px }
+.tall.alarm #first .num.three { font-size:112px }
+.tall #decoys { right:18px; bottom:176px; text-align:right }
+.tall.alarm #craft { top:204px; height:calc(100% - 512px) }
+.tall .word { left:16px; top:26px }
+.tall .word .big { font-size:196px }
+.tall.locked .word .big { font-size:164px; margin-top:10px }
+.tall.targeted .word .big { font-size:117px; margin-top:24px }
+.word p { font-weight:700; font-size:34px; margin:14px 0 0 4px }
+.wide #first { left:20px; top:15px }
+.wide #first .num { font-size:164px; margin-top:11px }
+.wide.alone #first .num { font-size:262px }
+.wide.alone #first .num.three { font-size:200px }
+.wide #main .wedge { right:0; top:0; width:144px; height:250px; clip-path:polygon(0 0,100% 0,100% 100%) }
+.wide #main .stripe { right:0; top:0; width:171px; height:262px; clip-path:polygon(0 0,5% 0,98% 100%,93% 100%) }
+.wide #main .floor { left:0; right:0; bottom:0; height:180px; clip-path:polygon(0 52%,100% 0,100% 100%,0 100%) }
+.wide .who { right:16px; top:14px }
+.wide #craft { right:90px; top:10px; width:272px }
+.wide #second { left:20px; top:172px; width:400px }
+.wide #second .num { font-size:108px; margin-top:11px }
+.wide #climb { position:absolute; left:250px; bottom:0; text-align:left }
+.wide #second .num.long { font-size:84px }
+.wide #plates { left:24px; width:384px; bottom:18px }
+.wide #figures { left:444px; right:20px; bottom:16px }
+.wide.alarm #first { top:180px }
+.wide.alarm #first .num,.wide #decoys .num { font-size:104px!important; margin-top:11px }
+.wide #decoys { left:246px; top:180px }
+.wide.alarm #craft { right:20px; width:256px }
+.wide .word { left:20px; top:18px }
+.wide .word .big { font-size:140px }
+.wide.targeted .word .big { font-size:104px }
+.wide .word p { font-size:29px; margin-top:6px }
+.bar #first { left:20px; top:12px }
+.bar #first .num { font-size:150px; margin-top:10px }
+.bar.alone #first .num { font-size:244px }
+.bar.alone #first .num.three { font-size:176px }
+.bar #main .wedge { right:0; top:0; bottom:0; width:53px; clip-path:polygon(83% 0,100% 0,17% 100%,0 100%) }
+.bar #main .stripe { display:none }
+.bar #main .floor { left:0; right:26px; bottom:0; height:128px; clip-path:polygon(0 45%,100% 0,100% 100%,0 100%) }
+.bar .who { right:30px; top:12px; color:var(--text) }
+.bar #craft { left:326px; top:44px; width:212px }
+.bar #second { left:20px; top:158px; width:310px }
+.bar #second .num { font-size:98px; margin-top:10px }
+.bar #climb { position:absolute; left:214px; bottom:0; text-align:left; font-size:24px }
+.bar #second .num.long { font-size:76px }
+.bar #plates { left:24px; width:312px; bottom:16px; height:60px; gap:7px }
+.bar #plates svg { display:none }
+.bar #figures { left:348px; width:168px; bottom:15px; font-size:16px }
+.bar #figures b { font-size:27px; margin-top:4px }
+.bar.alarm #first { top:168px }
+.bar.alarm #first .num,.bar #decoys .num { font-size:92px!important }
+.bar #decoys { left:200px; top:168px }
+.bar .word { left:20px; top:16px }
+.bar .word .big { font-size:132px }
+.bar.targeted .word .big { font-size:92px }
+.bar .word p { font-size:28px; margin-top:6px }
+body.foot #craft { display:none }
+body.foot #plates { grid-template-columns:repeat(3,1fr) }
+.plate.alert>i { background:#f5ab1e }
+.plate.alert>div { color:#120c00 }
+.foot #first .num small,.foot #second .num small { font-size:.24em; font-weight:500; align-self:flex-end; margin:0 0 0 .14em; line-height:.74 }
+.tall.foot #first .num,.tall.foot #first .num.three,.tall.foot #second .num { font-size:166px }
+.tall.foot #second { bottom:auto; top:184px; right:auto }
+#quick { display:none; position:absolute; gap:8px }
+.tall.foot #quick { display:grid }
+.tall #quick { left:20px; right:20px; top:352px; bottom:190px; grid-template-columns:1fr 1fr; grid-auto-rows:1fr }
+#quick .key { grid-column:auto!important; grid-row:auto!important }
+#quick .key>div { flex-direction:row; align-items:center; justify-content:flex-start; gap:12px; padding:0 0 0 17px }
+#quick .key b { font-size:25px }
+#quick .key span:empty { display:none }
+.wide.foot #plates { width:360px }
+#ceiling { position:absolute; font-size:19px; white-space:nowrap }
+#ceiling:empty { display:none }
+#ceiling { left:64px; top:0 }
+#keys { position:absolute; display:grid; gap:8px }
+.key { position:relative }
+.key>i { position:absolute; inset:0; transform:skewX(-7deg); background:var(--off) }
+.key>div { position:absolute; inset:0; padding:10px 0 11px 15px; display:flex; flex-direction:column; justify-content:space-between; color:var(--off-text) }
+.key b { font-weight:700; font-size:23px; line-height:.95; white-space:nowrap }
+.key span { display:block; font-size:16.5px; line-height:1.05; margin-top:2px; opacity:.85; white-space:nowrap }
+.key.on>i { background:var(--on) }
+.key.on>div { color:var(--on-text) }
+.key.moving>i { background:repeating-linear-gradient(115deg,#454d52 0 9px,#1c2126 9px 18px) }
+.key.mode b { font-weight:800; font-size:56px; line-height:.8 }
+.key.mode>div { padding-top:17px }
+#keys.gestures { grid-template-columns:repeat(4,1fr)!important; grid-template-rows:none!important; grid-auto-rows:1fr!important }
+#keys.gestures .key { grid-column:auto!important; grid-row:auto!important }
+#keys.gestures .key.large { grid-column:span 2!important }
+.wide #keys.gestures,.bar #keys.gestures { grid-template-columns:repeat(8,1fr)!important }
+.wide #keys.gestures .key:not(.large) b { font-size:19px }
+.bar #keys.gestures .key:not(.large) b { font-size:18.5px }
+.bar #keys.gestures .key:not(.large)>div,.wide #keys.gestures .key:not(.large)>div { padding-left:11px }
+.bar.foot #plates { width:276px }
+.bar.foot #figures { left:310px; width:206px }
+.tall #keys.gestures .key b { font-size:21px }
+#keys.gestures .key:not(.large)>div { justify-content:center; padding:0 0 0 14px }
+#keys.gestures .large b { font-size:27px!important }
+.key:active>i,.key.touched>i { background:#fff }
+.key:active>div,.key.touched>div { color:#0b0c0e }
+.key.refused>i { background:#5b676f }
+.key u { position:absolute; left:0; bottom:0; height:6px; width:0; background:#0b0c0e; transform:skewX(-7deg) }
+.key.holding u { width:100%; transition:width .6s linear }
+#actions .head { position:absolute; left:18px; right:16px; top:14px; display:flex; justify-content:space-between; align-items:center; font-size:20px; height:32px }
+#actions .head b { font-weight:800; font-size:34px }
+#actions .head .ship-name { font-weight:700; font-size:23px; color:#0b0c0e; position:relative }
+#actions .wedge { right:0; top:0; width:138px; height:60px; clip-path:polygon(0 0,100% 0,100% 100%,22% 100%) }
+body.alarm #actions .head .ship-name { color:inherit }
+.tall #keys { left:20px; right:20px; top:74px; bottom:14px; grid-template-columns:repeat(12,1fr); grid-template-rows:.9fr 1.18fr repeat(4,1fr) }
+.tall .key { grid-column:span 4 }
+.tall .key.mode { grid-column:span 6 }
+.tall .key.system { grid-column:span 3 }
+.wide #actions .head { height:26px; top:9px }
+.wide #actions .wedge { height:44px }
+.wide #keys { left:28px; right:18px; top:54px; bottom:14px; grid-template-columns:128px repeat(12,1fr); grid-template-rows:repeat(6,1fr); column-gap:8px; row-gap:8px }
+.wide .key { grid-column:span 2; grid-row:span 2 }
+.wide .key.system { grid-column:span 3 }
+.wide .key.mode { grid-column:1; grid-row:4/span 3 }
+.wide .key.mode:first-child { grid-row:1/span 3 }
+.bar #actions .head,.bar #actions .wedge { display:none }
+.bar #keys { left:20px; right:22px; top:16px; bottom:16px; grid-template-columns:repeat(6,1fr); grid-auto-rows:1fr }
+.bar .key.mode b { font-size:50px }
+#note { position:absolute; left:50%; bottom:70px; transform:translateX(-50%); background:#f3f4f4; color:#0b0c0e; font-weight:700; font-size:21px; padding:12px 18px; display:none; z-index:9; text-align:center; line-height:1.100 }
+#mission .head { position:absolute; left:16px; right:16px; top:14px; display:flex; justify-content:space-between; font-weight:700; font-size:29px }
+#mission .wedge { right:0; top:0; width:190px; height:56px; clip-path:polygon(18% 0,100% 0,100% 100%,33% 100%) }
+#mission .head span { font-size:22px; color:#0b0c0e; margin-top:3px; position:relative }
+#contract { position:absolute; left:0; right:0; top:64px; bottom:8px; display:flex; flex-direction:column; gap:12px; overflow:hidden auto; scrollbar-width:none }
+#contract::-webkit-scrollbar { display:none }
+#contract .objective { background:var(--on); color:var(--on-text); padding:14px 16px 15px; flex:none }
+#contract .objective .title { display:flex; justify-content:space-between; gap:16px; font-size:20px; line-height:1.1 }
+#contract .objective .title b { font-weight:700; white-space:nowrap }
+#contract .objective .text { font-weight:800; font-size:42px; line-height:.98; margin-top:9px; text-wrap:balance; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; padding-bottom:7px }
+#contract .objective .left { font-size:20px; margin-top:3px }
+#contract .objective .left b { font-weight:800; font-size:27px }
+.list { display:grid; gap:10px; padding:0 16px; font-size:22px; line-height:1.08 }
+.list>div { display:grid; grid-template-columns:20px 1fr; gap:12px }
+.list i { width:17px; height:17px; border:2px solid #79868d; transform:skewX(-7deg); margin-top:3px }
+.list .done { opacity:.5 }
+.list .done i { background:var(--text); border-color:var(--text) }
+.list .now { font-weight:700 }
+.list .now i { border-color:var(--text); border-width:3px }
+.list .failed span { text-decoration:line-through }
+.list em { font-style:normal; opacity:.65 }
+.others { display:grid; gap:6px; margin-top:auto }
+.others>div { background:var(--piece); padding:9px 16px 10px; display:grid; grid-template-columns:1fr auto; gap:0 14px; font-size:19px; line-height:1.15 }
+.others b { font-weight:700; font-size:22px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.others span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; opacity:.8; grid-column:1/-1 }
+.others u { text-decoration:none; font-weight:700; font-size:22px }
+.empty { padding:12px 16px; font-size:23px; line-height:1.2 }
+.empty b { display:block; font-weight:800; font-size:44px; line-height:1; margin-bottom:12px }
+#mission .head span { max-width:62%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.wide #contract,.bar #contract { display:grid; grid-template-columns:1fr 1fr; grid-template-rows:1fr; gap:18px; top:60px }
+.wide .right,.bar .right { display:flex; flex-direction:column; gap:12px; min-height:0; overflow:hidden auto; scrollbar-width:none; padding-right:6px }
+.tall .right { display:contents }
+.wide .list,.bar .list { padding:4px 0 0; font-size:20px; gap:8px }
+.bar .list { font-size:19px }
+.wide #contract .objective,.bar #contract .objective { overflow:hidden; align-self:start; max-height:100% }
+.bar #contract .objective .text { font-size:42px }
+.wide #contract .objective .text { font-size:46px }
+.wide #contract>.others,.bar #contract>.others { grid-column:1/-1; align-self:end }
+.bar #contract { left:20px; right:10px }
+.bar #mission .head { left:36px }
+.wide .empty,.bar .empty { grid-column:1/-1 }
+#waiting { position:absolute; inset:0; background:#0b0c0e; display:none; z-index:8; padding:40px 24px; color:#f3f4f4 }
+body.nothing #waiting { display:block }
+#waiting .big { font-size:150px }
+#waiting p { font-weight:700; font-size:28px; line-height:1.15; margin-top:26px; max-width:560px }
+#waiting p+p { font-weight:500; font-size:20px; margin-top:10px }
+
+/* What is ours: the mark of a capture that is played, and buttons that are off. */
+#replay { position:absolute; top:0; left:50%; transform:translateX(-50%); padding:3px 14px 4px; background:#f5ab1e; color:#120c00; font-size:18px; font-weight:700; display:none; z-index:6 }
+body.replay #replay { display:block }
+body.buttons-off .key { opacity:.45 }
+.key.busy>i { background:#5b676f }
+.key { touch-action:none }
+.tall.missile .word .big { font-size:148px; margin-top:16px }
