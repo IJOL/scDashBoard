@@ -178,7 +178,7 @@ class Warnings:
         self._episode = None    # when the current RADR major episode began
         self._shown_at = None   # when TARGETED first showed in this episode
         self._full_ok = False   # whether this episode may take the whole window
-        self._last_off = None   # when RADR was last not major
+        self._last_on = None    # when RADR was last major
 
     def look(self, annunciators):
         """{"name": "" | "targeted" | "locked" | "missile", "full": bool} for now."""
@@ -192,12 +192,12 @@ class Warnings:
         if radr not in RADR_MAJOR:
             self._episode = None
             self._shown_at = None
-            self._last_off = now
             return {"name": "", "full": False}
         if self._episode is None:  # a new episode of RADR major
             self._episode = now
             self._shown_at = None
-            self._full_ok = self._last_off is None or now - self._last_off >= TARGETED_BACK_S
+            self._full_ok = self._last_on is None or now - self._last_on >= TARGETED_BACK_S
+        self._last_on = now
         if now - self._episode < TARGETED_AFTER_S:
             return {"name": "", "full": False}
         if self._shown_at is None:

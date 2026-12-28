@@ -384,6 +384,16 @@ def the_warnings():
              (16.5, "MAJOR_ON", ("", False), "after 10 s without it"), (16.8, "MAJOR_ON", ("targeted", True), "after 10 s without it: the whole window"))
     for at, radr, wanted, name in steps:
         same(name, look(clock, w, at, radr=radr), wanted)
+    # As the panel asks, ten times a second: a recorded flight never had the whole window (2026-12-28).
+    w, story = Warnings(clock), []
+    for tenth in range(400):  # targeted from 5 to 9 s, from 12 to 15 and from 30 to 34
+        now = tenth / 10
+        got = look(clock, w, now, radr="MAJOR_ON" if 5 <= now < 9 or 12 <= now < 15 or 30 <= now < 34 else "NOMINAL")
+        if not story or story[-1][1] != got:
+            story.append((now, got))
+    same("asked all the time: whole, frame, nothing; only the frame when it is soon again; and whole after 10 s",
+         [got for _now, got in story], [("", False), ("targeted", True), ("targeted", False), ("", False), ("targeted", False), ("", False),
+                                        ("targeted", True), ("targeted", False), ("", False)])
     w = Warnings(clock)
     look(clock, w, 0.0, radr="MINOR_ON")
     same("targeted: a minor one says nothing", look(clock, w, 1.0, radr="MINOR_FLASHING"), ("", False))
