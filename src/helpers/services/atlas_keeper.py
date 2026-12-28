@@ -26,6 +26,7 @@ import time
 from ctypes import wintypes
 from pathlib import Path
 
+from ..atlas import drawings
 from ..atlas.atlas import Atlas
 from ..atlas.build import DONE, UNREADABLE, stamp
 from ..atlas.picture import read_picture
@@ -45,6 +46,7 @@ TRIES = 2
 LATER_S = 300.0        # after what may pass; then twice as long each time,
 LATEST_S = 3600.0      # ... up to this
 STOP_WAIT_S = 3.0
+DRAWINGS_KEPT = 64     # of the web panel's: its icons, and the ships of an afternoon
 
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _kernel32.CreateJobObjectW.restype = wintypes.HANDLE
@@ -100,6 +102,8 @@ class AtlasKeeper:
         self._every = EVERY_S
         self._real = None      # the install in use, whatever name leads to it
         self._on_disk = False  # whether its file has been looked at
+        self._drawings, self._drawn_from = {}, None  # the ones asked for, and the atlas they are of
+        self._drawing_lock = threading.Lock()
         self._process = self._job = None
         self._made_of = None   # the stamp that the builder is at
         self._began = 0.0
@@ -115,6 +119,24 @@ class AtlasKeeper:
         window's thread."""
         atlas, install = self.atlas, self.install
         return read_picture(install, atlas, body_id, width) if atlas is not None and install is not None else None
+
+    def drawing(self, kind, name):
+        """(what it is, its type) of a drawing for the web panel: "ship" and a name of
+        `atlas.ships`, or "icon" and one of `atlas.drawings`; None when there is none. Each is
+        read once, in some tenths of a second: never from the window's thread."""
+        atlas, install = self.atlas, self.install
+        make, form = {"ship": (drawings.silhouette, "image/png"), "icon": (drawings.drawing, "image/svg+xml")}.get(kind, (None, ""))
+        if make is None or atlas is None or install is None:
+            return None
+        with self._drawing_lock:  # two pages that ask at once do not read it twice
+            if self._drawn_from is not atlas:
+                self._drawings, self._drawn_from = {}, atlas
+            if (kind, name) not in self._drawings:
+                while len(self._drawings) >= DRAWINGS_KEPT:
+                    del self._drawings[next(iter(self._drawings))]
+                self._drawings[kind, name] = make(install, atlas, name)
+            data = self._drawings[kind, name]
+        return (data, form) if data is not None else None
 
     # -- the thread ------------------------------------------------------------------
 

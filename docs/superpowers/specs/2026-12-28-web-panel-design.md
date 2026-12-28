@@ -122,7 +122,7 @@ The atlas already finds files inside `Data.p4k` and reads them when they are nee
 more, and none is ever written to git or sent anywhere but to the page:
 
 - **The ships:** `UI/Textures/EA/VehicleIcons/VehicleIcon_<it>.dds`, joined with the longest name
-  that the telemetry's `class_name` begins with. They look left and are turned to look up. There is
+  that the telemetry's `class_name` begins with. Their nose is at the right, and they are turned to look up; what goes on the ground is drawn from its side, and stays so. There is
   one for 186 of the 250 ships; the others get Guty's ship, which is drawn by him.
 - **The icons:** vector drawings, for the 19 buttons that have one (the table below). SCM, NAV and
   the 16 gestures are words, as in Guty's; the visor keeps his icon.

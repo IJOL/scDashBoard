@@ -123,7 +123,7 @@ def drawing_checks():
     notes = []
     data = build.gather(folder, notes)
     atlas = Atlas(json.loads(json.dumps(data)))
-    check("the ships that have a silhouette, by their name", set(atlas.ships) == {"drak_cutlass", "rsi_aurora"}, sorted(atlas.ships))
+    check("the ships that have a silhouette, by their name", set(atlas.ships) == {"drak_cutlass", "rsi_aurora", "tmbl_nova"}, sorted(atlas.ships))
     check("the drawings, by the name of what they are for", set(atlas.drawings) == {"vtol", "docking", "body/left_arm"}, sorted(atlas.drawings))
     with open(folder / "Data.p4k", "rb") as handle:
         check("... and each one is where it says", read_entry(handle, atlas.ships["drak_cutlass"]) == game.silhouette()

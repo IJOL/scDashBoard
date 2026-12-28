@@ -42,6 +42,7 @@ class _Guid(ctypes.Structure):
 FACTORY = _Guid("cacaf262-9370-4615-a13b-9f5539da4c0a")
 IFACTORY = _Guid("ec5ec8a9-c395-4314-9c77-54d7a935ff70")
 PIXELS_BGR = _Guid("6fddc324-4e03-4bfe-b185-3d77768dc90c")
+PIXELS_BGRA = _Guid("6fddc324-4e03-4bfe-b185-3d77768dc90f")
 IN_PROCESS, CHANGED_MODE = 1, 0x80010106
 
 
@@ -88,6 +89,16 @@ class _Com:
 def decode(data, width=None) -> tuple:
     """(width, height, pixels) of a picture file, three bytes each: blue, green, red. With a
     `width` it comes out as wide, when it is wider."""
+    return _decode(data, width, PIXELS_BGR, BGR)
+
+
+def decode_alpha(data, width=None) -> tuple:
+    """(width, height, the alpha of each pixel) of a picture file."""
+    wide, tall, pixels = _decode(data, width, PIXELS_BGRA, 4)
+    return wide, tall, pixels[3::4]
+
+
+def _decode(data, width, layout, each) -> tuple:
     kept = ctypes.create_string_buffer(data, len(data))  # the stream reads from it until the end
     with _Com() as com:
         factory = com.factory()
@@ -96,7 +107,7 @@ def decode(data, width=None) -> tuple:
         decoder = com.new(factory, 4, stream, None, 0, types=(c_void_p, c_void_p, c_int))
         frame = com.new(decoder, 13, 0, types=(c_uint,))
         plain = com.new(factory, 10)
-        com.call(plain, 8, frame, byref(PIXELS_BGR), 0, None, 0.0, 0, types=(c_void_p, c_void_p, c_int, c_void_p, ctypes.c_double, c_int))
+        com.call(plain, 8, frame, byref(layout), 0, None, 0.0, 0, types=(c_void_p, c_void_p, c_int, c_void_p, ctypes.c_double, c_int))
         wide, tall = c_uint(), c_uint()
         com.call(plain, 3, byref(wide), byref(tall), types=(c_void_p, c_void_p))
         wide, tall = wide.value, tall.value
@@ -107,8 +118,8 @@ def decode(data, width=None) -> tuple:
             wide, tall = width, max(1, round(tall * width / wide))
             com.call(small, 8, plain, wide, tall, AVERAGED, types=(c_void_p, c_uint, c_uint, c_int))
             plain = small
-        pixels = ctypes.create_string_buffer(wide * tall * BGR)
-        com.call(plain, 7, None, wide * BGR, len(pixels), pixels, types=(c_void_p, c_uint, c_uint, c_void_p))
+        pixels = ctypes.create_string_buffer(wide * tall * each)
+        com.call(plain, 7, None, wide * each, len(pixels), pixels, types=(c_void_p, c_uint, c_uint, c_void_p))
         return wide, tall, pixels.raw
 
 

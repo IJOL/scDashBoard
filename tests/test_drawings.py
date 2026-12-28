@@ -1,0 +1,175 @@
+r"""The game's drawings for the web panel (helpers.atlas.drawings) and who keeps them.
+
+Run from the project root:  .venv\Scripts\python.exe -B tests\test_drawings.py
+
+Plan 2026-12-28-web-panel-2, Task 2. The game is the tiny one of tests/game_files.py, with
+drawings of our own: the player's game is never opened.
+"""
+
+import logging
+import struct
+import sys
+import tempfile
+import types
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "tests"))
+
+import game_files as game  # noqa: E402
+
+from helpers.atlas import build, drawings  # noqa: E402
+from helpers.atlas.atlas import Atlas  # noqa: E402
+from helpers.atlas.picture import decode, decode_alpha  # noqa: E402
+
+failures, said = [], []
+_TEMPORARY = tempfile.TemporaryDirectory(prefix="scdash-drawings-")
+FOLDER = Path(_TEMPORARY.name)
+
+
+def check(name, cond, detail=""):
+    line = ("OK   " if cond else "FAIL ") + name + (f"  [{detail}]" if detail != "" and not cond else "")
+    print(line.encode("ascii", "backslashreplace").decode("ascii")[:600])
+    if not cond:
+        failures.append(name)
+
+
+def section(name, body):
+    try:
+        body()
+    except Exception as exc:  # reported, never a traceback
+        check(f"{name}: runs without an exception", False, f"{type(exc).__name__}: {exc}")
+
+
+class Listener(logging.Handler):
+    def emit(self, record):
+        said.append(record.getMessage())
+
+
+logging.getLogger("helpers.atlas").addHandler(Listener())
+logging.getLogger("helpers.atlas").propagate = False
+
+
+def made(name, extra=None):
+    install = game.install(FOLDER / name, {**game.game_files(), **game.drawings(), **(extra or {})})
+    return install, Atlas(build.gather(install))
+
+
+def pixels(png):
+    """(width, height, rows of alpha) of a PNG of grey and alpha with no filters."""
+    width, height, depth, colour = struct.unpack_from(">IIBB", png, 16)
+    data, at = b"", 8
+    while at < len(png):
+        size, kind = struct.unpack_from(">I4s", png, at)
+        data += png[at + 8:at + 8 + size] if kind == b"IDAT" else b""
+        at += 12 + size
+    lines = zlib.decompress(data)
+    rows = [lines[1 + n * (2 * width + 1):(n + 1) * (2 * width + 1)] for n in range(height)]
+    assert (depth, colour) == (8, 4) and all(set(row[::2]) == {255} for row in rows)
+    return width, height, [row[1::2] for row in rows]
+
+
+def which_ship():
+    atlas = types.SimpleNamespace(ships=dict.fromkeys(("drak_cutlass", "rsi_aurora", "anvl_hornet", "anvl_hornet_f7a"), (0, 0, 0, 0)))
+    for name, wanted in (("DRAK_Cutlass_Black", "drak_cutlass"), ("DRAK_Cutlass", "drak_cutlass"), ("DRAK_Cutlass_Steel_PU_AI_CRIM", "drak_cutlass"),
+                         ("RSI_AuroraX", ""), ("RSI_Aurora_MR", "rsi_aurora"), ("ANVL_Hornet_F7A_Mk2", "anvl_hornet_f7a"), ("ANVL_Hornet_F7C", "anvl_hornet"),
+                         ("DRAK", ""), ("", ""), (None, ""), ("XIAN_Scout", "")):
+        got = drawings.ship_of(atlas, name)
+        check(f"the silhouette of {name!r} is {wanted!r}", got == wanted, got)
+
+
+def a_silhouette():
+    install, atlas = made("one")
+    png = drawings.silhouette(install, atlas, "drak_cutlass")
+    width, height, rows = pixels(png)
+    # In the file: the left upper quarter (8 x 8), and the whole of the rows 8 to 11.
+    check("cut to what can be seen, on its side", (width, height) == (12, 16), (width, height))
+    # A ship's nose is at the right of the file: it is above now, and what was above is at the left.
+    check("its nose, at the right of the file, looks up", not any(any(row[:8]) for row in rows[:8]) and all(all(row[:8]) for row in rows[8:]), rows)
+    check("... and what went from end to end does it from top to bottom", all(all(row[8:]) for row in rows), rows)
+    width, height, rows = pixels(drawings.silhouette(install, atlas, "tmbl_nova"))
+    check("what goes on the ground stays on its wheels", (width, height) == (16, 12) and all(all(row[:8]) and not any(row[8:]) for row in rows[:8]) and all(all(row) for row in rows[8:]),
+          (width, height, rows))
+    check("Windows reads it", decode(png)[:2] == (12, 16))
+    check("one that the atlas does not have", drawings.silhouette(install, atlas, "drak_nothing") is None)
+    big = game.silhouette(1024)
+    width, height, alpha = decode_alpha(big, 640)
+    check("a large one comes out smaller", (width, height, len(alpha)) == (640, 640, 640 * 640), (width, height))
+    check("... with its shape", alpha[0] == 255 and alpha[640 * 640 - 1] == 0)
+
+
+def an_icon():
+    install, atlas = made("icons")
+    check("an icon is the game's file", drawings.drawing(install, atlas, "vtol") == game.SVG)
+    check("... and so is a piece of the body", drawings.drawing(install, atlas, "body/left_arm") == game.SVG)
+    check("one that the game does not have", drawings.drawing(install, atlas, "power") is None)
+
+
+def bad_files():
+    icons = "Data\\UI\\Textures\\Vector\\General\\CommonIcons\\icon_common_"
+    ships = "Data\\UI\\Textures\\EA\\VehicleIcons\\VehicleIcon_"
+    install, atlas = made("bad", {
+        ships + "A_Cut.dds": (game.silhouette()[:150], game.STORED), ships + "A_Empty.dds": (b"", game.STORED),
+        ships + "A_Text.dds": (b"no picture at all", game.STORED), ships + "A_Nothing.dds": (game.silhouette()[:128] + bytes(16 * 16), game.STORED),
+        icons + "quantum.svg": (game.SVG + b" " * 70000, game.ZSTD), icons + "doors.svg": (b"\0\1\2", game.STORED)})
+    for ship in ("a_cut", "a_empty", "a_text", "a_nothing"):
+        said.clear()
+        got = drawings.silhouette(install, atlas, ship)
+        check(f"a silhouette that is no good: {ship}", got is None and len(said) == 1, (got and got[:20], said))
+    for name in ("quantum", "doors"):
+        said.clear()
+        check(f"an icon that is no good: {name}", drawings.drawing(install, atlas, name) is None and len(said) == 1, said)
+    opened, real = [], drawings.open_shared
+    drawings.open_shared = lambda path: (opened.append(real(path)), opened[-1])[1]
+    try:
+        for ship in ("drak_cutlass", "a_cut", "a_empty"):
+            drawings.silhouette(install, atlas, ship)
+    finally:
+        drawings.open_shared = real
+    check("the archive is let go each time, also after a bad file", len(opened) == 3 and all(file.closed for file in opened))
+    (install / "Data.p4k").rename(install / "x.p4k")
+    check("a game that is not there", drawings.silhouette(install, atlas, "drak_cutlass") is None and drawings.drawing(install, atlas, "vtol") is None)
+    game.install(install)  # the launcher has put another
+    check("a game that was patched since: nothing is read with old places", drawings.silhouette(install, atlas, "drak_cutlass") is None)
+
+
+def the_keeper():
+    from helpers.services.atlas_keeper import AtlasKeeper
+    config = types.SimpleNamespace(get=lambda key, default=None: default)
+    keeper = AtlasKeeper(types.SimpleNamespace(publish=lambda *_a: None), config, FOLDER)
+    check("with no atlas there is none", keeper.drawing("ship", "drak_cutlass") is None and keeper.drawing("icon", "vtol") is None)
+    keeper.install, keeper.atlas = made("kept")
+    png, kind = keeper.drawing("ship", "drak_cutlass")
+    check("a ship", kind == "image/png" and png.startswith(b"\x89PNG"), kind)
+    check("an icon", keeper.drawing("icon", "vtol") == (game.SVG, "image/svg+xml"))
+    check("no other kind", keeper.drawing("file", "vtol") is None)
+    reads, real = [], drawings._read
+    drawings._read = lambda *asked: (reads.append(1), real(*asked))[1]
+    try:
+        for _ in range(3):
+            keeper.drawing("ship", "drak_cutlass")
+            keeper.drawing("ship", "drak_nothing")
+        check("asked again, it is not read again", reads == [], reads)
+        keeper.drawing("ship", "rsi_aurora")
+        keeper.drawing("ship", "rsi_aurora")
+        check("... each one once", len(reads) == 1, reads)
+        keeper.install, keeper.atlas = made("another")
+        keeper.drawing("ship", "rsi_aurora")
+        check("another game: read again", len(reads) == 2, reads)
+        for number in range(200):
+            keeper.drawing("icon", f"nothing {number}")
+        check("what is kept has an end", len(keeper._drawings) <= 64, len(keeper._drawings))
+    finally:
+        drawings._read = real
+
+
+for title, body in (("which ship", which_ship), ("a silhouette", a_silhouette), ("an icon", an_icon), ("bad files", bad_files), ("the keeper", the_keeper)):
+    section(title, body)
+
+print()
+if failures:
+    print(f"FAILURES: {len(failures)}: " + ", ".join(failures))
+    sys.exit(1)
+print("FAILURES: none")
