@@ -57,7 +57,7 @@ check("no Spanish", not re.search(r"[\u00e1\u00e9\u00ed\u00f3\u00fa\u00f1\u00bf\
 filled = [line.strip() for line in js.splitlines() if "innerHTML" in line]
 check("HTML is only ever made of our own icons", filled and all("svg(" in line for line in filled), filled)
 for words in ("TARGETED", "somebody has selected you", "LOCKED", "a missile is locking on you", "MISSILE", "incoming", "Waiting for the game",
-              "The game asks for its passphrase", "Cannot reach the PC", "Buttons are off in SETTINGS", "REPLAY", "Altitude", "Oxygen", "Hull", "Health"):
+              "The game asks for its passphrase", "Cannot reach the PC", "Buttons are off in SETTINGS", "Ctrl+Alt+B", "REPLAY", "Altitude", "Oxygen", "Hull", "Health"):
     check(f"it says: {words}", words in everything)
 
 # --- its files

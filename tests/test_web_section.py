@@ -32,7 +32,7 @@ from helpers.ui.web_section import QrCode, WebSection  # noqa: E402
 
 failures = []
 TEMPLATE = json.loads((ROOT / "src" / "config.json.template").read_text(encoding="utf-8"))
-TEMPLATE["web"] = {"enabled": False, "actions": True, "port": 8765, "code": "", "secret": ""}
+TEMPLATE["web"] = {"enabled": False, "actions": True, "port": 8765, "screen": "", "mouse_out": False, "code": "", "secret": ""}
 
 
 def check(name, cond, detail=""):
@@ -187,6 +187,57 @@ def the_qr():
     check("without a text: no room and nothing drawn", code.measure(None, 500) == (0.0, 0.0) and painter.rects == [])
 
 
+class FakeScreen:
+    def __init__(self, config):
+        self.config, self.names, self.state, self.error, self.did = config, ["2560x1440 at 0,0", "2560x720 at 0,1440"], "", "", []
+
+    chosen = property(lambda self: self.config.get("web.screen", ""))
+    mouse_out = property(lambda self: self.config.get("web.mouse_out", False))
+
+    def screens(self):
+        return list(self.names)
+
+    def open(self):
+        self.did.append("open")
+        self.state = "opening"
+
+    def close(self):
+        self.did.append("close")
+        self.state = ""
+
+
+def the_touch_screen():
+    config, services = FakeConfig(), FakeServices()
+    web = WebSection(services, confirm=lambda *_said: False, config=config)
+    services.web = FakePanel()
+    services.web.screen = screen = FakeScreen(config)
+    web.tick()
+    check("the screens that there are", web.names == ["NONE", "2560x1440 at 0,0", "2560x720 at 0,1440"] and web.choice.index == 0, web.names)
+    check("none is chosen: nothing to open", "OPEN" not in shown(web), shown(web))
+    web._picked(2)
+    check("chosen: saved, and it does not open by itself", config.get("web.screen") == "2560x720 at 0,1440" and screen.did == [] and "OPEN" in shown(web), (screen.did, shown(web)))
+    web.open_button.on_click()
+    check("OPEN", screen.did == ["open"] and "CLOSE" in shown(web) and "Opening\u2026" in shown(web), shown(web))
+    screen.state = "open"
+    web._picked(1)
+    check("another one while it is open: it goes there", screen.did == ["open", "close", "open"] and config.get("web.screen") == "2560x1440 at 0,0", screen.did)
+    web._picked(0)
+    check("none: it closes", screen.did[-1] == "close" and config.get("web.screen") == "" and "OPEN" not in shown(web), screen.did)
+    web._picked(2)
+    screen.names = ["2560x1440 at 0,0"]
+    screen.error = "that screen is not there now"
+    web.tick()
+    check("unplugged: it is still the chosen one, and why it is not open", web.choice.index == 2 and "that screen is not there now" in shown(web), (web.names, shown(web)))
+    web._mouse_chosen(True)
+    check("the mouse out", config.get("web.mouse_out") is True)
+    config.set("web.mouse_out", False)  # by Ctrl+Alt+B
+    web.tick()
+    check("... and SETTINGS follows the keys", web.mouse.value is False)
+    services.web = None
+    web.tick()
+    check("the panel off: none of it", shown(web) == [], shown(web))
+
+
 def the_page():
     config = FakeConfig()
     services = FakeServices(config)
@@ -227,7 +278,7 @@ def the_page():
     check("what the app says it sends", "here or on the web panel" in everything)
 
 
-for title, body in (("the way in", the_way_in), ("the new code", the_new_code), ("the QR code", the_qr), ("the page", the_page)):
+for title, body in (("the way in", the_way_in), ("the new code", the_new_code), ("the QR code", the_qr), ("the touch screen", the_touch_screen), ("the page", the_page)):
     section(title, body)
 
 print()

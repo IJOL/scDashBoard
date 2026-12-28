@@ -141,9 +141,9 @@ class Site:
         cookies.add(self.cookie.partition("=")[2])
         return status, headers
 
-    def stream(self):
+    def stream(self, query=""):
         line = http.client.HTTPConnection("127.0.0.1", self.server.port, timeout=5)
-        line.request("GET", "/stream", headers={"Host": self.host, "Cookie": self.cookie})
+        line.request("GET", "/stream" + query, headers={"Host": self.host, "Cookie": self.cookie})
         return line, line.getresponse()
 
     def close(self):
@@ -162,6 +162,19 @@ def next_state(answer):
         elif line.startswith(b"data: ") and not event:
             return line[6:].strip().decode()
         elif not line.strip():
+            event = b""
+
+
+def next_event(answer):
+    """(its name, its data) of the next one that is not a beat."""
+    event = b""
+    while True:
+        line = answer.fp.readline().strip()
+        if line.startswith(b"event: "):
+            event = line[7:]
+        elif line.startswith(b"data: ") and event != b"beat":
+            return event.decode(), json.loads(line[6:])
+        elif not line:
             event = b""
 
 
@@ -341,6 +354,44 @@ def the_stream():
         left = lambda: [t.name for t in threading.enumerate() if t not in before]  # noqa: E731
         check("... and no thread stays", until(lambda: not left()), left())
         site.server.stop()  # a second time does nothing
+    finally:
+        site.close()
+
+
+def the_screen_of_this_pc():
+    """The page that the app opens on a touch screen: it alone is told of the touches."""
+    mouse = []
+    site = Site(on_mouse=lambda: mouse.append(1))
+    try:
+        for path in ("/screen/", "/screen/nothing", "/screen/" + "x" * 24):
+            check(f"nobody is invited: {path[:12]}", site.ask("GET", path, cookie=None)[0] == 404)
+        first = site.server.invite_screen()
+        token = site.server.invite_screen()
+        cookies.update((first, token))
+        check("an invitation cannot be guessed, and the one before is no good", len(token) >= 20 and site.ask("GET", f"/screen/{first}", cookie=None)[0] == 404)
+        status, headers, _text = site.ask("GET", f"/screen/{token}", cookie=None)
+        check("in without the code, and to its page", (status, headers.get("Location")) == (303, f"/?screen={token}") and "scdash=" in headers.get("Set-Cookie", ""), (status, headers))
+        site.cookie = headers["Set-Cookie"].split(";")[0]
+        check("... which is the panel", "THE PANEL" in site.ask("GET", f"/?screen={token}")[2])
+        check("it can come back by the same way", site.ask("GET", f"/screen/{token}", cookie=None)[0] == 303)
+        (one, phone), (two, screen) = site.stream(), site.stream(f"?screen={token}")
+        next_state(phone), next_state(screen)
+        for number in range(300):
+            site.server.touch({"t": "move", "id": 1, "x": number, "y": 0})
+        got = [next_event(screen) for _ in range(300)]
+        check("every touch, in its order", [(kind, data["x"]) for kind, data in got] == [("touch", n) for n in range(300)], got[:3])
+        site.now = '{"n": 1}'
+        site.server.tell(site.now)
+        check("the others hear nothing of it", next_state(phone) == '{"n": 1}' and next_state(screen) == '{"n": 1}')
+        check("the mouse, from its page", site.ask("POST", "/mouse", {"screen": token})[0] == 200 and mouse == [1], mouse)
+        for body, more in (({"screen": first}, {}), ({"screen": ""}, {}), ({}, {}), ({"screen": None}, {}), ({"screen": token}, {"Origin": "http://evil.example"}), ({"screen": token}, {"Content_Type": "text/plain"})):
+            check(f"the mouse, from another: {list(body)} {list(more)}", site.ask("POST", "/mouse", body, **more)[0] in (400, 403) and mouse == [1], mouse)
+        check("... nor with no cookie", site.ask("POST", "/mouse", {"screen": token}, cookie=None)[0] == 401)
+        site.server.forget_screen()
+        check("closed: the invitation is over", site.ask("GET", f"/screen/{token}", cookie=None)[0] == 404 and site.ask("POST", "/mouse", {"screen": token})[0] == 403)
+        site.server.touch({"t": "down"})  # to nobody
+        one.close()
+        two.close()
     finally:
         site.close()
 
@@ -601,7 +652,7 @@ def the_log():
 try:
     for title, body in (("without the code", without_the_code), ("with the code", with_the_code), ("wrong codes", wrong_codes),
                         ("only from our page", only_from_our_page), ("the presses", the_presses), ("the files", the_files), ("the drawings", the_drawings), ("the stream", the_stream),
-                        ("a slow page", a_slow_page), ("the panel", the_panel), ("its pace", its_pace), ("drawings through the panel", drawings_through_the_panel), ("the log through the app", the_log_through_the_app), ("no answer", no_answer), ("the port", the_port),
+                        ("the screen of this PC", the_screen_of_this_pc), ("a slow page", a_slow_page), ("the panel", the_panel), ("its pace", its_pace), ("drawings through the panel", drawings_through_the_panel), ("the log through the app", the_log_through_the_app), ("no answer", no_answer), ("the port", the_port),
                         ("the real door", the_real_door), ("the log", the_log)):
         section(title, body)
 finally:

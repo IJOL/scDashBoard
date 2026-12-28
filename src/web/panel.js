@@ -25,7 +25,7 @@ function fit() {
   stage.style.transform = `scale(${scale})`;
   choose(body.dataset.page);
 }
-const tabs = [...document.querySelectorAll("#menu button")];
+const tabs = [...document.querySelectorAll("#menu [data-page]")];
 function choose(page) {
   body.dataset.page = page;
   const shown = page === "main" && body.classList.contains("bar") ? "actions" : page;  // a touch bar has both at once
@@ -159,7 +159,7 @@ async function press(el, key) {
   let refused = "";
   try {
     const answer = await fetch("press", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
-    if (answer.status === 401) { location.replace("/"); return; }
+    if (answer.status === 401) { location.replace(HOME); return; }
     const status = answer.ok ? (await answer.json()).status : answer.status === 403 ? "OFF" : "FAILED";
     if (status !== "OK") refused = status === "OFF" ? "Buttons are off in SETTINGS" : `${key[1]}: ${REFUSED[status] || "Failed"}`;
   } catch { refused = "Cannot reach the PC"; }
@@ -423,6 +423,57 @@ function show(next) {
 window.show = show;
 setInterval(() => { if (state && state.where && state.mission && state.mission.ends != null) showMission(state); }, 1000);
 
+/* ---- on a touch screen of the PC where one plays (helpers/web/touch_screen.py) ----
+   A window of the app is over this page and takes the touches, for if the browser had them the game
+   would lose the keyboard. They come in the stream, and here they are what a finger would have done. */
+const SCREEN = new URLSearchParams(location.search).get("screen") || "";
+const HOME = SCREEN ? "/screen/" + encodeURIComponent(SCREEN) : "/";
+const fingers = new Map();
+let mouseOut = null;
+const act = (el, type, id, x, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: type !== "pointerleave", cancelable: true, clientX: x, clientY: y, pointerId: id + 10, pointerType: "touch", isPrimary: true }));
+const buttonAt = (x, y) => document.elementFromPoint(x, y)?.closest("button");
+function scroller(el) {
+  for (; el && el !== body; el = el.parentElement) if (el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el;
+  return null;
+}
+function showMouse(out) {
+  if (mouseOut === out) return;
+  if (mouseOut !== null) note(out ? "The mouse stays out of here. Ctrl+Alt+B, or this button, lets it in" : "The mouse can come in", out ? 5000 : 2500);
+  mouseOut = out;
+  toggle($("mouse"), "chosen", out);
+  $("mouse").textContent = out ? "Mouse out" : "Mouse";
+}
+function touched(what) {
+  if (what.t === "mouse") return showMouse(what.out);
+  if (what.t === "wheel") { const box = scroller($("contract").querySelector(".right")) || $("contract"); box.scrollTop += what.by; return; }
+  const x = what.x * innerWidth, y = what.y * innerHeight;
+  if (what.t === "down") {
+    const el = document.elementFromPoint(x, y);
+    if (!el) return;
+    fingers.set(what.id, { el, button: el.closest("button"), box: scroller(el), from: y, y, moved: false });
+    act(el, "pointerdown", what.id, x, y);
+    return;
+  }
+  const finger = fingers.get(what.id);
+  if (!finger) return;
+  if (what.t === "move") {
+    if (finger.button && buttonAt(x, y) !== finger.button) { act(finger.button, "pointerleave", what.id, x, y); finger.button = null; }
+    if (finger.box && (finger.moved || Math.abs(y - finger.from) > 12)) { finger.moved = true; finger.box.scrollTop -= y - finger.y; }
+    finger.y = y;
+    return;
+  }
+  fingers.delete(what.id);
+  if (what.t === "cancel") { if (finger.button) act(finger.button, "pointerleave", what.id, x || 0, y || 0); return; }
+  act(finger.el, "pointerup", what.id, x, y);
+  if (finger.button && !finger.moved && buttonAt(x, y) === finger.button) finger.button.click();
+}
+window.touched = touched;
+if (SCREEN) {
+  body.classList.add("screen");
+  showMouse(false);
+  $("mouse").addEventListener("click", () => fetch("mouse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ screen: SCREEN }) }).catch(() => note("Cannot reach the PC")));
+}
+
 /* ---- the stream ---- */
 const SILENCE_MS = 3000, AGAIN_MS = 2000;
 let stream = null, heard = 0, again = 0;
@@ -430,6 +481,7 @@ function lost() {
   if (stream) stream.close();
   stream = null;
   state = null;
+  fingers.clear();
   warn({ name: "", full: false });
   toggle(body, "replay", false);
   waiting("Cannot reach the PC", "It comes back by itself: see that scDashBoard is open");
@@ -440,11 +492,12 @@ function connect() {
   clearTimeout(again);
   if (stream) stream.close();
   heard = Date.now();
-  stream = new EventSource("stream");
+  stream = new EventSource("stream" + (SCREEN ? "?screen=" + encodeURIComponent(SCREEN) : ""));
+  stream.addEventListener("touch", event => { heard = Date.now(); touched(JSON.parse(event.data)); });
   stream.onmessage = event => { heard = Date.now(); show(JSON.parse(event.data)); };
   stream.addEventListener("beat", () => { heard = Date.now(); });
   stream.onerror = () => {
-    if (stream && stream.readyState === EventSource.CLOSED) location.replace("/");  // it answered, and said no: the code is another
+    if (stream && stream.readyState === EventSource.CLOSED) location.replace(HOME);  // it answered, and said no: the code is another
     else lost();
   };
 }

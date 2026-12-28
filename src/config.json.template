@@ -53,6 +53,8 @@
     "enabled": false,
     "actions": true,
     "port": 8765,
+    "screen": "",
+    "mouse_out": false,
     "code": "",
     "secret": ""
   },

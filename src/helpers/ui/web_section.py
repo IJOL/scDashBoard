@@ -7,12 +7,12 @@ AppServices gives as `web`), again at each tick, for the PC may change its netwo
 """
 
 import segno
-from wxhud import Button, Label
+from wxhud import Button, Label, Segmented, Toggle
 from wxhud.layout import Column, Row
 from wxhud.theme import DEFAULT_THEME as T
 from wxhud.widget import Widget
 
-from .hud_parts import FixedLabel
+from .hud_parts import FixedLabel, set_caption
 
 LABEL_W = 190
 NO_NETWORK = "This PC is on no network"
@@ -20,6 +20,10 @@ NOT_ENCRYPTED = "Not encrypted: for your network at home, not for a public one."
 SCAN = "Scan it with the phone, or type the address and the code."
 ASK_TITLE, ASK = "New code", "Every device will need the new code."
 HERE_ONLY = "http://127.0.0.1"
+NO_SCREEN = "NONE"
+SCREEN_HELP = "For a touch screen on this PC: touching it does not take the keyboard from the game. It opens with the panel, or here."
+FOCUS_HELP = "Opening it does take it for a moment: click on the game after."
+MOUSE_HELP = "The pointer cannot enter that screen. Ctrl+Alt+B changes it, in the game too."
 
 
 class QrCode(Widget):
@@ -66,10 +70,12 @@ class QrCode(Widget):
 
 class WebSection:
     """`rows` go under the panel's switch; `tick()` brings them up to date. `confirm(title,
-    message)` asks before NEW CODE, which puts every device out."""
+    message)` asks before NEW CODE, which puts every device out. The touch screen of this PC
+    (helpers.web.touch_screen) has its rows here too: what there is to choose changes with the
+    screens that are plugged in."""
 
-    def __init__(self, services, confirm):
-        self._services, self._confirm = services, confirm
+    def __init__(self, services, confirm, config=None):
+        self._services, self._confirm, self._config = services, confirm, config
         self.address, self.code = Label("", weight=700), Label("", weight=700)
         self.devices = Label("", color=T.dim)
         self.new_code = Button("NEW CODE", on_click=self._renew)
@@ -81,8 +87,19 @@ class WebSection:
             Row(FixedLabel("", LABEL_W), self.qr, gap=10),
             Label(SCAN, color=T.dim, size=T.size_small),
             Label(NOT_ENCRYPTED, color=T.dim, size=T.size_small), gap=4)
-        self._inside.visible = self.error.visible = False
-        self.rows = [self.error, self._inside]
+        self.names = [NO_SCREEN]
+        self.choice = Segmented(self.names, 0, on_change=self._picked)
+        self._slot = Row(self.choice)
+        self.open_button = Button("OPEN", on_click=self._open_or_close)
+        self.screen_note = Label("", color=T.dim)
+        self.mouse = Toggle(False, on_change=self._mouse_chosen)
+        self.touch = Column(
+            Row(FixedLabel("Touch screen", LABEL_W), self._slot, self.open_button, self.screen_note, gap=10, align="center"),
+            Label(SCREEN_HELP, color=T.dim, size=T.size_small), Label(FOCUS_HELP, color=T.dim, size=T.size_small),
+            Row(FixedLabel("Keep the mouse out of it", LABEL_W), self.mouse, gap=10, align="center"),
+            Label(MOUSE_HELP, color=T.dim, size=T.size_small), gap=4)
+        self._inside.visible = self.error.visible = self.touch.visible = False
+        self.rows = [self.error, self._inside, self.touch]
         self.tick()
 
     def tick(self):
@@ -91,6 +108,7 @@ class WebSection:
         self.error.set_text(f"It could not start: {error}" if error else "")
         self.error.set_visible(bool(error))
         self._inside.set_visible(panel is not None)
+        self._tick_screen(getattr(panel, "screen", None))
         if panel is None:
             self.qr.set_text("")
             return
@@ -100,6 +118,57 @@ class WebSection:
         self.qr.set_text(panel.invitation if reachable else "")
         pages = panel.pages
         self.devices.set_text(f"Open on {pages} device{'' if pages == 1 else 's'}" if pages else "")
+
+    # -- the touch screen of this PC ------------------------------------------------------
+
+    def _tick_screen(self, screen):
+        self.touch.set_visible(screen is not None)
+        if screen is None:
+            return
+        chosen, names = screen.chosen, screen.screens()
+        if chosen and chosen not in names:
+            names.append(chosen)  # it is not plugged in: it is still the one that was chosen
+        self._offer([NO_SCREEN, *names], names.index(chosen) + 1 if chosen else 0)
+        self.open_button.set_visible(bool(chosen))
+        set_caption(self.open_button, "CLOSE" if screen.state else "OPEN")
+        self.screen_note.set_text({"opening": "Opening\u2026", "open": "Open"}.get(screen.state) or screen.error)
+        self.mouse.set_value(screen.mouse_out)
+
+    def _offer(self, names, index):
+        if names == self.names:
+            self.choice.set_index(index)
+            return
+        self.names, before = names, self.choice
+        self.choice = Segmented(names, index, on_change=self._picked)
+        self._slot.remove(before)
+        self._slot.add(self.choice)
+        if self._slot.surface is not None:  # add() lays nothing out
+            self._slot.surface.relayout()
+            self._slot.surface.invalidate()
+
+    def _screen(self):
+        return getattr(getattr(self._services, "web", None), "screen", None)
+
+    def _picked(self, index):
+        screen = self._screen()
+        if screen is None or not 0 <= index < len(self.names):
+            return
+        was_open = bool(screen.state)
+        self._config.set("web.screen", self.names[index] if index else "")
+        if was_open:
+            screen.close()
+            if index:
+                screen.open()
+        self.tick()
+
+    def _open_or_close(self):
+        screen = self._screen()
+        if screen is not None:
+            (screen.close if screen.state else screen.open)()
+            self.tick()
+
+    def _mouse_chosen(self, on):
+        self._config.set("web.mouse_out", bool(on))
 
     def _renew(self):
         panel = getattr(self._services, "web", None)

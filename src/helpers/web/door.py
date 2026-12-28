@@ -133,6 +133,10 @@ class Door:
             return False
         return hmac.compare_digest(cookie.encode("utf-8"), self._cookie().encode("utf-8"))
 
+    def cookie(self) -> str:
+        """The cookie's value, for the page that the app itself opens on this PC."""
+        return self._cookie()
+
     # -- entering ---------------------------------------------------------------------
 
     def enter(self, code):

@@ -19,8 +19,11 @@ Nothing here touches the game: `look` gives the JSON of now, `press` presses
 one action and answers dict | None (None when the buttons are off: 403).
 """
 
+import collections
+import hmac
 import json
 import logging
+import secrets
 import sys
 import threading
 import urllib.parse
@@ -32,6 +35,7 @@ from .door import own_host, own_origin
 
 log = logging.getLogger(__name__)
 
+TOUCHES_MOST = 2000    # that wait for the page: seconds of ten fingers
 MAX_BODY = 1024        # a body over this is refused: the page's bodies are small
 MAX_AGE = 31536000     # the cookie's Max-Age: a year, "each device is asked once"
 COOKIE_NAME = "scdash"
@@ -57,7 +61,9 @@ class _Page:
     """One open stream: a slot of one place — a new state takes the place of
     one not yet sent — and the wakes that end it."""
 
-    def __init__(self):
+    def __init__(self, screen=False):
+        self.screen = screen                # the one that the app opened on a touch screen
+        self.touches = collections.deque(maxlen=TOUCHES_MOST)  # all of them, in order
         self.lock = threading.Lock()
         self.text = None                    # the newest state not yet sent
         self.wake = threading.Event()       # a state arrived, or it is time for a beat
@@ -183,6 +189,8 @@ class _Handler(BaseHTTPRequestHandler):
                 self._enter(web)
             elif path == "/press" and method == "POST":
                 self._press(web)
+            elif path == "/mouse" and method == "POST":
+                self._mouse(web)
             elif method == "POST":
                 self._reply(404)
             else:
@@ -208,6 +216,9 @@ class _Handler(BaseHTTPRequestHandler):
         if len(path) == 5 and path[0] == "/" and path[1:].isascii() and path[1:].isdigit():
             self._code(path[1:], web)
             return
+        if path.startswith("/screen/"):
+            self._screen(path[len("/screen/"):], web)
+            return
         if path == "/stream":
             self._stream(web)
             return
@@ -218,6 +229,43 @@ class _Handler(BaseHTTPRequestHandler):
             self._drawing(path[len("/art/"):], web)
             return
         self._reply(404)
+
+    def _screen(self, token, web):
+        """GET /screen/<token>: the page that the app opens on a touch screen of this PC. The app
+        knows whom it has invited, so there is no code to type; from another device it is nothing."""
+        if not self.client_address[0].startswith("127.") or not web.invited(token):
+            self._reply(404)
+            return
+        self._reply(303, b"", "text/html; charset=utf-8", (("Location", f"/?screen={token}"), ("Set-Cookie", _cookie_line(web._door.cookie()))))
+
+    def _mouse(self, web):
+        """POST /mouse, from the page of the touch screen: keep the pointer out of it, or let it in."""
+        data = self._from_the_page()
+        if data is None:
+            return
+        if not web.invited(data.get("screen")):
+            self._reply(403)
+            return
+        web._on_mouse()
+        self._json(200, {})
+
+    def _from_the_page(self):
+        """The JSON of a POST of our own page, by a device that is in; None once it was refused."""
+        if not self._in():
+            self._reply(401)
+            return None
+        kind = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if not own_origin(self.headers.get("Origin"), self.headers.get("Host")) or kind != "application/json":
+            self._reply(403)
+            return None
+        try:
+            data = json.loads((self._body() or b"").decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            data = None
+        if not isinstance(data, dict):
+            self._reply(400)
+            return None
+        return data
 
     def _drawing(self, what, web):
         """GET /art/<kind>/<name>: one of the game's drawings, for a device that is in. The name is
@@ -283,7 +331,8 @@ class _Handler(BaseHTTPRequestHandler):
         if not self._in():
             self._reply(401)
             return
-        page = _Page()
+        asked = urllib.parse.parse_qs(self.path.partition("?")[2]).get("screen", [""])[0]
+        page = _Page(screen=web.invited(asked))
         with web._lock:
             web._pages.append(page)
         try:
@@ -301,7 +350,13 @@ class _Handler(BaseHTTPRequestHandler):
                     page.wake.clear()  # the wake is spent: else wait() returns at once for ever
                     text = page.text
                     page.text = None
-                if text is None:
+                    touches = list(page.touches)
+                    page.touches.clear()
+                if touches:
+                    self.wfile.write(b"".join(b"event: touch\ndata: " + json.dumps(one).encode("utf-8") + b"\n\n" for one in touches))
+                if text is None and touches:
+                    pass  # they are as good as a beat
+                elif text is None:
                     self.wfile.write(b"event: beat\ndata: 1\n\n")  # a beat the page can hear
                 else:
                     self.wfile.write(b"data: " + text.encode("utf-8") + b"\n\n")
@@ -318,26 +373,10 @@ class _Handler(BaseHTTPRequestHandler):
         """POST /press: in, own origin, application/json, and one of the
         page's actions. The press waits for its own answer: the same action
         again while it waits gets BUSY, and another goes through."""
-        if not self._in():
-            self._reply(401)
+        data = self._from_the_page()
+        if data is None:
             return
-        if not own_origin(self.headers.get("Origin"), self.headers.get("Host")):
-            self._reply(403)
-            return
-        kind = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-        if kind != "application/json":
-            self._reply(403)
-            return
-        body = self._body()
-        if body is None:
-            self._reply(400)
-            return
-        try:
-            data = json.loads(body.decode("utf-8"))
-        except (ValueError, UnicodeDecodeError):
-            self._reply(400)
-            return
-        action = data.get("action") if isinstance(data, dict) else None
+        action = data.get("action")
         if not isinstance(action, str) or action not in ACTIONS:
             self._reply(400)
             return
@@ -380,13 +419,15 @@ class WebServer:
     port is in use; stop() ends every page and leaves no thread of it."""
 
     def __init__(self, folder: Path, port: int, door, look, press, names=(), beat_s=BEAT_S,
-                 art=lambda kind, name: None):
+                 art=lambda kind, name: None, on_mouse=lambda: None):
         self._folder = Path(folder)
         self._port = port
         self._door = door
         self._look = look
         self._press = press
         self._art = art
+        self._on_mouse = on_mouse
+        self._invited = ""  # the token of the page on a touch screen of this PC
         self._names = tuple(names)
         self._beat_s = beat_s
         self._server = None
@@ -451,6 +492,28 @@ class WebServer:
         for page in pages:
             with page.lock:
                 page.text = text
+            page.wake.set()
+
+    # -- the page on a touch screen of this PC (touch_screen.py) ---------------------------
+
+    def invite_screen(self) -> str:
+        """The token of the address for it, /screen/<token>: the last one alone is good."""
+        self._invited = secrets.token_urlsafe(24)
+        return self._invited
+
+    def forget_screen(self):
+        self._invited = ""
+
+    def invited(self, token) -> bool:
+        return bool(self._invited) and isinstance(token, str) and token.isascii() and hmac.compare_digest(token, self._invited)
+
+    def touch(self, event: dict):
+        """What a finger did, for the page of the touch screen alone."""
+        with self._lock:
+            pages = [page for page in self._pages if page.screen]
+        for page in pages:
+            with page.lock:
+                page.touches.append(event)
             page.wake.set()
 
     def drop(self):

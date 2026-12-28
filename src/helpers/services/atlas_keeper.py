@@ -65,11 +65,11 @@ class _Limits(ctypes.Structure):
                 ("memory", ctypes.c_size_t * 4)]
 
 
-def launch(command, popen):
+def launch(command, popen, flags=subprocess.IDLE_PRIORITY_CLASS | subprocess.CREATE_NO_WINDOW):
     """(the process, its job). Windows ends whatever is in the job when the app is gone, also
     when it was killed: an update must find the exe free. The caller closes the job."""
     process = popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                    creationflags=subprocess.IDLE_PRIORITY_CLASS | subprocess.CREATE_NO_WINDOW)
+                    creationflags=flags)
     handle = getattr(process, "_handle", None)
     if handle is None:
         return process, None  # a false one, in the tests
@@ -77,7 +77,7 @@ def launch(command, popen):
     if job:
         _kernel32.SetInformationJobObject(job, EXTENDED_LIMITS, ctypes.byref(limits), ctypes.sizeof(limits))
         if not _kernel32.AssignProcessToJobObject(job, int(handle)):
-            log.warning("the builder of the atlas is on its own: it ends by itself")
+            log.warning("a program that the app has started is on its own: it ends by itself")
     return process, job
 
 

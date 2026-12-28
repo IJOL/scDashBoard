@@ -90,6 +90,8 @@ RESTARTS = {
     "overlay.point": (),
     "overlay": ("overlay",),
     "web.actions": (),  # read at each press
+    "web.screen": (),   # the touch screen reads these two by itself
+    "web.mouse_out": (),
     "web": ("web",),
     "realtime": ("realtime",),
     "gamelog": ("gamelog",),
@@ -200,7 +202,7 @@ class SettingsPage:
         self._environment_slot = None  # the Row holding game.environment's Segmented
         self.rows = {}
         self.sections = {}
-        self.web = WebSection(services, confirm)  # the way in, under its switch
+        self.web = WebSection(services, confirm, config)  # the way in, under its switch
         blocks = []
         for group in build_sections(self._template, self._values()):
             plain = [self._row(setting) for setting in group.settings]

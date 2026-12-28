@@ -28,6 +28,7 @@ from ..services.capture import REPLAY_KEY
 from .door import Door, new_code, new_secret
 from .server import WebServer
 from .state import PageState
+from .touch_screen import TouchScreen
 
 log = logging.getLogger(__name__)
 
@@ -80,6 +81,7 @@ class WebPanel:
         self._folder = Path(folder) if folder is not None else resource_dir() / "web"
         self._keeper = keeper  # who has the game's drawings (AtlasKeeper), or None
         self._state = PageState(clock=clock, atlas=lambda: getattr(keeper, "atlas", None), log=log)
+        self.screen = TouchScreen(config, lambda: self._server)  # the panel on a touch screen of this PC
         self._door = None
         self._server = None
         self._code = ""
@@ -143,7 +145,7 @@ class WebPanel:
         port = self._config.get("web.port")
         port = port if isinstance(port, int) and not isinstance(port, bool) and 0 <= port <= 65535 else 8765
         self._server = WebServer(self._folder, port, self._door, self.look, self._press,
-                                 names=(socket.gethostname(),),
+                                 names=(socket.gethostname(),), on_mouse=self.screen.toggle_mouse,
                                  **({"art": self._keeper.drawing} if self._keeper is not None else {}))
         self._server.start()  # raises OSError when another program has the port
         self._subs = [
@@ -154,10 +156,12 @@ class WebPanel:
         self._thread = threading.Thread(target=self._poll, name="web-panel", daemon=True)
         self._thread.start()
         log.info("the web panel serves on port %d", self._server.port)  # the port, never the code
+        self.screen.open_at_start()
 
     def stop(self):
         """The poll thread, the subscriptions and the server: nothing of this
         panel is left. A second stop does nothing."""
+        self.screen.close()  # it needs the server to the end
         self._stop.set()
         thread, self._thread = self._thread, None
         if thread is not None:

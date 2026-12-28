@@ -141,7 +141,7 @@ def self_test(out_path) -> int:
             "helpers.realtime.pace",
             "helpers.atlas.build", "helpers.atlas.picture", "helpers.services.atlas_keeper",
             "helpers.gamelog.service", "helpers.services.updater", "helpers.services.game_setup", "helpers.services.orders_desk",
-            "helpers.atlas.drawings", "helpers.web.panel", "helpers.web.server", "helpers.ui.web_section", "segno",
+            "helpers.atlas.drawings", "helpers.web.panel", "helpers.web.server", "helpers.web.touch_screen", "helpers.web.desktop", "helpers.ui.web_section", "segno",
         ):
             importlib.import_module(module)
         from helpers.core import config_utils, paths
