@@ -5,7 +5,7 @@
 const DOING = { flying: "Flying", missile: "Missile incoming", disabled: "Disabled", down: "Down", landed: "Landed", quantum: "In a jump", tunnel: "In a jump gate",
   seated: "Seated", foot: "On foot", menu: "At the menu", loading: "Loading" };
 const ALONE = {
-  off: ["No group", "Join one in the GROUPS tab of scDashBoard."], connecting: ["Connecting", "The group's server has not answered yet."],
+  off: ["No group", "Touch Groups to join one or make yours."], connecting: ["Connecting", "The group's server has not answered yet."],
   error: ["No connection", "The group's server cannot be reached. It is tried again by itself."], connected: ["Nobody else", "Whoever joins this group shows here."],
 };
 const LIGHTS = { pwr: "Power", wpn: "Weapons", thr: "Thrusters", shld: "Shields", cool: "Coolers", qdrv: "Quantum drive" };
@@ -14,7 +14,7 @@ const KEYS = ["1234567890", "QWERTYUIOP", "ASDFGHJKL\u00d1", "ZXCVBNM-"];
 const NAME_MAX = 14, ALL = "all";
 const picked = new Set();
 let last = null, own = null;     // the last state, and one's own hull or health
-let doing = "look", naming = 0, draft = "";  // "look", "move" or "name"; which wing is being named, and what is typed
+let doing = "look", entry = null;  // "look", "move", "name", "rooms" or "new"; and what is being written, if anything
 let chosen = ALL;                // "all", or the number of a wing (0: who is in none)
 try { const kept = sessionStorage.getItem("wing"); if (kept !== null && kept !== ALL) chosen = Number(kept) || 0; } catch { /* a private window */ }
 
@@ -121,43 +121,125 @@ function people() {
   });
 }
 function wingTouched(wing) {
-  if (doing === "name") { naming = wing; draft = last.wings[wing - 1] || ""; again(); return; }
+  if (doing === "name") return write(nameOf(wing), last.wings[wing - 1] || "", NAME_MAX, false, name => send({ wing, name }));
   if (!picked.size) return note("Touch the pilots first, and then the squad");
   send({ who: [...picked], wing });
   picked.clear();
   showGroup(last, own);
 }
 
-/* Naming a wing: a ready name, or letters. On the touch screen of the PC the keyboard is the game's, so there are keys to touch. */
-function called(name) { send({ wing: naming, name }); naming = 0; again(); }
-function namer() {
-  const box = make("div", "", "namer"), typed = make("div", "", "typed");
-  const ready = make("div", "", "ready-names");
-  ready.append(...READY.map(name => { const button = make("button", name); return touch(button, () => called(button.textContent)); }));
-  if (SCREEN) {
-    const word = make("b");
-    const written = () => { word.className = draft ? "given" : "empty-name"; word.textContent = draft || nameOf(naming); };  // the keys stay: a finger may be on one
-    written();
-    typed.append(word);
-    const keys = make("div", "", "keys");
-    const type = letter => { if (draft.length < NAME_MAX) draft += letter; written(); };
-    KEYS.forEach((row, index) => {
+/* Something to write: a name, a password. On the touch screen of the PC the keyboard is the game's, so there are keys to touch. */
+function write(title, value, most, secret, done, does = "Save") { entry = { title, value, most, secret, done, does, small: secret, seen: !secret }; $("note").style.display = "none"; again(); }
+function written(value) { const { done } = entry; entry = null; done(value); again(); }
+function writer(ready) {
+  const box = make("div", "", "namer"), typed = make("div", "", "typed"), save = touch(make("button", entry.does), () => written(entry.secret ? entry.value : entry.value.trim()));
+  if (!SCREEN) {
+    const input = make("input");
+    input.type = entry.secret ? "password" : "text";
+    input.maxLength = entry.most;
+    input.value = entry.value;
+    input.addEventListener("input", () => { entry.value = input.value; });
+    input.addEventListener("keydown", event => { if (event.key === "Enter") save.click(); });
+    typed.append(input, save);
+    box.append(make("p", entry.title), typed);
+    setTimeout(() => input.focus(), 0);
+  } else {
+    const word = make("b"), keys = make("div", "", "keys"), letters = [];
+    const shown = () => {  // the keys stay: a finger may be on one
+      word.className = entry.value ? "given" : "empty-name";
+      word.textContent = entry.value ? entry.seen ? entry.value : "\u2022".repeat(entry.value.length) : entry.title;
+      for (const [button, letter] of letters) button.textContent = entry.small ? letter.toLowerCase() : letter;
+    };
+    const type = letter => { if (entry.value.length < entry.most) entry.value += letter; shown(); };
+    (entry.secret ? [...KEYS, "_.!?@#$%&*"] : KEYS).forEach((row, index) => {
       const one = make("div");
-      one.append(...[...row].map(letter => touch(make("button", letter, "given"), () => type(letter))));
-      if (index === 3) one.append(touch(make("button", "Space", "wide-key"), () => type(" ")), touch(make("button", "\u232b"), () => { draft = draft.slice(0, -1); written(); }));
+      if (index === 3) one.append(touch(make("button", "\u21e7"), () => { entry.small = !entry.small; shown(); }));
+      one.append(...[...row].map(letter => { const button = make("button", letter, "given"); letters.push([button, letter]); return touch(button, () => type(entry.small ? letter.toLowerCase() : letter)); }));
+      if (index === 3) one.append(touch(make("button", "Space", "wide-key"), () => type(" ")), touch(make("button", "\u232b"), () => { entry.value = entry.value.slice(0, -1); shown(); }));
       keys.append(one);
     });
-    typed.append(touch(make("button", "Save"), () => called(draft.trim())));
-    box.append(typed, keys, ready);
-  } else {
-    const input = make("input");
-    input.maxLength = NAME_MAX;
-    input.value = draft;
-    input.addEventListener("input", () => { draft = input.value; });
-    input.addEventListener("keydown", event => { if (event.key === "Enter") called(draft.trim()); });
-    typed.append(input, touch(make("button", "Save"), () => called(draft.trim())));
-    box.append(typed, ready);
+    typed.append(word);
+    if (entry.secret) typed.append(touch(make("button", "Look", "quiet"), () => { entry.seen = !entry.seen; shown(); }));
+    typed.append(touch(make("button", "Back", "quiet"), () => { entry = null; again(); }), save);
+    shown();
+    box.append(typed, keys);
   }
+  if (ready.length) {
+    const names = make("div", "", "ready-names");
+    names.append(...ready.map(name => { const button = make("button", name); return touch(button, () => written(button.textContent)); }));
+    box.append(names);
+  }
+  return box;
+}
+
+/* The groups themselves (services/group_admin): the list, and to join, create, leave and delete. */
+const ROOM_NAME = 32, WORD = 64;
+let rooms = null, asked = 0, sure = false, fresh = { name: "", private: true, password: "" };
+async function room(what, after) {
+  if (asked) return;
+  asked = Date.now();
+  $("note").style.display = "none";  // what was wrong before
+  showGroup(last, own);
+  let answer = { why: "Cannot reach the PC" };
+  try { answer = await (await fetch("groups", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(what) })).json(); } catch { /* said below */ }
+  asked = 0;
+  if (answer.groups) rooms = { groups: answer.groups, why: "" };
+  else if (answer.why && what.do === "list") rooms = { groups: rooms ? rooms.groups : [], why: answer.why };
+  else if (answer.why) note(answer.why, 4000);
+  else if (after) after();
+  said.delete("group");
+  showGroup(last, own);
+}
+const listRooms = () => room({ do: "list" });
+function inside() { doing = "look"; chosen = ALL; rooms = null; }
+function join(one) {
+  if (one.orders && !one.owned) return note("It is a group for orders: join it in the window of scDashBoard", 4000);
+  if (!one.private) return room({ do: "join", id: one.id }, inside);
+  write("Password", "", WORD, true, password => { if (password) room({ do: "join", id: one.id, password }, inside); }, "Join");
+}
+function roomList() {
+  if (!rooms) return [make("div", "Looking for the groups", "hint")];
+  const parts = rooms.why ? [make("div", rooms.why, "hint")] : [];
+  for (const one of rooms.groups) {
+    const row = make("div", "", "room" + (one.mine ? " yours" : "")), words = make("div");
+    const kind = make("span");
+    kind.append(make("i", one.everyone ? "For everybody" : one.private ? "Private" : "Public"), make("i", one.pilots === 1 ? "1 pilot" : `${one.pilots} pilots`));
+    if (one.owned) kind.append(make("i", "Yours"));
+    if (one.orders) kind.append(make("i", "Orders"));
+    words.append(make("b", one.name, one.everyone ? "" : "given"), kind);
+    row.append(words);
+    if (!one.mine) row.append(touch(make("button", "Join"), () => join(one)));
+    else if (one.everyone) row.append(make("em", "You are here"));
+    else {
+      if (one.owned) row.append(touch(make("button", sure ? "Delete it for all?" : "Delete", sure ? "sure" : "quiet"), () => { if (sure) { sure = false; room({ do: "delete" }, () => { rooms = null; setTimeout(listRooms, 0); }); } else { sure = true; showGroup(last, own); setTimeout(() => { sure = false; showGroup(last, own); }, 4000); } }));
+      row.append(touch(make("button", "Leave"), () => room({ do: "leave" }, () => { rooms = null; setTimeout(listRooms, 0); })));
+    }
+    parts.push(row);
+  }
+  return parts;
+}
+function newRoom() {
+  const field = (title, value, most, secret, set) => {
+    const row = make("div", "", "field");
+    row.append(make("span", title));
+    if (SCREEN) return row.append(touch(make("button", value ? secret ? "\u2022".repeat(value.length) : value : "Touch to write", value ? "given" : "empty-name"), () => write(title, value, most, secret, set))), row;
+    const input = make("input");
+    input.type = secret ? "password" : "text";
+    input.maxLength = most;
+    input.value = value;
+    input.addEventListener("input", () => set(input.value));
+    return row.append(input), row;
+  };
+  const box = make("div", "", "new-room"), kinds = make("div", "", "field"), pair = make("div", "", "pair");
+  for (const secret of [true, false]) pair.append(touch(make("button", secret ? "Private" : "Public", fresh.private === secret ? "chosen" : ""), () => { fresh.private = secret; again(); }));
+  kinds.append(make("span", "Who gets in"), pair);
+  box.append(field("Name", fresh.name, ROOM_NAME, false, value => { fresh.name = value; }), kinds);
+  if (fresh.private) box.append(field("Password", fresh.password, WORD, true, value => { fresh.password = value; }));
+  box.append(make("p", fresh.private ? "Give the name and the password to your people: they join from their own Groups. Six characters at least." : "Anybody with the connection sees it and gets in."),
+    touch(make("button", "Create the group", "big-one"), () => {
+      if (!fresh.name.trim()) return note("It needs a name");
+      room({ do: "create", name: fresh.name, private: fresh.private, password: fresh.private ? fresh.password : "" }, () => { fresh = { name: "", private: true, password: "" }; inside(); });
+    }));
   return box;
 }
 
@@ -178,43 +260,56 @@ function chips() {
   return row;
 }
 
+const ORGANIZING = ["move", "name"];
 function showGroup(group, figure) {
   last = group;
   own = figure ?? null;
-  if (!group.leads || !group.wings.length) { doing = "look"; naming = 0; }
+  if (ORGANIZING.includes(doing) && (!group.leads || !group.wings.length)) { doing = "look"; entry = null; }
+  if (doing === "rooms" && !entry && Date.now() - lastLook > 30000) { lastLook = Date.now(); setTimeout(listRooms, 0); }
   toggle(tabs[3], "calls", group.pilots.some(pilot => pilot.trouble === "missile" && here(pilot)));
-  const alone = !group.pilots.length && !group.leads;
-  const seen = doing === "look" ? [group, own, chosen] : doing === "move" ? [everybody().map(one => [one.name, one.wing]), group.wings, [...picked]] : [group.wings, naming];
+  const alone = doing === "look" && !group.pilots.length && !group.leads;
+  const seen = entry ? [entry.title] : doing === "look" ? [group, own, chosen] : doing === "move" ? [everybody().map(one => [one.name, one.wing]), group.wings, [...picked]]
+    : doing === "name" ? [group.wings] : doing === "rooms" ? [rooms, asked > 0, sure, group.name] : [fresh.private];
   const key = JSON.stringify([doing, ...seen]), box = $("pilots");
   if (said.get("group") === key) return;
   said.set("group", key);
   $("group").dataset.doing = doing;
   $("group").dataset.view = alone ? "alone" : doing !== "look" ? doing : chosen === ALL ? "all" : "wing";
   toggle($("group"), "leads", group.leads);
-  toggle($("simulate"), "on", group.demo);
-  toggle($("group"), "naming", naming > 0);
+  toggle($("group"), "demo", group.demo);
+  toggle($("group"), "busy", asked > 0);
+  toggle($("group"), "writing", entry !== null);
   toggle($("group"), "ready", doing === "name" || picked.size > 0);
-  say($("group-name"), group.demo ? "\u00a0" : group.name || "Group");
-  say($("group-count"), group.pilots.length ? `${group.pilots.length + 1} pilots` : "");
-  say($("sort-out"), doing === "look" ? "Organize" : "Done");
+  say($("group-name"), doing === "rooms" ? "Groups" : doing === "new" ? "New group" : group.demo ? "\u00a0" : group.name || "Group");
+  const counted = group.pilots.length > 0 && !["rooms", "new"].includes(doing);
+  say($("group-count"), counted ? `${group.pilots.length + 1} pilots` : "");
+  toggle($("group"), "counted", counted);
+  say($("sort-out"), doing === "look" ? "Organize" : doing === "new" ? "Back" : "Done");
   $("chips").replaceChildren(...alone || doing !== "look" ? [] : chips());
   const from = box.scrollTop;
-  if (alone) {
+  if (entry) box.replaceChildren(writer(doing === "name" ? READY : []));
+  else if (alone) {
     const empty = make("div", "", "empty"), [title, why] = ALONE[group.state] || ALONE.off;
     empty.append(make("b", title), make("span", why));
     box.replaceChildren(empty);
   } else if (doing === "move") box.replaceChildren(...people());
-  else if (doing === "name") box.replaceChildren(naming ? namer() : make("div", "Touch the one that you want to name", "hint"));
+  else if (doing === "name") box.replaceChildren(make("div", "Touch the one that you want to name", "hint"));
+  else if (doing === "rooms") box.replaceChildren(...roomList());
+  else if (doing === "new") box.replaceChildren(newRoom());
   else if (chosen === ALL) box.replaceChildren(...overview());
   else {
     const those = group.pilots.filter(pilot => pilot.wing === chosen);
     box.replaceChildren(...those.length ? those.map(card) : [make("div", "Nobody else here", "hint")]);
   }
-  if (doing !== "look" && !naming) $("wings").replaceChildren(...[1, 2, 3, 4, 5, 6, ...doing === "move" ? [0] : []].map(wing => touch(make("button", nameOf(wing), given(wing)), () => wingTouched(wing))));
+  if (ORGANIZING.includes(doing) && !entry) $("wings").replaceChildren(...[1, 2, 3, 4, 5, 6, ...doing === "move" ? [0] : []].map(wing => touch(make("button", nameOf(wing), given(wing)), () => wingTouched(wing))));
   box.scrollTop = from;
 }
-touch($("simulate"), () => { send({ demo: !last.demo }); chosen = ALL; });
-touch($("sort-out"), () => { doing = doing === "look" ? "move" : "look"; naming = 0; picked.clear(); again(); });
-touch($("name-them"), () => { doing = doing === "name" ? "move" : "name"; naming = 0; picked.clear(); again(); });
+let lastLook = 0;
+function go(where) { doing = where; entry = null; sure = false; picked.clear(); again(); }
+touch($("simulate"), () => { send({ demo: !last.demo }); chosen = ALL; go("look"); });
+touch($("rooms"), () => { rooms = null; lastLook = Date.now(); go("rooms"); listRooms(); });
+touch($("new-group"), () => go("new"));
+touch($("sort-out"), () => go(doing === "look" ? "move" : doing === "new" ? "rooms" : "look"));
+touch($("name-them"), () => go(doing === "name" ? "move" : "name"));
 window.showGroup = showGroup;
 })();

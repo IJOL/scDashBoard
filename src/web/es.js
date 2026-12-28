@@ -27,13 +27,22 @@
     "Cannot be held": "No se puede mantener", "Off in the game": "Apagado en el juego", "Not connected": "Sin conexi\u00f3n", "No answer": "Sin respuesta",
     "Still waiting for the game": "Esperando al juego", "Lock mouse": "Bloquear rat\u00f3n", "Unlock mouse": "Soltar rat\u00f3n", "MOUSE LOCKED OUT": "RAT\u00d3N BLOQUEADO", "Ctrl+Alt+B, or touch here, to let it in": "Ctrl+Alt+B, o toca aqu\u00ed, para soltarlo", "The mouse can come in": "Rat\u00f3n libre",
     "Wrong code": "C\u00f3digo incorrecto",
+    Groups: "Grupos", Create: "Crear", "New group": "Grupo nuevo", Join: "Entrar", Leave: "Salir", Delete: "Borrar", "Delete it for all?": "\u00bfBorrarlo para todos?", "You are here": "Est\u00e1s aqu\u00ed",
+    "For everybody": "General", Private: "Privado", Public: "P\u00fablico", Yours: "Tuyo", Orders: "\u00d3rdenes", Name: "Nombre", Password: "Contrase\u00f1a", "Who gets in": "Qui\u00e9n entra",
+    "Touch to write": "Toca para escribir", Look: "Ver", Back: "Volver", "Create the group": "Crear el grupo", "It needs a name": "Le falta el nombre", "Looking for the groups": "Buscando los grupos",
+    "Give the name and the password to your people: they join from their own Groups. Six characters at least.": "Pasa el nombre y la contrase\u00f1a a los tuyos: entran desde sus Grupos. M\u00ednimo seis caracteres.",
+    "Anybody with the connection sees it and gets in.": "Lo ve y entra cualquiera que tenga la conexi\u00f3n.", "It is a group for orders: join it in the window of scDashBoard": "Es un grupo de \u00f3rdenes: entra desde la ventana de scDashBoard",
+    "one thing at a time": "De una en una: espera un momento", "type its password": "Escribe su contrase\u00f1a", "the name needs 1 to 32 characters": "El nombre necesita de 1 a 32 caracteres", "that name is taken": "Ese nombre ya est\u00e1 cogido",
+    "a private group's password needs at least 6 characters": "La contrase\u00f1a necesita seis caracteres o m\u00e1s", "there are too many groups; try later": "Hay demasiados grupos; prueba luego", "that group no longer exists": "Ese grupo ya no existe",
+    "wrong password": "Contrase\u00f1a incorrecta", "only its creator can delete it": "Solo puede borrarlo quien lo cre\u00f3", "too many wrong passwords: wait a minute": "Demasiados intentos: espera un minuto", "the server cannot be reached": "No se llega al servidor",
+    "the server refused the request": "El servidor no lo ha aceptado", "this server has no groups": "Este servidor no tiene grupos", "no connection yet: use PASTE CONNECTION in SETTINGS > GROUP (REALTIME)": "Falta la conexi\u00f3n: p\u00e9gala en SETTINGS con PASTE CONNECTION",
     Simulate: "Simular", Warnings: "Avisos", Organize: "Organizar", Names: "Nombres", Done: "Listo", Save: "Guardar", Space: "Espacio", All: "Todos", Speed: "Velocidad", Boost: "Impulso", Thrusters: "Propulsores", Coolers: "Refrigeraci\u00f3n", "Quantum drive": "Motor cu\u00e1ntico",
     Fighters: "Caza", FPS: "FPS", Capitals: "Capitales", Bombers: "Bombarderos", Support: "Apoyo", Medics: "M\u00e9dicos", Cargo: "Carga", Reserve: "Reserva",
     "Touch the one that you want to name": "Toca abajo el que quieras nombrar", "Nobody else here": "No hay nadie m\u00e1s aqu\u00ed", "No squad": "Sin grupo", You: "T\u00fa", "Touch the pilots first, and then the squad": "Toca primero los pilotos y despu\u00e9s el grupo",
     "Only who created the group can do it": "Solo puede hacerlo quien cre\u00f3 el grupo",
     Group: "Grupo", Everyone: "Todos", Flying: "Volando", "Missile incoming": "Misil en camino", Disabled: "Inutilizada", "In a jump": "En salto", "In a jump gate": "En un punto de salto",
     "At the menu": "En el men\u00fa", Loading: "Cargando", Gunner: "Artillero", Crew: "Tripulaci\u00f3n", "Another server": "Otro servidor", "No group": "Sin grupo",
-    "Join one in the GROUPS tab of scDashBoard.": "Entra en uno en la pesta\u00f1a GROUPS de scDashBoard.", Connecting: "Conectando", "The group's server has not answered yet.": "El servidor del grupo todav\u00eda no ha contestado.",
+    "Touch Groups to join one or make yours.": "Toca Grupos para entrar en uno o crear el tuyo.", Connecting: "Conectando", "The group's server has not answered yet.": "El servidor del grupo todav\u00eda no ha contestado.",
     "No connection": "Sin conexi\u00f3n", "The group's server cannot be reached. It is tried again by itself.": "No se llega al servidor del grupo. Lo vuelve a intentar solo.",
     "Nobody else": "Nadie m\u00e1s", "Whoever joins this group shows here.": "Quien entre en este grupo saldr\u00e1 aqu\u00ed.",
   };
@@ -41,14 +50,14 @@
     [/^Arriving at (.+) in$/, "Llegas a $1 en"], [/^Aligning with (.+)$/, "Alineando con $1"], [/^the destination$/, "el destino"],
     [/^(\S+) (Gm|km) left$/, (_, n, unit) => `Faltan ${number(n)} ${unit}`], [/^Down (\S+) m\/s$/, (_, n) => `Baja ${number(n)} m/s`], [/^Up (\S+) m\/s$/, (_, n) => `Sube ${number(n)} m/s`],
     [/^Hull (.+)$/, "Casco $1"], [/^Health (.+)$/, "Salud $1"], [/^Max (.+)$/, "M\u00e1ximo $1"], [/^Wanted, (\d+)$/, "Buscado, $1"],
-    [/^Squad (\d)$/, "Grupo $1"], [/^(\d+) pilots$/, "$1 pilotos"], [/^(\d+) of (\d+)$/, "$1 de $2"], [/^(\d+) accepted$/, "$1 aceptadas"],
+    [/^Squad (\d)$/, "Grupo $1"], [/^(\d+) pilots$/, "$1 pilotos"], [/^1 pilot$/, "1 piloto"], [/^(\d+) of (\d+)$/, "$1 de $2"], [/^(\d+) accepted$/, "$1 aceptadas"],
     [/^([^:]{1,14}): (.+)$/, (all, what, why) => SAYS[what] && SAYS[why] ? `${SAYS[what]}: ${SAYS[why]}` : all],
   ];
   const number = text => text.replace(/[.,]/g, mark => mark === "." ? "," : ".");
   const GAME = "#place, #giver, #contract .title span, #contract .text, #contract .list span, #contract .others b, #contract .others span, .pilot b, .pilot .where, .person span, .line b, .line .ship, .given";
   function translate(text, parent) {
     if (parent && parent.closest(GAME) && !(text in { " (optional)": 1, "No objective in sight": 1 }) && !/^\d+ accepted$/.test(text)) return text;
-    if (parent && parent.id === "group-name" && text !== "Group" && text !== "Everyone") return text;
+    if (parent && parent.id === "group-name" && !["Group", "Groups", "New group", "Everyone"].includes(text)) return text;
     if (text === "Down" && parent?.closest(".doing, .line")) return "Ca\u00eddo";
     if (parent && parent.id === "second-figure") return number(text);
     if ((text === "On" || text === "Off") && /^(Helmet|Casco)/.test(parent?.closest(".key b")?.textContent)) return text === "On" ? "Puesto" : "Quitado";

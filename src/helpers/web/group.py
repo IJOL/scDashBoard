@@ -36,7 +36,7 @@ def pilot(row, shard="", wing=0) -> dict:
     False on another server, and None when one of the two is not known; `wing` is 0 in none."""
     state = STATES.get(row["status"], "flying" if row["ship"] else "foot")
     away, combat = state in AWAY, row["combat"] or {}
-    in_ship = bool(row["ship"]) and not away
+    in_ship = bool(row["ship"]) and not away and state != "down"  # who has died has no ship to show
     health = None if away else 0 if state == "down" else round(row["health"])
     hull = round(row["hull"] * 100) if in_ship else None
     alone = not in_ship and not away

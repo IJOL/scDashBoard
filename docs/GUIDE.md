@@ -528,8 +528,12 @@ It has four pages, and on a touch bar the first two show together:
   game does not say the state of each component. In each squad whoever has a missile coming is
   first, with the name blinking, and there is a red mark on the squad and on the page's button from
   any other page; then disabled, down or under 25 %, and then under 50 %. Whoever is on another
-  server comes after, dimmed. That somebody is being shot at is not said there. Joining and making
-  groups is in the GROUPS tab.
+  server comes after, dimmed. That somebody is being shot at is not said there.
+
+  **Groups.** The button GROUPS there does what the GROUPS tab does, from the touch screen or the
+  phone: the list, JOIN with its password, CREATE, LEAVE and, for one of yours, DELETE, which asks
+  again. A group for orders is joined in the window only, where it asks whether you accept them.
+  A password goes from the phone to the PC as all of the panel does, not encrypted.
 
   **Squads.** Whoever created the group has ORGANIZE there: touch the pilots, then one of the six
   squads or NO SQUAD, and DONE. NAMES gives them a name, a ready one or yours, for a squad may be
