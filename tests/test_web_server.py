@@ -1,0 +1,534 @@
+r"""The web panel's server and its part of the app (helpers.web.server, .panel, .buttons).
+
+Run from the project root:  .venv\Scripts\python.exe -B tests\test_web_server.py
+
+Plan 2026-12-28-web-panel-1, Task 3. A real server on 127.0.0.1's side of a port that Windows
+chooses, a folder of its own with invented pages, and a `press` that only notes its calls: no
+game, no window, no config.json.
+"""
+
+import http.client
+import json
+import logging
+import shutil
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "packages" / "wxhud" / "src"))
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "tests"))
+
+from helpers.core.actions import Action  # noqa: E402
+from helpers.core.app_services import AppServices  # noqa: E402
+from helpers.core.channels import FRAME_CHANNEL, STATUS_CHANNEL  # noqa: E402
+from helpers.core.message_bus import MessageBus  # noqa: E402
+from helpers.core.telemetry_client import ActionCallError  # noqa: E402
+from helpers.services.capture import REPLAY_KEY  # noqa: E402
+from helpers.web.buttons import ACTIONS  # noqa: E402
+from helpers.web.door import Door  # noqa: E402
+from helpers.web.panel import WebPanel, address_of_this_pc  # noqa: E402
+from helpers.web.server import WebServer  # noqa: E402
+
+failures = []
+SECRET, CODE = "ab" * 32, "4821"
+JSON = "application/json"
+
+
+def check(name, cond, detail=""):
+    line = ("OK   " if cond else "FAIL ") + name + (f"  [{detail}]" if detail != "" and not cond else "")
+    print(line.encode("ascii", "backslashreplace").decode("ascii"))
+    if not cond:
+        failures.append(name)
+
+
+def section(name, body):
+    try:
+        body()
+    except Exception as exc:  # reported, never a traceback
+        check(f"{name}: runs without an exception", False, f"{type(exc).__name__}: {exc}")
+
+
+class Records(logging.Handler):
+    def __init__(self):
+        super().__init__(logging.DEBUG)
+        self.lines = []
+
+    def emit(self, record):
+        self.lines.append(record.getMessage() + (logging.Formatter().formatException(record.exc_info) if record.exc_info else ""))
+
+
+records = Records()
+logging.getLogger().addHandler(records)
+logging.getLogger().setLevel(logging.DEBUG)
+cookies = set()
+
+FOLDER = Path(tempfile.mkdtemp(prefix="scdash-web-test-"))
+(FOLDER / "fonts").mkdir()
+for name, text in (("panel.html", "<p>THE PANEL</p>"), ("enter.html", "<p>THE DOOR</p>"), ("panel.js", "// script"), ("panel.css", "/* style */"),
+                   ("notes.txt", "not for the web")):
+    (FOLDER / name).write_text(text, encoding="utf-8")
+(FOLDER / "fonts" / "a.woff2").write_bytes(b"wOF2 invented")
+
+
+def until(predicate, timeout=3.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if predicate():
+            return True
+        time.sleep(0.01)
+    return bool(predicate())
+
+
+class Presses:
+    """What the server presses with: it notes each name, and answers as the game would."""
+
+    def __init__(self):
+        self.calls, self.off, self.hold = [], False, None
+
+    def __call__(self, name):
+        if self.off:
+            return None
+        self.calls.append(name)
+        if self.hold is not None:
+            self.hold.wait(5)
+        return {"status": "OK", "message": ""}
+
+
+class Site:
+    """A server that runs, and somebody who asks it things."""
+
+    def __init__(self, **more):
+        self.presses, self.now = Presses(), '{"n": 0}'
+        self.server = WebServer(FOLDER, 0, Door(SECRET, CODE), look=lambda: self.now, press=self.presses, names=("DEMO-PC",), **more)
+        self.server.start()
+        self.host = f"127.0.0.1:{self.server.port}"
+        self.origin = f"http://{self.host}"
+        self.cookie = None
+
+    def ask(self, method, path, body=None, cookie=True, **headers):
+        """(status, headers, text). `cookie`: mine, none (None) or another text. A header None is left out."""
+        asked = {"Host": self.host}
+        if method == "POST":
+            asked.update({"Origin": self.origin, "Content-Type": JSON})
+        if cookie is True and self.cookie:
+            asked["Cookie"] = self.cookie
+        elif isinstance(cookie, str):
+            asked["Cookie"] = cookie
+        asked.update({key.replace("_", "-"): value for key, value in headers.items()})
+        data = body if isinstance(body, (bytes, type(None))) else json.dumps(body).encode()
+        line = http.client.HTTPConnection("127.0.0.1", self.server.port, timeout=5)
+        try:
+            line.putrequest(method, path, skip_host=True, skip_accept_encoding=True)
+            for key, value in asked.items():
+                if value is not None:
+                    line.putheader(key, value)
+            if data is not None:
+                line.putheader("Content-Length", str(len(data)))
+            line.endheaders(data)
+            answer = line.getresponse()
+            return answer.status, dict(answer.getheaders()), answer.read().decode("utf-8", "replace")
+        finally:
+            line.close()
+
+    def enter(self):
+        status, headers, _text = self.ask("GET", f"/{CODE}", cookie=None)
+        self.cookie = headers.get("Set-Cookie", "").split(";")[0]
+        cookies.add(self.cookie.partition("=")[2])
+        return status, headers
+
+    def stream(self):
+        line = http.client.HTTPConnection("127.0.0.1", self.server.port, timeout=5)
+        line.request("GET", "/stream", headers={"Host": self.host, "Cookie": self.cookie})
+        return line, line.getresponse()
+
+    def close(self):
+        self.server.stop()
+
+
+def next_state(answer):
+    """The next state of a stream, its comments left out; None when it has ended."""
+    while True:
+        line = answer.fp.readline()
+        if not line:
+            return None
+        if line.startswith(b"data: "):
+            return line[6:].strip().decode()
+
+
+def without_the_code():
+    site = Site()
+    try:
+        status, _headers, text = site.ask("GET", "/")
+        check("without the code: / is the door", (status, "THE DOOR" in text, "PANEL" in text) == (200, True, False), (status, text))
+        for cookie in (None, "scdash=", "scdash=0000", "other=1", "scdash"):
+            check(f"without the code: no stream, no press {cookie!r}",
+                  (site.ask("GET", "/stream", cookie=cookie)[0], site.ask("POST", "/press", {"action": "v_lights_on"}, cookie=cookie)[0]) == (401, 401))
+        check("without the code: nothing pressed", site.presses.calls == [], site.presses.calls)
+    finally:
+        site.close()
+
+
+def with_the_code():
+    site = Site()
+    try:
+        status, headers = site.enter()
+        check("the address with the code: in, and to /", (status, headers.get("Location")) == (303, "/"), (status, headers))
+        flags = headers.get("Set-Cookie", "")
+        check("its cookie", all(f in flags for f in ("scdash=", "HttpOnly", "SameSite=Strict", "Path=/", "Max-Age=31536000")), flags)
+        check("then / is the panel", "THE PANEL" in site.ask("GET", "/")[2])
+        check("another cookie beside ours does no harm", "THE PANEL" in site.ask("GET", "/", cookie=f"a=1; {site.cookie}; b=2")[2])
+        status, headers, text = site.ask("GET", "/", cookie=None)
+        check("nothing is kept, sniffed or framed", (headers.get("Cache-Control"), headers.get("X-Content-Type-Options"), headers.get("X-Frame-Options"))
+              == ("no-store", "nosniff", "DENY"), headers)
+        status, headers, _text = site.ask("POST", "/enter", {"code": CODE}, cookie=None)
+        check("the code typed: in", status == 200 and headers.get("Set-Cookie", "").startswith(site.cookie), (status, headers))
+        line, answer = site.stream()
+        check("the stream", (answer.status, answer.getheader("Content-Type").split(";")[0], next_state(answer)) == (200, "text/event-stream", '{"n": 0}'))
+        line.close()
+    finally:
+        site.close()
+
+
+def wrong_codes():
+    site = Site()
+    try:
+        status, headers, text = site.ask("GET", "/0000", cookie=None)
+        check("a wrong code in the address: the door, and no cookie", "THE DOOR" in text and "Set-Cookie" not in headers, (status, headers, text))
+        got = site.ask("POST", "/enter", {"code": "0000"}, cookie=None)
+        check("a wrong code typed", (got[0], json.loads(got[2])) == (403, {"wait": 0}), got)
+        for body in (b"", b"[]", b"{", b'"4821"', b'{"code": 4821}', b"\xff\xfe", b'{"other": 1}'):
+            check(f"a body that is no code: {body!r}", site.ask("POST", "/enter", body, cookie=None)[0] in (400, 403))
+        for _ in range(6):
+            got = site.ask("POST", "/enter", {"code": "0000"}, cookie=None)
+        check("too many: a pause that says how long", got[0] == 429 and 0 < json.loads(got[2])["wait"] <= 30, got)
+        check("... for the right one too", site.ask("GET", f"/{CODE}", cookie=None)[0] != 303)
+    finally:
+        site.close()
+
+
+def only_from_our_page():
+    site = Site()
+    try:
+        site.enter()
+        for path in ("/", "/stream", f"/{CODE}", "/files/panel.js"):
+            check(f"another host name: {path}", site.ask("GET", path, Host="evil.example")[0] == 403)
+        check("another host name: a press", site.ask("POST", "/press", {"action": "v_lights_on"}, Host="evil.example", Origin="http://evil.example")[0] == 403)
+        check("the PC's own name will do", site.ask("GET", "/", Host=f"demo-pc:{site.server.port}")[0] == 200)
+        for origin in (None, "null", "http://evil.example", "https://" + site.host, "http://127.0.0.1:1"):
+            check(f"a press from {origin}", site.ask("POST", "/press", {"action": "v_lights_on"}, Origin=origin)[0] == 403)
+            check(f"a code from {origin}", site.ask("POST", "/enter", {"code": CODE}, cookie=None, Origin=origin)[0] == 403)
+        for kind in (None, "text/plain", "application/x-www-form-urlencoded"):
+            check(f"a press as {kind}", site.ask("POST", "/press", {"action": "v_lights_on"}, Content_Type=kind)[0] == 403)
+        check("... none was pressed", site.presses.calls == [], site.presses.calls)
+        check("... and a proper one is", site.ask("POST", "/press", {"action": "v_lights_on"}, Content_Type="application/json; charset=utf-8")[0] == 200
+              and site.presses.calls == ["v_lights_on"], site.presses.calls)
+        for method in ("PUT", "DELETE", "OPTIONS"):
+            status, headers, _text = site.ask(method, "/press")
+            check(f"{method}: no", status in (404, 405, 501) and not any("access-control" in key.lower() for key in headers), (status, headers))
+    finally:
+        site.close()
+
+
+def the_presses():
+    listed = {one["action_name"] for one in json.loads((ROOT / "tools" / "actions-example.json").read_text(encoding="utf-8"))}
+    check("the page's actions: 43, all of the game's", len(ACTIONS) == 43 and ACTIONS <= listed, ACTIONS - listed)
+    check("... and none that cannot be undone", not [name for name in ACTIONS if Action(name, "", False).no_way_back])
+    site = Site()
+    try:
+        site.enter()
+        for bad in ("v_self_destruct", "v_eject", "v_emergency_exit", "v_jettison_volatile_cargo", "V_LIGHTS_ON", "", 7, None, ["v_lights_on"]):
+            check(f"not the page's: {bad!r}", site.ask("POST", "/press", {"action": bad})[0] == 400)
+        for body in (b"", b"{", b"[]", b"\xff", json.dumps({"action": "v_lights_on", "more": "x" * 1100}).encode()):
+            check(f"no press in it: {body[:12]!r}", site.ask("POST", "/press", body)[0] == 400)
+        check("... nothing was pressed", site.presses.calls == [], site.presses.calls)
+        got = site.ask("POST", "/press", {"action": "v_invoke_ping", "hold_ms": 9000})
+        check("a press: its name once and nothing else", (got[0], json.loads(got[2]), site.presses.calls) == (200, {"status": "OK", "message": ""}, ["v_invoke_ping"]),
+              (got, site.presses.calls))
+        site.presses.calls.clear()
+        site.presses.hold = threading.Event()
+        first = threading.Thread(target=site.ask, args=("POST", "/press", {"action": "v_lights_on"}))
+        first.start()
+        until(lambda: site.presses.calls == ["v_lights_on"])
+        again = site.ask("POST", "/press", {"action": "v_lights_on"})
+        check("the same one while it waits: busy, and not pressed", (json.loads(again[2]).get("status"), site.presses.calls) == ("BUSY", ["v_lights_on"]),
+              (again, site.presses.calls))
+        other = threading.Thread(target=site.ask, args=("POST", "/press", {"action": "v_atc_request"}))
+        other.start()
+        check("another one goes through", until(lambda: site.presses.calls == ["v_lights_on", "v_atc_request"]), site.presses.calls)
+        site.presses.hold.set()
+        first.join(5)
+        other.join(5)
+        site.presses.hold = None
+        check("after its answer it can be pressed again", json.loads(site.ask("POST", "/press", {"action": "v_lights_on"})[2])["status"] == "OK")
+        site.presses.off = True
+        check("the buttons are off: 403", site.ask("POST", "/press", {"action": "v_lights_on"})[0] == 403)
+    finally:
+        site.close()
+
+
+def the_files():
+    site = Site()
+    try:
+        for name, kind in (("panel.js", "text/javascript"), ("panel.css", "text/css"), ("fonts/a.woff2", "font/woff2")):
+            status, headers, _text = site.ask("GET", f"/files/{name}", cookie=None)
+            check(f"a file: {name}", status == 200 and headers.get("Content-Type", "").startswith(kind), (status, headers))
+        for path in ("/files/", "/files/notes.txt", "/files/../panel.js", "/files/../../gui.py", "/files/%2e%2e%2fgui.py", "/files/..\\panel.js", "/files/C:/Windows/win.ini",
+                     "/files//panel.js", "/files/panel.html", "/panel.html", "/config.json", "/12345", "/482", "/enter"):
+            check(f"no such file: {path}", site.ask("GET", path, cookie=None)[0] == 404, site.ask("GET", path, cookie=None)[:1])
+    finally:
+        site.close()
+
+
+def the_stream():
+    before = set(threading.enumerate())
+    site = Site(beat_s=0.2)
+    try:
+        site.enter()
+        (one, first), (two, second) = site.stream(), site.stream()
+        check("two pages", (next_state(first), next_state(second)) == ('{"n": 0}', '{"n": 0}') and until(lambda: site.server.pages == 2), site.server.pages)
+        site.now = '{"n": 1}'
+        site.server.tell(site.now)
+        check("both hear a change", (next_state(first), next_state(second)) == ('{"n": 1}', '{"n": 1}'))
+        first.close()
+        one.close()
+        check("one that goes is forgotten", until(lambda: site.server.pages == 1), site.server.pages)
+        site.server.drop()
+        check("drop() ends them", next_state(second) is None and until(lambda: site.server.pages == 0), site.server.pages)
+        two.close()
+        three, third = site.stream()
+        next_state(third)
+        began = time.monotonic()
+        site.server.stop()
+        check("stop() with a page open: at once", time.monotonic() - began < 2.0, time.monotonic() - began)
+        three.close()
+        left = lambda: [t.name for t in threading.enumerate() if t not in before]  # noqa: E731
+        check("... and no thread stays", until(lambda: not left()), left())
+        site.server.stop()  # a second time does nothing
+    finally:
+        site.close()
+
+
+def a_slow_page():
+    site = Site()
+    try:
+        site.enter()
+        line, answer = site.stream()
+        next_state(answer)
+        for number in range(1, 501):
+            site.now = json.dumps({"n": number, "fill": "x" * 4000})
+            site.server.tell(site.now)
+        seen = []
+        while not seen or seen[-1] < 500:
+            seen.append(json.loads(next_state(answer))["n"])
+        check("a page that reads slowly gets the newest, not a queue of all", len(seen) < 500 and seen == sorted(seen), len(seen))
+        line.close()
+    finally:
+        site.close()
+
+
+class FakeConfig:
+    def __init__(self, **values):
+        self.values = {"web.enabled": True, "web.actions": True, "web.port": 0, "web.code": "", "web.secret": "", **values}
+
+    def get(self, key, default=None):
+        return self.values.get(key, default)
+
+    def set(self, key, value, save=True):
+        self.values[key] = value
+
+
+class CountingBus(MessageBus):
+    @property
+    def listeners(self):
+        return len(self._subscriptions)
+
+
+def ship(hull=0.86):
+    return {"game": {"state": "GAME_STATE_IN_GAME"}, "vehicle": {"state": {"name": "Cutlass Black", "class_name": "DRAK_Cutlass_Black", "health": hull}}}
+
+
+class PanelSite(Site):
+    """The same questions, asked to a WebPanel on a bus."""
+
+    def __init__(self, config=None, press=None):
+        self.bus, self.config, self.pressed = CountingBus(), config or FakeConfig(), []
+        self.bus.start()
+        self.panel = WebPanel(self.bus, self.config, press or (lambda name: (self.pressed.append(name), ("OK", ""))[1]), folder=FOLDER)
+        self.panel.start()
+        self.server = self.panel.server
+        self.host = f"127.0.0.1:{self.server.port}"
+        self.origin, self.cookie = f"http://{self.host}", None
+
+    def enter(self):
+        global CODE
+        kept, CODE = CODE, self.panel.code
+        try:
+            return super().enter()
+        finally:
+            CODE = kept
+
+    def close(self):
+        self.panel.stop()
+        self.bus.stop()
+
+
+def the_panel():
+    site = PanelSite()
+    try:
+        code, secret = site.config.values["web.code"], site.config.values["web.secret"]
+        check("the first start makes a code and a secret, and saves them", len(code) == 4 and code.isdigit() and len(secret) == 64 and site.panel.code == code)
+        port = site.server.port
+        check("its address, and the one with the code", (site.panel.address, site.panel.invitation)
+              == (f"http://{address_of_this_pc()}:{port}", f"http://{address_of_this_pc()}:{port}/{code}"), site.panel.address)
+        site.enter()
+        line, answer = site.stream()
+        check("before the game: a state all the same", json.loads(next_state(answer))["link"] == "no_game")
+        site.bus.publish(FRAME_CHANNEL, ship())
+        got = json.loads(next_state(answer))
+        check("a frame reaches the page", (got["link"], got["ship"]["hull"], got["buttons"]) == ("live", 86, True), got)
+        site.ask("POST", "/press", {"action": "v_lights_on"})
+        check("a press reaches the game's door", site.pressed == ["v_lights_on"], site.pressed)
+        site.config.values["web.actions"] = False
+        check("switched off in SETTINGS: at once, with no restart", json.loads(next_state(answer))["buttons"] is False
+              and site.ask("POST", "/press", {"action": "v_lights_on"})[0] == 403 and site.pressed == ["v_lights_on"], site.pressed)
+        site.config.values["web.actions"] = True
+        site.bus.publish(FRAME_CHANNEL, {**ship(), REPLAY_KEY: {"speed": 1.0}})
+        check("a capture played: seen, and no press", until(lambda: json.loads(site.panel.look())["replay"])
+              and site.ask("POST", "/press", {"action": "v_lights_on"})[0] == 403 and site.pressed == ["v_lights_on"], site.pressed)
+        old = site.cookie
+        site.panel.renew_code()
+        check("NEW CODE: another one, saved", site.panel.code != code and site.config.values["web.code"] == site.panel.code)
+        ended = False
+        while not ended:
+            ended = next_state(answer) is None
+        check("... the pages are put out, and their cookies with them", ended and site.ask("GET", "/stream", cookie=old)[0] == 401)
+        line.close()
+        check("... and with the new code one is in again", site.enter()[0] == 303)
+        site.panel.stop()
+        check("stopped: nobody listens to the bus", site.bus.listeners == 0, site.bus.listeners)
+        cookies.update((code, secret, site.panel.code))
+        again = PanelSite(site.config)
+        check("the next start keeps the code and the secret", (again.panel.code, site.config.values["web.secret"]) == (site.panel.code, secret))
+        check("... and whoever was in stays in", again.ask("GET", "/", cookie=site.cookie)[2].count("THE PANEL") == 1)
+        again.close()
+    finally:
+        site.close()
+
+
+def its_pace():
+    site = PanelSite()
+    try:
+        site.enter()
+        told, tell = [], site.server.tell
+        site.server.tell = lambda text: (told.append(text), tell(text))
+        for number in range(10):
+            site.bus.publish(FRAME_CHANNEL, ship(0.5 + number / 100))
+            time.sleep(0.01)
+        time.sleep(0.25)
+        check("ten frames in a tenth of a second: three states at most, the last one the newest",
+              1 <= len(told) <= 3 and json.loads(told[-1])["ship"]["hull"] == 59, [json.loads(text)["ship"] and json.loads(text)["ship"]["hull"] for text in told])
+        told.clear()
+        for _ in range(10):
+            site.bus.publish(FRAME_CHANNEL, ship(0.59))
+            time.sleep(0.03)
+        check("the same figures again: nothing is sent", told == [], told)
+        site.bus.publish(STATUS_CHANNEL, {"state": "error", "code": "UNAUTHENTICATED"})
+        check("the state of the telemetry reaches the page", until(lambda: told and json.loads(told[-1])["link"] == "passphrase"), told)
+    finally:
+        site.close()
+
+
+def no_answer():
+    def press(_name):
+        raise ActionCallError("NOT_CONNECTED")
+    site = PanelSite(press=press)
+    try:
+        site.enter()
+        site.bus.publish(FRAME_CHANNEL, ship())
+        until(lambda: json.loads(site.panel.look())["buttons"])
+        got = site.ask("POST", "/press", {"action": "v_lights_on"})
+        check("the game does not answer: its reason", (got[0], json.loads(got[2])["status"]) == (200, "NOT_CONNECTED"), got)
+    finally:
+        site.close()
+
+
+def the_port():
+    site = Site()
+    config = FakeConfig(**{"web.port": site.server.port, "gamelog.enabled": True, "overlay.enabled": False, "realtime.enabled": False, "telemetry.auto_connect": False})
+    bus = MessageBus()
+    bus.start()
+
+    class Part:
+        def __init__(self, *_args):
+            pass
+
+        def start(self):
+            pass
+
+        def stop(self):
+            pass
+    try:
+        second = WebServer(FOLDER, site.server.port, Door(SECRET, CODE), look=lambda: "{}", press=Presses())
+        try:
+            second.start()
+            check("a second server on the same port", False, "it started")
+            second.stop()
+        except OSError:
+            check("a second server on the same port", True)
+
+        class Nothing:
+            is_running = playing = False
+        services = AppServices(bus, config, Nothing(), Nothing(), factories={
+            "gamelog": Part, "web": lambda b, c: WebPanel(b, c, lambda name: ("OK", ""), folder=FOLDER)})
+        services.start_configured()
+        check("POWER says that the port is taken", services.last_error("web") == f"port {site.server.port} is in use", services.last_error("web"))
+        check("... and the rest runs", services.running("gamelog") and not services.running("web"))
+        check("... with no address to show", services.web is None)
+        services.close()
+        site.close()
+        services = AppServices(bus, config, Nothing(), Nothing(), factories={
+            "gamelog": Part, "web": lambda b, c: WebPanel(b, c, lambda name: ("OK", ""), folder=FOLDER)})
+        services.set_enabled("web", True)
+        check("with the port free it runs, and AppServices gives it", services.running("web") and services.web.address.endswith(f":{config.get('web.port')}"))
+        services.set_enabled("web", False)
+        check("switched off: gone", services.web is None and not services.running("web"))
+        services.close()
+    finally:
+        site.close()
+        bus.stop()
+
+
+def the_real_door():
+    text = (ROOT / "src" / "web" / "enter.html").read_text(encoding="utf-8")
+    check("enter.html: its words", all(words in text for words in ("The code is in SETTINGS, on your PC", "Wrong code", "Too many tries")))
+    check("enter.html: digits on the phone's keyboard", 'inputmode="numeric"' in text)
+    check("enter.html: nothing from elsewhere", "http://" not in text and "https://" not in text)
+
+
+def the_log():
+    kept = [secret for secret in {SECRET, *cookies} if len(secret) > 4]
+    check("the log holds no cookie nor secret", kept and not [line for line in records.lines if any(secret in line for secret in kept)])
+    codes = {CODE, *(value for value in cookies if len(value) == 4)}
+    import re
+    words = {word for line in records.lines for word in re.findall(r"(?<![\w:])/?(\d{4})(?!\w)", line)}
+    check("the log holds no code", not words & codes, words & codes)
+
+
+try:
+    for title, body in (("without the code", without_the_code), ("with the code", with_the_code), ("wrong codes", wrong_codes),
+                        ("only from our page", only_from_our_page), ("the presses", the_presses), ("the files", the_files), ("the stream", the_stream),
+                        ("a slow page", a_slow_page), ("the panel", the_panel), ("its pace", its_pace), ("no answer", no_answer), ("the port", the_port),
+                        ("the real door", the_real_door), ("the log", the_log)):
+        section(title, body)
+finally:
+    shutil.rmtree(FOLDER, ignore_errors=True)
+
+print()
+if failures:
+    print(f"FAILURES: {len(failures)}: " + ", ".join(failures).encode("ascii", "backslashreplace").decode("ascii"))
+    sys.exit(1)
+print("FAILURES: none")

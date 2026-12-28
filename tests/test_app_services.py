@@ -221,9 +221,9 @@ logging.getLogger().addHandler(collected)
 SYNC = "test.sync"
 OVERLAY_CHANNELS = (PARTICIPANTS_CHANNEL, GAMELOG_CHANNEL)
 ALL_OFF = {"telemetry.auto_connect": False, "realtime.enabled": False,
-           "gamelog.enabled": False, "overlay.enabled": False}
+           "gamelog.enabled": False, "overlay.enabled": False, "web.enabled": False}
 ALL_ON = {key: True for key in ALL_OFF}
-FACTORY_PARTS = ("realtime", "gamelog", "overlay")
+FACTORY_PARTS = ("realtime", "gamelog", "overlay", "web")
 
 
 # 3. Fakes -----------------------------------------------------------------------------
@@ -461,11 +461,11 @@ def errors_of(services):
 
 # 4. The names -----------------------------------------------------------------------------
 
-check("PARTS are telemetry, realtime, gamelog, overlay in that order",
-      tuple(PARTS) == ("telemetry", "realtime", "gamelog", "overlay"), PARTS)
+check("PARTS are telemetry, realtime, gamelog, overlay, web in that order",
+      tuple(PARTS) == ("telemetry", "realtime", "gamelog", "overlay", "web"), PARTS)
 check("SWITCH_KEYS name the switch settings",
       dict(SWITCH_KEYS) == {"telemetry": "telemetry.auto_connect", "realtime": "realtime.enabled",
-                            "gamelog": "gamelog.enabled", "overlay": "overlay.enabled"}, SWITCH_KEYS)
+                            "gamelog": "gamelog.enabled", "overlay": "overlay.enabled", "web": "web.enabled"}, SWITCH_KEYS)
 
 
 # 5. Building it starts nothing ---------------------------------------------------------------
@@ -825,7 +825,7 @@ def close_checks(raising):
     check(f"a second close() does nothing ({label})", exc is None and again == counts, (exc, again))
 
 
-for _raising in (None, "realtime", "gamelog", "overlay"):
+for _raising in (None, "realtime", "gamelog", "overlay", "web"):
     section(f"close ({_raising})", lambda raising=_raising: close_checks(raising))
 
 
@@ -967,7 +967,7 @@ def desk_checks():
     s.stop = lambda part, **how: (order.append((part, None)), stop(part, **how))[1]
     attempt(s.start_configured)
     attempt(s.close)
-    check("the app closes: the desk is the first, while the game still answers", order[:1] == [("orders", True)] and len(order) == 5, order)
+    check("the app closes: the desk is the first, while the game still answers", order[:1] == [("orders", True)] and len(order) == 6, order)
     check("... and leaves no subscription", env.bus.count_all() == 0, env.bus.live)
 
     env = Env(ALL_ON)
