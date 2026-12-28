@@ -6,9 +6,9 @@ hand. MATURITY is a mineral per MINOR version; PATCH is the commit hash.
 
 MAJOR = 0
 MINOR = 2
-RELEASE = 1
+RELEASE = 2
 MATURITY = "hephaestanite"
-PATCH = "51e502f"
+PATCH = "1ab73b5"
 VERSION = f"v{MAJOR}.{MINOR}.{RELEASE}-{PATCH}-{MATURITY}"
 __version__ = VERSION
 
@@ -20,8 +20,6 @@ def get_version():
 
 # Recent commit subjects, newest first (written by tools/build.py).
 COMMIT_MESSAGES = [
-    "51e502f: Keep the browser's translation off the web panel, and tell of the touch screen",
-    "a79d22b: Open the web panel on a touch screen without taking the game's focus",
-    "c5df6bb: Tell the helmet's chips in the guide, and renew the overlay's pictures",
-    "5d326eb: Tell the helmet on the overlay, and the ship's and the pilot's state in %",
+    "1ab73b5: Open the web panel from SETTINGS: a link for the browser, a button for the touch screen",
+    "08d7125: Find the touch screen by itself, and open the panel on it from one address",
 ]
