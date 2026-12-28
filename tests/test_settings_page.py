@@ -371,6 +371,7 @@ def build_checks():
     check("advanced settings start hidden", all(not env.row(k).widget.visible for k in ADVANCED),
           {k: env.row(k).widget.visible for k in ADVANCED})
     env.expand("OVERLAY")
+    env.expand("WEB PANEL")
     env.expand("TELEMETRY AND GAME.LOG")
     check("ADVANCED shows them", all(env.row(k).widget.visible for k in ADVANCED),
           {k: env.row(k).widget.visible for k in ADVANCED})

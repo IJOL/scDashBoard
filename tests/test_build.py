@@ -238,7 +238,7 @@ print(sorted(names - set(sys.modules) - {"wxhud.testing"}))
                         to_read.append(module)
     ours = {".".join(path.relative_to(folder).with_suffix("").parts).removesuffix(".__init__") for part, folder in folders.items() for path in (folder / part).rglob("*.py")}
     check("every module is reached from gui.py by its imports, as the exe is made", ours - {"wxhud.testing"} <= reached, sorted(ours - {"wxhud.testing"} - reached))
-    from helpers.core import paths
+    from helpers.core import config_utils, paths  # noqa: F401 - the first one keeps where its template is
     real = paths.resource_dir
     paths.resource_dir = lambda: Path(tmp)  # a build that has lost the page
     code = gui.self_test(out)
