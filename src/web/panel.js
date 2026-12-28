@@ -336,21 +336,26 @@ function showFoot(foot) {
 // "Neutralize 0/3" and "Neutralize 1/3" are the same objective.
 const bare = text => text.toLowerCase().replace(/\d+\s*\/\s*\d+/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const amount = (done, total) => total ? `${done} of ${total}` : "";
+let timeLeft = null;
 function showMission(next) {
   const { mission, others, ended } = next, box = $("contract");
   say($("giver"), mission && mission.giver || (others.length ? `${others.length} accepted` : ""));
   const seconds = !mission || mission.ends == null ? null : Math.max(0, Math.round(mission.ends - Date.now() / 1000));
-  const key = JSON.stringify([mission, others, ended, seconds]);
+  if (seconds != null && timeLeft) say(timeLeft, clock(seconds));  // in its place: made anew, the list would go back to its top
+  const key = JSON.stringify([mission, others, ended]);
   if (said.get("contract") === key) return;
   said.set("contract", key);
-  const parts = [], beside = make("div", "", "right");
+  timeLeft = null;
+  const from = box.querySelector(".right")?.scrollTop || 0, parts = [], beside = make("div", "", "right");
   if (mission) {
     const card = make("div", "", "objective"), title = make("div", "", "title");
     title.append(make("span", mission.title), make("b", amount(mission.done, mission.total)));
     card.append(title, make("div", mission.objective || "No objective in sight", "text"));
     if (seconds != null) {
       const left = make("div", "Time left ", "left");
-      left.append(make("b", clock(seconds)));
+      timeLeft = make("b");
+      say(timeLeft, clock(seconds));
+      left.append(timeLeft);
       card.append(left);
     }
     parts.push(card, beside);
@@ -382,6 +387,7 @@ function showMission(next) {
     (mission ? beside : { append: el => parts.push(el) }).append(rest);
   }
   box.replaceChildren(...parts);
+  beside.scrollTop = from;
 }
 
 const LINKS = {
