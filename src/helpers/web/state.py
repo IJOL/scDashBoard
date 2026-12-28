@@ -350,7 +350,7 @@ class PageState:
                     "where": where, "place": place, "ship": ship, "foot": foot,
                     "warning": self._warnings.look(ann),
                     **self._from_the_log(foot, self._mission() if shows else None, shows and where),
-                    "art": self._art(ship)}
+                    "art": self.art(ship)}
 
     def _from_the_log(self, foot, mission, shows):
         """The mission with all its objectives, the other contracts and the one that has just ended;
@@ -367,7 +367,7 @@ class PageState:
             contracts = [one for one in contracts if one is not found]
         return {"mission": mission, "others": [_other(one) for one in reversed(contracts)], "ended": log["ended"] if log else None}
 
-    def _art(self, ship):
+    def art(self, ship):
         """Which game the drawings are of, and the one of the ship: "" when it has none."""
         atlas = self._atlas()
         return None if atlas is None else {"build": atlas.build, "ship": ship_of(atlas, ship["class"]) if ship else ""}

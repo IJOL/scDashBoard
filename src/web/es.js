@@ -27,7 +27,7 @@
     "Cannot be held": "No se puede mantener", "Off in the game": "Apagado en el juego", "Not connected": "Sin conexi\u00f3n", "No answer": "Sin respuesta",
     "Still waiting for the game": "Esperando al juego", "Lock mouse": "Bloquear rat\u00f3n", "Unlock mouse": "Soltar rat\u00f3n", "MOUSE LOCKED OUT": "RAT\u00d3N BLOQUEADO", "Ctrl+Alt+B, or touch here, to let it in": "Ctrl+Alt+B, o toca aqu\u00ed, para soltarlo", "The mouse can come in": "Rat\u00f3n libre",
     "Wrong code": "C\u00f3digo incorrecto",
-    Warnings: "Avisos", Organize: "Organizar", Names: "Nombres", Done: "Listo", Save: "Guardar", Space: "Espacio", All: "Todos", Speed: "Velocidad", Boost: "Impulso", Thrusters: "Propulsores", Coolers: "Refrigeraci\u00f3n", "Quantum drive": "Motor cu\u00e1ntico",
+    Simulate: "Simular", Warnings: "Avisos", Organize: "Organizar", Names: "Nombres", Done: "Listo", Save: "Guardar", Space: "Espacio", All: "Todos", Speed: "Velocidad", Boost: "Impulso", Thrusters: "Propulsores", Coolers: "Refrigeraci\u00f3n", "Quantum drive": "Motor cu\u00e1ntico",
     Fighters: "Caza", FPS: "FPS", Capitals: "Capitales", Bombers: "Bombarderos", Support: "Apoyo", Medics: "M\u00e9dicos", Cargo: "Carga", Reserve: "Reserva",
     "Touch the one that you want to name": "Toca abajo el que quieras nombrar", "Nobody else here": "No hay nadie m\u00e1s aqu\u00ed", "No squad": "Sin grupo", You: "T\u00fa", "Touch the pilots first, and then the squad": "Toca primero los pilotos y despu\u00e9s el grupo",
     "Only who created the group can do it": "Solo puede hacerlo quien cre\u00f3 el grupo",

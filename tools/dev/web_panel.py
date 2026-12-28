@@ -30,7 +30,7 @@ def _ship(**changes):
 def _state(**changes):
     state = {"link": "live", "replay": False, "buttons": True, "where": "ship", "place": "Everus Harbor", "ship": _ship(), "foot": None,
              "warning": {"name": "", "full": False}, "mission": None, "others": [], "ended": None, "art": None,
-             "group": {"state": "off", "name": "", "me": "", "wing": 0, "leads": False, "wings": [], "pilots": []}}
+             "group": {"state": "off", "name": "", "me": "", "wing": 0, "leads": False, "demo": False, "wings": [], "pilots": []}}
     state.update(changes)
     return state
 
@@ -56,7 +56,7 @@ STATES = {
     "locked": _state(warning={"name": "locked", "full": True}),
     "missile": _state(warning={"name": "missile", "full": True}),
     "mission": _state(mission=MISSION, others=OTHERS, ended={"title": "Bounty Hunt: Low Threat", "how": "completed"}),
-    "group": _state(group={"state": "connected", "name": "Night Ops", "me": "Kestrel", "wing": 1, "leads": True, "wings": ["Fighters", "FPS", "", "", "", ""], "pilots": [
+    "group": _state(group={"state": "connected", "name": "Night Ops", "me": "Kestrel", "wing": 1, "leads": True, "demo": False, "wings": ["Fighters", "FPS", "", "", "", ""], "pilots": [
         _pilot("Mirlo", "Hornet F7A Mk II", "missile", 62, trouble="missile"), _pilot("Yunque", "Star Runner", "disabled", 7, trouble="critical"),
         _pilot("Marmota", "", "foot", None, health=42, trouble="low", place="Checkmate", mode="", air=False), _pilot("Tuerca", "Corsair", "flying", 100),
         _pilot("Lince", "Polaris", "landed", 100, here=False)]}),

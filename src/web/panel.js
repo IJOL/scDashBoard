@@ -400,6 +400,7 @@ const LINKS = {
 function show(next) {
   state = next;
   toggle(body, "replay", next.replay);
+  toggle(body, "lost", false);
   toggle(body, "buttons-off", next.where && !next.buttons);
   warn(next.warning);
   draw(next.art);
@@ -489,6 +490,7 @@ function lost() {
   fingers.clear();
   warn({ name: "", full: false });
   toggle(body, "replay", false);
+  toggle(body, "lost", true);
   waiting("Cannot reach the PC", "It comes back by itself: see that scDashBoard is open");
   clearTimeout(again);
   again = setTimeout(connect, AGAIN_MS);

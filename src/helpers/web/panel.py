@@ -27,6 +27,7 @@ from ..core.telemetry_client import ActionCallError
 from ..overlay.state import MENU_SHARD
 from ..services.capture import REPLAY_KEY
 from .door import Door, new_code, new_secret
+from .demo import Demo
 from .group import Group
 from .server import WebServer
 from .state import PageState
@@ -94,6 +95,7 @@ class WebPanel:
         self._replay = False  # the last frame carries a capture's mark
         self._group = Group(wings)
         self._wings = wings
+        self._demo = None  # the made-up group, while it is on
         self._group_said = group  # gives what the group last told (AppServices)
         self._shard = ""  # the server where the player is, to tell who is in another
 
@@ -135,7 +137,13 @@ class WebPanel:
     def look(self) -> str:
         """The JSON of now: the state the page shows, with the buttons as the
         settings say."""
-        return json.dumps({**self._state.shown(self._buttons_ok()), "group": self._group.shown(bool(self._config.get("realtime.enabled")), self._shard)})
+        state, demo = self._state.shown(self._buttons_ok()), self._demo
+        if demo is None:
+            return json.dumps({**state, "group": self._group.shown(bool(self._config.get("realtime.enabled")), self._shard)})
+        if not state["where"]:  # nobody in the game: never over a real ship and its warnings
+            state = demo.state()
+            state["art"] = self._state.art(state["ship"])
+        return json.dumps({**state, "group": demo.group()})
 
     # -- starting and stopping ----------------------------------------------------------
 
@@ -229,16 +237,24 @@ class WebPanel:
         return bool(self._config.get("web.actions")) and not self._replay
 
     def _wing(self, data):
-        """The server's: a wing that is given a name, or pilots; "" when done, else why not."""
-        if self._wings is None:
+        """The server's: a wing that is given a name, or pilots, or the made-up group switched on or
+        off; "" when done, else why not."""
+        if "demo" in data:
+            self._demo = Demo(self._group.me or self._config.get("realtime.username") or "Pilot", self._clock) if data["demo"] is True else None
+            return ""
+        wings = self._demo.wings if self._demo is not None else self._wings
+        if wings is None:
             return "no wings"
         if "name" in data:
-            return self._wings.name(data.get("wing"), data["name"])
-        return self._wings.put(data.get("who"), data.get("wing"))
+            return wings.name(data.get("wing"), data["name"])
+        return wings.put(data.get("who"), data.get("wing"))
 
     def _press(self, name):
         """The server's press: None when the buttons are off (403); the game's
         answer as a dict, or its reason when the game does not answer."""
+        demo = self._demo
+        if demo is not None and not self._state.shown(False)["where"]:
+            return demo.press(name)
         if not self._buttons_ok():
             return None
         try:

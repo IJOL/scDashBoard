@@ -96,13 +96,18 @@ class Group:
         elif state == "disabled":
             self._state, self._rows = "off", []
 
+    @property
+    def me(self) -> str:
+        """One's own name in the group, or "" while the game has not said it."""
+        return "" if self._me == peer_handle(None) else self._me
+
     def shown(self, on, shard="") -> dict:
         """`on` is the group's switch: off, there is nobody."""
         if not on:
-            return {"state": "off", "name": "", "me": "", "wing": 0, "leads": False, "wings": [], "pilots": []}
+            return {"state": "off", "name": "", "me": "", "wing": 0, "leads": False, "demo": False, "wings": [], "pilots": []}
         in_it = self._state == "connected"
         who = self._wings.who if self._wings is not None and in_it else {}
         mine = who.get(self._me, 0)
         return {"state": "connecting" if self._state == "off" else self._state, "name": self._name, "me": self._me, "wing": mine,
-                "wings": list(self._wings.names) if self._wings is not None and in_it else [],
+                "demo": False, "wings": list(self._wings.names) if self._wings is not None and in_it else [],
                 "leads": in_it and self._wings is not None and self._wings.leads, "pilots": pilots(self._rows, shard, who, mine) if in_it else []}

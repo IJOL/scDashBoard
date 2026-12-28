@@ -538,6 +538,12 @@ It has four pages, and on a touch bar the first two show together:
   in anybody's game. They travel as one more kind of event of the group's channel, `wings`, that an
   app older than this lets pass.
 
+  **SIMULATE** shows the page alive with nobody there: sixteen made-up pilots in four squads who
+  fight, lose their shields, die and come back all the time. You can move them and name the squads,
+  and none of it leaves the PC. With you in the game the ship, the warnings and the buttons go on
+  being the real ones; with nobody in the game there is a made-up ship too, a contract, and a
+  missile now and then. The same button ends it, and so does starting the app again.
+
 The helmet, the list of objectives and the other contracts come from the Game.log, for the
 telemetry does not say them: with *Read the Game.log* off, or after a patch that changes its
 lines, the helmet says nothing and Mission has the tracked contract alone. An objective that is

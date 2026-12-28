@@ -1,0 +1,249 @@
+"""A made-up group for the web panel, to see it alive with nobody there (gutiforall, 2026-12-28).
+
+SIMULATE on the Group page switches it on, and the app started again has it off. Its pilots fly, fight,
+lose their shields, are disabled, die and come back, on foot too, by chance and all the time. They are
+made with what the real app sends and reads (helpers.realtime.payload), so the page shows them as it
+would the real ones; but nothing goes to the group's server, and one moves and names people here
+without touching the real group.
+
+With the player in the game the ship, the warnings and the buttons are the real ones, always: only the
+group is made up. With nobody in the game there is a made-up ship too, whose buttons do nothing but
+change on the page, a contract, and a missile now and then.
+"""
+
+import random
+import threading
+import time
+
+from ..realtime.payload import participant_from_envelope
+from ..realtime.wings import Wings
+from .group import Group
+
+STEP_S = 0.5       # of the pilots' lives
+STEPS_MOST = 20    # at once, after nobody looked for a while
+NAMES = ["Fighters", "FPS", "Capitals", "Bombers", "", ""]  # the page says them in its language
+PLACES = ("Stanton \u203a Port Tressler", "Stanton \u203a Everus Harbor", "Stanton \u203a Grim HEX", "Pyro \u203a Checkmate", "Pyro \u203a Ruin Station")
+WARNINGS = ((90, "", False), (92, "targeted", True), (97, "targeted", False), (102, "locked", True), (107, "missile", True))  # until that second, of a round
+
+# name, ship, wing, how they begin, their hull. A name with no ship is on foot, and "+" is somebody in a seat.
+PILOTS = (
+    ("Vexa", "ANVL_Hornet_F7A_Mk2", 1, "fly", 1.0), ("Tormenta", "AEGS_Gladius", 1, "missile", .8), ("Kestrel", "ANVL_Arrow", 1, "fight", .2),
+    ("Nox", "KRIG_L22_AlphaWolf", 1, "bare", .7), ("Brasa", "GAMA_Hyun", 1, "down", 0.0),
+    ("Lince", "", 2, "walk", 1.0), ("Marmota", "", 2, "shot", 1.0), ("Topo", "", 2, "down", 0.0), ("Zarpa", "", 2, "float", 1.0),
+    ("Orca", "RSI_Polaris", 3, "fight", .9), ("Tuerca", "+", 3, "seat", 1.0), ("Mirlo", "+", 3, "seat", 1.0), ("Yunque", "RSI_Perseus", 3, "land", .6),
+    ("Bruma", "CRUS_Starlifter_A2", 4, "jump", 1.0), ("Taro", "AEGS_Eclipse", 4, "disabled", .05), ("Zafiro", "AEGS_Retaliator", 0, "loading", 1.0),
+)
+
+
+class _Pilot:
+    def __init__(self, rnd, name, ship, begins, hull):
+        self.rnd, self.name, self.cls = rnd, name, ship if ship != "+" else ""
+        self.seat = ship == "+"
+        self.hull, self.health = hull, 0.0 if begins == "down" else 100.0
+        self.faces = [1.0] * 4 if begins in ("fly", "land") else [0.0] * 4 if begins in ("bare", "disabled", "jump", "down") else [.6, .1, .8, 0.0]
+        self.decoys, self.noise, self.boost, self.speed = 24, 8, 1.0, 200.0
+        self.place, self.far, self.air = rnd.choice(PLACES), False, True
+        self.begin("fight" if begins == "bare" else begins)
+
+    def begin(self, doing):
+        self.doing = doing
+        low, high = {"fly": (6, 18), "fight": (14, 30), "missile": (3, 5), "disabled": (6, 10), "down": (6, 11), "loading": (3, 6), "land": (6, 10),
+                     "jump": (8, 14), "walk": (6, 16), "shot": (5, 12), "float": (8, 14), "seat": (8, 20)}[doing]
+        self.left = self.rnd.uniform(low, high)
+
+    def step(self):
+        rnd = self.rnd
+        self.left -= STEP_S
+        getattr(self, "_" + self.doing)(rnd, self.left <= 0)
+
+    def _drift(self, fastest):
+        self.speed = min(fastest, max(20.0, self.speed + self.rnd.uniform(-90, 90)))
+
+    def _fly(self, rnd, over):
+        self._drift(420)
+        self.faces = [min(1.0, face + .05) for face in self.faces]
+        self.boost = min(1.0, self.boost + .06)
+        if over:
+            self.begin("land" if self.hull < .5 and rnd.random() < .6 else rnd.choice(("fight", "fight", "fight", "jump", "land", "fly")))
+
+    def _fight(self, rnd, over):
+        self._drift(620)
+        self.boost = min(1.0, max(0.0, self.boost + rnd.uniform(-.16, .12)))
+        if rnd.random() < .5:
+            side, blow = rnd.randrange(4), rnd.uniform(.1, .45)
+            through = blow - self.faces[side]
+            self.faces[side] = max(0.0, self.faces[side] - blow)
+            if through > 0:
+                self.hull = max(0.0, self.hull - through * .2)
+        else:
+            self.faces = [min(1.0, face + .025) if face > 0 or rnd.random() < .05 else 0.0 for face in self.faces]
+        if self.hull < .06:
+            self.hull = .04
+            self.begin("disabled")
+        elif rnd.random() < .035:
+            self.begin("missile")
+        elif over:
+            self.begin("fly")
+
+    def _missile(self, rnd, over):
+        self._drift(900)
+        self.decoys = max(0, self.decoys - rnd.randrange(3))
+        self.boost = max(0.0, self.boost - .1)
+        if over:
+            if rnd.random() < .4:
+                self.faces = [0.0] * 4
+                self.hull = max(.04, self.hull - rnd.uniform(.2, .45))
+            self.begin("disabled" if self.hull < .06 else "fight")
+
+    def _disabled(self, rnd, over):
+        self.faces, self.boost, self.speed = [0.0] * 4, 0.0, max(0.0, self.speed - 15)
+        if over:
+            self.health = 0.0
+            self.begin("down")
+
+    def _down(self, rnd, over):
+        if over:
+            self.begin("loading")
+
+    def _loading(self, rnd, over):
+        if over:
+            self.health, self.hull, self.faces, self.decoys, self.boost = 100.0, 1.0, [1.0] * 4, 24, 1.0
+            self.far = rnd.random() < .12  # now and then the game puts one on another server
+            self.place = rnd.choice(PLACES)
+            self.begin("seat" if self.seat else "land" if self.cls else "walk")
+
+    def _land(self, rnd, over):
+        self.speed, self.hull, self.decoys = 0.0, min(1.0, self.hull + .06), min(24, self.decoys + 2)
+        self.faces = [min(1.0, face + .1) for face in self.faces]
+        if over:
+            self.begin("fly")
+
+    def _jump(self, rnd, over):
+        self.faces, self.speed = [0.0] * 4, 0.0
+        if over:
+            self.place = rnd.choice(PLACES)
+            self.begin("fly")
+
+    def _walk(self, rnd, over):
+        self.health, self.air = min(100.0, self.health + 3), True
+        if over:
+            self.begin(rnd.choice(("shot", "shot", "float", "walk")))
+
+    def _shot(self, rnd, over):
+        if rnd.random() < .45:
+            self.health = max(0.0, self.health - rnd.uniform(4, 26))
+        if self.health <= 0:
+            self.begin("down")
+        elif over:
+            self.begin("walk")
+
+    def _float(self, rnd, over):
+        self.air = False
+        self.health = max(5.0, self.health - rnd.uniform(0, 2))
+        if over:
+            self.begin("walk")
+
+    def _seat(self, rnd, over):
+        self.health = min(100.0, max(15.0, self.health + rnd.choice((-14, -5, 0, 2, 6, 6))))
+        if over:
+            self.begin("seat")
+
+    def said(self) -> dict:
+        """What this pilot's app would send."""
+        ship = self.cls if self.doing not in ("down", "loading") else ""
+        status = {"fly": "FLYING", "fight": "UNDER FIRE", "missile": "MISSILE", "disabled": "DISABLED", "down": "DOWN", "loading": "LOADING", "land": "LANDED",
+                  "jump": "QUANTUM", "seat": "SEATED"}.get(self.doing, "ON FOOT")
+        combat = None
+        if ship:
+            lights = [["pwr", "major"], ["thr", "major"]] if self.hull < .25 else [["thr", "minor"]] if self.hull < .5 else []
+            if self.doing not in ("jump", "land") and not any(self.faces):
+                lights = [["shld", "major"], *lights]
+            combat = {"mode": "QT" if self.doing == "jump" else "NAV" if self.doing == "fly" and self.speed > 330 else "SCM", "speed": int(self.speed), "boost": self.boost,
+                      "cm": [self.decoys, self.noise], "alarms": lights}
+        elif self.doing not in ("down", "loading"):
+            combat = {"eva": self.doing == "float", "air": self.air, "crew": "Gunner" if self.seat else ""}
+        return {"status": status, "cls": ship, "shard": "" if self.doing == "loading" else "far" if self.far else "here", "faces": self.faces if ship else [],
+                "hull": self.hull if ship else 1.0, "health": self.health, "location": "" if self.doing in ("jump", "loading") else self.place, "combat": combat}
+
+
+class _Kept(dict):
+    """What the wings keep, for as long as the simulation lasts."""
+
+    def set(self, key, value, save=True):
+        self[key] = value
+
+
+class Demo:
+    """The made-up group, and the made-up ship. `me` is one's own name."""
+
+    def __init__(self, me, clock=time.monotonic, rnd=None):
+        self._clock, self._rnd = clock, rnd or random.Random()
+        self._lock = threading.Lock()  # each page that opens looks from a thread of its own
+        self._began = self._seen = clock()
+        self._pilots = [_Pilot(self._rnd, name, ship, begins, hull) for name, ship, _wing, begins, hull in PILOTS]
+        self.wings = Wings(_Kept(), lambda group: True)
+        self.wings.entered("demo")
+        for wing, name in enumerate(NAMES, 1):
+            self.wings.name(wing, name)
+        for name, _ship, wing, _begins, _hull in PILOTS:
+            if wing:
+                self.wings.put([name], wing)
+        self.wings.put([me], 1)
+        self._group = Group(self.wings)
+        self._group.status({"state": "connected", "group": "", "handle": me})
+        self._own = _Pilot(self._rnd, me, "ANVL_Hornet_F7A_Mk2", "fly", 1.0)
+        self._on = {"power": True, "engines": True, "shields": True, "weapons": True, "lights": True, "gear": False, "vtol": False, "quantum": False,
+                    "decoupled": False, "gsafe": True, "limiter": False, "doors": False, "locks": True}
+        self._mode = "SCM"
+
+    def _live(self):
+        """The time since the last look, lived by everybody."""
+        with self._lock:
+            steps = min(STEPS_MOST, int((self._clock() - self._seen) / STEP_S))
+            if steps < 1:
+                return
+            self._seen = self._clock()
+            self._steps(steps)
+
+    def _steps(self, steps):
+        for _ in range(steps):
+            for pilot in self._pilots:
+                pilot.step()
+            own = self._own
+            own.step()
+            if own.doing in ("jump", "disabled", "down", "loading", "land"):  # one's own ship is always there to be looked at
+                own.hull = 1.0 if own.hull < .1 else own.hull
+                own.begin("fly")
+
+    def group(self) -> dict:
+        self._live()
+        self._group.rows([participant_from_envelope(pilot.name, pilot.said()) for pilot in self._pilots])
+        return {**self._group.shown(True, "here"), "demo": True}
+
+    def state(self) -> dict:
+        """The made-up player, as PageState.shown says the real one. The drawing is for whoever has the atlas."""
+        self._live()
+        own, at = self._own, self._clock() - self._began
+        done = int(at / 15) % 4
+        goals = ("Go to the comm array", "Defeat the first wave", "Defeat the leader", "Report back")
+        name, full = next(((name, full) for until, name, full in WARNINGS if at % WARNINGS[-1][0] < until), ("", False))
+        ship = {"name": "F7A Hornet Mk II", "class": own.cls, "hull": round(own.hull * 100), "altitude": 900 + own.speed * 2, "climb": (own.speed - 300) / 20, "landed": False,
+                "mode": self._mode, "spooling": False, "h2": 71, "quantum": 64, "decoys": own.decoys, "noise": own.noise, "on": dict(self._on), "moving": [], "jump": None}
+        return {"link": "live", "replay": False, "buttons": True, "where": "ship", "place": "Port Tressler", "ship": ship, "foot": None,
+                "warning": {"name": name, "full": full}, "others": [], "ended": None, "art": None,
+                "mission": {"title": "Simulated contract", "giver": "scDashBoard", "objective": goals[done], "done": done, "total": len(goals), "ends": None,
+                            "objectives": [{"text": goal, "state": "done" if index < done else "pending", "optional": False} for index, goal in enumerate(goals)]}}
+
+    def press(self, action) -> dict:
+        """A button of the made-up ship: it changes on the page, and nowhere else."""
+        on = self._on
+        for part, word in (("power", "v_power_set_"), ("engines", "v_power_set_thrusters_"), ("shields", "v_power_set_shields_"), ("weapons", "v_power_set_weapons_"), ("lights", "v_lights_")):
+            if action in (word + "on", word + "off"):
+                on[part] = action.endswith("_on")
+        part = {"v_toggle_landing_system": "gear", "v_vtol_toggle": "vtol", "v_toggle_qdrive_engagement": "quantum", "v_ifcs_vector_decoupling_toggle": "decoupled",
+                "v_ifcs_toggle_gforce_safety": "gsafe", "v_ifcs_speed_limiter_toggle": "limiter", "v_toggle_all_doors": "doors", "v_toggle_all_doorlocks": "locks"}.get(action)
+        if part:
+            on[part] = not on[part]
+        if action.startswith("v_master_mode_set_"):
+            self._mode = action.rsplit("_", 1)[1].upper()
+        return {"status": "OK", "message": ""}

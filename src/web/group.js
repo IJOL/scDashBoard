@@ -21,7 +21,7 @@ try { const kept = sessionStorage.getItem("wing"); if (kept !== null && kept !==
 const send = what => fetch("wing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(what) })
   .then(answer => answer.json()).then(({ why }) => { if (why) note("Only who created the group can do it"); }).catch(() => note("Cannot reach the PC"));
 const nameOf = wing => wing ? last.wings[wing - 1] || `Squad ${wing}` : "No squad";
-const given = wing => wing && last.wings[wing - 1] ? "given" : "";  // a name that somebody wrote is not translated
+const given = wing => wing && last.wings[wing - 1] && !(last.demo && READY.includes(last.wings[wing - 1])) ? "given" : "";  // a name that somebody wrote is not translated
 const mine = pilot => pilot.name === last.me;
 const here = pilot => pilot.here !== false;
 const what = pilot => pilot.state === "seated" && pilot.role ? pilot.role : pilot.state === "foot" && pilot.eva ? "EVA" : DOING[pilot.state];
@@ -191,9 +191,10 @@ function showGroup(group, figure) {
   $("group").dataset.doing = doing;
   $("group").dataset.view = alone ? "alone" : doing !== "look" ? doing : chosen === ALL ? "all" : "wing";
   toggle($("group"), "leads", group.leads);
+  toggle($("simulate"), "on", group.demo);
   toggle($("group"), "naming", naming > 0);
   toggle($("group"), "ready", doing === "name" || picked.size > 0);
-  say($("group-name"), group.name || "Group");
+  say($("group-name"), group.demo ? "\u00a0" : group.name || "Group");
   say($("group-count"), group.pilots.length ? `${group.pilots.length + 1} pilots` : "");
   say($("sort-out"), doing === "look" ? "Organize" : "Done");
   $("chips").replaceChildren(...alone || doing !== "look" ? [] : chips());
@@ -212,6 +213,7 @@ function showGroup(group, figure) {
   if (doing !== "look" && !naming) $("wings").replaceChildren(...[1, 2, 3, 4, 5, 6, ...doing === "move" ? [0] : []].map(wing => touch(make("button", nameOf(wing), given(wing)), () => wingTouched(wing))));
   box.scrollTop = from;
 }
+touch($("simulate"), () => { send({ demo: !last.demo }); chosen = ALL; });
 touch($("sort-out"), () => { doing = doing === "look" ? "move" : "look"; naming = 0; picked.clear(); again(); });
 touch($("name-them"), () => { doing = doing === "name" ? "move" : "name"; naming = 0; picked.clear(); again(); });
 window.showGroup = showGroup;
