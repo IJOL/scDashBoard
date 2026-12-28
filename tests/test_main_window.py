@@ -212,6 +212,7 @@ from helpers.core.channels import FRAME_CHANNEL, STATUS_CHANNEL  # noqa: E402
 from helpers.core.message_bus import MessageBus  # noqa: E402
 
 try:
+    from helpers.ui import main_window  # noqa: E402
     from helpers.ui.main_window import MainWindow  # noqa: E402
 except ImportError as exc:
     check("helpers.ui.main_window imports", False, f"{type(exc).__name__}: {exc}")
@@ -551,7 +552,7 @@ def tray_checks():
     env = make()
     window = env.window
     items = window.menu_items()
-    check("the tray menu: Show window, Overlay, Web panel, Record, Quit", labels(items) == ["Show window", "Overlay", "Web panel", "Record", "Quit"],
+    check("the tray menu, in its order", labels(items) == ["Show window", "Overlay", "Web panel", "Record", "Check for updates", "About", "Quit"],
           labels(items))
     overlay = item(items, "Overlay")
     check("Overlay is checked while the overlay switch is on", overlay is not None and overlay.checked is True,
@@ -578,6 +579,30 @@ def tray_checks():
     said = " ".join(str(word) for word in balloons()[-1])
     check("it could not start: the balloon says why", len(balloons()) == before + 1 and "port 8765 is in use" in said, said)
     item(window.menu_items(), "Web panel").callback()
+    # 2026-12-28 (user): what version it is, and whether there is another
+    check("Check for updates waits for somebody who can look", item(items, "Check for updates").enabled is False)
+    looked = []
+    window.check_for_updates = lambda: looked.append(True)
+    item(window.menu_items(), "Check for updates").callback()
+    check("... and asks them", looked == [True] and item(window.menu_items(), "Check for updates").enabled is True)
+    before = len(balloons())
+    window.tell("Update", "words")
+    check("what they find is told in a balloon", len(balloons()) == before + 1 and "words" in " ".join(map(str, balloons()[-1])))
+    asked, opened, answer = [], [], [False]
+    real = main_window.hud_confirm, main_window.webbrowser.open
+    main_window.hud_confirm = lambda parent, title, message, **more: (asked.append((title, message, more)), answer[0])[1]
+    main_window.webbrowser.open = opened.append
+    try:
+        item(window.menu_items(), "About").callback()
+        title, message, more = asked[-1]
+        check("About: the app, its version, who made it and what it is not", title == "About scDashBoard" and all(
+            words in message for words in ("v1.2.3", "gutiforall", "not affiliated with")), message)
+        check("... closed, it opens nothing", opened == [] and more.get("cancel") == "CLOSE", more)
+        answer[0] = True
+        item(window.menu_items(), "About").callback()
+        check("... and GITHUB opens its page", opened == ["https://github.com/IJOL/scDashBoard"], opened)
+    finally:
+        main_window.hud_confirm, main_window.webbrowser.open = real
     record = item(window.menu_items(), "Record")
     check("Record is enabled while no capture plays", record.enabled is True)
     record.callback()

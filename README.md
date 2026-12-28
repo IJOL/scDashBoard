@@ -264,6 +264,8 @@ use. Do not share it, nor a `USER.cfg` that has it.
 | Stop or follow the orders of your group | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>End</kbd>, or the button in GROUPS › YOUR GROUP. SETTINGS › OVERLAY › Orders key changes the key |
 | Start it with Windows | SETTINGS › APPLICATION › Start with Windows (the packaged exe only) |
 | Show the window | Click the tray icon |
+| Look for a newer version | Tray icon menu › Check for updates (the packaged exe only; it also looks when it starts) |
+| See which version it is | Tray icon menu › About |
 | Quit | Tray icon menu › Quit |
 
 ## How it works

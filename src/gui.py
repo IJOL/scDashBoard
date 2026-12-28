@@ -22,6 +22,7 @@ from helpers.services.updater import (  # noqa: E402
     cleanup_updater,
     fetch_and_stage,
     find_update,
+    look_for_update,
     run_updater_mode,
 )
 
@@ -180,6 +181,38 @@ def start_updater(frozen, version, app, frame, finder=find_update, spawn=None) -
         spawn = lambda fn: threading.Thread(target=fn, name="update-check", daemon=True).start()  # noqa: E731
     spawn(check)
     return True
+
+
+class UpdateCheck:
+    """Check for updates, from the tray's menu (2026-12-28, user): a newer release brings the same
+    question as at the start; otherwise a balloon says that this one is the latest, or that it
+    could not be asked. Clicked again while it looks, it does nothing."""
+
+    def __init__(self, frozen, version, app, window, finder=look_for_update, spawn=None):
+        self._frozen, self._version, self._app, self._window = frozen, version, app, window
+        self._finder = finder
+        self._spawn = spawn or (lambda fn: threading.Thread(target=fn, name="update-check", daemon=True).start())
+        self._looking = False
+
+    def __call__(self):
+        if not self._frozen:
+            self._window.tell("Check for updates", "Only the packaged exe updates itself. This one runs from source.")
+        elif not self._looking:
+            self._looking = True
+            self._spawn(self._look)
+
+    def _look(self):
+        import wx
+        wx.CallAfter(self._found, *self._finder(self._version))
+
+    def _found(self, state, update):
+        self._looking = False
+        if state == "newer":
+            _offer_update(update, self._app, self._window)
+        elif state == "latest":
+            self._window.tell("Check for updates", f"You have the latest version, {self._version}.")
+        else:
+            self._window.tell("Check for updates", "GitHub could not be asked. Try again later.")
 
 
 def _offer_update(update, app, frame):
@@ -345,6 +378,7 @@ def main():
     # app's own dialog, which goes where the window would be — on the
     # screen or in the tray — so it needs no shown window either.
     start_updater(is_frozen(), VERSION, app, window)
+    window.check_for_updates = UpdateCheck(is_frozen(), VERSION, app, window)
 
     app.MainLoop()
 

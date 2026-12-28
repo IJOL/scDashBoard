@@ -82,23 +82,29 @@ def _get(url: str, opener, accept: str):
 
 def find_update(current: str, opener=urllib.request.urlopen):
     """{"tag", "url"} of a newer release than `current`, or None (errors are logged, never raised)."""
+    return look_for_update(current, opener)[1]
+
+
+def look_for_update(current: str, opener=urllib.request.urlopen) -> tuple:
+    """("newer", {"tag", "url"}), ("latest", None), or ("failed", None) when it could not be asked:
+    whoever asks by hand must not hear that theirs is the latest because there was no network."""
     try:
         releases = json.loads(_get(RELEASES_URL, opener, "application/vnd.github+json"))
     except urllib.error.HTTPError as exc:
         log.warning("update check failed: HTTP %s", exc.code)
-        return None
+        return "failed", None
     except (urllib.error.URLError, OSError, ValueError) as exc:
         log.warning("update check failed: %s", type(exc).__name__)
-        return None
+        return "failed", None
     release = latest_release(releases if isinstance(releases, list) else [])
     if release is None:
-        return None
+        return "failed", None
     try:
         newer = version_tuple(release["tag_name"]) > version_tuple(current)
     except ValueError:
         log.warning("update check skipped: current version %r does not parse", current)
-        return None
-    return {"tag": release["tag_name"], "url": _zip_asset(release)} if newer else None
+        return "failed", None
+    return ("newer", {"tag": release["tag_name"], "url": _zip_asset(release)}) if newer else ("latest", None)
 
 
 def download_update(url: str, work_dir: Path, opener=urllib.request.urlopen) -> Path:

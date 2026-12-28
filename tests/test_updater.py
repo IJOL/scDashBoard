@@ -26,6 +26,7 @@ from helpers.services.updater import (  # noqa: E402
     download_update,
     fetch_and_stage,
     find_update,
+    look_for_update,
     latest_release,
     run_updater_mode,
     stage_and_launch,
@@ -122,6 +123,10 @@ check("no update when newer", find_update("v0.3.0-zzz-quartz", FakeOpener(json.d
 check("403 rate limit gives none, no exception",
       find_update("v0.1.0", FakeOpener(error=HTTPError(RELEASES_URL, 403, "rate limited", {}, None))) is None)
 check("offline gives none", find_update("v0.1.0", FakeOpener(error=URLError("down"))) is None)
+check("asked by hand: a newer one", look_for_update("v0.1.0", FakeOpener(json.dumps(RELEASES))) == ("newer", {"tag": "v0.2.0-bbb-quartz", "url": URL}))
+check("asked by hand: the latest is here", look_for_update("v0.2.0-zzz-quartz", FakeOpener(json.dumps(RELEASES))) == ("latest", None))
+check("asked by hand: with no network it is not told as the latest", look_for_update("v0.1.0", FakeOpener(error=URLError("down"))) == ("failed", None))
+check("asked by hand: nor when GitHub refuses", look_for_update("v0.1.0", FakeOpener(error=HTTPError(RELEASES_URL, 403, "rate limited", {}, None))) == ("failed", None))
 check("non-JSON answer gives none", find_update("v0.1.0", FakeOpener("<html>")) is None)
 
 with tempfile.TemporaryDirectory() as tmp:

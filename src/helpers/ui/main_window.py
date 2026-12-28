@@ -27,6 +27,7 @@ ints).
 """
 
 import logging
+import webbrowser
 
 import wx
 from wxhud import HudFrame, MenuItem, Tabs, TrayIcon
@@ -55,6 +56,14 @@ GROUPS_TAB, ACTIONS_TAB, SETTINGS_TAB, CAPTURES_TAB = 1, 2, 3, 4
 SUBTITLE_EVERY = 20  # ticks: the install in use is looked up every 5 s
 GEOMETRY_KEY = "ui.window"
 WEB_TITLE = "Web panel"
+PAGE = "https://github.com/IJOL/scDashBoard"
+ABOUT = """scDashBoard {version}
+
+A companion for Star Citizen, by IJOL.
+The web panel is the work of gutiforall.
+
+An unofficial fan project, not affiliated with
+nor endorsed by Cloud Imperium Games."""
 BALLOON_TITLE = "scDashBoard"
 BALLOON_TEXT = "scDashBoard is still running in the tray. Quit from its menu to end it."
 
@@ -79,6 +88,7 @@ class MainWindow:
         self._environment = GameEnvironment(config)
         self._balloon_shown = False
         self._quitted = False
+        self.check_for_updates = None  # gui.py puts here who looks for them
         self._ticks = 0
         self._install = self._install_in_use()
 
@@ -227,8 +237,20 @@ class MainWindow:
             MenuItem("Stop recording" if recording else "Record", self.captures_page.toggle_record,
                      enabled=not playing),
             None,
+            MenuItem("Check for updates", lambda: self.check_for_updates(), enabled=self.check_for_updates is not None),
+            MenuItem("About", self._about),
+            None,
             MenuItem("Quit", self.quit),
         ]
+
+    def tell(self, title, text):
+        """A few words from the tray, with the window there or not."""
+        if not self._quitted:
+            self.tray.balloon(title, text)
+
+    def _about(self):
+        if hud_confirm(self.frame, "About scDashBoard", ABOUT.format(version=version_label(self._version)), ok="GITHUB", cancel="CLOSE"):
+            webbrowser.open(PAGE)
 
     def _switch_web(self, on):
         """The web panel from the tray (2026-12-28, user). Nothing else on the screen would say

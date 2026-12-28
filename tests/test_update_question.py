@@ -19,6 +19,7 @@ import subprocess
 import sys
 import threading
 import time
+import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -207,6 +208,34 @@ section("it could not be", failure)
 
 # 4. Where it goes -----------------------------------------------------------------------------------
 
+def by_hand():
+    """Check for updates, in the tray's menu (2026-12-28, user)."""
+    version = "v0.1.3-a87d189-quartz"
+
+    def ask(answer, answers=(), frozen=True, times=1):
+        ASKED.clear()
+        ANSWERS[:] = answers
+        said, looked = [], []
+        main = types.SimpleNamespace(frame=None, quit=lambda: None, tell=lambda title, text: said.append((title, text)))
+        look = gui.UpdateCheck(frozen, version, None, main, finder=lambda v: (looked.append(v), answer)[1], spawn=lambda fn: waiting.append(fn))
+        waiting = []
+        for _ in range(times):
+            look()
+        for fn in waiting:
+            fn()
+        app.ProcessPendingEvents()
+        return said, looked, len(ASKED)
+    check("by hand: there is a newer one: the same question", ask(("newer", UPDATE), ["Later"]) == ([], [version], 1), ASKED)
+    said, looked, asked = ask(("latest", None))
+    check("by hand: the latest one: said, with which", asked == 0 and len(said) == 1 and version in said[0][1] and "latest" in said[0][1], said)
+    said, looked, asked = ask(("failed", None))
+    check("by hand: it could not be asked: said, and not that it is the latest", asked == 0 and len(said) == 1 and "latest" not in said[0][1] and "could not" in said[0][1], said)
+    said, looked, asked = ask(("latest", None), times=3)
+    check("by hand: clicked three times, it asks once", looked == [version] and len(said) == 1, (looked, said))
+    said, looked, asked = ask(("newer", UPDATE), frozen=False)
+    check("by hand: from source it asks nobody, and says why", looked == [] and asked == 0 and len(said) == 1 and "exe" in said[0][1], said)
+
+
 def place():
     for rect in ((300, 200, 700, 500), (500, 300, 600, 400)):
         asked, _happened = run(["Later"], rect=rect)
@@ -218,6 +247,7 @@ def place():
     check("without a window it is asked all the same", len(asked) == 1, asked)
 
 
+section("by hand", by_hand)
 section("where it goes", place)
 
 
