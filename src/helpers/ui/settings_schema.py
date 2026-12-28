@@ -26,14 +26,16 @@ CHANNELS = ("LIVE", "PTU", "EPTU", "TECH-PREVIEW", "HOTFIX")
 APPLICATION = "APPLICATION"
 GAME = "GAME"
 OVERLAY = "OVERLAY"
+WEB_PANEL = "WEB PANEL"
 TELEMETRY = "TELEMETRY AND GAME.LOG"
 GROUP = "GROUP (REALTIME)"
-SECTIONS = (APPLICATION, GAME, OVERLAY, TELEMETRY, GROUP)
+SECTIONS = (APPLICATION, GAME, OVERLAY, WEB_PANEL, TELEMETRY, GROUP)
 
 # A template group's section; a group not listed here goes to APPLICATION.
 GROUP_SECTIONS = {
     "game": GAME,
     "overlay": OVERLAY,
+    "web": WEB_PANEL,
     "telemetry": TELEMETRY,
     "gamelog": TELEMETRY,
     "realtime": GROUP,
@@ -72,6 +74,15 @@ SCHEMA = {
     "game.environment": Field(
         "Game in use", "AUTO follows the newest Game.log among the installed channels.", kind="choice"),
     **{f"game.installs.{channel}": _install(channel) for channel in CHANNELS},
+
+    # WEB PANEL
+    "web.enabled": Field(
+        "Web panel", "A panel for a phone, a tablet or a touch screen of your home network. Windows may ask once: allow it on "
+                     "private networks.", kind="bool"),
+    "web.actions": Field("Buttons act on the game", "Off, the panel only shows.", kind="bool"),
+    "web.port": Field("Port", "The number at the end of the address.", kind="int", minimum=1024, maximum=65535, advanced=True),
+    "web.code": Field("Code", "What a device is asked once.", hidden=True),
+    "web.secret": Field("Secret", "What the devices that are in are known by.", hidden=True),
 
     # OVERLAY
     "overlay.enabled": Field(

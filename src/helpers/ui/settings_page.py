@@ -43,8 +43,9 @@ from ..core.config_utils import TEMPLATE_PATH
 from ..realtime.connection import ConnectionTextError, KEY_KEY, URL_KEY, parse_connection
 from .hud_parts import FixedLabel, LockGlyph
 from .settings_model import build_sections, environment_choices, parse_value
-from .settings_schema import APPLICATION, GROUP
+from .settings_schema import APPLICATION, GROUP, WEB_PANEL
 from .view_text import version_label
+from .web_section import WebSection
 
 log = logging.getLogger(__name__)
 
@@ -53,7 +54,8 @@ LOCKED_HELP = "Set for the whole group"
 SAVED = "\u2713 saved"
 COPIED = "\u2713 copied"
 READS = ("Reads the game's telemetry on this PC, its Game.log, the planets and places of its files and what",
-         "its /showlocation leaves on the clipboard; sends the game only the actions you click.")
+         "its /showlocation leaves on the clipboard; sends the game only the actions you click, here or on",
+         "the web panel.")
 # All of player_state_payload, in words. A label is one line, and these and the ones above are
 # whole in the smallest window too: what is read and what goes out must be seen.
 SENDS = ("Sends to the group, only while the group switch is on: what you write in the chat and where",
@@ -87,6 +89,8 @@ RESTARTS = {
     "overlay.map": (),
     "overlay.point": (),
     "overlay": ("overlay",),
+    "web.actions": (),  # read at each press
+    "web": ("web",),
     "realtime": ("realtime",),
     "gamelog": ("gamelog",),
     "telemetry": ("telemetry",),
@@ -97,7 +101,7 @@ RESTARTS = {
 # The keys that cannot be the same one, and whose each is.
 KEYS = {"overlay.chat_key": "chat", "overlay.orders_key": "orders", "overlay.map_key": "map"}
 # What the overlay's own buttons change: SETTINGS follows them while it is on the screen.
-FOLLOWED = ("overlay.zoom", "overlay.mode", "overlay.compact")
+FOLLOWED = ("overlay.zoom", "overlay.mode", "overlay.compact", "web.enabled")  # the last one, from the tray
 
 
 @dataclass
@@ -178,10 +182,11 @@ class SettingsPage:
     close() when the app quits. `choose_folder(current) -> str | None` picks
     an install folder (None: the PathField's own folder dialog). `clipboard`
     is anything with get_text() (default: the system clipboard). `autostart`
-    is the Start with Windows switch (default: this app's own)."""
+    is the Start with Windows switch (default: this app's own). `confirm(title,
+    message)` asks before the web panel's NEW CODE; without one the answer is no."""
 
     def __init__(self, config, services, version: str, choose_folder=None, template=None, clipboard=None,
-                 autostart=None):
+                 autostart=None, confirm=lambda _title, _message: False):
         self._config = config
         self._services = services
         self._version = version
@@ -195,6 +200,7 @@ class SettingsPage:
         self._environment_slot = None  # the Row holding game.environment's Segmented
         self.rows = {}
         self.sections = {}
+        self.web = WebSection(services, confirm)  # the way in, under its switch
         blocks = []
         for group in build_sections(self._template, self._values()):
             plain = [self._row(setting) for setting in group.settings]
@@ -203,6 +209,8 @@ class SettingsPage:
                 plain = self._application_rows() + plain
             elif group.title == GROUP:
                 plain = [self._paste_row()] + plain
+            elif group.title == WEB_PANEL:
+                plain = plain[:1] + self.web.rows + plain[1:]
             block = Section(group.title, *plain, advanced=advanced)
             self.sections[group.title] = block
             blocks.append(block)
@@ -354,6 +362,8 @@ class SettingsPage:
             self._restart(key)
         self._hide_error(key)
         self._show_saved(key)
+        if key.startswith("web."):
+            self.web.tick()
         if key.startswith("game.installs."):
             self._sync_environment()
 
@@ -522,6 +532,7 @@ class SettingsPage:
         # SETTINGS is shown. set_value never fires on_change, so nothing is
         # written back to Windows.
         self.autostart_row.control.set_value(self._autostart.on())
+        self.web.tick()
 
     def tick(self, visible: bool):
         """The window's tick: with SETTINGS on the screen, what the overlay's buttons
@@ -530,6 +541,8 @@ class SettingsPage:
             return
         if any(key in self.rows and self._config.get(key) != self._settings[key].value for key in FOLLOWED):
             self.refresh()
+        else:
+            self.web.tick()
 
     def _show_value(self, row, setting):
         control = row.control

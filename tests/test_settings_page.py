@@ -79,9 +79,9 @@ TEMPLATE = json.loads((ROOT / "src" / "config.json.template").read_text(encoding
 FOUND = {"LIVE": "C:\\Games\\StarCitizen\\LIVE", "PTU": "D:\\Games\\StarCitizen\\PTU"}
 VALUES = copy.deepcopy(TEMPLATE)
 VALUES["game"]["installs"].update(FOUND)
-TITLES = ["APPLICATION", "GAME", "OVERLAY", "TELEMETRY AND GAME.LOG", "GROUP (REALTIME)"]
+TITLES = ["APPLICATION", "GAME", "OVERLAY", "WEB PANEL", "TELEMETRY AND GAME.LOG", "GROUP (REALTIME)"]
 EDITABLE = (TextField, Toggle, Segmented, PathField)
-ADVANCED = ("overlay.refresh_hz", "telemetry.target", "telemetry.passphrase_env", "gamelog.poll_interval_s")
+ADVANCED = ("overlay.refresh_hz", "web.port", "telemetry.target", "telemetry.passphrase_env", "gamelog.poll_interval_s")
 
 
 def leaves(tree, prefix=""):
@@ -144,6 +144,9 @@ class FakeServices:
 
     def running(self, part):
         return part in self.on
+
+    def last_error(self, _part):
+        return ""
 
     def start(self, part):
         self.calls.append(("start", part))

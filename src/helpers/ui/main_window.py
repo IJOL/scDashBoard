@@ -54,6 +54,7 @@ TICK_MS = 250
 GROUPS_TAB, ACTIONS_TAB, SETTINGS_TAB, CAPTURES_TAB = 1, 2, 3, 4
 SUBTITLE_EVERY = 20  # ticks: the install in use is looked up every 5 s
 GEOMETRY_KEY = "ui.window"
+WEB_TITLE = "Web panel"
 BALLOON_TITLE = "scDashBoard"
 BALLOON_TEXT = "scDashBoard is still running in the tray. Quit from its menu to end it."
 
@@ -86,7 +87,7 @@ class MainWindow:
         self.groups = GroupsPage(bus, config, services, handle=lambda: config.get("realtime.username", "") or "",
                                  confirm=self._confirm_join)
         self.actions = ActionsPage(bus, config, services, captures, confirm=self._confirm_send)
-        self.settings = SettingsPage(config, services, version)
+        self.settings = SettingsPage(config, services, version, confirm=self._confirm_code)
         self.captures_page = CapturesPage(bus, captures, confirm=self._confirm)
         self.tabs = Tabs([("Status", self.status.widget), ("Groups", self.groups.widget),
                           ("Actions", self.actions.widget), ("Settings", self.settings.widget),
@@ -215,20 +216,37 @@ class MainWindow:
     def menu_items(self):
         """The tray menu, built fresh each time it opens."""
         overlay_on = bool(self._config.get(SWITCH_KEYS["overlay"], True))
+        web_on = bool(self._config.get(SWITCH_KEYS["web"], False))
         recording = bool(self._captures.recording)
         playing = bool(self._captures.playing)
         return [
             MenuItem("Show window", self.Show),
             None,
             MenuItem("Overlay", lambda: self._services.set_enabled("overlay", not overlay_on), checked=overlay_on),
+            MenuItem("Web panel", lambda: self._switch_web(not web_on), checked=web_on),
             MenuItem("Stop recording" if recording else "Record", self.captures_page.toggle_record,
                      enabled=not playing),
             None,
             MenuItem("Quit", self.quit),
         ]
 
+    def _switch_web(self, on):
+        """The web panel from the tray (2026-12-28, user). Nothing else on the screen would say
+        where it is, or that it could not start; the code is not told, for others may be looking."""
+        self._services.set_enabled("web", on)
+        if not on:
+            return
+        panel = self._services.web
+        if panel is not None:
+            self.tray.balloon(WEB_TITLE, f"{panel.address}\nThe code is in SETTINGS.")
+        else:
+            self.tray.balloon(WEB_TITLE, f"It could not start: {self._services.last_error('web')}")
+
     def _confirm(self, title, message):
         return hud_confirm(self.frame, title, message, ok="Delete", danger=True)
+
+    def _confirm_code(self, title, message):
+        return hud_confirm(self.frame, title, message, ok="NEW CODE", cancel="CANCEL")
 
     def _confirm_send(self, title, message):
         return hud_confirm(self.frame, title, message, ok="Send", danger=True)

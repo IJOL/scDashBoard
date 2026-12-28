@@ -272,12 +272,13 @@ class FakeServices:
         self.config = config
         self.on = set(running)
         self.calls = []
+        self.web, self.web_error = None, ""
 
     def running(self, part):
         return part in self.on
 
     def last_error(self, part):
-        return ""
+        return self.web_error if part == "web" else ""
 
     def list_actions(self):
         return [{"name": "v_lights", "category": "lights_controller", "holdable": False}]
@@ -297,6 +298,9 @@ class FakeServices:
         self.calls.append(("set_enabled", part, bool(on)))
         self.config.set(SWITCH_KEYS[part], bool(on))
         (self.on.add if on else self.on.discard)(part)
+        if part == "web":
+            address = "http://192.168.1.20:8765"
+            self.web = types.SimpleNamespace(address=address, invitation=address + "/4821", code="4821", pages=0) if on and not self.web_error else None
 
     def close(self):
         self.calls.append("close")
@@ -547,7 +551,7 @@ def tray_checks():
     env = make()
     window = env.window
     items = window.menu_items()
-    check("the tray menu: Show window, Overlay, Record, Quit", labels(items) == ["Show window", "Overlay", "Record", "Quit"],
+    check("the tray menu: Show window, Overlay, Web panel, Record, Quit", labels(items) == ["Show window", "Overlay", "Web panel", "Record", "Quit"],
           labels(items))
     overlay = item(items, "Overlay")
     check("Overlay is checked while the overlay switch is on", overlay is not None and overlay.checked is True,
@@ -556,6 +560,24 @@ def tray_checks():
     check("Overlay goes through set_enabled", env.services.calls[-1:] == [("set_enabled", "overlay", False)],
           env.services.calls)
     check("the menu is built fresh: Overlay unchecked now", item(window.menu_items(), "Overlay").checked is False)
+    # 2026-12-28 (user): the web panel is switched on and off from here too
+    balloons = lambda: [args for name, icon, args in TRAY_CALLS if name == "ShowBalloon" and icon == id(window.tray)]  # noqa: E731
+    before = len(balloons())
+    web = item(window.menu_items(), "Web panel")
+    check("Web panel is unchecked while its switch is off", web is not None and web.checked is False)
+    web.callback()
+    said = " ".join(str(word) for word in balloons()[-1]) if len(balloons()) > before else ""
+    check("Web panel goes through set_enabled", env.services.calls[-1:] == [("set_enabled", "web", True)], env.services.calls)
+    check("... a balloon says where it is, and not the code", "http://192.168.1.20:8765" in said and "The code is in SETTINGS" in said and "4821" not in said, said)
+    before = len(balloons())
+    check("... checked now", item(window.menu_items(), "Web panel").checked is True)
+    item(window.menu_items(), "Web panel").callback()
+    check("switched off again, with no balloon", env.services.calls[-1:] == [("set_enabled", "web", False)] and len(balloons()) == before, env.services.calls)
+    env.services.web_error = "port 8765 is in use"
+    item(window.menu_items(), "Web panel").callback()
+    said = " ".join(str(word) for word in balloons()[-1])
+    check("it could not start: the balloon says why", len(balloons()) == before + 1 and "port 8765 is in use" in said, said)
+    item(window.menu_items(), "Web panel").callback()
     record = item(window.menu_items(), "Record")
     check("Record is enabled while no capture plays", record.enabled is True)
     record.callback()

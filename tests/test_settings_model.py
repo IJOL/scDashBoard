@@ -82,7 +82,7 @@ from helpers.core.shared_config import SHARED_KEYS  # noqa: E402
 # What the plan fixes --------------------------------------------------------------------
 CHANNELS = ["LIVE", "PTU", "EPTU", "TECH-PREVIEW", "HOTFIX"]
 SWITCH_KEYS = ("telemetry.auto_connect", "realtime.enabled", "gamelog.enabled", "overlay.enabled")
-SECTION_TITLES = ["APPLICATION", "GAME", "OVERLAY", "TELEMETRY AND GAME.LOG", "GROUP (REALTIME)"]
+SECTION_TITLES = ["APPLICATION", "GAME", "OVERLAY", "WEB PANEL", "TELEMETRY AND GAME.LOG", "GROUP (REALTIME)"]
 GROUP_SECTION = {
     "game": "GAME",
     "overlay": "OVERLAY",
@@ -336,7 +336,7 @@ def structure_checks():
           isinstance(sections, list) and all(isinstance(sec, model.SettingsSection) for sec in sections),
           type(sections).__name__)
     titles = [sec.title for sec in sections]
-    check("the sections are APPLICATION, GAME, OVERLAY, TELEMETRY AND GAME.LOG, GROUP (REALTIME), in that order",
+    check("the sections are APPLICATION, GAME, OVERLAY, WEB PANEL, TELEMETRY AND GAME.LOG, GROUP (REALTIME), in that order",
           titles == SECTION_TITLES, titles)
     application = [sec for sec in sections if sec.title == "APPLICATION"]
     held = [setting.key for sec in application for setting in list(sec.settings) + list(sec.advanced)]
@@ -516,7 +516,7 @@ def unknown_key_checks():
     passed, detail = exactly_once(spots, set(grown_leaves) - hidden_in(SCHEMA, grown_leaves))
     check("a template that gains keys the schema misses still shows every leaf exactly once", passed, detail)
     titles = [sec.title for sec in sections]
-    check("the sections stay the five when a known group gains keys", titles == SECTION_TITLES, titles)
+    check("the sections stay the six when a known group gains keys", titles == SECTION_TITLES, titles)
     where = {key: (spots[key][0][0], spots[key][0][1]) if key in spots else "<missing>" for key in UNKNOWN}
     wrong = {key: place for key, place in where.items() if place != (UNKNOWN[key][2], "advanced")}
     check("a key the schema misses goes under ADVANCED of its group's section", not wrong, wrong)

@@ -10,3 +10,5 @@ realtime==2.34.3
 cryptography==51.0.1
 # The game's files are packed with it (helpers.atlas).
 zstandard==0.26.0
+# The QR code of the web panel's address (helpers.ui.web_section).
+segno==1.6.6

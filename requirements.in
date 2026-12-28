@@ -5,3 +5,5 @@ grpcio
 protobuf
 realtime
 cryptography
+zstandard
+segno

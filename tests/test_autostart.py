@@ -254,6 +254,9 @@ class FakeConfig:
 
 
 class FakeServices:
+    def last_error(self, _part):
+        return ""
+
     def running(self, _part):
         return False
 
