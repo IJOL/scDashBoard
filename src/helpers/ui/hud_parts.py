@@ -2,15 +2,17 @@
 
 FixedLabel lines a column of names up (a Label measured at a fixed width);
 WrappedLabel goes on in as many lines as its text needs;
+LinkLabel is a text that is clicked, underlined;
 LockGlyph is the lock icon a setting the group decides is shown with;
 set_caption changes a Button's caption. run_in_thread is how a page makes a
 call that waits (the network, the game) without stopping the window.
 """
 
+import math
 import threading
 
 import wx
-from wxhud import Label
+from wxhud import Button, Label
 from wxhud.widget import Widget
 
 
@@ -50,6 +52,22 @@ class WrappedLabel(Label):
         size = self._size(theme)
         for n, line in enumerate(self.lines(painter, w + 1)):
             painter.text(x, y + theme.row_h / 2 + size * 0.35 + self.LINE_H * n, line, size, self._colour(self.color or theme.text), self.weight)
+
+
+class LinkLabel(Button):
+    """An address to click: a button that looks like a link."""
+
+    SIZE = 13
+
+    def measure(self, painter, width):
+        return (math.ceil(painter.text_width(self.text, self.SIZE, 700)) + 1, painter.theme.row_h)
+
+    def paint(self, painter):
+        theme, (x, y, w, h) = painter.theme, self.rect
+        colour = self._colour(theme.text if self.hovered or self.focused else theme.cyan)
+        text = painter.fit(self.text, self.SIZE, w, 700)
+        self._draw_text(painter, text, self.SIZE, colour, 700)
+        painter.rect(x, round(y + h / 2 + self.SIZE * 0.35) + 2, painter.text_width(text, self.SIZE, 700), 1, fill=colour)
 
 
 class LockGlyph(Widget):

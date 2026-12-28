@@ -506,7 +506,7 @@ off until you switch it on: tray icon menu › Web panel, or SETTINGS › WEB PA
    it on **private networks**.
 2. Scan the QR code in SETTINGS with the phone and the panel opens. Or type the address in
    any browser, and then the code of four digits. Each device is asked once. A browser on
-   the PC of the game is not asked: there it is `http://localhost:8765`.
+   the PC of the game is not asked: click `http://localhost:8765` in SETTINGS and it opens.
 
 It has three pages, and on a touch bar the first two show together:
 
@@ -543,16 +543,16 @@ public one. If the port is taken, POWER says so; another one is in SETTINGS › 
 ADVANCED.
 
 **On a touch screen of the PC where you play**, such as a Xeneon Edge, there is nothing to set:
-switch the web panel on, and it opens on that screen. Or open `http://localhost:8765/touch` in
-any browser of that PC, which can be kept as a bookmark. The screen is the one that Windows
+switch the web panel on, and it opens on that screen; or press OPEN ON THE TOUCH SCREEN in
+SETTINGS › WEB PANEL. The screen is the one that Windows
 knows to be a touch one, or else one with the shape of a bar, and never the main one; SETTINGS ›
-WEB PANEL › *Touch screen* says which it is, and there you can choose another, or NONE. If your
+WEB PANEL says which it is, and in *Which screen* you can choose another, or NONE. If your
 touches land on another screen, Windows has to be taught: Control Panel › Tablet PC Settings ›
 Setup.
 
-The panel fills the screen, in Chrome or Edge, and touching it does not take the keyboard from
+The panel fills the screen, in Chrome or Edge with no bars nor borders, and touching it does not take the keyboard from
 the game. Opening it does take it for a moment, so it opens with the panel only
-when the game is closed; with the game open, press OPEN and click on the game after. *Keep the
+when the game is closed; with the game open, press the button and click on the game after. *Keep the
 mouse out of it* stops the pointer from entering that screen: Ctrl+Alt+B, or the panel's own
 Mouse button, changes it.
 

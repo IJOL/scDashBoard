@@ -6,6 +6,8 @@ of the config: they are read from the part itself (helpers.web.panel.WebPanel, w
 AppServices gives as `web`), again at each tick, for the PC may change its network.
 """
 
+import webbrowser
+
 import segno
 from wxhud import Button, Label, Segmented, Toggle
 from wxhud.layout import Column, Row
@@ -13,7 +15,7 @@ from wxhud.theme import DEFAULT_THEME as T
 from wxhud.widget import Widget
 
 from ..web.touch_screen import NONE
-from .hud_parts import FixedLabel, set_caption
+from .hud_parts import FixedLabel, LinkLabel, set_caption
 
 LABEL_W = 190
 NO_NETWORK = "This PC is on no network"
@@ -22,8 +24,9 @@ SCAN = "Scan it with the phone, or type the address and the code."
 ASK_TITLE, ASK = "New code", "Every device will need the new code."
 HERE_ONLY = "http://127.0.0.1"
 AUTOMATIC, NO_SCREEN = "AUTOMATIC", "NONE"
-HERE_HELP = "In a browser on this PC, with no code. With /touch at the end, the panel opens on the touch screen."
-SCREEN_HELP = "Touching it does not take the keyboard from the game. It opens with the panel, with OPEN, or with the address above and /touch."
+HERE_HELP = "Click it to see the panel in your browser. On this PC there is no code to type."
+OPEN_IT, CLOSE_IT = "OPEN ON THE TOUCH SCREEN", "CLOSE IT"
+SCREEN_HELP = "Touching it does not take the keyboard from the game. It fills the screen, with no bars nor borders, and opens by itself with the panel."
 ELSEWHERE = "Windows sends the touches to another screen: Control Panel \u203a Tablet PC Settings \u203a Setup."
 FOCUS_HELP = "Opening it does take it for a moment: click on the game after."
 MOUSE_HELP = "The pointer cannot enter that screen. Ctrl+Alt+B changes it, in the game too."
@@ -77,10 +80,11 @@ class WebSection:
     (helpers.web.touch_screen) has its rows here too: what there is to choose changes with the
     screens that are plugged in."""
 
-    def __init__(self, services, confirm, config=None):
+    def __init__(self, services, confirm, config=None, browse=webbrowser.open):
+        self._browse_to = browse
         self._services, self._confirm, self._config = services, confirm, config
         self.address, self.code = Label("", weight=700), Label("", weight=700)
-        self.here = Label("", weight=700)
+        self.here = LinkLabel(on_click=self._browse)
         self.devices = Label("", color=T.dim)
         self.new_code = Button("NEW CODE", on_click=self._renew)
         self.qr = QrCode()
@@ -96,12 +100,13 @@ class WebSection:
         self.names, self._values = [AUTOMATIC, NO_SCREEN], ["", NONE]  # what is read, and what is saved
         self.choice = Segmented(self.names, 0, on_change=self._picked)
         self._slot = Row(self.choice)
-        self.open_button = Button("OPEN", on_click=self._open_or_close)
+        self.open_button = Button(OPEN_IT, on_click=self._open_or_close)
         self.screen_note = Label("", color=T.dim)
         self.elsewhere = Label(ELSEWHERE, color=T.amber, size=T.size_small)
         self.mouse = Toggle(False, on_change=self._mouse_chosen)
         self.touch = Column(
-            Row(FixedLabel("Touch screen", LABEL_W), self._slot, self.open_button, self.screen_note, gap=10, align="center"),
+            Row(FixedLabel("Touch screen", LABEL_W), self.open_button, self.screen_note, gap=10, align="center"),
+            Row(FixedLabel("Which screen", LABEL_W), self._slot, gap=10, align="center"),
             self.elsewhere,
             Label(SCREEN_HELP, color=T.dim, size=T.size_small), Label(FOCUS_HELP, color=T.dim, size=T.size_small),
             Row(FixedLabel("Keep the mouse out of it", LABEL_W), self.mouse, gap=10, align="center"),
@@ -122,7 +127,7 @@ class WebSection:
             return
         reachable = not panel.address.startswith(HERE_ONLY)
         self.address.set_text(panel.address if reachable else NO_NETWORK)
-        self.here.set_text(panel.here)
+        set_caption(self.here, panel.here)
         self.code.set_text(panel.code)
         self.qr.set_text(panel.invitation if reachable else "")
         pages = panel.pages
@@ -139,11 +144,10 @@ class WebSection:
             names.append(chosen)  # it is not plugged in: it is still the one that was chosen
         self._values = ["", NONE, *names]
         self._offer([AUTOMATIC, NO_SCREEN, *(f"{name} (touch)" if name in touch else name for name in names)], self._values.index(chosen))
-        self.open_button.set_visible(chosen != NONE and bool(chosen or target or screen.state))
         self.elsewhere.set_visible(chosen != NONE and bool(target and touch) and target not in touch)
-        set_caption(self.open_button, "CLOSE" if screen.state else "OPEN")
+        set_caption(self.open_button, CLOSE_IT if screen.state else OPEN_IT)
         self.screen_note.set_text({"opening": "Opening\u2026", "open": "Open"}.get(screen.state) or screen.error
-                                  or ("" if chosen else target or "No touch screen was found"))
+                                  or ("" if chosen not in ("", NONE) else target or "No touch screen was found"))
         self.mouse.set_value(screen.mouse_out)
 
     def _offer(self, names, index):
@@ -172,6 +176,9 @@ class WebSection:
             if self._values[index] != NONE:
                 screen.open()
         self.tick()
+
+    def _browse(self):
+        self._browse_to(self.here.text)
 
     def _open_or_close(self):
         screen = self._screen()

@@ -113,8 +113,7 @@ class WebPanel:
 
     @property
     def here(self) -> str:
-        """The address for a browser on this PC, which needs no code; with /touch behind it, the
-        panel opens on the touch screen."""
+        """The address for a browser on this PC, which needs no code."""
         return f"http://localhost:{self._server.port}" if self._server is not None else ""
 
     @property
@@ -151,7 +150,7 @@ class WebPanel:
         port = self._config.get("web.port")
         port = port if isinstance(port, int) and not isinstance(port, bool) and 0 <= port <= 65535 else 8765
         self._server = WebServer(self._folder, port, self._door, self.look, self._press,
-                                 names=(socket.gethostname(),), on_mouse=self.screen.toggle_mouse, on_touch=self._open_touch,
+                                 names=(socket.gethostname(),), on_mouse=self.screen.toggle_mouse,
                                  **({"art": self._keeper.drawing} if self._keeper is not None else {}))
         self._server.start()  # raises OSError when another program has the port
         self._subs = [
@@ -215,13 +214,6 @@ class WebPanel:
     def _buttons_ok(self) -> bool:
         """The buttons act when SETTINGS says so and no capture plays."""
         return bool(self._config.get("web.actions")) and not self._replay
-
-    def _open_touch(self) -> str:
-        target = self.screen.target
-        if not target:
-            return "No touch screen was found. Choose the screen in SETTINGS \u203a WEB PANEL."
-        self.screen.open()
-        return f"The panel is on the screen {target}. You can close this."
 
     def _press(self, name):
         """The server's press: None when the buttons are off (403); the game's

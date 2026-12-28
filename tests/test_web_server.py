@@ -359,9 +359,8 @@ def the_stream():
 
 
 def from_this_very_pc():
-    """A browser on this PC types no code, and its /touch opens the panel on the touch screen."""
-    opened = []
-    site = Site(on_touch=lambda: opened.append(1) or "On <2560x720>")
+    """A browser on this PC types no code."""
+    site = Site()
     try:
         for host in (site.host, f"localhost:{site.server.port}"):
             status, headers, text = site.ask("GET", "/", cookie="scdash=an-old-one", Host=host)
@@ -373,11 +372,7 @@ def from_this_very_pc():
         line.close()
         for host in ("DEMO-PC", "192.168.1.20:8765", "localhost.evil.example"):
             got = site.ask("GET", "/", cookie=None, Host=host)
-            check(f"by another name it is asked: {host}", "THE PANEL" not in got[2] and "Set-Cookie" not in got[1] and site.ask("GET", "/touch", Host=host)[0] in (403, 404), got)
-        for more in ({"Sec_Fetch_Site": "cross-site"}, {"Sec_Fetch_Site": "same-site"}, {"Sec_Purpose": "prefetch;prerender", "Sec_Fetch_Site": "none"}):
-            check(f"/touch, from another page or before it is typed: {more}", site.ask("GET", "/touch", **more)[0] == 403 and opened == [], opened)
-        status, _headers, text = site.ask("GET", "/touch", cookie=None, Sec_Fetch_Site="none")
-        check("/touch opens it, once, and says where", (status, opened) == (200, [1]) and "On &lt;2560x720&gt;" in text, (status, opened, text))
+            check(f"by another name it is asked: {host}", "THE PANEL" not in got[2] and "Set-Cookie" not in got[1], got)
     finally:
         site.close()
 

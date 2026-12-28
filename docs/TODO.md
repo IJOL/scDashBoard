@@ -72,7 +72,7 @@ Guty's touch panel inside the app: `superpowers/specs/2026-12-28-web-panel-desig
 - [x] 28. The touch screen of the PC, without taking the focus from the game (from gutiforall's `ventana_edge.py`). Only for who has a touch
       screen on the PC where they play. Tried on the user's second monitor with fingers made by Windows, 2026-12-28: each touch arrives
       once and the window in front stays. Left: a real touch screen, the game in front, and the mouse kept out (`live-session.md`, 9).
-- [x] 30. That touch screen is found by itself, and `http://localhost:8765/touch` opens the panel on it; no code on this PC. Made for
+- [x] 30. That touch screen is found by itself, a button opens the panel on it, and a link opens the browser, with no code on this PC. Made for
       Guty's Xeneon Edge (2560x720). Left: seeing it on his (`live-session.md`, 9).
 - [x] 29. The overlay tells the helmet, and the hull and the health with their %. Left: seeing it in the game.
 

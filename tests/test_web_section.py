@@ -123,14 +123,16 @@ def shown(web):
 
 
 def the_way_in():
-    services = FakeServices()
-    web = WebSection(services, confirm=lambda *_said: False)
+    services, browsed = FakeServices(), []
+    web = WebSection(services, confirm=lambda *_said: False, browse=browsed.append)
     check("off: nothing of it", shown(web) == [] and web.qr.modules == (), shown(web))
     services.web = FakePanel()
     web.tick()
     said = shown(web)
     check("on: the address and the code", {"http://192.168.1.20:8765", "4821", "NEW CODE"} <= set(said), said)
     check("on: the address on this PC", "http://localhost:8765" in said, said)
+    web.here.on_click()
+    check("... a click opens the browser there", browsed == ["http://localhost:8765"], browsed)
     check("on: for home only", "Not encrypted: for your network at home, not for a public one." in said, said)
     check("no device yet: nothing said", not [text for text in said if text.startswith("Open on")], said)
     for pages, words in ((1, "Open on 1 device"), (2, "Open on 2 devices")):
@@ -213,6 +215,9 @@ class FakeScreen:
         self.state = ""
 
 
+OPEN = "OPEN ON THE TOUCH SCREEN"
+
+
 def the_touch_screen():
     config, services = FakeConfig(), FakeServices()
     web = WebSection(services, confirm=lambda *_said: False, config=config)
@@ -220,23 +225,23 @@ def the_touch_screen():
     services.web.screen = screen = FakeScreen(config)
     web.tick()
     check("the screens that there are", web.names == ["AUTOMATIC", "NONE", "2560x1440 at 0,0", "2560x720 at 0,1440"] and web.choice.index == 0, web.names)
-    check("none is found: said, and nothing to open", "OPEN" not in shown(web) and "No touch screen was found" in shown(web), shown(web))
+    check("none is found: said, and the button is there all the same", OPEN in shown(web) and "No touch screen was found" in shown(web), shown(web))
     screen.touch, screen.target = ["2560x720 at 0,1440"], "2560x720 at 0,1440"
     web.tick()
-    check("one is found: which, and OPEN", {"OPEN", "2560x720 at 0,1440"} <= set(shown(web)) and web.names[3] == "2560x720 at 0,1440 (touch)" and not web.elsewhere.visible, (shown(web), web.names))
+    check("one is found: which", {OPEN, "2560x720 at 0,1440"} <= set(shown(web)) and web.names[3] == "2560x720 at 0,1440 (touch)" and not web.elsewhere.visible, (shown(web), web.names))
     screen.touch = ["2560x1440 at 0,0"]
     web.tick()
     check("Windows sends the touches elsewhere: said", web.elsewhere.visible and "Tablet PC Settings" in web.elsewhere.text)
     screen.touch = []
     web._picked(3)
-    check("chosen: saved, and it does not open by itself", config.get("web.screen") == "2560x720 at 0,1440" and screen.did == [] and "OPEN" in shown(web), (screen.did, shown(web)))
+    check("chosen: saved, and it does not open by itself", config.get("web.screen") == "2560x720 at 0,1440" and screen.did == [] and OPEN in shown(web), (screen.did, shown(web)))
     web.open_button.on_click()
-    check("OPEN", screen.did == ["open"] and "CLOSE" in shown(web) and "Opening\u2026" in shown(web), shown(web))
+    check("OPEN", screen.did == ["open"] and "CLOSE IT" in shown(web) and "Opening\u2026" in shown(web), shown(web))
     screen.state = "open"
     web._picked(2)
     check("another one while it is open: it goes there", screen.did == ["open", "close", "open"] and config.get("web.screen") == "2560x1440 at 0,0", screen.did)
     web._picked(1)
-    check("none: it closes", screen.did[-1] == "close" and config.get("web.screen") == "none" and "OPEN" not in shown(web), screen.did)
+    check("none: it closes", screen.did[-1] == "close" and config.get("web.screen") == "none" and OPEN in shown(web), screen.did)
     web._picked(3)
     screen.names = ["2560x1440 at 0,0"]
     screen.error = "that screen is not there now"
