@@ -23,7 +23,7 @@ NAME_MAX = 14
 PILOTS_MAX = 64
 EVERY_S = 30.0
 HELLO_S = 1.5   # after somebody comes, for they are not listening yet
-KEPT_KEY = "realtime.wings"  # {"group": id, "who": {name: wing}, "names": [...]}: the app may be restarted. The names are
+WINGS_KEY = "realtime.wings"  # {"group": id, "who": {name: wing}, "names": [...]}: the app may be restarted. The names are
 #                              for the next group too
 
 NOT_YOURS = "only who created the group moves people"
@@ -77,7 +77,7 @@ class Wings:
                 return
             self._group, self._leader, self._who, self._names, self._next = group_id, None, {}, _names(()), None
             self._leads = bool(group_id) and bool(self._owns(group_id))
-            kept = self._config.get(KEPT_KEY, None)
+            kept = self._config.get(WINGS_KEY, None)
             if self._leads and isinstance(kept, dict):
                 self._names = _names(kept.get("names"))
                 self._who = _who(kept.get("who")) if kept.get("group") == group_id else {}
@@ -110,7 +110,7 @@ class Wings:
 
     def _changed(self):
         self._next = 0.0
-        self._config.set(KEPT_KEY, {"group": self._group, "who": self._who, "names": list(self._names)})
+        self._config.set(WINGS_KEY, {"group": self._group, "who": self._who, "names": list(self._names)})
 
     def came(self, now):
         """Somebody has come to the group."""
