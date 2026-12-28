@@ -66,8 +66,8 @@ coalescing required by revision.md (fixed-rate redraw, only when the drawn
 values change). Top to bottom:
 
 - the own block: shield compass, hull, mode, speed, bars, alarms and one
-  status line, where `MISSILE LOCK` blinks red while the missile warning
-  is on (only pilot down and ship disabled rank above it). In the tunnel of a
+  status line, where `LOCKED` blinks red while a missile is locking on you, and
+  `MISSILE` once it is on its way (only pilot down and ship disabled rank above it). In the tunnel of a
   jump gate it says `JUMP TUNNEL`, and neither the speed nor the G show: the game
   reads 0 m/s there and up to 200 G. It does not name the tunnel either; the app
   knows it by the quantum fuel, which goes down with the drive idle. Sitting
@@ -288,9 +288,9 @@ for each pilot, under a line with the names of the columns.
   up on ships nobody has hit, and `RADR` is not a damage light — it goes red
   when somebody has the ship targeted, and stays red for the whole fight. It
   travels on its own instead, as `lock`, and the row says it below.
-  On your own block, in both modes, that light is written `LOCK` in both halves
+  On your own block, in both modes, that light is written `TGT` in both halves
   of its flash; the other lights keep their names.
-- **Targeted**: a pilot whose ship is targeted (`lock`) has its row say `LOCK`
+- **Targeted**: a pilot whose ship is targeted (`lock`) has its row say `TGT`
   in red where the status goes — the same size, weight and place — while the
   status is one that says nothing worse, `FLYING`, `LANDED` or `QUANTUM`. Any
   other status says more than that and stays (`UNDER FIRE`, `MISSILE`,
@@ -383,7 +383,7 @@ hull, health, status, mission and the place where it is, location, CrimeStat,
 armistice, game mode, what the PVP mode shows and the place where you call to meet. It goes out when others would see
 something new in it, once a second at most (*Broadcast interval (s)* in SETTINGS).
 What cannot wait goes at
-once: being under fire, a missile, disabled or down, and `LOCK`; that it is over
+once: being under fire, a missile, disabled or down, and `TGT`; that it is over
 waits for its turn, for in a fight it comes and goes all the time. With nothing new it
 still goes every ten seconds, and with the game closed it does not go at all. Who
 joins sees everybody within three seconds.

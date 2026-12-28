@@ -1,13 +1,13 @@
-r"""Edge cases of the LOCK light (review items 316 and 317) that the reviewer's
+r"""Edge cases of the TGT light (review items 316 and 317) that the reviewer's
 checks leave out:
 
 - 316: a radr level that is none or unspecified, a lock key that is not True
   (a float one, a zero, a string, a list), a person's combat that carries one
   anyway, and the tester's fighter targeted in every flight that comes right
   before UNDER FIRE — and in no other;
-- 317: the PVP row with a status that hides LOCK (TUNNEL, SEATED, ON FOOT),
-  the dot and the background of the row, the size and weight of the LOCK word,
-  the signature carrying whether LOCK shows, the radr chip in both halves of
+- 317: the PVP row with a status that hides TGT (TUNNEL, SEATED, ON FOOT),
+  the dot and the background of the row, the size and weight of the TGT word,
+  the signature carrying whether TGT shows, the radr chip in both halves of
   its flash with its colours, and PROX keeping its name.
 
 Nothing here shows a window. Run from the project root:
@@ -155,7 +155,7 @@ def tester_gaps():
           all(type(combat.get("lock")) is bool for combat in ships))
 
 
-# 4. 317: the row, the statuses that hide LOCK and what does not change -----------------
+# 4. 317: the row, the statuses that hide TGT and what does not change -----------------
 
 FRAME = {
     "game": {"state": "GAME_STATE_IN_GAME", "debug": {"shard_id": "pub_euw1b_13459838_230"}},
@@ -250,28 +250,28 @@ def row_gaps():
     for name, draw, compact in LAYOUTS:
         for status in ("TUNNEL", "SEATED", "ON FOOT", "MENU", "LOADING"):
             said, _rects, _arcs, _circles = row_for(pilot(status=status, combat=fight(lock=True)), draw, compact)
-            check(f"317 {name}: {status} says more than LOCK, or is nothing to say, and stays",
-                  ("LOCK" not in said) and (status in said or status in ("MENU", "LOADING")))
+            check(f"317 {name}: {status} says more than TGT, or is nothing to say, and stays",
+                  ("TGT" not in said) and (status in said or status in ("MENU", "LOADING")))
         for status in ("FLYING", "LANDED", "QUANTUM"):
             calm, calm_rects, calm_arcs, calm_circles = row_for(pilot(status=status, combat=fight()), draw, compact)
             said, rects, arcs, circles = row_for(pilot(status=status, combat=fight(lock=True)), draw, compact)
-            lock = said.get("LOCK")
-            check(f"317 {name}: {status} and targeted: LOCK, whole, in the place of the status, in red",
-                  lock is not None and lock[3] == "LOCK" and lock[4] == RED and lock[0] == calm[status][0]
-                  and status not in said, (said.get("LOCK"), calm[status][0], status in said))
+            lock = said.get("TGT")
+            check(f"317 {name}: {status} and targeted: TGT, whole, in the place of the status, in red",
+                  lock is not None and lock[3] == "TGT" and lock[4] == RED and lock[0] == calm[status][0]
+                  and status not in said, (said.get("TGT"), calm[status][0], status in said))
             check(f"317 {name}: ... the same size and weight as the status had",
                   lock is not None and (lock[5], lock[6]) == (calm[status][5], calm[status][6])
                   and (calm[status][5], calm[status][6]) == (10.5, 700), lock)
             check(f"317 {name}: ... neither its dot nor its background nor the rest changes",
                   (rects, arcs, circles) == (calm_rects, calm_arcs, calm_circles)
-                  and {w: t for w, t in said.items() if w != "LOCK"} == {w: t for w, t in calm.items() if w != status},
+                  and {w: t for w, t in said.items() if w != "TGT"} == {w: t for w, t in calm.items() if w != status},
                   (said.keys(), calm.keys()))
             check(f"317 {name}: ... the dot is the colour of the status it hides",
                   circles and circles[0][3][:3] == STATUS_COLORS[status], circles)
     said = [t[3] for t in Drawn(panel, state(pilot(combat=fight(lock=True)), view=None)).texts]
-    check("317: in PVE the full row is as it was", "LOCK" not in said and "FLYING" in said, said)
+    check("317: in PVE the full row is as it was", "TGT" not in said and "FLYING" in said, said)
     _said, _rects, _arcs, _circles = row_for(pilot(combat=fight(lock=True)), compact_panel, True, view=None)
-    check("317: in PVE the compact row is as it was too", "LOCK" not in _said and "FLYING" in _said)
+    check("317: in PVE the compact row is as it was too", "TGT" not in _said and "FLYING" in _said)
 
 
 def rule_gaps():
@@ -290,7 +290,7 @@ def rule_gaps():
                   for status in ("UNDER FIRE", "MISSILE", "DISABLED", "DOWN", "TUNNEL", "SEATED", "ON FOOT",
                                  "MENU", "LOADING", "A STATUS OF ANOTHER VERSION")))
     base = fight()
-    check("317: the signature carries whether LOCK shows, not the bare key",
+    check("317: the signature carries whether TGT shows, not the bare key",
           pvp.signature(pilot(status="FLYING", combat=fight(lock=True))) != pvp.signature(pilot(status="FLYING", combat=base))
           and pvp.signature(pilot(status="LANDED", combat=fight(lock=True)), True) != pvp.signature(pilot(status="LANDED", combat=base), True)
           and all(pvp.signature(pilot(status=status, combat=fight(lock=True))) == pvp.signature(pilot(status=status, combat=base))
@@ -304,40 +304,40 @@ def own(level, view=None, t=40.0, **others):
     frame["vehicle"]["state"]["annunciators"] = {"radr": level, **others}
     drawn = Drawn(panel, state(view=view, frame=frame, t=t))
     chips = [r for r in drawn.rects if r[3] == 13 and r[1] == 49]
-    words = [t for t in drawn.texts if t[3] == "LOCK"]
+    words = [t for t in drawn.texts if t[3] == "TGT"]
     return drawn, chips, words
 
 
 def own_gaps():
     _drawn, chips, words = own(MAJOR_ON)
-    check("317: my own light, steady red: one filled chip in red, and LOCK whole inside it",
+    check("317: my own light, steady red: one filled chip in red, and TGT whole inside it",
           len(chips) == 1 and chips[0][4] == RED + (0.92,) and len(words) == 1
           and chips[0][0] <= words[0][0] and words[0][1] <= chips[0][0] + chips[0][2], (chips, words))
-    check("317: ... LOCK fits the chip at its size and weight",
-          GdipCanvas(W, HMAX).text_width("LOCK", 10, 700) <= chips[0][2], chips)
+    check("317: ... TGT fits the chip at its size and weight",
+          GdipCanvas(W, HMAX).text_width("TGT", 10, 700) <= chips[0][2], chips)
     _drawn, chips, _words = own(MINOR_ON)
-    check("317: minor is amber, and says LOCK too", len(chips) == 1 and chips[0][4] == AMBER + (0.92,), chips)
+    check("317: minor is amber, and says TGT too", len(chips) == 1 and chips[0][4] == AMBER + (0.92,), chips)
     for level in (UNSPECIFIED, "ANNUNCIATOR_STATE_OFF", "ANNUNCIATOR_STATE_NOMINAL", "garbage"):
         _drawn, chips, _words = own(level)
-        check(f"317: {level[18:] or level}: nobody has me targeted, no chip and no LOCK", chips == [], chips)
+        check(f"317: {level[18:] or level}: nobody has me targeted, no chip and no TGT", chips == [], chips)
     # blink(t, 2.2) is (t * 2.2) % 1 < 0.55: t=40.0 fills the chip, t=40.3 only outlines it.
     drawn, chips, words = own(MAJOR_FLASH, t=40.0)
     drawn2, chips2, words2 = own(MAJOR_FLASH, t=40.3)
     filled = [r for r in chips if r[4]]
-    check("317: flashing, the filled half: a chip filled in red with LOCK whole inside it",
-          len(filled) == 1 and filled[0][4] == RED + (0.92,) and [w[3] for w in words] == ["LOCK"]
+    check("317: flashing, the filled half: a chip filled in red with TGT whole inside it",
+          len(filled) == 1 and filled[0][4] == RED + (0.92,) and [w[3] for w in words] == ["TGT"]
           and filled[0][0] <= words[0][0] and words[0][1] <= filled[0][0] + filled[0][2], (chips, words))
-    check("317: flashing, the other half: only its outline in red, and LOCK still there, RADR never",
+    check("317: flashing, the other half: only its outline in red, and TGT still there, RADR never",
           not [r for r in chips2 if r[4]] and chips2[0][4] is None and chips2[0][5] == RED + (0.7,)
-          and [w[3] for w in words2] == ["LOCK"]
+          and [w[3] for w in words2] == ["TGT"]
           and all("RADR" not in [t[3] for t in d.texts] for d in (drawn, drawn2)), (chips2, words2))
     _drawn, _chips, _words = own(MAJOR_ON, view="pvp")
     check("317: in PVP the own light is the same", _chips and _words)
     drawn, chips, _words = own(MAJOR_ON, thr=MAJOR_ON, prox=MAJOR_ON, misl=MAJOR_ON)
     names = [t[3] for t in sorted((t for t in drawn.texts if t[5] == 10 and t[6] == 700 and 49 <= t[2] < 62),
                                   key=lambda t: t[0])]
-    check("317: the others keep their names: THR, LOCK, PROX and MISL, in the order of the lights",
-          names == ["THR", "LOCK", "PROX", "MISL"], names)
+    check("317: the others keep their names: THR, TGT, PROX and MISL, in the order of the lights",
+          names == ["THR", "TGT", "PROX", "MISL"], names)
     widths = [r[2] for r in sorted(chips, key=lambda r: r[0])]
     check("317: ... each in its own chip: the three-letter ones narrower", widths == [29, 33, 33, 33], widths)
 

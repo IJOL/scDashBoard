@@ -157,7 +157,7 @@ def seen():
     flight.tracker.update(ship(flight.fuel), flight.t)
     hit = ship(flight.fuel - BURN, g=1.0)
     hit["vehicle"]["state"]["annunciators"]["misl"] = "ANNUNCIATOR_STATE_MAJOR_ON"
-    check("a missile goes first there too", status_line(flight.tracker.update(hit, flight.t + 0.05))[0] == "MISSILE LOCK")
+    check("a missile goes first there too", status_line(flight.tracker.update(hit, flight.t + 0.05))[0] == "LOCKED")
 
     changes, flight = Changes(), Flight()
     drawn = [changes.visible(S) for S in flight.fly(5)]

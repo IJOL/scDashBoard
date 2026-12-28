@@ -450,7 +450,7 @@ def status_line(S):
     if S.disabled:
         return "SHIP DISABLED - POWER PLANT OFFLINE", RED
     if S.missile:
-        return "MISSILE LOCK", RED
+        return "MISSILE" if getattr(S, "missile_coming", False) else "LOCKED", RED
     if S.under_fire and S.nav_shields_off:
         return "SHIELDS OFF IN NAV - SWITCH TO SCM", RED
     if S.under_fire:
@@ -626,8 +626,8 @@ class Changes:
             on_flash and level in ("minor", "major")
             for level, on_flash in S.ann.values()
         )
-        # MISSILE LOCK is the one red status line that the other `hot`
-        # conditions do not cover, and it blinks too.
+        # LOCKED and MISSILE are the red status lines that the other `hot`
+        # conditions do not cover, and they blink too.
         hot = (S.ship and S.under_fire) or S.dead or S.disabled or S.missile
         event = event_line(S)
         signature = (
@@ -653,7 +653,7 @@ class Changes:
             *self._of_the_mode(S),
             self._of_the_orders(S),
             tuple((line, _chat_alpha(S, line[0])) for line in chat_lines(S)), writing(S), getattr(S, "chat_note", ""),
-            S.location, S.shard, S.crime_stat, S.armistice, S.missile,
+            S.location, S.shard, S.crime_stat, S.armistice, S.missile, getattr(S, "missile_coming", False),
             time_left(S),
             self._of_the_marks(S),
             self._of_the_jump(S),
@@ -800,9 +800,9 @@ def _own(c, S):
         if x + width > x_right - 92:
             break
         # RADR is not a damage light: it says somebody has you targeted, so
-        # it is written LOCK, in both halves of its flash; the others keep
+        # it is written TGT, in both halves of its flash; the others keep
         # their names.
-        word = "LOCK" if name == "radr" else name.upper()
+        word = "TGT" if name == "radr" else name.upper()
         if not flashing or blink(t, 2.2):
             c.rect(x, 49, width, 13, A(color, 0.92), None, 0, 2)
             c.text(x + width / 2, 59, word, 10, A(DARK), "c", 700)

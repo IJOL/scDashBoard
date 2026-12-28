@@ -691,9 +691,10 @@ class Tracker:
 
         # --- derived ---------------------------------------------------------
         S.under_fire = S.ship and S.ann["hit"][0] == "major"
-        # Incoming missile warning: a missile is locked on (the closest
-        # thing to "combat lock" the API offers).
+        # A missile is locking on or on its way (the closest thing to
+        # "combat lock" the API offers); the red light that blinks is one on its way.
         S.missile = S.ship and S.ann["misl"][0] in ("minor", "major")
+        S.missile_coming = S.ship and S.ann["misl"] == ("major", True)
         S.in_quantum = bool(S.qt and S.qt["state"] == QT_TRAVELING)
         if not S.in_quantum and S.ship:
             # Fallback heuristic when the quantum drive reports nothing:

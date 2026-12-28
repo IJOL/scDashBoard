@@ -255,11 +255,20 @@ check("the tallest panel is HMAX", height(eight_with_event) == HMAX == 307)
 missile_frame = frame()
 missile_frame["vehicle"]["state"]["annunciators"] = {"misl": "ANNUNCIATOR_STATE_MAJOR_FLASHING"}
 missile_state = Tracker().update(missile_frame, 1.0)
-check("missile lock tops the own status line", status_line(missile_state) == ("MISSILE LOCK", RED))
+check("a missile on its way tops the own status line", status_line(missile_state) == ("MISSILE", RED) and missile_state.missile_coming is True)
+for level in ("MAJOR_ON", "MINOR_ON", "MINOR_FLASHING"):
+    locking = frame()
+    locking["vehicle"]["state"]["annunciators"] = {"misl": "ANNUNCIATOR_STATE_" + level}
+    locked = Tracker().update(locking, 1.0)
+    check(f"one that is locking says so ({level})", status_line(locked) == ("LOCKED", RED) and locked.missile and locked.missile_coming is False)
+    told = Changes()
+    told.visible(locked)
+    check(f"... and is drawn again when it comes ({level})", told.visible(Tracker().update(missile_frame, 1.0)))
+check("with no light there is neither", not Tracker().update(frame(), 1.0).missile and Tracker().update(frame(), 1.0).missile_coming is False)
 dead_missile = Tracker().update(dict(missile_frame, actor={"vitals": {"health": {"current": 0.0}}}), 1.0)
 check("dead still outranks missile lock", status_line(dead_missile)[0] == "PILOT DOWN")
 # A steady (not flashing) misl annunciator: nothing else in the frame
-# blinks, so only the MISSILE LOCK blink itself can ask for a redraw.
+# blinks, so only the blink of LOCKED itself can ask for a redraw.
 steady_missile = frame()
 steady_missile["vehicle"]["state"]["annunciators"] = {"misl": "ANNUNCIATOR_STATE_MAJOR_ON"}
 steady_changes = Changes()

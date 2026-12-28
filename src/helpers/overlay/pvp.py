@@ -28,8 +28,8 @@ ALARMS_MAX = 2
 RING, RING_W = 7.5, 3  # the compass: its radius and stroke
 FULL_SPAN = 72         # degrees of a side that is whole
 GONE = 0.02            # a side with so little left is gone
-# The statuses that say nothing worse than LOCK (2026-12-25, the user): while one
-# of these holds and somebody has the pilot targeted, the row says LOCK in red
+# The statuses that say nothing worse than TGT (2026-12-25, the user): while one
+# of these holds and somebody has the pilot targeted, the row says TGT in red
 # where the status goes. Any other status says more than that and stays.
 LOCK_STATUSES = ("FLYING", "LANDED", "QUANTUM")
 
@@ -88,7 +88,7 @@ def signature(p, compact=False) -> tuple:
 
 
 def shows_lock(p) -> bool:
-    """Whether this row says LOCK where its status goes: somebody has the pilot
+    """Whether this row says TGT where its status goes: somebody has the pilot
     targeted (combat's lock, True and only True) and the status says nothing
     worse — FLYING, LANDED or QUANTUM. Any other status says more than that and
     stays. One rule for both layouts; the signature asks it too, so a lock that a
@@ -110,7 +110,7 @@ def _pilot(c, S, p, y, width, handle, columns):
     color, alert, down = _row_start(c, S, p, y, width, handle)
     x, room = columns.status
     locked = shows_lock(p)  # the same size, weight and place as the status, in red
-    c.text(x, base, fit(c, "LOCK" if locked else p["status"], 10.5, room, 700), 10.5,
+    c.text(x, base, fit(c, "TGT" if locked else p["status"], 10.5, room, 700), 10.5,
            A(RED if locked else color), "l", 700)
     if p["status"] in PHASE_STATUSES:
         return  # at the main menu or loading: nothing to show

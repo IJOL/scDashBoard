@@ -19,7 +19,7 @@
 
 <br>
 
-<img src="docs/images/overlay.png" alt="The overlay in flight: shield compass, hull, boost and hydrogen, a blinking MISSILE LOCK, the tracked mission and five pilots of the group, one of them under fire">
+<img src="docs/images/overlay.png" alt="The overlay in flight: shield compass, hull, boost and hydrogen, a blinking warning of a missile, the tracked mission and five pilots of the group, one of them under fire">
 
 </div>
 
@@ -39,7 +39,7 @@ leaves the game its focus. It is the successor of
 
 **Your ship at a glance**<br>
 Shield compass per face, hull, flight mode, speed, boost, hydrogen, G-load
-and countermeasures. `MISSILE LOCK` blinks red. In a jump: where from, how far
+and countermeasures. `LOCKED` and `MISSILE` blink red. In a jump: where from, how far
 along, and the planet at its end. On foot: health, food, drink
 and pulse, what is outside your suit, whose law applies, your money, and a
 `NO AIR` chip where the helmet is needed.
