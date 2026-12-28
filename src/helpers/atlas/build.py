@@ -24,6 +24,9 @@ What it reads, with the names of LIVE 5.0.205 (2026-12-27):
 - .../<system>system.socpak, its entdata/*.entxml: what goes round the star, one sheet each;
   the ones that hold a body's container say where its centre is, in metres from the star.
 - Game2.dcb and Localization/<language>/global.ini: the names.
+- UI/Textures/EA/VehicleIcons/VehicleIcon_<ship>.dds, and some of the vector drawings of
+  UI/Textures/Vector: what the web panel shows. Only where they are is kept, as with the
+  maps: drawings.py reads the one that is needed.
 """
 
 import contextlib
@@ -44,10 +47,24 @@ DONE, UNREADABLE, NOT_NOW = 0, 1, 3  # how it ends; 2 is a command that it does 
 ARCHIVE, MANIFEST = "Data.p4k", "build_manifest.id"
 TABLES = "data/game2.dcb"
 WORDS = "data/localization/{}/global.ini"
+# The web panel's drawings: what each one is for, and its file under UI/Textures/Vector.
+_COMMON, _ENGINEERING = "general/commonicons/icon_common_", "ships/professionscreens/engineering/engineering_icon_item"
+DRAWINGS = {
+    "power": _ENGINEERING + "powerplant", "engines": _ENGINEERING + "thrusters", "shields": _ENGINEERING + "shieldgenerator",
+    "weapons": _COMMON + "weapons", "gear": _COMMON + "landing_gear", "lights": _COMMON + "ship_headlight", "vtol": _COMMON + "vtol",
+    "quantum": _COMMON + "quantum", "atc": "general/commonicons/icon_services_ship_landing", "docking": "general/commonicons/icon-ship-to-ship",
+    "decoupled": _COMMON + "cpld", "gsafe": _COMMON + "gforce_limiter", "limiter": _COMMON + "velocity_limiter", "doors": _COMMON + "doors",
+    "locks": _COMMON + "door_locked", "ping": _COMMON + "radar", "helmet": "pit/looting/icon_common_helmet", "flashlight": _COMMON + "light_normal",
+    "inventory": "h_hudscreens/visor/sc/icons/icon_common_backpack_small",
+    **{f"body/{part}": f"visor/status/bodyfill_{part}" for part in ("head", "torso", "left_arm", "right_arm", "left_leg", "right_leg")},
+}
+VECTORS = "data/ui/textures/vector/"
 WANTED = re.compile(
     rb"(?i)Data\\(?:ObjectContainers\\PU\\system\\(\w+)\\(?:\w+\\)?\1(?:\d+[a-z]?|system)\.socpak"
-    rb"|UI\\starmap\\textures\\\w+\\ui_sm_\w+\.dds(?:\.7)?|Localization\\[^\\]+\\global\.ini|Game2\.dcb)")
+    rb"|UI\\starmap\\textures\\\w+\\ui_sm_\w+\.dds(?:\.7)?|UI\\Textures\\EA\\VehicleIcons\\VehicleIcon_\w+\.dds"
+    rb"|UI\\Textures\\Vector\\(?:" + b"|".join(re.escape(file.replace("/", "\\")).encode() for file in DRAWINGS.values()) + rb")\.svg|Localization\\[^\\]+\\global\.ini|Game2\.dcb)")
 BODY = re.compile(r"data/objectcontainers/pu/system/(\w+)/(?:\w+/)?(\1\d+[a-z]?)\.socpak")
+SHIP = re.compile(r"data/ui/textures/ea/vehicleicons/vehicleicon_(\w+)\.dds")
 SYSTEM = re.compile(r"data/objectcontainers/pu/system/(\w+)/\1system\.socpak")
 PICTURE = re.compile(r"data/ui/starmap/textures/\w+/ui_sm_([a-z]+)_(\d+[a-z]?)(?:_\w+)?\.dds")
 
@@ -199,6 +216,8 @@ def gather(install, notes=None) -> dict:
             found = PICTURE.fullmatch(name)
             if found and f"{name}.7" in archive.files:
                 pictures[found[1] + found[2]] = [archive.files[name], archive.files[f"{name}.7"]]
+        ships = {found[1]: entry for found, entry in ((SHIP.fullmatch(name), entry) for name, entry in archive.files.items()) if found}
+        drawings = {what: archive.files[f"{VECTORS}{file}.svg"] for what, file in DRAWINGS.items() if f"{VECTORS}{file}.svg" in archive.files}
         centres = {}
         for name in archive.files:
             found = SYSTEM.fullmatch(name)
@@ -232,7 +251,7 @@ def gather(install, notes=None) -> dict:
         raise FormatError("no planet could be read")
     if stamp(install) != made_of:
         raise FormatError("Data.p4k changed while it was read")
-    return {"version": VERSION, "archive": made_of, "bodies": bodies, "places": places}
+    return {"version": VERSION, "archive": made_of, "bodies": bodies, "places": places, "ships": ships, "drawings": drawings}
 
 
 def _keep(data, old, notes):

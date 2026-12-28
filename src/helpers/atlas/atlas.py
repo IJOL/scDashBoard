@@ -63,6 +63,11 @@ class Atlas:
         for ident, name, system, radius, day, picture, build, centre in data["bodies"]:
             self.bodies[ident] = Body(ident, name, system, radius, day, tuple(map(_entry, picture)) if picture else None, build or self.build,
                                       tuple(map(float, centre)) if centre else None)
+        # Where the web panel's drawings are inside Data.p4k. An atlas made before there were any
+        # serves as it is, and does not fit: the keeper has it made again meanwhile.
+        self._whole = "ships" in data and "drawings" in data
+        self.ships = {str(name): _entry(entry) for name, entry in data.get("ships", {}).items()}
+        self.drawings = {str(name): _entry(entry) for name, entry in data.get("drawings", {}).items()}
         self.places = []
         for ident, name, kind, area, body, x, y, z, english in data["places"]:
             km = float(x), float(y), float(z)
@@ -82,4 +87,4 @@ class Atlas:
 
     def fits(self, stamp) -> bool:
         """Whether it was made of the game that has that stamp (build.stamp)."""
-        return bool(stamp) and self._archive == tuple(stamp[key] for key in MADE_OF)
+        return bool(stamp) and self._whole and self._archive == tuple(stamp[key] for key in MADE_OF)

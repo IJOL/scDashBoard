@@ -201,6 +201,33 @@ def game_files():
     }
 
 
+def silhouette(size=16):
+    """A DXT5 file of `size` pixels a side, white, that can only be seen in its left upper
+    quarter and along the whole of its middle rows: a ship that looks left has its nose there."""
+    head = struct.pack("<4s7I44x", b"DDS ", 124, 0x81007, size, size, size * size, 0, 1)
+    head += struct.pack("<II4s5I", 32, 4, b"DXT5", 0, 0, 0, 0, 0) + struct.pack("<5I", 0x1000, 0, 0, 0, 0)
+    blocks, many = [], size // 4
+    for down in range(many):
+        for across in range(many):
+            seen = 255 if (down < many // 2 and across < many // 2) or down == many // 2 else 0
+            blocks.append(struct.pack("<BB6xHHI", seen, seen, 0xFFFF, 0xFFFF, 0))
+    return head + b"".join(blocks)
+
+
+SVG = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h8v8z"/></svg>'
+
+
+def drawings():
+    """The files of the web panel's drawings: two ships, two icons, a piece of the body, and others near them."""
+    at = "Data\\UI\\Textures\\"
+    return {
+        at + "EA\\VehicleIcons\\VehicleIcon_DRAK_Cutlass.dds": (silhouette(), ZSTD), at + "EA\\VehicleIcons\\VehicleIcon_RSI_Aurora.dds": (silhouette(), STORED),
+        at + "EA\\VehicleIcons\\Other_RSI_Aurora.dds": (b"no ship", STORED), at + "EA\\VehicleIcons\\VehicleIcon_RSI_Aurora.dds.old": (b"no ship", STORED),
+        at + "Vector\\General\\CommonIcons\\icon_common_VTOL.svg": (SVG, ZSTD), at + "Vector\\General\\CommonIcons\\icon-ship-to-ship.svg": (SVG, DEFLATED),
+        at + "Vector\\General\\CommonIcons\\icon_common_other.svg": (SVG, ZSTD), at + "Vector\\Visor\\Status\\BodyFill_Left_Arm.svg": (SVG, ZSTD),
+    }
+
+
 def install(folder, files=None, language=None):
     """A folder with that game in it, as an install."""
     import json

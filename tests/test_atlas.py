@@ -114,6 +114,32 @@ def archive_checks():
     check("FormatError is a ValueError", issubclass(FormatError, ValueError))
 
 
+def drawing_checks():
+    """Where the web panel's drawings are (2026-12-28): entries alone, as with the flat maps."""
+    from helpers.atlas import build
+    from helpers.atlas.archive import read_entry
+    from helpers.atlas.atlas import Atlas
+    folder = game.install(FOLDER / "drawings", {**game.game_files(), **game.drawings()})
+    notes = []
+    data = build.gather(folder, notes)
+    atlas = Atlas(json.loads(json.dumps(data)))
+    check("the ships that have a silhouette, by their name", set(atlas.ships) == {"drak_cutlass", "rsi_aurora"}, sorted(atlas.ships))
+    check("the drawings, by the name of what they are for", set(atlas.drawings) == {"vtol", "docking", "body/left_arm"}, sorted(atlas.drawings))
+    with open(folder / "Data.p4k", "rb") as handle:
+        check("... and each one is where it says", read_entry(handle, atlas.ships["drak_cutlass"]) == game.silhouette()
+              and read_entry(handle, atlas.drawings["docking"]) == game.SVG)
+    check("what is missing is nobody's trouble", notes == [], notes)
+    check("the planets are the same as without them", len(atlas.bodies) == 2 and atlas.fits(build.stamp(folder)))
+    plain = game.install(FOLDER / "no drawings")
+    none = build.gather(plain)
+    check("a game with none of them has a whole atlas", Atlas(none).ships == {} == Atlas(none).drawings and Atlas(none).fits(build.stamp(plain)))
+    before = {key: value for key, value in none.items() if key not in ("ships", "drawings")}
+    old = Atlas(before)
+    check("an atlas of the version before serves, and asks to be made again", len(old.bodies) == 2 and old.ships == {} and not old.fits(build.stamp(plain)))
+    check("each name has one file, and none is asked for twice", len(set(build.DRAWINGS.values())) == len(build.DRAWINGS) == 25, len(build.DRAWINGS))
+    check("a broken entry is no atlas", raised(Atlas, dict(none, ships={"x": [1, 2]})) in ("ValueError", "TypeError"))
+
+
 def container_checks():
     from helpers.atlas.archive import Container, read_xml
     box = Container(game.nyx1())
@@ -412,7 +438,7 @@ def command_checks():
     check("without its two paths: exit 2", run(install).returncode == 2)
 
 
-for title, body in (("the archive", archive_checks), ("the containers", container_checks), ("the tables", tables_checks), ("the atlas", build_checks),
+for title, body in (("the archive", archive_checks), ("the containers", container_checks), ("the tables", tables_checks), ("the atlas", build_checks), ("the drawings", drawing_checks),
                     ("the pictures", picture_checks), ("the patches", patch_checks), ("the command", command_checks)):
     section(title, body)
 finish()
