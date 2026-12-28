@@ -129,6 +129,8 @@ SCHEMA = {
     "telemetry.auto_enable": Field(
         "Turn the game's telemetry on", "Keeps the game's telemetry lines (data, shard, actions) in its USER.cfg; "
                                         "they work from its next start. Off takes them out.", kind="bool"),
+    "telemetry.money": Field(
+        "Write down my money", "Every change of your balance, with its moment, in money.csv on this PC. It is never sent.", kind="bool"),
     "telemetry.passphrase": Field(
         "Telemetry passphrase", "The game and its telemetry programs share it; scDashBoard writes it in USER.cfg. "
                                 "A change works from the next game start.", kind="secret", accepts=usable_passphrase,

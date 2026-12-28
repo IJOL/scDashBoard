@@ -1,0 +1,71 @@
+"use strict";
+/* The page in Spanish, in a browser that is in Spanish. It changes the page's own words where they
+   are drawn and touches nothing of panel.js; the game's texts (contracts, places, ships) stay. */
+(() => {
+  if (!/^es\b/i.test(navigator.language || "") || new URLSearchParams(location.search).get("lang") === "en") return;
+  const SAYS = {
+    Ship: "Nave", Pilot: "Piloto", Actions: "Mandos", Mission: "Misi\u00f3n", Mouse: "Rat\u00f3n", Hull: "Casco", Altitude: "Altura", Landed: "En tierra",
+    Health: "Salud", Oxygen: "Ox\u00edgeno", Combat: "Combate", Travel: "Viaje", Spooling: "Cargando", Moving: "Moviendo", Lights: "Luces", Gear: "Tren",
+    On: "Activo", Off: "Apagado", Down: "Abajo", Up: "Arriba", Hydrogen: "Hidr\u00f3geno", Quantum: "Cu\u00e1ntico", Decoys: "Se\u00f1uelos", Decoy: "Se\u00f1uelos", Noise: "Ruido",
+    Power: "Energ\u00eda", Engines: "Motores", Shields: "Escudos", Weapons: "Armas", "Under way": "En marcha", Engage: "Iniciar", "Ask to land": "Pedir aterrizar",
+    Docking: "Acoplar", Request: "Pedir", Decoupled: "Desacople", "G-safe": "Seguro G", Limiter: "Limitador", Doors: "Puertas", Locks: "Cerrojos",
+    Open: "Abrir", Closed: "Cerradas", Locked: "Echados", Unlocked: "Quitados", Send: "Enviar", Helmet: "Casco", Flashlight: "Linterna", Visor: "Visera",
+    Inventory: "Inventario", "On or off": "Cambiar", "Wipe it": "Limpiar", "In the hand": "En la mano", "On the belt": "En el cintur\u00f3n", Stored: "Guardado",
+    Wave: "Saludar", Salute: "Firmes", Yes: "S\u00ed", No: "No", Come: "Ven", Wait: "Espera", Point: "Se\u00f1alar", Attention: "Atenci\u00f3n", Clap: "Aplaudir", Cheer: "Animar",
+    Dance: "Bailar", Laugh: "Re\u00edr", Flex: "Fuerza", Taunt: "Burla", Bow: "Reverencia", Sit: "Sentarse", Seated: "Sentado", "On foot": "A pie",
+    Air: "Aire", Breathable: "Respirable", "No helmet": "Sin casco", "No air": "Sin aire", Zone: "Zona", Armistice: "Armisticio", "Not safe": "Insegura",
+    Crimes: "Delitos", None: "Ninguno", Food: "Comida", Drink: "Bebida", Heart: "Pulso", Outside: "Fuera",
+    TARGETED: "APUNTADO", LOCKED: "FIJADO", MISSILE: "MISIL", "somebody has selected you": "te han seleccionado", "a missile is locking on you": "te est\u00e1n fijando un misil",
+    incoming: "en camino", "No objective in sight": "Sin objetivo a la vista", "Time left ": "Quedan ", " (optional)": " (opcional)", "No mission": "Sin misi\u00f3n",
+    "Track a contract in the mobiGlas and it shows here.": "Sigue un contrato en el mobiGlas y saldr\u00e1 aqu\u00ed.", Completed: "Completada", Failed: "Fallida",
+    "Waiting for the game": "Esperando al juego", "Its telemetry is not there yet": "Todav\u00eda no hay telemetr\u00eda", "Connected, and nothing comes yet": "Conectado, sin datos todav\u00eda",
+    "The game asks for its passphrase": "El juego pide su contrase\u00f1a", "scDashBoard has another one: open its STATUS tab": "scDashBoard tiene otra: abre su pesta\u00f1a STATUS",
+    "Nobody is flying nor walking: a menu, or it is loading": "No est\u00e1s en partida: un men\u00fa, o est\u00e1 cargando", "Cannot reach the PC": "No llego al PC",
+    "It comes back by itself: see that scDashBoard is open": "Vuelve solo: mira que scDashBoard siga abierto", "A capture is playing": "Se est\u00e1 viendo una grabaci\u00f3n",
+    "Buttons are off in SETTINGS": "Los botones est\u00e1n apagados en SETTINGS", "Hold it to switch off": "Mant\u00e9n pulsado para apagar", REPLAY: "GRABACI\u00d3N",
+    "Blocked by the game": "Bloqueado por el juego", "Too soon": "Demasiado seguido", "Not available now": "Ahora no se puede", "Not allowed": "No permitido",
+    "Cannot be held": "No se puede mantener", "Off in the game": "Apagado en el juego", "Not connected": "Sin conexi\u00f3n", "No answer": "Sin respuesta",
+    "Still waiting for the game": "Esperando al juego", "Mouse out": "Rat\u00f3n fuera", "The mouse can come in": "Rat\u00f3n libre",
+    "The mouse stays out of here. Ctrl+Alt+B, or this button, lets it in": "El rat\u00f3n no entra aqu\u00ed ni se sale del juego. Ctrl+Alt+B, o este bot\u00f3n, lo suelta",
+    "Wrong code": "C\u00f3digo incorrecto",
+  };
+  const FORMS = [
+    [/^Arriving at (.+) in$/, "Llegas a $1 en"], [/^Aligning with (.+)$/, "Alineando con $1"], [/^the destination$/, "el destino"],
+    [/^(\S+) (Gm|km) left$/, (_, n, unit) => `Faltan ${number(n)} ${unit}`], [/^Down (\S+) m\/s$/, (_, n) => `Baja ${number(n)} m/s`], [/^Up (\S+) m\/s$/, (_, n) => `Sube ${number(n)} m/s`],
+    [/^Hull (.+)$/, "Casco $1"], [/^Health (.+)$/, "Salud $1"], [/^Max (.+)$/, "M\u00e1ximo $1"], [/^Wanted, (\d+)$/, "Buscado, $1"],
+    [/^(\d+) of (\d+)$/, "$1 de $2"], [/^(\d+) accepted$/, "$1 aceptadas"],
+    [/^([^:]{1,14}): (.+)$/, (all, what, why) => SAYS[what] && SAYS[why] ? `${SAYS[what]}: ${SAYS[why]}` : all],
+  ];
+  const number = text => text.replace(/[.,]/g, mark => mark === "." ? "," : ".");
+  const GAME = "#place, #giver, #contract .title span, #contract .text, #contract .list span, #contract .others b, #contract .others span";
+  function translate(text, parent) {
+    if (parent && parent.closest(GAME) && !(text in { " (optional)": 1, "No objective in sight": 1 }) && !/^\d+ accepted$/.test(text)) return text;
+    if (parent && parent.id === "second-figure") return number(text);
+    if ((text === "On" || text === "Off") && /^(Helmet|Casco)/.test(parent?.closest(".key b")?.textContent)) return text === "On" ? "Puesto" : "Quitado";
+    if (Object.hasOwn(SAYS, text)) return SAYS[text];
+    for (const [form, to] of FORMS) if (form.test(text)) return text.replace(form, to).replace("the destination", "el destino");
+    return text;
+  }
+  function change(node) {
+    const now = node.data, then = translate(now, node.parentElement);
+    if (then !== now) node.data = then;
+  }
+  const watch = new MutationObserver(all => {
+    for (const one of all) {
+      if (one.type === "characterData") change(one.target);
+      for (const added of one.addedNodes) texts(added);
+    }
+    watch.takeRecords();  // what we have just written is not looked at again
+  });
+  function texts(root) {
+    if (root.nodeType === Node.TEXT_NODE) { change(root); return; }
+    if (root.nodeType !== Node.ELEMENT_NODE || root.tagName === "SCRIPT") return;
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const found = [];
+    while (walk.nextNode()) if (walk.currentNode.parentElement.tagName !== "SCRIPT") found.push(walk.currentNode);
+    found.forEach(change);
+  }
+  document.documentElement.lang = "es";
+  texts(document.body);
+  watch.observe(document.body, { childList: true, characterData: true, subtree: true });
+})();

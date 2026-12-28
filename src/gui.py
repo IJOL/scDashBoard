@@ -140,7 +140,7 @@ def self_test(out_path) -> int:
             "helpers.realtime.bridge", "helpers.realtime.orders", "helpers.realtime.clock",
             "helpers.realtime.pace",
             "helpers.atlas.build", "helpers.atlas.picture", "helpers.services.atlas_keeper",
-            "helpers.gamelog.service", "helpers.services.updater", "helpers.services.game_setup", "helpers.services.orders_desk",
+            "helpers.gamelog.service", "helpers.services.updater", "helpers.services.game_setup", "helpers.services.money", "helpers.services.orders_desk",
             "helpers.atlas.drawings", "helpers.web.panel", "helpers.web.server", "helpers.web.touch_screen", "helpers.web.desktop", "helpers.ui.web_section", "segno",
         ):
             importlib.import_module(module)
@@ -330,6 +330,7 @@ def main():
     from helpers.services.atlas_keeper import AtlasKeeper
     from helpers.services.capture import CaptureController
     from helpers.services.game_setup import GameSetup
+    from helpers.services.money import MoneyLog
     from helpers.services.point_watcher import PointWatcher
     from helpers.services.telemetry_service import TelemetryService
     from helpers.ui.main_window import MainWindow
@@ -361,6 +362,7 @@ def main():
                            places=lambda: atlas.finder, maps=atlas.picture, turns=Turns(app_dir() / "atlas" / "turns.json"), keeper=atlas)
     # Exactly where the player is, when they ask the game with /showlocation (2026-12-27).
     points = PointWatcher(bus, config)
+    purse = MoneyLog(bus, config, app_dir())
     # The window drawn with wxhud, and its tray icon (plan 4), built before the
     # parts start: it hears their first messages (the group's state, the
     # Game.log's mission), which some of them send only once.
@@ -373,6 +375,7 @@ def main():
     services.start_configured()
     atlas.start()
     points.start()
+    purse.start()
     # Only the overlay at start (2026-12-22, user): the window waits in the
     # tray, and its icon or menu shows it. The updater's question is the
     # app's own dialog, which goes where the window would be — on the
@@ -387,6 +390,7 @@ def main():
     # frame. quit() does nothing the second time.
     window.quit()
     points.stop()
+    purse.stop()
     atlas.stop()
     setup.stop()
     bus.stop()

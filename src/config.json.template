@@ -14,7 +14,8 @@
     "passphrase_env": "SCDASH_PASSPHRASE",
     "auto_connect": true,
     "auto_enable": true,
-    "passphrase": ""
+    "passphrase": "",
+    "money": false
   },
   "overlay": {
     "enabled": true,
