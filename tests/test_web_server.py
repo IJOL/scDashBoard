@@ -150,13 +150,18 @@ class Site:
 
 
 def next_state(answer):
-    """The next state of a stream, its comments left out; None when it has ended."""
+    """The next state of a stream, its beats left out; None when it has ended."""
+    event = b""
     while True:
         line = answer.fp.readline()
         if not line:
             return None
-        if line.startswith(b"data: "):
+        if line.startswith(b"event: "):
+            event = line[7:].strip()
+        elif line.startswith(b"data: ") and not event:
             return line[6:].strip().decode()
+        elif not line.strip():
+            event = b""
 
 
 def without_the_code():
@@ -293,6 +298,8 @@ def the_stream():
         site.now = '{"n": 1}'
         site.server.tell(site.now)
         check("both hear a change", (next_state(first), next_state(second)) == ('{"n": 1}', '{"n": 1}'))
+        beats = [second.fp.readline() for _ in range(6)]
+        check("with nothing new, a beat that the page can hear", [line.strip() for line in beats] == [b"event: beat", b"data: 1", b""] * 2, beats)
         first.close()
         one.close()
         check("one that goes is forgotten", until(lambda: site.server.pages == 1), site.server.pages)
