@@ -541,6 +541,13 @@ for 30 seconds. The panel is not encrypted: use it on your network at home, not 
 public one. If the port is taken, POWER says so; another one is in SETTINGS › WEB PANEL ›
 ADVANCED.
 
+**On a touch screen of the PC where you play**, choose that screen in SETTINGS › WEB PANEL ›
+*Touch screen*. The panel fills it, in Chrome or Edge, and touching it does not take the
+keyboard from the game. Opening it does take it for a moment, so it opens with the panel only
+when the game is closed; with the game open, press OPEN and click on the game after. *Keep the
+mouse out of it* stops the pointer from entering that screen: Ctrl+Alt+B, or the panel's own
+Mouse button, changes it.
+
 The silhouettes, the icons and the body are the game's own, read from your `Data.p4k` when
 they are needed: they are not in the app, and go nowhere but to your own devices. A ship
 with no silhouette shows the one that gutiforall drew.

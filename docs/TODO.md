@@ -65,12 +65,14 @@ The design is in `superpowers/specs/2026-12-27-maps-and-on-foot-design.md`. Each
 Guty's touch panel inside the app: `superpowers/specs/2026-12-28-web-panel-design.md`, plans `2026-12-28-web-panel-*`.
 
 - [x] 25. The server, the page with its buttons, the code, SETTINGS and the tray. Built and tried in a browser with an invented
-      flight, 2026-12-28, on the branch `web-panel`. Left: the user's phone, Guty's touch bar, the game (`live-session.md`, 9), and joining it to main.
-- [x] 26. The game's drawings: the ship that is flown, the icons, the body on foot. The same branch, the same left.
+      flight, 2026-12-28; published in v0.1.7. Left: the user's phone, Guty's touch bar and the game (`live-session.md`, 9).
+- [x] 26. The game's drawings: the ship that is flown, the icons, the body on foot. Published too, the same left.
 - [x] 27. The helmet and every accepted contract, from the Game.log (the user's exception of 2026-12-28), read as SCLogAnalyzer does:
-      `helpers/gamelog/events.py`. Tried with the 19 logs of LIVE 5.0 that there are. The same branch, the same left.
-- [ ] 28. The touch screen of the PC, without taking the focus from the game (from gutiforall's `ventana_edge.py`). Only for who has a touch
-      screen on the PC where they play. Not begun: when the user says.
+      `helpers/gamelog/events.py`. Tried with the 19 logs of LIVE 5.0 that there are. Published too, the same left.
+- [x] 28. The touch screen of the PC, without taking the focus from the game (from gutiforall's `ventana_edge.py`). Only for who has a touch
+      screen on the PC where they play. Tried on the user's second monitor with fingers made by Windows, 2026-12-28: each touch arrives
+      once and the window in front stays. Left: a real touch screen, the game in front, and the mouse kept out (`live-session.md`, 9).
+- [x] 29. The overlay tells the helmet, and the hull and the health with their %. Left: seeing it in the game.
 
 ## Ideas on hold
 
