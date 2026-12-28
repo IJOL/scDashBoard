@@ -65,7 +65,7 @@ def _user32():
             ("EnumDisplayMonitors", B, [wintypes.HDC, R, ENUM_MONITORS, L]), ("EnumWindows", B, [ENUM_WINDOWS, L]), ("IsWindowVisible", B, [H]), ("IsWindow", B, [H]),
             ("GetWindowThreadProcessId", wintypes.DWORD, [H, ctypes.POINTER(wintypes.DWORD)]), ("GetClassNameW", I, [H, wintypes.LPWSTR, I]),
             ("GetWindowTextW", I, [H, wintypes.LPWSTR, I]), ("GetWindowRect", B, [H, R]), ("ShowCursor", I, [B]), ("SetCursor", wintypes.HANDLE, [wintypes.HANDLE]),
-            ("GetForegroundWindow", H, []), ("SetForegroundWindow", B, [H]), ("GetWindowLongPtrW", ctypes.c_ssize_t, [H, I]),
+            ("GetForegroundWindow", H, []), ("AttachThreadInput", B, [wintypes.DWORD, wintypes.DWORD, B]), ("SetForegroundWindow", B, [H]), ("GetWindowLongPtrW", ctypes.c_ssize_t, [H, I]),
             ("SetWindowLongPtrW", ctypes.c_ssize_t, [H, I, ctypes.c_ssize_t]), ("SetWindowPos", B, [H, H, I, I, I, I, U]), ("PostMessageW", B, [H, U, W, L]),
             ("WindowFromPoint", H, [wintypes.POINT]), ("ClipCursor", B, [R]), ("GetClipCursor", B, [R]), ("DefWindowProcW", LRESULT, [H, U, W, L]),
             ("CreateWindowExW", H, [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD, I, I, I, I, H, wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID]),
@@ -159,9 +159,20 @@ class Desktop:
     def in_front(self):
         return self._user32.GetForegroundWindow()
 
-    def give_front(self, window):
-        if window:
+    def give_front(self, *windows):
+        """The focus to the first of them that is still there. Windows refuses it to a program that is
+        not in front, and what is in front now is the browser: joined for an instant to its input it
+        is given, as the overlay's chat does it."""
+        now, window = self._user32.GetForegroundWindow(), next((one for one in windows if one and self._user32.IsWindow(one)), None)
+        if window is None or window == now or self._user32.SetForegroundWindow(window):
+            return
+        ours, theirs = self._kernel32.GetCurrentThreadId(), self._user32.GetWindowThreadProcessId(now, None) if now else 0
+        joined = theirs and theirs != ours and self._user32.AttachThreadInput(ours, theirs, True)
+        try:
             self._user32.SetForegroundWindow(window)
+        finally:
+            if joined:
+                self._user32.AttachThreadInput(ours, theirs, False)
 
     def game_place(self):
         """The rectangle of the game's window while it is in front, or None. By its title: nothing of

@@ -579,8 +579,8 @@ touches land on another screen, Windows has to be taught: Control Panel › Tabl
 Setup.
 
 The panel fills the screen, in Chrome or Edge with no bars nor borders, and touching it does not take the keyboard from
-the game. Opening it does take it for a moment, so it opens with the panel only
-when the game is closed; with the game open, press the button and click on the game after.
+the game. Opening it does take it for a second or two, and then it goes back to the window that
+you had in front. It opens with the app, the game running or not; NONE in *Which screen* stops that.
 
 **So that the mouse does not leave the game for the panel**, lock it out: Ctrl+Alt+B, in the game
 too, or *Lock mouse* on the panel, or *Lock the mouse out* in SETTINGS. The pointer cannot enter

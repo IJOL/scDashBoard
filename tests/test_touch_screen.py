@@ -93,6 +93,7 @@ class MadeUp:
         self.covering, self.page_there = threading.Event(), True
         self.messages = []
         self.game = None  # where its window is, when it is in front
+        self.fronts = ["the game"]  # what is in front, one look after another; the last one stays
 
     def screens(self):
         return list(self._screens)
@@ -115,10 +116,10 @@ class MadeUp:
         return self.window if pid == 77 else None
 
     def in_front(self):
-        return "the game"
+        return self.fronts.pop(0) if len(self.fronts) > 1 else self.fronts[0]
 
-    def give_front(self, window):
-        self.did.append(("front", window))
+    def give_front(self, *windows):
+        self.did.append(("front", windows[0] if windows else None))
 
     def settle(self, window, rect):
         self.did.append(("settle", window, rect))
@@ -151,9 +152,9 @@ class MadeUp:
         self._stop = True
 
 
-def make(config=None, desktop=None, server=None, game=False, on=True):
+def make(config=None, desktop=None, server=None, on=True):
     server = server or Server()
-    screen = TouchScreen(config or Config(), lambda: server if on else None, desktop=desktop or MadeUp(), game_open=lambda: game, sleep=lambda _s: time.sleep(0.001))
+    screen = TouchScreen(config or Config(), lambda: server if on else None, desktop=desktop or MadeUp(), sleep=lambda _s: time.sleep(0.001))
     return screen, screen.desktop, server
 
 
@@ -263,10 +264,23 @@ def when_it_cannot():
 
 
 def with_the_app():
-    for name, config, game, wanted in (("a screen was chosen", None, False, True), ("the game is open", None, True, False), ("never by itself", Config(**{"web.screen": "none"}), False, False), ("the one that is found", Config(**{"web.screen": ""}), False, True)):
-        screen, desk, _server = make(config, MadeUp(touch=(EDGE,)), game=game)
+    for name, config, wanted in (("a screen was chosen", None, True), ("never by itself", Config(**{"web.screen": "none"}), False), ("the one that is found", Config(**{"web.screen": ""}), True)):
+        screen, desk, _server = make(config, MadeUp(touch=(EDGE,)))
         screen.open_at_start()
         check(f"at the start: {name}", desk.covering.wait(0.5) is wanted)
+        screen.close()
+
+
+def the_focus_goes_back():
+    for name, fronts, wanted in (("where one was, the browser in front meanwhile", ["the desktop", "the desktop", 5], "the desktop"),
+                                 ("to the game, when one has gone to it while it opened", ["the desktop", "the desktop", "the game", 5], "the game"),
+                                 ("nowhere, when there was nothing", [None, 5], None)):
+        desk = MadeUp()
+        desk.fronts = list(fronts)
+        screen, desk, _server = make(desktop=desk)
+        screen.open()
+        desk.covering.wait(3)
+        check(f"the focus goes back: {name}", ("front", wanted) in desk.did, desk.did[:4])
         screen.close()
 
 
@@ -343,7 +357,7 @@ def the_real_window():
 
 
 for title, body in (("from start to end", from_start_to_end), ("the touches", the_touches), ("the mouse", the_mouse), ("when it cannot", when_it_cannot),
-                    ("with the app", with_the_app), ("the one that is found", the_one_that_is_found), ("the real screens", the_real_screens), ("the real window", the_real_window)):
+                    ("with the app", with_the_app), ("the focus goes back", the_focus_goes_back), ("the one that is found", the_one_that_is_found), ("the real screens", the_real_screens), ("the real window", the_real_window)):
     section(title, body)
 
 print()

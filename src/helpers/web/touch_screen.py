@@ -6,9 +6,11 @@ keyboard, and hands them to the page through the web panel's stream. With `mouse
 cannot enter that screen, and while the game is in front it cannot leave the game at all: a click
 on another screen would take the player out of it.
 
-Opening takes the focus for a second or two, for a browser that starts has it. So it opens with the
-web panel only when the game is not running, or when the player clicks OPEN; and what has been
-closed stays closed. One thread does it all, from the browser's start to its end.
+It opens with the web panel, the game running or not (gutiforall, 2026-12-28: whoever starts the app in
+the middle of a game had to ask for it each time). A browser that starts has the focus for a second
+or two, and then it goes to where the player is: the last window that they had in front, which may be
+another than the one they had when it began. What has been closed stays closed. One thread does it
+all, from the browser's start to its end.
 """
 
 import logging
@@ -29,23 +31,15 @@ WINDOW_WAIT_S, LOOK_S = 20.0, 0.1  # for the browser's window
 SETTLE_S = 1.0                     # what it is given to draw before it is put in its place
 TELL_MOUSE_TICKS = 20              # a page that has come back learns whether the mouse is out
 CLOSE_WAIT_S = 5.0
-GAME = "StarCitizen.exe"
-
-
-def _game_is_open() -> bool:
-    from ..core.game_process import process_paths
-    try:
-        return bool(process_paths(GAME))
-    except OSError:
-        return True  # not known: better not to take its focus
 
 
 class TouchScreen:
     """`server()` gives the WebServer that runs, or None. `state` is "", "opening" or "open", and
     `error` why it is not open when it should be."""
 
-    def __init__(self, config, server, desktop=None, game_open=_game_is_open, sleep=time.sleep):
-        self._config, self._server, self._game_open, self._sleep = config, server, game_open, sleep
+    def __init__(self, config, server, desktop=None, sleep=time.sleep):
+        self._config, self._server, self._sleep = config, server, sleep
+        self._fronts = []  # the windows that were in front while it opens
         self._desktop = desktop
         self._thread = None
         self._closing = threading.Event()
@@ -99,8 +93,8 @@ class TouchScreen:
     # -- opening and closing --------------------------------------------------------------
 
     def open_at_start(self):
-        """With the web panel: on the screen that was chosen or found, and never over a running game."""
-        if self.chosen != NONE and self._target() and not self._game_open():
+        """With the web panel: on the screen that was chosen or found."""
+        if self.chosen != NONE and self._target():
             self.open()
 
     def open(self):
@@ -144,7 +138,7 @@ class TouchScreen:
         exe = desktop.browser()
         if exe is None:
             return "neither Chrome nor Edge is on this PC"
-        front, process, job = desktop.in_front(), None, None
+        self._fronts, process, job = [desktop.in_front()], None, None
         try:
             address = f"http://127.0.0.1:{server.port}/screen/{server.invite_screen()}"
             process, job = desktop.start(browser_command(exe, address, rect, Path(tempfile.gettempdir()) / "scDashBoard-screen"))
@@ -153,9 +147,11 @@ class TouchScreen:
                 return ""
             if window is None:
                 return "the browser did not open"
-            self._sleep(SETTLE_S)
+            for _ in range(10):
+                self._look_front()
+                self._sleep(SETTLE_S / 10)
             desktop.settle(window, rect)
-            desktop.give_front(front)
+            desktop.give_front(*(one for one in reversed(self._fronts) if one != window))
             self.state, zone, ticks = "open", free_zone(screens, rect), [0]
             desktop.cover(window, rect, lambda message, wparam, lparam: self._message(server, rect, message, wparam, lparam),
                           lambda: self._tick(server, zone, ticks, rect))
@@ -171,11 +167,17 @@ class TouchScreen:
         for _ in range(int(WINDOW_WAIT_S / LOOK_S)):
             if self._closing.is_set() or process.poll() is not None:
                 return None
+            self._look_front()
             window = self._desktop.window_of(process.pid)
             if window:
                 return window
             self._sleep(LOOK_S)
         return None
+
+    def _look_front(self):
+        front = self._desktop.in_front()
+        if front != self._fronts[-1]:
+            self._fronts.append(front)
 
     def _message(self, server, rect, message, wparam, lparam) -> bool:
         if message in (WM_LBUTTONDOWN, WM_LBUTTONDBLCLK):
