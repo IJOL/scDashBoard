@@ -29,13 +29,13 @@ def _ship(**changes):
 
 def _state(**changes):
     state = {"link": "live", "replay": False, "buttons": True, "where": "ship", "place": "Everus Harbor", "ship": _ship(), "foot": None,
-             "warning": {"name": "", "full": False}, "mission": None}
+             "warning": {"name": "", "full": False}, "mission": None, "art": None}
     state.update(changes)
     return state
 
 
 MISSION = {"title": "Bounty Hunt: Medium Threat", "giver": "Bounty Guild", "objective": "Neutralize the target ship", "done": 1, "total": 3, "ends": None}
-FOOT = {"eva": False, "health": 41, "ceiling": 95, "oxygen": 72, "breathable": False, "armistice": False, "crimes": 0, "food": 64, "drink": 12,
+FOOT = {"eva": False, "seated": False, "health": 41, "ceiling": 95, "oxygen": 72, "breathable": False, "armistice": False, "crimes": 0, "food": 64, "drink": 12,
         "heart": 122, "outside": -38}
 STATES = {
     "ship": _state(),

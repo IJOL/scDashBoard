@@ -33,6 +33,11 @@ from helpers.web.buttons import ACTIONS  # noqa: E402
 pressed = set(re.findall(r'"((?:v|emote)_\w+|toggleEquipHelmet|toggle_flashlight|visor_wipe|pc_pit_inventory)"', js))
 check("every action of the page is one that the server takes", pressed <= ACTIONS, pressed - ACTIONS)
 check("... and every one that it takes has its button", ACTIONS <= pressed, ACTIONS - pressed)
+from helpers.atlas.build import DRAWINGS  # noqa: E402
+
+icon_names = set(re.findall(r"^  (\w+):", icons, re.M))
+pieces = {f"body/{piece}" for piece in re.findall(r'"(\w+)"', re.search(r"const PIECES = \[(.*?)\]", js)[1])}
+check("every drawing that it asks of the game is one that the app knows", pieces | icon_names - {"visor"} == set(DRAWINGS), (pieces | icon_names) ^ set(DRAWINGS))
 check("every button's icon is there", set(re.findall(r'^  \["(\w+)", "', js, re.M)) <= set(re.findall(r"^  (\w+):", icons, re.M)))
 
 # --- what it reads

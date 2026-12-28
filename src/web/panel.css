@@ -267,3 +267,28 @@ body.buttons-off .key { opacity:.45 }
 .key.busy>i { background:#5b676f }
 .key { touch-action:none }
 .tall.missile .word .big { font-size:148px; margin-top:16px }
+
+/* The game's own drawings: masks, in the page's colours. */
+.icon { display:inline-block; flex:none }
+.icon.worn { background:currentColor }
+.bar #plates .icon,.tall #plates .icon { display:none }
+.icon.worn svg { display:none }
+#flown,#body { position:absolute; display:none }
+body.has-ship:not(.foot) #flown { display:block }
+body.has-ship #craft { display:none }
+#flown { background:#cbd9e2 }
+body.alarm #flown { background:var(--text) }
+.bar #flown { left:346px; top:58px; width:188px; height:220px }
+.wide #flown { right:112px; top:14px; width:236px; height:274px }
+.wide.alarm #flown { right:36px }
+.tall #flown { left:54%; top:196px; width:200px; height:calc(100% - 520px); transform:translateX(-50%) }
+.tall.alarm #flown { top:210px; height:calc(100% - 524px) }
+body.foot.has-body:not(.tall) #body { display:block }
+.bar #body { left:350px; top:54px; width:128px; height:224px; overflow:hidden }
+.wide #body { right:176px; top:14px; width:160px; height:280px; overflow:hidden }
+/* The pieces share a square of 128; the body stands in the 76 in the middle of it. */
+.pieces { position:absolute; left:50%; top:0; height:100%; aspect-ratio:1; transform:translateX(-50%); color:#cbd9e2 }
+.pieces:not(#alive) { color:#262d33 }
+#alive.low { color:#f5ab1e }
+#alive.critical { color:#ff2f36 }
+.pieces i { position:absolute; inset:0; background:currentColor }

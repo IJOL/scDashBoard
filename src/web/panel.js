@@ -53,7 +53,53 @@ function level(el, value, low, critical) {
   toggle(el, "low", value != null && value < low && value >= critical);
   toggle(el, "critical", value != null && value < critical);
 }
-const svg = (name, size) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square">${ICONS[name]}</svg>`;
+const svg = (name, size) => `<i class="icon" data-icon="${name}" style="width:${size}px;height:${size}px"><svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square">${ICONS[name]}</svg></i>`;
+
+/* ---- the game's own drawings, from the player's own game (helpers/atlas/drawings.py) ----
+   Each one is a mask that the page fills with its colours, so nothing in it can run. Until it has
+   come, and when there is none, gutiforall's stays. */
+const PIECES = ["head", "torso", "left_arm", "right_arm", "left_leg", "right_leg"];
+let game = null, come = new Map(), flying = "";
+function fetchDrawing(kind, name, done) {
+  const address = `art/${kind}/${name}?${encodeURIComponent(game)}`, asked = game, image = new Image();
+  image.onload = () => { if (asked === game) done(`url("${address}")`); };  // one of another game comes too late
+  image.src = address;
+}
+function wear(el, mask) {
+  el.style.webkitMask = el.style.mask = `${mask} center / contain no-repeat`;
+  el.classList.add("worn");
+}
+function dress(root = document) {
+  for (const el of root.querySelectorAll(".icon:not(.worn)")) if (come.has(el.dataset.icon)) wear(el, come.get(el.dataset.icon));
+}
+function undress() {
+  for (const el of document.querySelectorAll(".worn")) { el.classList.remove("worn"); el.style.webkitMask = el.style.mask = ""; }
+  for (const box of document.querySelectorAll(".pieces")) box.replaceChildren();
+  body.classList.remove("has-body");
+}
+function draw(art) {
+  const wanted = art ? art.build : null;
+  if (wanted !== game) {
+    game = wanted;
+    come = new Map();
+    flying = "";
+    body.classList.remove("has-ship");
+    undress();
+    if (game !== null) {
+      for (const name in ICONS) if (name !== "visor") fetchDrawing("icon", name, mask => { come.set(name, mask); dress(); });
+      let left = PIECES.length;
+      for (const piece of PIECES) fetchDrawing("icon", "body/" + piece, mask => {
+        for (const box of document.querySelectorAll(".pieces")) { const el = make("i"); box.append(el); wear(el, mask); }
+        if (--left === 0) body.classList.add("has-body");  // a body without an arm would say something
+      });
+    }
+  }
+  const ship = art && art.ship || "";
+  if (ship === flying) return;
+  flying = ship;
+  body.classList.remove("has-ship");  // the one before never stays under another name
+  if (ship) fetchDrawing("ship", ship, mask => { if (flying === ship) { wear($("flown"), mask); body.classList.add("has-ship"); } });
+}
 
 /* ---- the buttons ----
    icon, name, class, the key of `ship.on` that tells how it is, its words [on, off], the action [when on, when not], held to switch off */
@@ -144,6 +190,7 @@ function build(box, keys, size) {
     for (const name of ["pointercancel", "pointerleave"]) el.addEventListener(name, release);
     el.addEventListener("contextmenu", event => event.preventDefault());
     box.append(el);
+    dress(el);
     return el;
   });
 }
@@ -172,6 +219,7 @@ function plate(index, name, text, look, icon = "") {
     title.dataset.name = name;
     title.innerHTML = icon ? svg(icon, 19) : "";
     title.prepend(name);
+    dress(title);
   }
   say(el.querySelector("span"), text);
 }
@@ -255,7 +303,10 @@ function showFoot(foot) {
   toggle($("first-figure"), "three", foot.health === 100);
   level($("first-figure"), foot.health, 50, 25);
   say($("ceiling"), foot.ceiling != null && foot.ceiling < 100 ? `Max ${foot.ceiling} %` : "");
-  const where = foot.eva ? "EVA" : "On foot";
+  const alive = foot.health == null ? 0 : foot.health;
+  $("alive").style.clipPath = `inset(${100 - alive}% 0 0 0)`;
+  level($("alive"), foot.health, 50, 25);
+  const where = foot.eva ? "EVA" : foot.seated ? "Seated" : "On foot";
   say($("who"), where);
   say($("actions-who"), where);
   say($("actions-figure"), `Health ${percent(foot.health)}`);
@@ -312,6 +363,7 @@ function show(next) {
   toggle(body, "replay", next.replay);
   toggle(body, "buttons-off", next.where && !next.buttons);
   warn(next.warning);
+  draw(next.art);
   if (!next.where) {
     if (next.link === "live") waiting("Waiting for the game", "Nobody is flying nor walking: a menu, or it is loading");
     else waiting(...LINKS[next.link] || LINKS.no_game);
