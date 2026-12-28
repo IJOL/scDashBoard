@@ -129,9 +129,11 @@ telemetry:
   and drink. When the game lowers the most that your health can reach, the part out
   of reach is red in the ring and in the bar, and the status line says so:
   `ON FOOT - MAX HEALTH 88`;
-- chips, only while they matter: `NO AIR` where the air cannot be breathed (the
-  helmet is needed there; the API does not say whether it is on), `O2 64` when the
-  oxygen in your blood is under 95, and `INTOXICATED`, in red from the second level;
+- chips: `NO AIR` where the air cannot be breathed, and the helmet, read from
+  `Game.log`: `HELMET ON`, `HELMET OFF`, or `NO HELMET` in red where there is no air. It is
+  not shown until the log has told it, nor in a replay. Only while they matter, `O2 64`
+  when the oxygen in your blood is under 95, and `INTOXICATED`, in red from the second
+  level;
 - eight figures: the temperature outside your suit, the pressure, the gravity, the
   radiation (amber over 0), the temperature of your body (amber under 35.5 or over
   38.5 °C, red under 34 or over 40), your pulse, whose law applies where you are
