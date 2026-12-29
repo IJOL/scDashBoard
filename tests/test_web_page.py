@@ -74,6 +74,13 @@ check("... it is there with no group too", all(one["group"]["shard"] == "euw1b-2
 check("... in one's own line of the group, and on a monitor in one's own block", 'mine(pilot) ? you()' in group_js and 'make("span", last.shard, "given")' in group_js and "say(own.me.lastChild, last.shard)" in board_js)
 check("... and it is not translated", "#shard" in re.search(r'const GAME = "(.*?)"', es_js)[1].split(", "))
 
+# --- what the corner and the wait say can be read
+for shape in ("tall", "wide"):
+    wedge = re.search(rf"\.{shape} #main \.wedge {{ right:0; top:0; width:(\d+)px; height:(\d+)px; clip-path:polygon\(0 0,100% 0,100% 100%\)", css)
+    who = re.search(rf"\.{shape} \.who {{ right:(\d+)px; top:(\d+)px; background-position:right -(\d+)px top -(\d+)px; background-size:(\d+)px (\d+)px", css)
+    check(f"{shape}: the letters change their colour where the wedge ends", wedge and who and who.groups() == (who[1], who[2], who[1], who[2], *wedge.groups()), (wedge, who))
+check("with the buttons at the left, the wait is beside them", re.search(r"\.wide #menu {[^}]*width:(\d+)px", css)[1] == re.search(r"\.wide #waiting { left:(\d+)px", css)[1])
+
 # --- the ship is one's own, or none
 check("no other ship stands in for one that has no drawing", "<img" not in html and not re.search(r"make\(\"img\"\)|\bcraft\b", js) and "craft" not in css and not list(WEB.glob("*.webp")))
 
