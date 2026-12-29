@@ -41,11 +41,11 @@
     "wrong password": "Contrase\u00f1a incorrecta", "only its creator can delete it": "Solo puede borrarlo quien lo cre\u00f3", "too many wrong passwords: wait a minute": "Demasiados intentos: espera un minuto", "the server cannot be reached": "No se llega al servidor",
     "the server refused the request": "El servidor no lo ha aceptado", "this server has no groups": "Este servidor no tiene grupos", "no connection yet: use PASTE CONNECTION in SETTINGS > GROUP (REALTIME)": "Falta la conexi\u00f3n: p\u00e9gala en SETTINGS con PASTE CONNECTION",
     Flight: "Vuelo", Mode: "Modo", Operator: "Operador", Heading: "Rumbo", Climb: "Ascenso", "Air density": "Densidad aire", "Quantum navigation": "Navegaci\u00f3n cu\u00e1ntica", Scanning: "Escaneo",
-    "Warning lights": "Luces de aviso", Targeted: "Apuntado", Proximity: "Proximidad", Hit: "Impacto", Missile: "Misil", Systems: "Sistemas", Sensors: "Sensores", "Life support": "Soporte vital",
+    "Shields, off": "Escudos apagados", "Warning lights": "Luces de aviso", Targeted: "Apuntado", Proximity: "Proximidad", Hit: "Impacto", Missile: "Misil", Systems: "Sistemas", Sensors: "Sensores", "Life support": "Soporte vital",
     "Flight aids": "Ayudas de vuelo", Coupled: "Acoplado", Gravity: "Gravedad", Wind: "Viento", Stability: "Estabilidad", Landing: "Aterrizaje", Guns: "Armas", Ready: "Listo",
     Spool: "Carga", Aligned: "Alineado", Aligning: "Alineando", "Cooling down": "Enfriando", Fuel: "Combustible", Left: "Faltan", Law: "Ley", "Place and law": "Lugar y ley",
     "Game and server": "Juego y servidor", Server: "Servidor", "Server FPS": "FPS servidor", Frame: "Fotograma", "Video memory": "Memoria v\u00eddeo", "Body and air": "Cuerpo y aire", Body: "Cuerpo", Pressure: "Presi\u00f3n", Radiation: "Radiaci\u00f3n",
-    "Drawing of the pilot": "Dibujo del piloto", Contracts: "Contratos", "Nobody in the game": "Nadie en el juego", "A menu, or it is loading": "Un men\u00fa, o est\u00e1 cargando",
+    "Drawing of the pilot": "Dibujo del piloto", Map: "Mapa", Contract: "Contrato", "No planet to show yet": "Todav\u00eda no hay planeta que ense\u00f1ar", Contracts: "Contratos", "Nobody in the game": "Nadie en el juego", "A menu, or it is loading": "Un men\u00fa, o est\u00e1 cargando",
     Simulate: "Simular", Warnings: "Avisos", Organize: "Organizar", Names: "Nombres", Done: "Listo", Save: "Guardar", Space: "Espacio", All: "Todos", Speed: "Velocidad", Boost: "Impulso", Thrusters: "Propulsores", Coolers: "Refrigeraci\u00f3n", "Quantum drive": "Motor cu\u00e1ntico",
     Fighters: "Caza", FPS: "FPS", Capitals: "Capitales", Bombers: "Bombarderos", Support: "Apoyo", Medics: "M\u00e9dicos", Cargo: "Carga", Reserve: "Reserva",
     "Touch the one that you want to name": "Toca abajo el que quieras nombrar", "Nobody else here": "No hay nadie m\u00e1s aqu\u00ed", "No squad": "Sin grupo", You: "T\u00fa", "Touch the pilots first, and then the squad": "Toca primero los pilotos y despu\u00e9s el grupo",
@@ -59,7 +59,7 @@
   const FORMS = [
     [/^Arriving at (.+) in$/, "Llegas a $1 en"], [/^Aligning with (.+)$/, "Alineando con $1"], [/^the destination$/, "el destino"],
     [/^(\S+) (Gm|km) left$/, (_, n, unit) => `Faltan ${number(n)} ${unit}`], [/^Down (\S+) m\/s$/, (_, n) => `Baja ${number(n)} m/s`], [/^Up (\S+) m\/s$/, (_, n) => `Sube ${number(n)} m/s`],
-    [/^Hull (.+)$/, "Casco $1"], [/^Boost (.+)$/, "Impulso $1"], [/^(\w+), spooling$/, "$1, cargando"], [/^Health (.+)$/, "Salud $1"], [/^Max (.+)$/, "M\u00e1ximo $1"], [/^Wanted, (\d+)$/, "Buscado, $1"],
+    [/^Hull (.+)$/, "Casco $1"], [/^Boost (.+)$/, "Impulso $1"], [/^Contract (.+)$/, "Contrato, a $1"], [/^(\w+), spooling$/, "$1, cargando"], [/^Health (.+)$/, "Salud $1"], [/^Max (.+)$/, "M\u00e1ximo $1"], [/^Wanted, (\d+)$/, "Buscado, $1"],
     [/^Squad (\d)$/, "Grupo $1"], [/^(\d+) pilots$/, "$1 pilotos"], [/^1 pilot$/, "1 piloto"], [/^(\d+) of (\d+)$/, "$1 de $2"], [/^(\d+) accepted$/, "$1 aceptadas"],
     [/^([^:]{1,14}): (.+)$/, (all, what, why) => SAYS[what] && SAYS[why] ? `${SAYS[what]}: ${SAYS[why]}` : all],
   ];
@@ -70,7 +70,7 @@
     if (parent && parent.id === "group-name" && !["Group", "Groups", "New group", "Everyone"].includes(text)) return text;
     if (text === "Down" && parent?.closest(".doing, .line")) return "Ca\u00eddo";
     if (parent && (parent.id === "second-figure" || parent.classList.contains("bit-figure"))) return number(text);
-    if (parent?.closest(".dials") && /^-?[\d.,]+( \S+)?$/.test(text)) return number(text);
+    if (parent?.closest(".dials, .rows b") && /^-?[\d.,]+( \S+)?$/.test(text)) return number(text);
     if ((text === "On" || text === "Off") && (/^(Helmet|Casco)/.test(parent?.closest(".key b")?.textContent) || /^(Helmet|Casco)$/.test(parent?.previousElementSibling?.textContent))) return text === "On" ? "Puesto" : "Quitado";
     if (Object.hasOwn(SAYS, text)) return SAYS[text];
     for (const [form, to] of FORMS) if (form.test(text)) return text.replace(form, to).replace("the destination", "el destino");

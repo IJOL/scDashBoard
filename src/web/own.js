@@ -5,8 +5,10 @@
 (() => {
 const GRID = { desk: [16, 10], bar: [12, 4], wide: [8, 4], tall: [4, 8] };
 const DEFAULTS = {
-  "desk-ship": "shields,0,0,4,4;hull,4,0,2,2;speed,6,0,3,2;height,9,0,3,2;flight,4,2,8,2;contract,12,0,4,5;signals,0,4,6,2;systems,6,4,3,2;aids,9,4,3,2;everybody,12,5,4,5;key0,0,6,1,1;key2,1,6,1,1;key3,2,6,1,1;key4,3,6,1,1;key5,4,6,1,1;key6,5,6,1,1;key7,6,6,1,1;key8,7,6,1,1;key9,8,6,1,1;key1,0,7,1,1;key10,1,7,1,1;key11,2,7,1,1;key12,3,7,1,1;key13,4,7,1,1;key14,5,7,1,1;key15,6,7,1,1;key16,7,7,1,1;key17,8,7,1,1;guns,9,6,3,2;drive,0,8,4,2;where,4,8,4,2;server,8,8,4,2",
-  "desk-foot": "figure,0,0,4,6;health,4,0,3,2;oxygen,7,0,3,2;heart,10,0,2,2;vitals,4,2,8,2;foot0,4,4,2,1;foot1,6,4,2,1;foot2,8,4,2,1;foot3,10,4,2,1;foot4,4,5,1,1;foot5,5,5,1,1;foot6,6,5,1,1;foot7,7,5,1,1;foot8,8,5,1,1;foot9,9,5,1,1;foot10,10,5,1,1;foot11,11,5,1,1;foot12,4,6,1,1;foot13,5,6,1,1;foot14,6,6,1,1;foot15,7,6,1,1;foot16,8,6,1,1;foot17,9,6,1,1;foot18,10,6,1,1;foot19,11,6,1,1;squadmore,4,7,8,3;where,0,6,4,2;server,0,8,4,2;contract,12,0,4,5;everybody,12,5,4,5",
+  "desk-ship": "shields,0,0,4,4;hull,4,0,2,2;speed,6,0,3,2;height,9,0,3,2;flight,4,2,8,2;contract,12,0,4,4;signals,0,4,6,2;systems,6,4,3,2;aids,9,4,3,2;everybody,12,4,4,3;map,12,7,4,3;key0,0,6,1,1;key2,1,6,1,1;key3,2,6,1,1;key4,3,6,1,1;key5,4,6,1,1;key6,5,6,1,1;key7,6,6,1,1;key8,7,6,1,1;key9,8,6,1,1;key1,0,7,1,1;key10,1,7,1,1;key11,2,7,1,1;key12,3,7,1,1;key13,4,7,1,1;key14,5,7,1,1;key15,6,7,1,1;key16,7,7,1,1;key17,8,7,1,1;guns,9,6,3,2;drive,0,8,4,2;where,4,8,4,2;server,8,8,4,2",
+  "desk-foot": "figure,0,0,4,6;health,4,0,3,2;oxygen,7,0,3,2;heart,10,0,2,2;vitals,4,2,8,2;foot0,4,4,2,1;foot1,6,4,2,1;foot2,8,4,2,1;foot3,10,4,2,1;foot4,4,5,1,1;foot5,5,5,1,1;foot6,6,5,1,1;foot7,7,5,1,1;foot8,8,5,1,1;foot9,9,5,1,1;foot10,10,5,1,1;foot11,11,5,1,1;foot12,4,6,1,1;foot13,5,6,1,1;foot14,6,6,1,1;foot15,7,6,1,1;foot16,8,6,1,1;foot17,9,6,1,1;foot18,10,6,1,1;foot19,11,6,1,1;squadmore,4,7,8,3;where,0,6,4,2;server,0,8,4,2;contract,12,0,4,4;everybody,12,4,4,3;map,12,7,4,3",
+  "desk-ship-alone": "shields,0,0,4,4;hull,4,0,2,2;speed,6,0,3,2;height,9,0,3,2;flight,4,2,8,2;contract,12,0,4,4;signals,0,4,6,2;systems,6,4,3,2;aids,9,4,3,2;map,12,4,4,3;vitals,12,7,4,3;key0,0,6,1,1;key2,1,6,1,1;key3,2,6,1,1;key4,3,6,1,1;key5,4,6,1,1;key6,5,6,1,1;key7,6,6,1,1;key8,7,6,1,1;key9,8,6,1,1;key1,0,7,1,1;key10,1,7,1,1;key11,2,7,1,1;key12,3,7,1,1;key13,4,7,1,1;key14,5,7,1,1;key15,6,7,1,1;key16,7,7,1,1;key17,8,7,1,1;guns,9,6,3,2;drive,0,8,4,2;where,4,8,4,2;server,8,8,4,2",
+  "desk-foot-alone": "figure,0,0,4,6;health,4,0,3,2;oxygen,7,0,3,2;heart,10,0,2,2;vitals,4,2,8,2;foot0,4,4,2,1;foot1,6,4,2,1;foot2,8,4,2,1;foot3,10,4,2,1;foot4,4,5,1,1;foot5,5,5,1,1;foot6,6,5,1,1;foot7,7,5,1,1;foot8,8,5,1,1;foot9,9,5,1,1;foot10,10,5,1,1;foot11,11,5,1,1;foot12,4,6,1,1;foot13,5,6,1,1;foot14,6,6,1,1;foot15,7,6,1,1;foot16,8,6,1,1;foot17,9,6,1,1;foot18,10,6,1,1;foot19,11,6,1,1;map,4,7,8,3;where,0,6,4,2;server,0,8,4,2;contract,12,0,4,10",
   "bar-ship": "hull,0,0,2,2;ship,2,0,2,3;height,0,2,2,2;decoys,2,3,1,1;noise,3,3,1,1;key0,4,0,1,1;key1,5,0,1,1;key9,6,0,1,1;key7,7,0,1,1;key2,4,1,1,1;key3,5,1,1,1;key4,6,1,1,1;key5,7,1,1,1;key6,4,2,1,1;key8,5,2,1,1;key12,6,2,1,1;key14,7,2,1,1;key10,4,3,1,1;key11,5,3,1,1;key15,6,3,1,1;key17,7,3,1,1;everybody,8,0,4,4",
   "bar-foot": "health,0,0,2,2;oxygen,0,2,2,2;air,2,0,1,1;zone,3,0,1,1;crimes,2,1,1,1;outside,3,1,1,1;food,2,2,1,1;drink,3,2,1,1;heart,2,3,2,1;foot0,4,0,1,1;foot1,5,0,1,1;foot2,6,0,1,1;foot3,7,0,1,1;foot4,4,1,1,1;foot5,5,1,1,1;foot6,6,1,1,1;foot7,7,1,1,1;foot8,4,2,1,1;foot9,5,2,1,1;foot10,6,2,1,1;foot11,7,2,1,1;foot12,4,3,1,1;foot13,5,3,1,1;foot14,6,3,1,1;foot19,7,3,1,1;everybody,8,0,4,4",
   "wide-ship": "hull,0,0,2,2;height,0,2,2,2;key0,2,0,1,1;key1,3,0,1,1;key7,4,0,1,1;key2,2,1,1,1;key3,3,1,1,1;key4,4,1,1,1;key5,2,2,1,1;key6,3,2,1,1;key9,4,2,1,1;decoys,2,3,1,1;noise,3,3,1,1;key15,4,3,1,1;everybody,5,0,3,4",
@@ -118,6 +120,9 @@ FOOT_KEYS.forEach((key, index) => { PIECES["foot" + index] = [key[1], "foot", 1,
 /* ---- the layouts ---- */
 const shape = () => Object.keys(GRID).find(one => body.classList.contains(one));
 const place = () => `${shape()}-${side}`;
+/* The layout to begin with: on a big screen there is another for who is in no group, where the group's room is
+   the map's. Every button is where it was. One that somebody has arranged is the same with company or without. */
+const begins = next => layouts[place()] == null && next && next.group && !next.group.pilots.length && DEFAULTS[place() + "-alone"] ? place() + "-alone" : place();
 const read = text => text ? text.split(";").map(one => { const [kind, ...at] = one.split(","); return [kind, ...at.map(Number)]; }) : [];
 const written = () => pieces.map(one => one.join(",")).join(";");
 const device = (() => {
@@ -241,9 +246,10 @@ function showOwn(next) {
   if (!next) return;
   if (!asked) { asked = true; ask({}).then(ok => { asked = ok; shown = ""; showOwn(last); }); }
   if (!editing && next.where) side = next.where;
-  if (shown !== place()) {
-    shown = place();
-    pieces = read(layouts[shown] ?? DEFAULTS[shown]);
+  const wanted = editing && shown ? shown : begins(next);  // nothing changes its place while it is being arranged
+  if (shown !== wanted || editing && !shown.startsWith(place())) {
+    shown = begins(next);
+    pieces = read(layouts[place()] ?? DEFAULTS[shown]);
     redraw();
     return;
   }

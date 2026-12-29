@@ -39,8 +39,13 @@ MORE = {
     "server": {"name": "euw1b-230", "fps": 60, "frame": 16.7, "gpu": 8.9, "cpu": 11.9, "vram": [11.6, 14.9], "ping": 113, "server_fps": 30, "down": 191, "up": 100}}
 
 
+MAP = {"body": "Stanton1", "title": "Hurston", "frame": [130.0, 5.0, 2.2], "elsewhere": 2, "note": "", "rows": [
+    {"kind": "contract", "name": "Padre's Storage", "note": "your contract", "at": [0.31, 0.38], "far": "214 km"}, {"kind": "pilot", "name": "Kestrel", "note": "Lorville", "at": [0.62, 0.55], "far": "86 km"},
+    {"kind": "pilot", "name": "Nox", "note": "somewhere on Hurston", "at": None, "far": ""}, {"kind": "me", "name": "HDMS-Edmond", "note": "you", "at": [0.5, 0.46], "far": ""}]}
+
+
 def _state(**changes):
-    state = {"link": "live", "replay": False, "buttons": True, "where": "ship", "place": "Everus Harbor", "ship": _ship(), "foot": None, "more": MORE,
+    state = {"link": "live", "replay": False, "buttons": True, "where": "ship", "place": "Everus Harbor", "ship": _ship(), "foot": None, "more": MORE, "map": MAP,
              "warning": {"name": "", "full": False}, "mission": None, "others": [], "ended": None, "art": None,
              "group": {"state": "off", "name": "", "me": "", "wing": 0, "leads": False, "demo": False, "wings": [], "pilots": []}}
     state.update(changes)
@@ -74,7 +79,7 @@ STATES = {
         _pilot("Mirlo", "Hornet F7A Mk II", "missile", 62, trouble="missile"), _pilot("Yunque", "Star Runner", "disabled", 7, trouble="critical"),
         _pilot("Marmota", "", "foot", None, health=42, trouble="low", place="Checkmate", mode="", air=False), _pilot("Tuerca", "Corsair", "flying", 100),
         _pilot("Lince", "Polaris", "landed", 100, here=False)]}),
-    "waiting": _state(link="no_game", buttons=False, where="", place="", ship=None,
+    "waiting": _state(link="no_game", buttons=False, where="", place="", ship=None, map=None,
                       more={"flight": None, "shields": None, "systems": [], "lights": [], "aids": [], "guns": [], "drive": None, "whereabouts": None, "body": None, "server": None}),
 }
 

@@ -66,14 +66,16 @@ function shields(box) {
   image.src = $("craft").src;
   image.alt = "";
   ring.append(drawing, shape, image, ...numbers);
-  caption(box, "Shields");
-  box.append(ring, name);
+  const label = make("div", "", "bit-label");
+  box.append(label, ring, name);
   return next => {
-    const { faces } = next.more.shields || { faces: [] };
+    const off = next.more.systems.some(([system, on]) => system === "shields" && !on);  // as in NAV: nobody has shot them down
+    const { faces } = off || !next.more.shields ? { faces: [] } : next.more.shields;
+    say(label, off ? "Shields, off" : "Shields");
     arcs.forEach((arc, side) => {
       const face = faces.length === 1 ? faces[0] : faces[side];
-      arc.setAttribute("class", face == null || face < 5 ? "gone" : face < 50 ? "low" : "");
-      arc.style.opacity = face == null ? .25 : face < 5 ? 1 : .4 + face / 166;
+      arc.setAttribute("class", face == null ? "off" : face < 5 ? "gone" : face < 50 ? "low" : "");
+      arc.style.opacity = face == null || face < 5 ? 1 : .4 + face / 166;
     });
     numbers.forEach((number, side) => say(number, faces[side] == null ? "" : String(faces[side])));
     shape.style.mask = shape.style.webkitMask = $("flown").style.mask;
@@ -125,6 +127,43 @@ function contract(box) {
   };
 }
 
+/* The planet's flat map, with the places where the group is (helpers.web.planet). Longitude 0 is at the left of its
+   picture, which goes round; `frame` is what is in the middle and how many times nearer than the whole planet. */
+function chart(box) {
+  const title = make("div", "", "bit-label given"), window_ = make("div", "", "chart"), ground = make("div", "", "ground"), pins = make("div", "", "pins"), list = make("div", "", "rows"), note = make("div", "", "hint");
+  const both = make("div", "", "chart-box");
+  window_.append(ground, pins);
+  both.append(window_, list);
+  box.append(title, note, both);
+  const mark = several(pins, () => { const one = make("div"); one.append(make("i"), make("b", "", "given")); return one; }, (one, row) => {
+    one.className = `is-${row.kind}`;
+    toggle(one, "leftwards", row.at[0] > .62);
+    one.style.left = row.at[0] * 100 + "%";
+    one.style.top = row.at[1] * 100 + "%";
+    say(one.lastChild, row.kind === "me" ? "" : row.name);
+  });
+  const tell = several(list, () => { const one = make("div"); one.append(make("span", "", "given"), make("b")); return one; }, (one, row) => {
+    one.className = `is-${row.kind}`;
+    say(one.firstChild, row.kind === "me" ? row.name : row.kind === "pilot" ? `${row.name}, ${row.note}` : row.name);
+    say(one.lastChild, row.kind === "me" ? "You" : row.kind === "contract" ? `Contract ${row.far}`.trim() : row.far);
+  });
+  let pictured = "";
+  return next => {
+    const map = next.map, planet = map && map.body && next.art ? map.body : "";
+    say(title, map && map.title || "Map");
+    toggle(window_, "none", !planet);
+    toggle(note, "none", planet);
+    say(note, planet ? "" : "No planet to show yet");
+    if (!planet) { tell([]); return; }
+    const address = `art/planet/${encodeURIComponent(planet)}?${encodeURIComponent(next.art.build)}`, [longitude, latitude, nearer] = map.frame;
+    if (address !== pictured) { pictured = address; ground.style.backgroundImage = `url("${address}")`; }
+    ground.style.backgroundSize = `${nearer * 100}cqw ${nearer * 100}cqh`;
+    ground.style.backgroundPosition = `${(.5 - longitude * nearer / 360) * 100}cqw ${(.5 - (.5 - latitude / 180) * nearer) * 100}cqh`;
+    mark(map.rows.filter(row => row.at));
+    tell(map.rows.slice().sort((a, b) => (a.kind === "me") - (b.kind === "me")));
+  };
+}
+
 const SYSTEMS = { plant: "Power", engines: "Engines", weapons: "Weapons", shields: "Shields", coolers: "Coolers", sensors: "Sensors", life: "Life support" };
 const LIGHTS = { pwr: "Power", wpn: "Weapons", thr: "Thrusters", shld: "Shields", cool: "Coolers", qdrv: "Quantum drive", radr: "Targeted", prox: "Proximity", hit: "Hit", misl: "Missile" };
 const AIDS = { coupled: "Coupled", gsafe: "G-safe", esp: "ESP", gravity: "Gravity", wind: "Wind", stability: "Stability", proximity: "Proximity", landing: "Landing", limiter: "Limiter" };
@@ -158,10 +197,10 @@ window.instruments = {
       toggle(word, "calm", !next.warning.full);
       if (words) { say(word.firstChild, words[0]); say(word.lastChild, words[1]); }
       const climb = ship.climb == null ? null : Math.round(ship.climb);
-      tell([["Mode", ship.mode ? ship.spooling ? `${ship.mode}, spooling` : ship.mode : NONE], ["Operator", flight.doing || NONE], ["Heading", flight.heading == null ? NONE : flight.heading + "\u00b0"],
+      tell([["Mode", ship.mode ? ship.spooling ? `${ship.mode}, spooling` : ship.mode : NONE], ["Operator", (flight.doing || NONE).replace(" navigation", "")], ["Heading", flight.heading == null ? NONE : flight.heading + "\u00b0"],
         ["Climb", with_(climb, "m/s"), climb != null && climb < -30 && ship.altitude != null && ship.altitude < 1000 ? "low" : ""], ["G", flight.g == null ? NONE : flight.g.toFixed(1), over(flight.g, 6, 9)],
         ["Hydrogen", percent(ship.h2), under(ship.h2, 20, 5)], ["Quantum", percent(ship.quantum), under(ship.quantum, 20, 5)],
-        ["Decoys", plain(ship.decoys), under(ship.decoys, 6, 1)], ["Noise", plain(ship.noise), under(ship.noise, 2, 0)], ["Air density", flight.air == null ? NONE : flight.air.toFixed(2)], ["Shields", percent(next.more.shields && next.more.shields.level)], ["Gear", ship.landed ? "Landed" : ship.on ? ship.on.gear == null ? "Moving" : ship.on.gear ? "Down" : "Up" : NONE]]);
+        ["Decoys", plain(ship.decoys), under(ship.decoys, 6, 1)], ["Noise", plain(ship.noise), under(ship.noise, 2, 0)], ["Air density", flight.air == null ? NONE : flight.air.toFixed(2)], ["Shields", next.more.systems.some(([system, on]) => system === "shields" && !on) ? "Off" : percent(next.more.shields && next.more.shields.level)], ["Gear", ship.landed ? "Landed" : ship.on ? ship.on.gear == null ? "Moving" : ship.on.gear ? "Down" : "Up" : NONE]]);
     };
   }],
   signals: ["Warning lights", "ship", 6, 2, tags("Warning lights", next => next.more.lights.map(([name, level, blinks]) => [LIGHTS[name] || name, level === "off" ? "" : level, blinks]))],
@@ -202,11 +241,13 @@ window.instruments = {
   vitals: ["Body and air", "", 9, 2, dials("Body and air", next => {
     const body = next.more.body;
     if (!body) return [];
-    return [["Heart", plain(body.heart), over(body.heart, 130, 160)], ["Food", percent(body.food), under(body.food, 16, 6)], ["Drink", percent(body.drink), under(body.drink, 16, 6)], ["Body", body.heat == null ? NONE : body.heat.toFixed(1) + " \u00b0C", body.heat == null ? "" : body.heat < 34 || body.heat > 40 ? "critical" : body.heat < 35.5 || body.heat > 38.5 ? "low" : ""],
+    const on = !!next.foot;  // there health, oxygen and heart have pieces of their own
+    return [...on ? [] : [["Health", percent(body.health), under(body.health, 50, 25)], ["Oxygen", percent(body.oxygen), under(body.oxygen, 50, 25)], ["Heart", plain(body.heart), over(body.heart, 130, 160)]], ["Food", percent(body.food), under(body.food, 16, 6)], ["Drink", percent(body.drink), under(body.drink, 16, 6)], ["Body", body.heat == null ? NONE : body.heat.toFixed(1) + " \u00b0C", body.heat == null ? "" : body.heat < 34 || body.heat > 40 ? "critical" : body.heat < 35.5 || body.heat > 38.5 ? "low" : ""],
       ["Outside", body.outside == null ? NONE : body.outside + " \u00b0C"], ["Air", body.breathable == null ? NONE : body.breathable ? "Breathable" : "No air", body.breathable === false ? "low" : ""], ["Pressure", body.pressure == null ? NONE : body.pressure.toFixed(2) + " atm"],
-      ["Gravity", body.gravity == null ? NONE : body.gravity.toFixed(2) + " g"], ["Radiation", plain(body.radiation), over(body.radiation, 0, 50)], ["Helmet", next.foot && next.foot.helmet ? helmetSays(next.foot.helmet) : NONE]];
+      ["Gravity", body.gravity == null ? NONE : body.gravity.toFixed(2) + " g"], ["Radiation", plain(body.radiation), over(body.radiation, 0, 50)], ...on ? [["Helmet", next.foot.helmet ? helmetSays(next.foot.helmet) : NONE]] : []];
   })],
   figure: ["Drawing of the pilot", "foot", 3, 6, figure],
   contract: ["Contracts", "", 4, 4, contract],
+  map: ["Map", "", 4, 3, chart],
 };
 })();

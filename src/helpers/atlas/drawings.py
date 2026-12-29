@@ -1,5 +1,6 @@
 """The game's drawings that the web panel shows, read out of the player's own Data.p4k when they
-are asked for: the silhouette of a ship, the icons of the buttons, the pieces of the body.
+are asked for: the silhouette of a ship, the icons of the buttons, the pieces of the body; and the flat map
+of a planet, the only one with colours of its own.
 
 Nothing is copied to the disk. Each one comes out as a mask: only its shape counts, and the page
 gives it its colour. The ships are seen from above in the game's files, with their nose at the
@@ -8,17 +9,20 @@ Whatever cannot be read is None, and the page keeps the drawing that it has of i
 """
 
 import logging
+import math
 import struct
 import zlib
 from pathlib import Path
 
 from .archive import FormatError, open_shared, read_entry
 from .build import ARCHIVE, stamp
-from .picture import decode_alpha
+from .picture import BGR, decode_alpha, read_picture
 
 log = logging.getLogger(__name__)
 
 SIDE = 640            # pixels of a silhouette's longest side
+MAP_WIDTH = 1536      # of a planet: some 2 MB, in 80 ms
+DOT = b"\x35\xe0\xff" * 3  # a line of a place's dot, as the overlay's
 LARGEST_SVG = 64 << 10
 SEEN = 8              # an alpha under this is the dirt of the compression
 FROM_THE_SIDE = {"anvl_ballista", "cnou_hoverquad", "drak_dragonfly", "grin_cav", "grin_cydnus", "grin_ptv", "grin_roc", "grin_stv",
@@ -60,17 +64,22 @@ def _cut(width, height, alpha, turn) -> tuple:
     return len(rows), right - left, b"".join(turned)
 
 
-def _png(width, height, alpha) -> bytes:
-    """A white picture with that alpha."""
+def _file(width, height, colours, lines, level) -> bytes:
+    """A PNG of those lines, each with its filter's byte. `colours`: 4 is grey with alpha, 2 is RGB."""
     def part(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return (b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, colours, 0, 0, 0))
+            + part(b"IDAT", zlib.compress(bytes(lines), level)) + part(b"IEND", b""))
+
+
+def _png(width, height, alpha) -> bytes:
+    """A white picture with that alpha."""
     lines = bytearray()
     for at in range(0, width * height, width):
         line = bytearray(b"\xff" * (2 * width))
         line[1::2] = alpha[at:at + width]
         lines += b"\0" + line
-    return (b"\x89PNG\r\n\x1a\n" + part(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 4, 0, 0, 0))
-            + part(b"IDAT", zlib.compress(bytes(lines), 6)) + part(b"IEND", b""))
+    return _file(width, height, 4, lines, 6)
 
 
 def _or_none(what, make):
@@ -87,6 +96,26 @@ def silhouette(install, atlas, ship) -> bytes | None:
     if entry is None:
         return None
     return _or_none(ship, lambda: _png(*_cut(*decode_alpha(_read(install, atlas, entry), SIDE), turn=ship not in FROM_THE_SIDE)))
+
+
+def planet(install, atlas, body) -> bytes | None:
+    """The PNG of a body's flat map, longitude 0 at its left and north above, with a dot at each place."""
+    flat = read_picture(install, atlas, body, MAP_WIDTH)
+    if flat is None:
+        return None
+    width, height, pixels = flat
+    whole = bytearray(len(pixels))
+    whole[0::BGR], whole[1::BGR], whole[2::BGR] = pixels[2::BGR], pixels[1::BGR], pixels[0::BGR]
+    for place in atlas.places:
+        size = math.hypot(*place.km)
+        if place.body != body or not size:
+            continue
+        x = min(width - 2, max(1, round(math.atan2(place.km[1], place.km[0]) / math.tau % 1 * width)))
+        y = min(height - 2, max(1, round((0.5 - math.asin(max(-1.0, min(1.0, place.km[2] / size))) / math.pi) * height)))
+        for line in (y - 1, y, y + 1):
+            at = (line * width + x - 1) * BGR
+            whole[at:at + len(DOT)] = DOT
+    return _file(width, height, 2, b"".join(b"\0" + whole[at:at + width * BGR] for at in range(0, len(whole), width * BGR)), 1)
 
 
 def drawing(install, atlas, name) -> bytes | None:

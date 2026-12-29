@@ -69,8 +69,13 @@ def seen(change=None, after=0.0):
     return out
 
 
+def arrived(frame):
+    frame["vehicle"]["state"]["quantum_travel"]["state"] = "QUANTUM_TRAVEL_STATE_IDLE"
+
+
 one = seen()
-same("how it flies", one["flight"], {"speed": 212, "heading": 0, "g": 2.5, "boost": 84, "boosting": True, "air": 1.2, "doing": "Quantum navigation"})
+same("in a jump there is no speed to say: the game gives none, or some metres a second", one["flight"]["speed"], None)
+same("how it flies", seen(arrived)["flight"], {"speed": 212, "heading": 0, "g": 2.5, "boost": 84, "boosting": True, "air": 1.2, "doing": "Quantum navigation"})
 same("the shields, side by side", one["shields"], {"faces": [100, 95, 39, 0], "level": 70})
 same("its systems", one["systems"], [["plant", True], ["engines", True], ["weapons", True], ["shields", False], ["coolers", True], ["sensors", True], ["life", True]])
 same("its lights, how bad and whether they blink", one["lights"], [["pwr", "ok", False], ["wpn", "minor", False], ["thr", "major", False], ["shld", "off", False], ["cool", "off", False], ["qdrv", "off", False],

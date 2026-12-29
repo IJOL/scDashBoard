@@ -122,9 +122,13 @@ class AtlasKeeper:
 
     def drawing(self, kind, name):
         """(what it is, its type) of a drawing for the web panel: "ship" and a name of
-        `atlas.ships`, or "icon" and one of `atlas.drawings`; None when there is none. Each is
-        read once, in some tenths of a second: never from the window's thread."""
+        `atlas.ships`, "icon" and one of `atlas.drawings`, or "planet" and one of `atlas.bodies`;
+        None when there is none. Each is read once, in some tenths of a second: never from the
+        window's thread. A planet is 2 MB, and is not kept: the browser keeps it."""
         atlas, install = self.atlas, self.install
+        if kind == "planet":
+            data = drawings.planet(install, atlas, name) if atlas is not None and install is not None else None
+            return (data, "image/png") if data is not None else None
         make, form = {"ship": (drawings.silhouette, "image/png"), "icon": (drawings.drawing, "image/svg+xml")}.get(kind, (None, ""))
         if make is None or atlas is None or install is None:
             return None

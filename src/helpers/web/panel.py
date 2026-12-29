@@ -21,7 +21,7 @@ import threading
 import time
 from pathlib import Path
 
-from ..core.channels import FRAME_CHANNEL, STATUS_CHANNEL
+from ..core.channels import FRAME_CHANNEL, PARTICIPANTS_CHANNEL, POINT_CHANNEL, STATUS_CHANNEL
 from ..core.paths import resource_dir
 from ..core.telemetry_client import ActionCallError
 from ..overlay.state import MENU_SHARD
@@ -31,6 +31,7 @@ from .demo import Demo
 from .group import Group
 from .instruments import more
 from .layouts import layouts
+from .planet import PlanetMap
 from .server import WebServer
 from .state import PageState
 from .touch_screen import TouchScreen
@@ -78,7 +79,8 @@ class WebPanel:
     """
 
     def __init__(self, bus, config, press, folder=None, clock=time.monotonic, keeper=None,
-                 log=lambda: None, group=dict, wings=None, rooms=lambda data: {"why": ""}):
+                 log=lambda: None, group=dict, wings=None, rooms=lambda data: {"why": ""},
+                 places=lambda: None, meeting=None, turns=None):
         self._bus = bus
         self._config = config
         self._press_game = press
@@ -95,6 +97,7 @@ class WebPanel:
         self._stop = threading.Event()
         self._last = ""    # the last JSON told, so an unchanged state is not sent
         self._replay = False  # the last frame carries a capture's mark
+        self._planet = PlanetMap(places, meeting, turns, clock)  # the map of a big screen
         self._group = Group(wings)
         self._wings = wings
         self._rooms = rooms  # the groups themselves (services.group_admin)
@@ -141,7 +144,7 @@ class WebPanel:
         """The JSON of now: the state the page shows, with the buttons as the
         settings say."""
         state, demo = self._state.shown(self._buttons_ok()), self._demo
-        state["more"] = more(self._state.parts(), state["where"])
+        state.update(more=more(self._state.parts(), state["where"]), map=self._planet.shown)
         if demo is None:
             return json.dumps({**state, "group": self._group.shown(bool(self._config.get("realtime.enabled")), self._shard)})
         if not state["where"]:  # nobody in the game: never over a real ship and its warnings
@@ -175,6 +178,8 @@ class WebPanel:
         self._subs = [
             self._bus.subscribe(FRAME_CHANNEL, self._on_frame),
             self._bus.subscribe(STATUS_CHANNEL, self._on_status),
+            self._bus.subscribe(PARTICIPANTS_CHANNEL, lambda message: self._planet.pilots(message.content)),
+            self._bus.subscribe(POINT_CHANNEL, lambda message: self._planet.point(message.content)),
             *self._group.listen(self._bus, self._group_said()),
         ]
         self._stop.clear()
@@ -215,6 +220,7 @@ class WebPanel:
             return
         self._replay = bool(frame.get(REPLAY_KEY))
         self._state.heard(frame)
+        self._planet.heard(frame)
         game = frame.get("game")
         debug = game.get("debug") if isinstance(game, dict) else None
         if isinstance(debug, dict):  # as the overlay reads it: the name, or else the id

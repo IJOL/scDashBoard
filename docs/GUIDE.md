@@ -552,9 +552,10 @@ It has five pages, and on a touch bar the first two show together:
 **On a monitor or a large tablet** (from 1180 x 680) everything is on one page, with letters of an
 ordinary size: the ship with its shields side by side, hull, speed and height, the flight, the
 warning lights, the systems, the aids and the guns, the quantum drive, the place and whose law it
-is, how the game and its server are doing, the 18 buttons, the contracts and the group. On foot, the
-body and its air take the place of the ship. **Edit** changes what there is and where, as in *My
-panel*. **Group** has there a whole card for each pilot. With nobody in the game it says why.
+is, how the game and its server are doing, the 18 buttons, the contracts, the group and the map of
+the planet, with the pilots, the contract and the meetings that the overlay's has. On foot, the
+body and its air take the place of the ship. With nobody in your group, the map takes its room.
+**Edit** changes what there is and where, as in *My panel*. **Group** has there a whole card for each pilot. With nobody in the game it says why.
 
 The helmet, the list of objectives and the other contracts come from the Game.log, for the
 telemetry does not say them: with *Read the Game.log* off, or after a patch that changes its

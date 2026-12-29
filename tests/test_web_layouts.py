@@ -52,11 +52,11 @@ js = (ROOT / "src" / "web" / "own.js").read_text(encoding="utf-8")
 panel = (ROOT / "src" / "web" / "panel.js").read_text(encoding="utf-8")
 more = (ROOT / "src" / "web" / "instruments.js").read_text(encoding="utf-8")
 grid = {name: (int(columns), int(rows)) for name, columns, rows in re.findall(r"(desk|bar|wide|tall): \[(\d+), (\d+)\]", js)}
-first = dict(re.findall(r'"((?:desk|bar|wide|tall)-(?:ship|foot))": "([^"]*)"', js))
+first = dict(re.findall(r'"((?:desk|bar|wide|tall)-(?:ship|foot)(?:-alone)?)": "([^"]*)"', js))
 known = set(re.findall(r"^  (\w+): \[", js[js.index("const PIECES = {"):], re.M)) | set(re.findall(r"^  (\w+): \[", more[more.index("window.instruments = {"):], re.M))
 check("a big screen's pieces have names that a layout takes", all(re.fullmatch(r"[a-z]{1,12}", name) for name in known), known)
 ship_keys = len(re.findall(r'^  \["', panel[panel.index("const SHIP_KEYS"):panel.index("const gesture")], re.M))
-check("one to begin with for each place", len(first) == 8 and all(PLACE.fullmatch(name) and LAYOUT.fullmatch(text) for name, text in first.items()), list(first))
+check("one to begin with for each place", len(first) == 10 and all(PLACE.fullmatch(name.removesuffix("-alone")) and LAYOUT.fullmatch(text) for name, text in first.items()), list(first))
 for name, text in first.items():
     columns, rows = grid[name.split("-")[0]]
     taken, wrong = set(), []
@@ -72,6 +72,10 @@ for name, text in first.items():
     if name.startswith("desk"):
         check(f"{name}: no hole is left in it", len(taken) == columns * rows, columns * rows - len(taken))
     check(f"{name}: it fits in what the server reads", len(text) + 120 < MAX_BODY, len(text))
+
+for side in ("ship", "foot"):  # a finger that goes to a button finds it, whether somebody has just joined or not
+    keys = [{piece for piece in first[f"desk-{side}{alone}"].split(";") if re.match(r"(key|foot)\d", piece)} for alone in ("", "-alone")]
+    check(f"desk-{side}: with company or without, the buttons are in the same place", keys[0] == keys[1] and len(keys[0]) >= 18, keys[0] ^ keys[1])
 
 print()
 print(f"FAILURES: {len(failures)}: " + ", ".join(failures) if failures else "FAILURES: none")

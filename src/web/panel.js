@@ -96,7 +96,7 @@ function draw(art) {
       let left = PIECES.length;
       for (const piece of PIECES) fetchDrawing("icon", "body/" + piece, mask => {
         for (const box of document.querySelectorAll(".pieces")) { const el = make("i"); box.append(el); wear(el, mask); }
-        if (--left === 0) body.classList.add("has-body");  // a body without an arm would say something
+        if (--left === 0) { body.classList.add("has-body"); arrived(); }  // a body without an arm would say something
       });
     }
   }
@@ -104,8 +104,10 @@ function draw(art) {
   if (ship === flying) return;
   flying = ship;
   body.classList.remove("has-ship");  // the one before never stays under another name
-  if (ship) fetchDrawing("ship", ship, mask => { if (flying === ship) { wear($("flown"), mask); body.classList.add("has-ship"); } });
+  if (ship) fetchDrawing("ship", ship, mask => { if (flying === ship) { wear($("flown"), mask); body.classList.add("has-ship"); arrived(); } });
 }
+/* MY PANEL copies the ship and the body: at once, or there would be a blank square until the next state. */
+const arrived = () => { if (window.showOwn && state) showOwn(state); };
 
 /* ---- the buttons ----
    icon, name, class, the key of `ship.on` that tells how it is, its words [on, off], the action [when on, when not], held to switch off */

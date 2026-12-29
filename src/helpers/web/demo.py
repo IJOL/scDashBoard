@@ -243,7 +243,7 @@ class Demo:
                 "whereabouts": {"path": ["Stanton System", "MicroTech", "Port Tressler"], "law": "UEE", "armistice": False, "crimes": 0},
                 "body": {"health": 100, "oxygen": 100, "food": 82, "drink": 74, "heart": 88, "heat": 36.6, "pressure": 1.0, "gravity": 1.0, "radiation": 0, "outside": 21, "breathable": True},
                 "server": {"name": "simulated", "fps": 60, "frame": 16.7, "gpu": 9.1, "cpu": 11.2, "vram": [11.6, 14.9], "ping": 48, "server_fps": 30, "down": 190, "up": 98}}
-        return {"link": "live", "replay": False, "buttons": True, "where": "ship", "place": "Port Tressler", "ship": ship, "foot": None, "more": more,
+        return {"link": "live", "replay": False, "buttons": True, "where": "ship", "place": "Port Tressler", "ship": ship, "foot": None, "more": more, "map": None,
                 "warning": {"name": name, "full": full}, "others": [], "ended": None, "art": None,
                 "mission": {"title": "Simulated contract", "giver": "scDashBoard", "objective": goals[done], "done": done, "total": len(goals), "ends": None,
                             "objectives": [{"text": goal, "state": "done" if index < done else "pending", "optional": False} for index, goal in enumerate(goals)]}}

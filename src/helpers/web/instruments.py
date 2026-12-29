@@ -50,7 +50,8 @@ def gun_name(raw) -> str:
 def _flight(ship, actor):
     dials = _part(_part(ship, "flight"), "instruments")
     boost, heading = _part(dials, "boost"), _read(dials, "heading")
-    return {"speed": _read(dials, "speed"), "heading": None if heading is None else heading % 360, "g": _read(_part(dials, "g_meter"), "current", 1),
+    jumping = (_part(ship, "quantum_travel") or {}).get("state") == "QUANTUM_TRAVEL_STATE_TRAVELING"  # then the game says none, or some metres a second
+    return {"speed": None if jumping else _read(dials, "speed"), "heading": None if heading is None else heading % 360, "g": _read(_part(dials, "g_meter"), "current", 1),
             "boost": None if boost is None else _hundred(_reading(boost, "reserves")), "boosting": bool(boost and boost.get("engaged")),
             "air": _read(dials, "atmospheric_density", 2), "doing": _words((_part(actor, "state") or {}).get("operator_mode"), "ACTOR_OPERATOR_MODE_")}
 

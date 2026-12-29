@@ -22,7 +22,7 @@ import game_files as game  # noqa: E402
 
 from helpers.atlas import build, drawings  # noqa: E402
 from helpers.atlas.atlas import Atlas  # noqa: E402
-from helpers.atlas.picture import decode, decode_alpha  # noqa: E402
+from helpers.atlas.picture import decode, decode_alpha, read_picture  # noqa: E402
 
 failures, said = [], []
 _TEMPORARY = tempfile.TemporaryDirectory(prefix="scdash-drawings-")
@@ -69,6 +69,23 @@ def pixels(png):
     rows = [lines[1 + n * (2 * width + 1):(n + 1) * (2 * width + 1)] for n in range(height)]
     assert (depth, colour) == (8, 4) and all(set(row[::2]) == {255} for row in rows)
     return width, height, [row[1::2] for row in rows]
+
+
+def a_planet():
+    """The flat map: colours, longitude 0 at its left, and a dot at each place of that body."""
+    install, atlas = made("planet")
+    png = drawings.planet(install, atlas, "Nyx1")
+    width, height, depth, colour = struct.unpack_from(">IIBB", png, 16)
+    check("a planet: its picture, with colours", png[:8] == b"\x89PNG\r\n\x1a\n" and (width, height, depth, colour) == (16, 8, 8, 2), (width, height, depth, colour))
+    blue, green, red = read_picture(install, atlas, "Nyx1", drawings.MAP_WIDTH)[2][:3]
+    without = types.SimpleNamespace(places=[], bodies=atlas.bodies, fits=atlas.fits)
+    lines = lambda data: zlib.decompress(data[data.index(b"IDAT") + 4:-16])  # noqa: E731
+    check("... red first, which Windows gives last", tuple(lines(drawings.planet(install, without, "Nyx1"))[1:4]) == (red, green, blue))
+    place = types.SimpleNamespace(body="Nyx1", km=(0.0, 5.0, 0.0))  # longitude 90, on the equator: a quarter across, half way down
+    dotted = lines(drawings.planet(install, types.SimpleNamespace(places=[place, types.SimpleNamespace(body="Nyx1", km=(0.0, 0.0, 0.0))], bodies=atlas.bodies, fits=atlas.fits), "Nyx1"))
+    row = dotted[4 * (1 + 16 * 3) + 1:][:16 * 3]
+    check("... a dot at each place, and none for one that is nowhere", [n for n in range(16) if row[3 * n:3 * n + 3] == b"\x35\xe0\xff"] == [3, 4, 5], row)
+    check("no such body: none", drawings.planet(install, atlas, "Mars") is None)
 
 
 def which_ship():
@@ -165,7 +182,7 @@ def the_keeper():
         drawings._read = real
 
 
-for title, body in (("which ship", which_ship), ("a silhouette", a_silhouette), ("an icon", an_icon), ("bad files", bad_files), ("the keeper", the_keeper)):
+for title, body in (("a planet", a_planet), ("which ship", which_ship), ("a silhouette", a_silhouette), ("an icon", an_icon), ("bad files", bad_files), ("the keeper", the_keeper)):
     section(title, body)
 
 print()

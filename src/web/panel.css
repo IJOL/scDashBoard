@@ -586,6 +586,7 @@ body[data-page=own] #edit-own { display:grid!important }
 .ring { position:absolute; left:50%; top:calc(50% + 2px); height:min(calc(100cqh - 34px),100cqw); aspect-ratio:1; transform:translate(-50%,-50%) }
 .ring svg { position:absolute; inset:0; width:100%; height:100% }
 .ring path { fill:none; stroke:var(--text); stroke-width:3.4 }
+.ring .off { stroke:var(--off) }
 body:not(.alarm) .ring .low { stroke:#f5ab1e }
 body:not(.alarm) .ring .gone { stroke:#ff3b30; stroke-dasharray:3 2.2 }
 .ring .bit-ship,.ring img { position:absolute; inset:19% }
@@ -619,3 +620,23 @@ body.has-ship .ring img { display:none }
 .desk [data-view=wing] #pilots { grid-template-columns:repeat(4,minmax(0,1fr)) }
 .desk [data-doing=rooms] #pilots { grid-template-columns:repeat(3,minmax(0,1fr)) }
 .desk [data-doing=move] #pilots { grid-template-columns:repeat(6,minmax(0,1fr)) }
+.chart { position:relative; container-type:size; width:100%; aspect-ratio:2; max-height:calc(100cqh - 46px); margin-top:6px; overflow:hidden; background:#05070a }
+.ground { position:absolute; inset:0; background-repeat:repeat-x }
+.ground::after { content:""; position:absolute; inset:0; background:#0003 }
+.pins>div { position:absolute; width:0; height:0 }
+.pins i { position:absolute; left:-6px; top:-6px; width:12px; height:12px; border-radius:50%; background:#f3f4f4; box-shadow:0 0 0 2px #0b0c0e }
+.pins b { position:absolute; left:11px; top:-9px; font-size:16px; line-height:18px; font-weight:700; white-space:nowrap; text-shadow:0 0 3px #000,0 0 3px #000,0 1px 2px #000; color:#f3f4f4 }
+.pins .leftwards b { left:auto; right:11px }
+.pins .is-contract i { border-radius:0; transform:rotate(45deg); background:#f5ab1e }
+.pins .is-contract b { color:#f5ab1e }
+.pins .is-meet i { background:none; border:3px solid #48d06b }
+.pins .is-me i { background:#35e0ff; left:-7px; top:-7px; width:14px; height:14px }
+.desk .bit.map { display:flex; flex-direction:column }
+.chart-box { flex:1; min-height:0; display:flex; flex-direction:column }
+@container (min-aspect-ratio:2/1) { .chart-box { flex-direction:row; gap:14px } .chart-box .chart { width:auto; height:100%; max-height:none; flex:none } }
+.bit.map .rows { flex:1; min-height:0; margin-top:5px; display:flex; flex-flow:column wrap; overflow:hidden }  /* a line that has no room goes beside, out of sight, and is not cut in two */
+.bit.map .rows div { flex:none; width:100%; font-size:16px; line-height:20px }
+.bit.map .rows .is-me { color:#35e0ff }
+.bit.map .rows .is-contract { color:#f5ab1e }
+body.alarm .bit.map .rows div { color:inherit }
+.bit.map .hint { padding:8px 0; font-size:18px; opacity:.7 }
