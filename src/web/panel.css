@@ -577,21 +577,25 @@ body[data-page=own] #edit-own { display:grid!important }
 .desk .bit-list.detail .pilot strong { font-size:40px }
 .ring { position:absolute; left:50%; top:calc(50% + 2px); height:min(calc(100cqh - 34px),100cqw); aspect-ratio:1; transform:translate(-50%,-50%) }
 .ring svg { position:absolute; inset:0; width:100%; height:100% }
-.ring path { fill:none; stroke:var(--text); stroke-width:3.4 }
-.ring .off { stroke:var(--off) }
-body:not(.alarm) .ring .low { stroke:#f5ab1e }
-.ring .gone { stroke-dasharray:3 2.2 }
-body.alarm .ring .gone { stroke-width:1.4 }
-body:not(.alarm) .ring .gone { stroke:#ff3b30 }
-.ring .hit { stroke:#fff; stroke-width:7 }
+.ring>svg path { fill:none; stroke:var(--text); stroke-width:3.4 }
+.ring>svg .off { stroke:var(--off) }
+body:not(.alarm) .ring>svg .low { stroke:#f5ab1e }
+.ring>svg .gone { stroke-dasharray:3 2.2 }
+body.alarm .ring>svg .gone { stroke-width:1.4 }
+body:not(.alarm) .ring>svg .gone { stroke:#ff3b30 }
+.ring>svg .hit { stroke:#fff; stroke-width:7 }
 .ring .hulk { position:absolute; inset:19% }
-.hulk { display:none; background:#39434a }
-.hulk.full { background:#cbd9e2 }
-.hulk.full.low { background:#f5ab1e }
-.hulk.full.critical { background:#ff2f36 }
-.drawn .hulk { display:block }
-body.alarm .hulk { background:var(--off) }
-body.alarm .hulk.full { background:var(--text) }
+.hulk { background:#46525a }
+body.alarm .hulk { background:var(--off)!important }
+.plain .hulk { opacity:.75 }
+/* The hull inside the ship. It is still but for the moment when it falls: nothing is drawn again for it all the time. */
+.ring .full,body.alarm .ring .full { overflow:hidden; background:none!important }
+.full svg { left:0; width:200%; height:110%; transition:transform .7s ease-out }
+.full path { fill:currentColor; transition:fill .7s }
+.full .stirred path { animation:stirred 1.8s ease-out }
+@keyframes stirred { from { transform:translateX(-50px) } to { transform:none } }
+body.alarm .full svg { color:var(--text)!important }
+@media (prefers-reduced-motion:reduce) { .full svg,.full path { transition:none; animation:none!important } }
 .ring b { position:absolute; font-weight:800; font-size:21px; line-height:1 }
 .ring .front { top:8%; left:50%; transform:translateX(-50%) }
 .ring .rear { bottom:8%; left:50%; transform:translateX(-50%) }

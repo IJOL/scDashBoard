@@ -58,30 +58,67 @@ const ARCS = [[-128, -52], [52, 128], [142, 218], [-38, 38]].map(turns => {  // 
   const [from, to] = turns.map(turn => [50 + 46 * Math.cos(turn * Math.PI / 180), 50 + 46 * Math.sin(turn * Math.PI / 180)].map(one => one.toFixed(2)).join(" "));
   return `M${from}A46 46 0 0 1 ${to}`;
 });
+/* What stands for a ship that the game has no drawing of: a plain mark, which looks like none of its ships. */
+const SVG_AT = document.querySelector("svg").namespaceURI;
+const PLAIN = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="${SVG_AT}" viewBox="2 -1 124 124" width="124" height="124" stroke="#fff" stroke-width="1.6" stroke-linejoin="round" fill="#fff" fill-opacity=".3"><path d="M64 10 76 38 80 70 112 94v10l-34-6-6 14H56l-6-14-34 6V94L48 70l4-32z"/><path d="M64 30l6 16v16H58V46z" fill-opacity=".45"/><path d="M52 78h24M64 78v26M40 88l-14 9M88 88l14 9" fill="none"/></svg>`)}") center / contain no-repeat`;
+/* A ship is full of its hull, as of a liquid: steel, then amber, then red, little by little, as the figure beside it turns at 50 and at 25.
+   Its drawing stays whole: what has gone is of the same colour, dark, so that with little left the ship is red and not black. */
+const STEEL = [203, 217, 226], AMBER = [245, 171, 30], RED = [255, 47, 54];
+function colourOf(hull, light = 1) {
+  const [from, to, part] = hull >= 50 ? [AMBER, STEEL, Math.min(1, (hull - 50) / 25)] : [RED, AMBER, Math.max(0, (hull - 25) / 25)];
+  return `rgb(${from.map((one, at) => Math.round((one + (to[at] - one) * part) * light)).join(" ")})`;
+}
+/* How much of its square a drawing takes from top to bottom: a wide ship leaves room over it and under, and would look empty before it is. */
+const ADDRESS = /url\("([^"]+)"\)/, heights = new Map([[ADDRESS.exec(PLAIN)[1], 102 / 124]]);
+function heightOf(mask, known) {
+  const address = ADDRESS.exec(mask)?.[1];
+  if (!address) return 1;
+  if (!heights.has(address)) {
+    heights.set(address, 1);
+    const image = new Image();
+    image.onload = () => { heights.set(address, Math.min(1, image.naturalHeight / image.naturalWidth || 1)); known(); };
+    image.src = address;
+  }
+  return heights.get(address);
+}
+const WAVE = "M0 3C12 0 13 0 25 3S38 6 50 3 63 0 75 3 88 6 100 3 113 0 125 3 138 6 150 3 163 0 175 3 188 6 200 3V110H0Z";
 window.ringOf = () => {
-  const space = document.querySelector("svg").namespaceURI, el = make("div", "", "ring"), drawing = document.createElementNS(space, "svg");
+  const el = make("div", "", "ring"), drawing = document.createElementNS(SVG_AT, "svg");
   drawing.setAttribute("viewBox", "0 0 100 100");
-  const arcs = ARCS.map(path => { const one = document.createElementNS(space, "path"); one.setAttribute("d", path); drawing.append(one); return one; });
+  const arcs = ARCS.map(path => { const one = document.createElementNS(SVG_AT, "path"); one.setAttribute("d", path); drawing.append(one); return one; });
   const dim = make("div", "", "hulk"), whole = make("div", "", "hulk full"), numbers = ["front", "rear", "left", "right"].map(side => make("b", "", side));
+  const liquid = document.createElementNS(SVG_AT, "svg"), wave = document.createElementNS(SVG_AT, "path");
+  liquid.setAttribute("viewBox", "0 0 200 110");
+  liquid.setAttribute("preserveAspectRatio", "none");
+  wave.setAttribute("d", WAVE);
+  liquid.append(wave);
+  whole.append(liquid);
   el.append(drawing, dim, whole, ...numbers);
+  let left = null, worn = "";  // the hull, and the drawing, that it shows
+  const fill = () => { const high = heightOf(worn, fill); liquid.style.transform = `translateY(${left >= 100 ? -4 : (50 - 50 * high + high * (100 - left)) / 1.1 - 2.7}%)`; };
   /* `faces`: four, or one for all, or none that is known; `mask` is the ship's drawing, "" when it has none; it is full up to its `hull`; `hit` is the side where it is being hit. */
-  return { el, tell(faces, mask, hull, hit) {
+  return { el, tell(faces, drawn, hull, hit) {
+    const mask = drawn || PLAIN, now = hull ?? 100;
     arcs.forEach((arc, side) => {
       const face = faces.length === 1 ? faces[0] : faces[side];
       arc.setAttribute("class", (face == null ? "off" : face < 5 ? "gone" : face < 50 ? "low" : "") + (side === hit ? " hit" : ""));
       arc.style.opacity = face == null || face < 5 || side === hit ? 1 : .4 + face / 166;
     });
     numbers.forEach((number, side) => say(number, faces[side] == null ? "" : String(faces[side])));
-    toggle(el, "drawn", mask);
+    toggle(el, "plain", !drawn);
     for (const one of [dim, whole]) if (one.style.mask !== mask) one.style.mask = one.style.webkitMask = mask;
-    whole.style.clipPath = `inset(${19 + 62 * (1 - (hull ?? 100) / 100) - 19}% 0 0 0)`;
-    for (const how of ["low", "critical"]) toggle(whole, how, how === (hull == null ? "" : hull < 25 ? "critical" : hull < 50 ? "low" : ""));
+    if (now === left && mask === worn) return;
+    if (now < left && mask === worn) { liquid.classList.remove("stirred"); void liquid.getBoundingClientRect(); liquid.classList.add("stirred"); }  // it moves for a moment, and only then
+    [left, worn] = [now, mask];
+    liquid.style.color = colourOf(now);
+    dim.style.background = colourOf(now, .4);
+    fill();
   } };
 };
 /* One's own shields in a ring; it answers whether they are off, as in NAV: nobody has shot them down. */
 const tellRing = ring => next => {
   const off = next.more.systems.some(([system, on]) => system === "shields" && !on);
-  ring.tell(off || !next.more.shields ? [] : next.more.shields.faces, document.body.classList.contains("has-ship") ? $("flown").style.mask : "", null, null);
+  ring.tell(off || !next.more.shields ? [] : next.more.shields.faces, document.body.classList.contains("has-ship") ? $("flown").style.mask : "", next.ship && next.ship.hull, null);
   return off;
 };
 function shields(box) {

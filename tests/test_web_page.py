@@ -87,7 +87,10 @@ check("no other ship stands in for one that has no drawing", "<img" not in html 
 # --- one's own shields, on every shape of the page
 check("the first page has them round the ship", "showAround(next)" in js and all(f".{one} #around {{" in css for one in ("bar", "wide", "tall")))
 check("a layout kept with the drawing alone has them too", 'kind === "ship" ? "shields" : kind' in own_js and not re.search(r"^  ship: \[", own_js, re.M))
-check("a side that is gone is seen under a warning too", "body.alarm .ring .gone" in css and re.search(r"^\.ring \.gone \{ stroke-dasharray", css, re.M) is not None)
+check("a side that is gone is seen under a warning too", "body.alarm .ring>svg .gone" in css and re.search(r"^\.ring>svg \.gone \{ stroke-dasharray", css, re.M) is not None)
+
+check("one that the game does not draw is a plain mark, which says that it is one", "drawn || PLAIN" in instruments_js and '"plain", !drawn' in instruments_js and ".plain .hulk" in css)
+check("one's own ship is full of its hull wherever it is", instruments_js.count("next.ship && next.ship.hull, null)") == 1 and '"", ship.hull, null)' in board_js)
 
 # --- what it says, and to whom
 everything = html + css + js + icons
