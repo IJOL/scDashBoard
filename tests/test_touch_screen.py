@@ -4,17 +4,21 @@ to its end, the touches, the pointer and the focus.
 Run from the project root:  .venv\Scripts\python.exe -B tests\test_touch_screen.py
 
 Plan 2026-12-28-web-panel-4, Task 3. Windows is a made-up desktop: no window, no browser, and the
-real pointer is not touched. Of the real one only the reading of the screens is tried.
+real pointer is not touched. Of the real one two things are tried: the reading of the screens, and our
+own window, with fingers that Windows makes. No touch screen is needed for it.
 """
 
+import ctypes
 import sys
 import threading
 import time
+from ctypes import wintypes as w
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from helpers.core.game_process import process_paths  # noqa: E402
 from helpers.web import screens as s  # noqa: E402
 from helpers.web.touch_screen import TouchScreen  # noqa: E402
 
@@ -311,18 +315,45 @@ def the_real_screens():
     check("the real screens are read", found and all(right > left and bottom > top for left, top, right, bottom in found), found)
 
 
+class PointerInfo(ctypes.Structure):
+    _fields_ = [("type", w.DWORD), ("id", w.UINT), ("frame", w.UINT), ("flags", w.UINT), ("device", w.HANDLE), ("window", w.HWND), ("at", w.POINT), ("himetric", w.POINT), ("raw", w.POINT),
+                ("raw_himetric", w.POINT), ("time", w.DWORD), ("history", w.UINT), ("data", ctypes.c_int), ("keys", w.DWORD), ("counter", ctypes.c_uint64), ("change", ctypes.c_int)]
+
+
+class TouchInfo(ctypes.Structure):
+    _fields_ = [("pointer", PointerInfo), ("flags", w.UINT), ("mask", w.UINT), ("contact", w.RECT), ("raw_contact", w.RECT), ("orientation", w.UINT), ("pressure", w.UINT)]
+
+
+PT_TOUCH, DOWN, STAY, UP = 2, 0x10006, 0x20006, 0x40000  # the last three are POINTER_FLAG_DOWN, UPDATE (both in range and in contact) and UP
+
+
 def the_real_window():
-    """Our window over another, and what a finger and a mouse leave of its arrow."""
+    """Our window over another, and what a finger and a mouse leave of its arrow. The finger is made by
+    Windows (InjectTouchInput) and comes as that of a touch screen does. WM_POINTERDOWN cannot be posted:
+    Windows refuses it from any program (error 1002, ERROR_INVALID_MESSAGE)."""
+    if process_paths("StarCitizen.exe"):
+        print("SKIP the real window: no touches are made while the game is open")
+        return
     from helpers.web import desktop as d
     desk, sent, box = d.Desktop(), [], {}
-    u, rect = desk._user32, (0, 300, 400, 400)
+    u, mouse_at = desk._user32, w.POINT()
+    for name, result, args in (("InitializeTouchInjection", w.BOOL, [w.UINT, w.DWORD]), ("InjectTouchInput", w.BOOL, [w.UINT, ctypes.POINTER(TouchInfo)]),
+                               ("GetCursorPos", w.BOOL, [ctypes.POINTER(w.POINT)]), ("SetThreadDpiAwarenessContext", ctypes.c_void_p, [ctypes.c_void_p])):
+        function = getattr(u, name)
+        function.restype, function.argtypes = result, args
+    real_pixels = lambda: u.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))  # noqa: E731  as the app has them, whatever the screen's scale
+    real_pixels()
+    u.GetCursorPos(ctypes.byref(mouse_at))
+    top = 300 if mouse_at.y > 500 else 600  # away from the player's own mouse, which would be one more
+    rect, middle = (0, top, 400, top + 100), w.POINT(200, top + 50)
     arrows = []
     real = u.ShowCursor
     u.ShowCursor = lambda on: arrows.append(bool(on)) or real(on)
 
     def live():
+        real_pixels()
         page, game, wiki = (u.CreateWindowExW(d.WS_EX_NOACTIVATE, "Static", title, d.WS_POPUP, *place, None, None, None, None)
-                            for title, place in (("page", (0, 300, 400, 100)), ("Star Citizen ", (0, 0, 400, 300)), ("Star Citizen Wiki", (50, 50, 40, 40))))
+                            for title, place in (("page", (0, top, 400, 100)), ("Star Citizen ", (0, 0, 400, 300)), ("Star Citizen Wiki", (50, 50, 40, 40))))
         box["windows"] = page, game, wiki
         desk.cover(page, rect, lambda message, wparam, lparam: s.touch_of(message, wparam, lparam, rect) is not None and not sent.append(message), lambda: True)
     u.GetForegroundWindow = lambda: box.get("front")
@@ -340,17 +371,29 @@ def the_real_window():
     check("the browser comes to the front: the game is put back", until(lambda: box["front"] == game))
     check("no arrow at first", arrows == [False], arrows)
 
-    def post(message, wparam=0):
-        count = len(sent)
-        u.PostMessageW(desk._over, message, wparam, 0)
-        until(lambda: len(sent) > count)
-    post(s.WM_POINTERDOWN, 1 | 4 << 16)
-    post(s.WM_POINTERUP, 1)
-    check("... nor after a finger, which would leave it over the game", arrows == [False], arrows)
-    post(s.WM_MOUSEMOVE)
-    check("a real mouse has it", arrows == [False, True], arrows)
-    post(s.WM_POINTERDOWN, 2 | 4 << 16)
-    check("a finger again takes it away", arrows == [False, True, False], arrows)
+    def inject(flags):
+        return u.InjectTouchInput(1, ctypes.byref(TouchInfo(PointerInfo(type=PT_TOUCH, flags=flags, at=middle))))
+
+    def finger():
+        """One touch in the middle of our window; whether it has come whole."""
+        sent.clear()
+        if not until(lambda: u.WindowFromPoint(middle) == desk._over) or not inject(DOWN):
+            return False  # what is over ours is another program's: it is not touched
+        end = time.monotonic() + 3
+        while s.WM_POINTERDOWN not in sent and time.monotonic() < end:
+            time.sleep(0.02)
+            inject(STAY)  # Windows takes away a finger that says nothing for a while
+        inject(UP)
+        return until(lambda: s.WM_POINTERUP in sent) and s.WM_POINTERDOWN in sent
+
+    def mouse():
+        sent.clear()
+        return bool(u.PostMessageW(desk._over, s.WM_MOUSEMOVE, 0, 0)) and until(lambda: s.WM_MOUSEMOVE in sent)
+    check("Windows makes touches", u.InitializeTouchInjection(1, 3), ctypes.get_last_error())  # 3: with nothing drawn where they are
+    check("a finger comes to our window", finger(), [hex(one) for one in sent])
+    check("... and leaves no arrow, which would stay over the game", arrows == [False], arrows)
+    check("a mouse comes, and has it", mouse() and arrows == [False, True], arrows)
+    check("a finger again takes it away", finger() and arrows == [False, True, False], arrows)
     desk.uncover()
     thread.join(3)
     check("closed: the count is as it was", not thread.is_alive() and arrows.count(True) == arrows.count(False), arrows)
