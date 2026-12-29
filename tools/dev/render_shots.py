@@ -489,7 +489,14 @@ class Config:
 
 class Services:
     def __init__(self, config):
+        from helpers.realtime.wings import Wings
         self.config = config
+        self.wings = Wings(config, lambda _group: True)  # the group is one's own: its pilots can be moved
+        self.wings.entered("g2")
+        for wing, squad in enumerate(("Fighters", "Cargo", "Ground"), 1):
+            self.wings.name(wing, squad)
+        for wing, pilots in ((1, ["Vexa_Nova", "Tamsin_Rook", "Demo_Pilot"]), (2, ["IronKestrel"]), (3, ["OldManOrca"])):
+            self.wings.put(pilots, wing)
 
     def running(self, part):
         return True
@@ -602,6 +609,9 @@ def window_shot(name, tab=0):
     surface = Surface(chrome)
     surface.resize(*size)
     if tab == 1:
+        talking.say("realtime.status", {"state": "connected", "handle": "Demo_Pilot", "group": "Night Ops"})
+        talking.say("realtime.participants", GROUP)
+        groups._shard = groups.pilots._shard = lambda: SHARD
         groups.show()
         for handle, said, own, lost in TALK if chat else ():
             talking.say("realtime.chat", {"handle": handle, "text": said, "own": own, "lost": lost})

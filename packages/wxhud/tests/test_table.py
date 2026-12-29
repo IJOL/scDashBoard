@@ -325,13 +325,13 @@ def interfaces():
     check("... and the same names as attributes", fields == ("Pilot", None, 1, "text", "l"), fields)
     parameters = inspect.signature(Table).parameters
     expected = ["columns", "rows", "on_select", "on_activate", "actions", "on_rename", "rename_column",
-                "max_rows", "empty"]
-    check("Table(columns, rows, on_select, on_activate, actions, on_rename, rename_column, max_rows, empty)",
+                "max_rows", "empty", "header", "multi"]
+    check("Table(columns, rows, on_select, on_activate, actions, on_rename, rename_column, max_rows, empty, header, multi)",
           list(parameters) == expected, list(parameters))
     defaults = {name: p.default for name, p in parameters.items() if p.default is not inspect.Parameter.empty}
     check("... with the plan's defaults",
           defaults == {"rows": (), "on_select": None, "on_activate": None, "actions": (), "on_rename": None,
-                       "rename_column": 0, "max_rows": None, "empty": ""}, defaults)
+                       "rename_column": 0, "max_rows": None, "empty": "", "header": True, "multi": False}, defaults)
     check("a Table is focusable", Table.focusable is True)
     table = Table(name_cols(), name_rows(3))
     check("set_rows, select and start_rename are methods",
@@ -957,6 +957,41 @@ def empty():
     check("set_rows([]) brings the empty text", len(calls_for(texts, "No captures yet")) == 1)
 
 
+def goes_on():
+    """2026-12-29: a table that goes on from another one, and rows to pick several of."""
+    header = header_height(name_cols(), 400)
+    table = Table(name_cols(), name_rows(3), header=False)
+    check("without its titles it is as high as its rows", abs(table.measure(MP, 400)[1] - 3 * ROW) < 0.5, table.measure(MP, 400))
+    surface = surface_for(Board((table, 10, 10, 400, 3 * ROW)), (420, 3 * ROW + 30))
+    _image, texts, _icons = snapshot(surface)
+    check("... and says none", not calls_for(texts, name_cols()[0].title.upper()), texts[:3])
+    click(surface, 30, 10 + ROW * 1.5)
+    check("... and its rows are where they are drawn", table.selected == table.keys[1], table.selected)
+    table.set_header(True)
+    check("set_header brings them back", abs(table.measure(MP, 400)[1] - (header + 3 * ROW)) < 0.5, table.measure(MP, 400))
+
+    heard = []
+    table = Table(name_cols(), name_rows(4), on_select=heard.append, multi=True)
+    surface = surface_for(Board((table, 10, 10, 400, header + 4 * ROW)), (420, header + 4 * ROW + 30))
+    row = lambda n: 10 + header + ROW * (n + 0.5)  # noqa: E731
+    for n in (0, 2):
+        click(surface, 30, row(n))
+    check("multi: each click picks one more", table.picked == {table.keys[0], table.keys[2]} and heard == [table.keys[0], table.keys[2]], (table.picked, heard))
+    click(surface, 30, row(0))
+    check("... and a second one lets it go", table.picked == {table.keys[2]}, table.picked)
+    press(surface, "down")
+    press(surface, "space")
+    check("the arrows walk, and the space bar picks", len(table.picked) == 2 or table.picked == {table.keys[1], table.keys[2]}, table.picked)
+    table.pick([table.keys[3], "nobody"])
+    check("pick() picks those and no others, and what is no row is left out", table.picked == {table.keys[3]}, table.picked)
+    table.set_rows(name_rows(2))
+    check("a row that goes is picked no more", table.picked == set(), table.picked)
+    table = Table(name_cols(), name_rows(2))
+    surface = surface_for(Board((table, 10, 10, 400, header + 2 * ROW)), (420, header + 2 * ROW + 30))
+    click(surface, 30, row(0))
+    check("without multi nothing is picked", table.picked == set() and table.selected == table.keys[0], table.picked)
+
+
 section("interfaces", interfaces)
 section("natural height", natural_height)
 section("look", look)
@@ -966,6 +1001,7 @@ section("set_rows updates", updates)
 section("selection by key", selection_by_key)
 section("rename", rename)
 section("empty", empty)
+section("goes on", goes_on)
 
 print()
 if failures:

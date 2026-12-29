@@ -56,6 +56,7 @@ from wxhud.testing import click, press, shortcut, type_text  # noqa: E402
 from wxhud.theme import DEFAULT_THEME as T  # noqa: E402
 
 from helpers.realtime.groups import ERROR_TEXT, GroupInfo, GroupsError  # noqa: E402
+from helpers.realtime.wings import Wings  # noqa: E402
 
 try:
     from helpers.ui.groups_page import GroupsPage  # noqa: E402
@@ -118,6 +119,7 @@ class FakeServices:
         self.on = set(running)
         self.calls = []
         self.orders = FakeDesk(self.calls)
+        self.wings = Wings(config or {}, lambda _group: False)
         self.config, self.known = config, None  # what was kept of the orders when the group went on
 
     def running(self, part):
@@ -576,7 +578,7 @@ def chat_checks():
     env = Env()
     env.page.show()
     titles = [node.title for node in walk(env.page.widget) if hasattr(node, "title") and hasattr(node, "expanded")]
-    check("CHAT goes under YOUR GROUP", titles == ["YOUR GROUP", "CHAT", "ALL GROUPS", "NEW GROUP"], titles)
+    check("under YOUR GROUP, who is in it, and then the CHAT", titles == ["YOUR GROUP", "PILOTS", "CHAT", "ALL GROUPS", "NEW GROUP"], titles)
     from helpers.core.channels import CHAT_CHANNEL
     real, wx.CallAfter = wx.CallAfter, lambda call, *args: call(*args)
     try:

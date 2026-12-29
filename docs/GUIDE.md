@@ -325,14 +325,11 @@ with wxhud, with five tabs:
   overlay) with its live state, e.g. `Connected to 127.0.0.1:2942 · 19 fps`,
   or the error code and its hint (a retry keeps the error on screen);
   MISSION + EVENTS: the tracked mission with its objectives and the latest
-  events; GROUP: every participant in a table, the shard in amber when it is
-  not yours, an `AC` tag when they are in Arena Commander (also on their
-  overlay line). Your own ship, hull, location and tags are on the overlay,
+  events. Your own ship, hull, location and tags are on the overlay,
   not repeated here; the window's subtitle ends with where you are (`PU`,
-  `AC`, `MENU`, from the API's `game.game_mode`). GROUP's first line names
-  the group you are in.
-- **GROUPS** — the group you are in, every other group and a new one; see
-  "Groups" below.
+  `AC`, `MENU`, from the API's `game.game_mode`).
+- **GROUPS** — the group you are in and its pilots, every other group and a
+  new one; see "Groups" below.
 - **ACTIONS** — the actions the game itself offers, one deliberate press
   each; see "Actions" below.
 - **SETTINGS** — every setting of the template, generated: switches,
@@ -364,6 +361,13 @@ with a password, and everyone sees every group. The GROUPS tab shows:
 - **YOUR GROUP** — its name, `DEFAULT`, `PUBLIC` or `PRIVATE`, how many
   pilots are in it, LEAVE (back to Everyone) and, for a group you created,
   DELETE;
+- **PILOTS** — who is in it, in a table, each one under their squad: the ship,
+  what they are doing, the hull, the mission, the place, the shard, in amber when it
+  is not yours, and an `AC` tag when they are in Arena Commander (also on their
+  overlay line). In a group that you created you move them: click one or more, or a
+  squad's title for all of it, and then the squad; YOU is for yourself, and NO SQUAD
+  takes them out. A squad with nobody clicked asks for its name. Everybody sees it
+  there and on the web panel. In a group of somebody else there is the list alone;
 - **ALL GROUPS** — every other group with JOIN, and a password field beside
   a private one;
 - **NEW GROUP** — a name (1 to 32 characters, unique whatever the case),
@@ -372,7 +376,7 @@ with a password, and everyone sees every group. The GROUPS tab shows:
 
 You are in one group at a time and switch freely: JOIN and CREATE switch the
 group on (a running group restarts once, into the new channel). The overlay and
-STATUS › GROUP show the pilots of your group. On the overlay, a place that does
+GROUPS › PILOTS show the pilots of your group. On the overlay, a place that does
 not fit its column shows its last name alone: *Port Tressler*, for *Stanton ›
 Port Tressler*. **Everyone** is the default group, the shared `realtime.channel`,
 and never goes away; apps older than groups keep meeting everyone who stays

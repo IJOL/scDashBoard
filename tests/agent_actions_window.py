@@ -192,7 +192,9 @@ class FakeConfig:
 
 class FakeServices:
     def __init__(self, config, actions=None):
+        from helpers.realtime.wings import Wings
         self.config = config
+        self.wings = Wings(config, lambda _group: False)
         self.on = {"overlay"}
         self.calls = []
         self.actions = actions or [{"name": "v_lights", "category": "lights_controller",

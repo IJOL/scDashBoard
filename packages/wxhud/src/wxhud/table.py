@@ -161,13 +161,20 @@ class _RenameField(TextField):
 
 
 class Table(_Themed):
-    """The table with inline rename (plan 2, task 4)."""
+    """The table with inline rename (plan 2, task 4).
+
+    `header=False` leaves the titles out, for a table that goes on from another one with
+    the same columns. `multi` is a list to pick from: a click, or the space bar, puts a row
+    in `picked` or takes it out, and any number of them stay there."""
 
     focusable = True
 
     def __init__(self, columns, rows=(), on_select=None, on_activate=None,
-                 actions=(), on_rename=None, rename_column=0, max_rows=None, empty=""):
+                 actions=(), on_rename=None, rename_column=0, max_rows=None, empty="", header=True, multi=False):
         super().__init__()
+        self._head = HEADER if header else 0.0
+        self.multi = multi
+        self.picked = set()  # the keys of the rows that are picked, with `multi`
         self.columns = list(columns)
         self._rows = [(key, list(cells)) for key, cells in rows]
         _check_keys(self._rows)
@@ -215,6 +222,29 @@ class Table(_Themed):
         self._selected = key if key in keys else None
         self.invalidate()
 
+    @property
+    def keys(self) -> list:
+        """The rows' keys, in order."""
+        return [key for key, _cells in self._rows]
+
+    def set_header(self, on):
+        """The titles of the columns, or none."""
+        head = HEADER if on else 0.0
+        if head != self._head:
+            self._head = head
+            self._natural_size_changed()
+
+    def pick(self, keys):
+        """Pick these rows and no others, silently; what is no row is left out."""
+        picked = {key for key, _cells in self._rows} & set(keys)
+        if picked != self.picked:
+            self.picked = picked
+            self.invalidate()
+
+    def _toggle(self, key):
+        self.picked = self.picked ^ {key}
+        self._invalidate_row(self._index_of(key))
+
     def _index_of(self, key):
         for index, (row_key, _cells) in enumerate(self._rows):
             if row_key == key:
@@ -233,7 +263,7 @@ class Table(_Themed):
         return count
 
     def measure(self, painter, width):
-        return (float(width), HEADER + self._visible_count() * ROW)
+        return (float(width), self._head + self._visible_count() * ROW)
 
     def layout(self, x, y, w, h):
         self.rect = (float(x), float(y), float(w), float(h))
@@ -262,7 +292,7 @@ class Table(_Themed):
         index = self._index_of(self._selected)
         if index is None:
             x, y, w, _h = self.rect
-            return (x, y, w, HEADER + ROW)
+            return (x, y, w, self._head + ROW)
         return self._row_rect(index)
 
     def hit(self, x, y):
@@ -301,13 +331,13 @@ class Table(_Themed):
         return spans
 
     def _view_top(self):
-        return self.rect[1] + HEADER
+        return self.rect[1] + self._head
 
     def _view_bottom(self):
         return self.rect[1] + self.rect[3]
 
     def _max_scroll(self):
-        return max(0.0, len(self._rows) * ROW - max(0.0, self.rect[3] - HEADER))
+        return max(0.0, len(self._rows) * ROW - max(0.0, self.rect[3] - self._head))
 
     def _clamp_scroll(self):
         self._scroll_y = min(max(0.0, self._scroll_y), self._max_scroll())
@@ -327,7 +357,7 @@ class Table(_Themed):
 
     def _row_rect(self, index):
         x, y, w, _h = self.rect
-        return (x, y + HEADER + index * ROW - self._scroll_y, w, ROW)
+        return (x, y + self._head + index * ROW - self._scroll_y, w, ROW)
 
     def _row_at_y(self, y):
         """The row index under a y inside the table, or None: the header and
@@ -346,8 +376,8 @@ class Table(_Themed):
         """The row indices a paint over [top, bottom] must draw: a partial
         repaint draws its region's rows and no more."""
         x, y, _w, _h = self.rect
-        a = top - y - HEADER + self._scroll_y
-        b = bottom - y - HEADER + self._scroll_y
+        a = top - y - self._head + self._scroll_y
+        b = bottom - y - self._head + self._scroll_y
         first = max(0, int(math.floor((a - ROW) / ROW)) + 1)
         last = min(len(self._rows) - 1, int(math.ceil(b / ROW)) - 1)
         return first, last
@@ -423,7 +453,7 @@ class Table(_Themed):
         viewport: the table's own rows, and nothing above them."""
         if index is None:
             return
-        viewport = max(0.0, self.rect[3] - HEADER)
+        viewport = max(0.0, self.rect[3] - self._head)
         top = index * ROW - self._scroll_y
         if top < 0:
             self._set_scroll(float(index * ROW))
@@ -504,6 +534,11 @@ class Table(_Themed):
         if key == "end":
             if index != count - 1:
                 self._select_index(count - 1)
+            return True
+        if key == "space" and self.multi and index is not None:
+            self._toggle(self._selected)
+            if self.on_select is not None:
+                self.on_select(self._selected)
             return True
         if key == "enter":
             if self._selected is not None and self.on_activate is not None:
@@ -588,6 +623,8 @@ class Table(_Themed):
                 callback(key)
         else:
             self._selected = key
+            if self.multi:
+                self._toggle(key)
             # a click scrolls no rows — the ruling: only the keyboard and
             # the focus hand-back bring a row into view (item 288); the
             # enclosing views keep their offsets too (item 256)
@@ -616,6 +653,7 @@ class Table(_Themed):
         keys = [key for key, _ in new]
         if self._selected is not None and self._selected not in keys:
             self._selected = None  # the key is gone: cleared silently
+        self.picked &= set(keys)
         self._clamp_scroll()
         self._refresh_hover()  # the rows changed under a still pointer
         if self._renaming is not None:
@@ -787,7 +825,7 @@ class Table(_Themed):
         if not (0 <= self.rename_column < len(self.columns)):
             return
         cx, cw = self._column_spans()[self.rename_column]
-        row_y = self.rect[1] + HEADER + index * ROW - self._scroll_y
+        row_y = self.rect[1] + self._head + index * ROW - self._scroll_y
         field.layout(cx, row_y, cw, ROW)
 
     # -- paint ------------------------------------------------------------------------
@@ -800,7 +838,7 @@ class Table(_Themed):
         if self._rename_field is not None:
             # the rename field only inside the rows' viewport: a row wheeled
             # out of it draws nothing
-            with painter.clip(x, y + HEADER, w, max(0.0, h - HEADER)):
+            with painter.clip(x, y + self._head, w, max(0.0, h - self._head)):
                 super().paint(painter)
         else:
             super().paint(painter)  # the rename field over the body
@@ -822,14 +860,14 @@ class Table(_Themed):
                        else (y, y + h))
         # the rows draw inside the viewport, under the header that stays
         # put: a row scrolled up into the header band draws nothing there
-        row_top = max(top, y + HEADER)
+        row_top = max(top, y + self._head)
         row_bottom = min(bottom, y + h)
         # the header: upper-case 9 px bold DIM titles, aligned as their
         # column, drawn only when the region reaches the header band
-        if y < bottom and y + HEADER > top:
-            title_y = y + HEADER / 2 + theme.size_tiny * 0.35
+        if y < bottom and y + self._head > top:
+            title_y = y + self._head / 2 + theme.size_tiny * 0.35
             for (cx, cw), col in zip(spans, self.columns):
-                with painter.clip(cx, y, cw, HEADER):  # a zero-width column draws nothing
+                with painter.clip(cx, y, cw, self._head):  # a zero-width column draws nothing
                     title = col.title.upper()
                     if col.align == "r":
                         painter.text(cx + cw - PAD, title_y, title, theme.size_tiny,
@@ -842,8 +880,8 @@ class Table(_Themed):
                                      self._colour(theme.dim), 700, "l")
         if not self._rows:
             # the empty text in DIM, on its one row
-            if y + HEADER < bottom and y + HEADER + ROW > top and self.empty:
-                baseline = y + HEADER + ROW / 2 + size * 0.35
+            if y + self._head < bottom and y + self._head + ROW > top and self.empty:
+                baseline = y + self._head + ROW / 2 + size * 0.35
                 painter.text(x + PAD, baseline, self.empty, size,
                              self._colour(theme.dim), 400, "l")
             return
@@ -851,23 +889,24 @@ class Table(_Themed):
         first, last = self._row_range(row_top, row_bottom)
         # 204: the rows clip to the viewport — a row scrolled partly under
         # the header paints nothing over the header band
-        with painter.clip(x, y + HEADER, w, max(0.0, h - HEADER)):
+        with painter.clip(x, y + self._head, w, max(0.0, h - self._head)):
             for index in range(first, last + 1):
                 key, cells = self._rows[index]
                 row_rect = self._row_rect(index)
                 # the tint: the selected row CYAN at 10 %, the hovered one at
                 # 5 %, and the hover alone needs the table active
-                if key == self._selected:
+                chosen = key in self.picked if self.multi else key == self._selected
+                if chosen:
                     painter.rect(*row_rect,
                                  fill=self._colour(_blend(theme.cyan, 0.10, theme.background)))
-                    if not active:
+                    if not active or self.multi:
                         # on a disabled table the half-alpha tint sits one
                         # step from an enabled table's hover tint, so the
                         # selected row carries a CYAN left edge the hover
                         # never draws: it reads as selected, not hovered
                         painter.rect(row_rect[0], row_rect[1], 2.0, ROW,
                                      fill=self._colour(theme.cyan))
-                elif active and index == hover_index:
+                elif active and (index == hover_index or self.multi and self.focused and key == self._selected):
                     painter.rect(*row_rect,
                                  fill=self._colour(_blend(theme.cyan, 0.05, theme.background)))
                 baseline = row_rect[1] + ROW / 2 + size * 0.35

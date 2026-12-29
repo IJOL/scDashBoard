@@ -95,7 +95,7 @@ class MainWindow:
         self.status = StatusPage(bus, config, services, captures)
         # the member row's name until the bridge's heartbeat brings the telemetry handle
         self.groups = GroupsPage(bus, config, services, handle=lambda: config.get("realtime.username", "") or "",
-                                 confirm=self._confirm_join)
+                                 confirm=self._confirm_join, shard=lambda: self.status.my_shard)
         self.actions = ActionsPage(bus, config, services, captures, confirm=self._confirm_send)
         self.settings = SettingsPage(config, services, version, confirm=self._confirm_code)
         self.captures_page = CapturesPage(bus, captures, confirm=self._confirm)

@@ -1,6 +1,7 @@
-r"""Tests for the STATUS page (helpers.ui.status_page): POWER, MISSION + EVENTS
-and GROUP drawn with wxhud and fed by the message bus. ME is gone (2026-12-21,
-user: "que repita el estado del overlay en ME es un desperdicio de espacio").
+r"""Tests for the STATUS page (helpers.ui.status_page): POWER and MISSION + EVENTS
+drawn with wxhud and fed by the message bus. ME is gone (2026-12-21,
+user: "que repita el estado del overlay en ME es un desperdicio de espacio"), and
+GROUP is in the GROUPS tab (2026-12-29: test_pilots_section.py).
 
 Run from the project root:  .venv\Scripts\python.exe tests\test_status_page.py
 
@@ -53,7 +54,7 @@ import wx  # noqa: E402
 app = wx.App(False)
 wx.Log.SetActiveTarget(wx.LogStderr())  # a wx log error never becomes a message box
 
-from wxhud import Bar, Section, StatusDot, Table, Toggle  # noqa: E402
+from wxhud import Bar, Section, StatusDot, Toggle  # noqa: E402
 from wxhud.scroll import ScrollView  # noqa: E402
 from wxhud.surface import Surface  # noqa: E402
 from wxhud.testing import click  # noqa: E402
@@ -281,19 +282,12 @@ def build_checks():
     page = env.page
     check("widget is a wxhud ScrollView", isinstance(page.widget, ScrollView), type(page.widget).__name__)
     titles = [node.title.upper() for node in walk(page.widget) if isinstance(node, Section)]
-    check("sections POWER, MISSION + EVENTS, GROUP in that order (no ME: the overlay shows it)",
-          titles == ["POWER", "MISSION + EVENTS", "GROUP"], titles)
+    check("sections POWER and MISSION + EVENTS (no ME: the overlay shows it; no GROUP: it is in GROUPS)",
+          titles == ["POWER", "MISSION + EVENTS"], titles)
     check("one POWER row per part", tuple(page.power) == tuple(PARTS), tuple(page.power))
     check("every POWER row has a dot, a line and a switch",
           all(isinstance(row.dot, StatusDot) and isinstance(row.switch, Toggle) and hasattr(row.line, "text")
               for row in page.power.values()))
-    group = page.group
-    check("GROUP is a wxhud Table", isinstance(group, Table), type(group).__name__)
-    check("GROUP has 8 columns", len(group.columns) == 8, len(group.columns))
-    kinds = [column.kind for column in group.columns]
-    check("GROUP's fourth column is the hull bar", kinds[3:4] == ["bar"], kinds)
-    check("GROUP shows at most 8 rows", group.max_rows == 8, group.max_rows)
-    check("GROUP's empty text", group.empty == "Nobody else in the group right now", group.empty)
     left = [name for name in ("ship", "motion", "hull", "hull_text", "location", "shard", "game_mode_label")
             if hasattr(page, name)]
     check("no ME widget is left on the page", left == [], left)
@@ -445,33 +439,22 @@ def group_name_checks():
     """Groups (2026-12-22): STATUS names the group you are in."""
     env = Env(values={"realtime.enabled": True}, running={"telemetry": True, "realtime": True})
     env.page.refresh()
-    check("connecting: in no group yet", env.page.group_label.text == "In no group yet", env.page.group_label.text)
     env.send(REALTIME_STATUS_CHANNEL, {"state": "connected", "channel": "grp-x", "handle": "Vexa", "group": "Bounty"})
     env.send(PARTICIPANTS_CHANNEL, [participant("Pepe", "s1"), participant("Ana", "s1")])
     env.page.refresh()
     check("connected to a group: its name and the pilots online",
           env.line("realtime") == "Bounty \u00b7 2 online" and env.dot("realtime") == "ok",
           (env.line("realtime"), env.dot("realtime")))
-    check("the GROUP section says which group", env.page.group_label.text == "In Bounty", env.page.group_label.text)
-    check("the label sits first in the GROUP section",
-          env.page.group_section.children[0] is env.page.group_label,
-          type(env.page.group_section.children[0]).__name__)
     env.send(REALTIME_STATUS_CHANNEL, {"state": "group_gone", "group": "Bounty"})
     env.page.refresh()
     check("a group that is gone: warn, and back in Everyone",
-          (env.line("realtime"), env.dot("realtime")) == ("Bounty is gone: back in Everyone", "warn")
-          and env.page.group_label.text == "In Everyone",
-          (env.line("realtime"), env.dot("realtime"), env.page.group_label.text))
+          (env.line("realtime"), env.dot("realtime")) == ("Bounty is gone: back in Everyone", "warn"),
+          (env.line("realtime"), env.dot("realtime")))
     old = Env(values={"realtime.enabled": True}, running={"telemetry": True, "realtime": True})
     old.send(REALTIME_STATUS_CHANNEL, {"state": "connected", "channel": "scdashboard", "handle": "Vexa"})
     old.page.refresh()
     check("a status without a group: the channel, as before",
-          old.line("realtime").startswith("scdashboard \u00b7") and old.page.group_label.text == "In scdashboard",
-          (old.line("realtime"), old.page.group_label.text))
-    off = Env(values={"realtime.enabled": False}, running={"telemetry": True})
-    off.page.refresh()
-    check("the group switched off: in no group", off.page.group_label.text == "In no group (the group is off)",
-          off.page.group_label.text)
+          old.line("realtime").startswith("scdashboard \u00b7"), old.line("realtime"))
 
 
 def gamelog_overlay_checks():
@@ -541,91 +524,7 @@ def events_checks():
     check("a telemetry event joins the list on top", bool(newest) and newest[0].endswith("PILOT DOWN"), newest[:2])
 
 
-# 7. GROUP ---------------------------------------------------------------------------------
-
-def group_table_checks():
-    env = Env(values={"realtime.enabled": True}, running={"telemetry": True, "realtime": True})
-    env.send(FRAME_CHANNEL, frame(shard="pub_euw1b_13459838_230"))
-    env.send(PARTICIPANTS_CHANNEL, [
-        participant("Pepe", "pub_euw1b_13459838_230", mission=("Patrol", "Go to Levski")),
-        participant("Ana", "pub_euw1b_13459838_117", status="LANDED", crime_stat=3, armistice=True, hull=0.5),
-    ])
-    rows_before = list(env.page.group._rows)
-    check("participants change the table only in refresh()", rows_before == [], rows_before)
-    env.page.refresh()
-    rows = dict(env.page.group._rows)
-    check("one row per participant, keyed by handle", list(rows) == ["Pepe", "Ana"], list(rows))
-
-    def value(cell):
-        return cell[0] if isinstance(cell, tuple) else cell
-
-    pepe, ana = rows.get("Pepe", []), rows.get("Ana", [])
-    check("cells: handle, ship, status", [value(c) for c in pepe[:3]] == ["Pepe", "TAURUS", "FLYING"],
-          [value(c) for c in pepe[:3]])
-    check("the hull cell is the hull fraction", abs(float(value(ana[3])) - 0.5) < 1e-9 if len(ana) > 3 else False,
-          ana[3:4])
-    check("mission cell 'Patrol \u203a Go to Levski'", value(pepe[4]) == "Patrol \u203a Go to Levski",
-          pepe[4:5])
-    check("location cell", value(pepe[5]) == "Nyx \u203a Levski", pepe[5:6])
-    check("shard cells short", (value(pepe[6]), value(ana[6])) == ("euw1b-230", "euw1b-117"),
-          (pepe[6:7], ana[6:7]))
-    check("the shard cell is AMBER when it differs from mine",
-          isinstance(ana[6], tuple) and tuple(ana[6][1]) == AMBER, ana[6:7])
-    check("the shard cell is not AMBER on my shard",
-          not (isinstance(pepe[6], tuple) and tuple(pepe[6][1]) == AMBER), pepe[6:7])
-    check("tags cell 'ARM  CS 3'", value(ana[7]) == "ARM  CS 3", ana[7:8])
-    env.send(PARTICIPANTS_CHANNEL, [])
-    env.page.refresh()
-    check("nobody else: the table is empty", list(env.page.group._rows) == [], env.page.group._rows)
-
-
 # 8. refresh() is the only writer, and does nothing when nothing changed ----------------------
-
-def group_columns_checks():
-    """The words the group table lives on are read whole in the window the app opens, and in its smallest."""
-    from wxhud import Tabs
-    from wxhud.chrome import Chrome
-    from wxhud.painter import Painter
-    from wxhud.testing import paint
-    from helpers.overlay.panel import STATUS_COLORS
-    from helpers.ui.main_window import MIN_SIZE, SIZE
-
-    def drawn(size, peers):
-        """Every text the window paints at that width."""
-        env = Env(values={"realtime.enabled": True}, running={"telemetry": True, "realtime": True})
-        env.send(PARTICIPANTS_CHANNEL, peers)
-        env.page.refresh()
-        surface = Surface(Chrome("SCDASHBOARD", Tabs([("Status", env.page.widget)])))
-        surface.resize(size[0], 2400)  # as wide as the window, tall enough to see every row
-        out, real = [], Painter.text
-
-        def recording(self, x, y, text, *args, **kwargs):
-            out.append(text)
-            return real(self, x, y, text, *args, **kwargs)
-
-        Painter.text = recording
-        try:
-            paint(surface)
-        finally:
-            Painter.text = real
-        check(f"(precondition) the table and its {len(peers)} pilots are drawn at {size[0]} px",
-              "PILOT" in out and len(env.page.group._rows) == len(peers), out[-12:])
-        return out
-
-    statuses = list(STATUS_COLORS)
-    for size in (SIZE, MIN_SIZE):
-        for part in (statuses[:8], statuses[8:]):
-            out = drawn(size, [participant(f"P{i}", "pub_apse2b_13459838_120", status=status) for i, status in enumerate(part)])
-            cut = [status for status in part if status not in out]
-            check(f"at {size[0]} px every status is read whole: {', '.join(part)}", cut == [], (cut, out[-16:]))
-        check(f"at {size[0]} px the shard is read whole", "apse2b-120" in out, out[-16:])
-        out = drawn(size, [dict(participant("Vexa_Nova", "s"), armistice=True, crime_stat=5)])
-        check(f"at {size[0]} px the tags are read whole", "ARM  CS 5" in out, out[-10:])
-        check(f"at {size[0]} px a pilot's name of nine letters is read whole", "Vexa_Nova" in out, out[-10:])
-    out = drawn(SIZE, [participant("A_twenty_char_handle", "s", ship="STARLANCER MAX")])
-    check("in the window the app opens, a name of twenty letters is read whole", "A_twenty_char_handle" in out, out[-10:])
-    check("... and so is a long ship name", "STARLANCER MAX" in out, out[-10:])
-
 
 def refresh_checks():
     env = Env()
@@ -789,8 +688,6 @@ section("Game.log and overlay", gamelog_overlay_checks)
 section("switches", switch_checks)
 section("mission", mission_checks)
 section("events", events_checks)
-section("group table", group_table_checks)
-section("group columns", group_columns_checks)
 section("refresh", refresh_checks)
 section("playback", playback_checks)
 section("close", close_checks)
@@ -800,18 +697,9 @@ section("final review fixes", review_checks)
 def game_mode_checks():
     env = Env(values={"realtime.enabled": True}, running={"telemetry": True, "realtime": True})
     env.send(FRAME_CHANNEL, frame())
-    env.send(PARTICIPANTS_CHANNEL, [dict(participant("Ana", "s1"), game_mode="EA_SquadronBattle"),
-                                    dict(participant("Pepe", "s1"), game_mode="SC_Default")])
     env.page.refresh()
     check("the page tells the window the game mode", getattr(env.page, "game_mode", None) == "SC_Default",
           getattr(env.page, "game_mode", None))
-    rows = dict(env.page.group._rows)
-
-    def value(cell):
-        return cell[0] if isinstance(cell, tuple) else cell
-
-    check("a participant in Arena Commander has the AC tag", value(rows["Ana"][7]) == "AC", rows.get("Ana"))
-    check("one in the PU has none", value(rows["Pepe"][7]) == "", rows.get("Pepe"))
     menu = frame()
     menu["game"] = {"state": "GAME_STATE_FRONT_END", "game_mode": "SC_Frontend"}
     env.send(FRAME_CHANNEL, menu)
@@ -822,42 +710,17 @@ def game_mode_checks():
 section("game mode", game_mode_checks)
 
 
-def menu_group_checks():
-    # 2026-12-21: a peer at the main menu sends MENU (not DOWN); at the menu my own
-    # shard is only local_shard, which must not paint every peer's shard amber.
-    dim = (126, 152, 166)
-    env = Env(values={"realtime.enabled": True}, running={"telemetry": True, "realtime": True})
-    menu = {"header": {"sequence": "menu-1"},
-            "game": {"state": "GAME_STATE_FRONT_END", "game_mode": "SC_Frontend", "debug": {"shard_id": "local_shard"}}}
-    env.send(FRAME_CHANNEL, menu)
-    env.send(PARTICIPANTS_CHANNEL, [dict(participant("Ana", "pub_euw1b_13459838_230", ship="", status="MENU",
-                                                     location="", hull=0.0), game_mode="SC_Frontend")])
-    env.page.refresh()
-    ana = dict(env.page.group._rows).get("Ana", [])
-    status_cell = ana[2] if len(ana) > 2 else None
-    check("a MENU peer's status cell is MENU in grey",
-          isinstance(status_cell, tuple) and status_cell[0] == "MENU" and tuple(status_cell[1]) == dim, status_cell)
-    check("... its hull cell is an empty track", ana[3:4] == [0.0], ana[3:4])
-    check("... and no MENU tag next to it", ana[7:8] == [""], ana[7:8])
-    shard_cell = ana[6] if len(ana) > 6 else None
-    check("at the menu my local_shard does not paint the peer's shard amber",
-          not (isinstance(shard_cell, tuple) and tuple(shard_cell[1]) == AMBER), shard_cell)
-
-    # Final review: a v0.1.2 peer at the menu sends DOWN and local_shard; the rows
-    # come from the realtime bridge (participant_from_envelope), which drops it.
-    from helpers.realtime.payload import participant_from_envelope
-
-    playing = Env(values={"realtime.enabled": True}, running={"telemetry": True, "realtime": True})
-    playing.send(FRAME_CHANNEL, frame(shard="pub_euw1b_13459838_230"))
-    old = participant_from_envelope("Old", {"type": "player_state", "status": "DOWN", "shard": "local_shard",
-                                            "game_mode": "SC_Frontend", "health": 0.0})
-    playing.send(PARTICIPANTS_CHANNEL, [old])
-    playing.page.refresh()
-    old_row = dict(playing.page.group._rows).get("Old", [])
-    check("a v0.1.2 friend at the menu has no local_shard in the GROUP table", old_row[6:7] == [""], old_row[6:7])
+def shard_checks():
+    """The list of GROUPS asks this page on which server one is."""
+    env = Env()
+    check("before any frame one is on no server", env.page.my_shard == "", env.page.my_shard)
+    env.send(FRAME_CHANNEL, frame(shard="pub_euw1b_13459838_230"))
+    check("... and then on that of the frames", env.page.my_shard == "pub_euw1b_13459838_230", env.page.my_shard)
+    env.send(FRAME_CHANNEL, {"header": {"sequence": "menu-1"}, "game": {"state": "GAME_STATE_FRONT_END", "game_mode": "SC_Frontend", "debug": {"shard_id": "local_shard"}}})
+    check("the menu's local_shard is no server", env.page.my_shard == "", env.page.my_shard)
 
 
-section("group at the menu", menu_group_checks)
+section("shard", shard_checks)
 
 for bus in BUSES:
     bus.stop()

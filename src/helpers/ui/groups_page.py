@@ -2,7 +2,7 @@
 
 Layout as the approved mockup (option B of 2026-12-22): YOUR GROUP (its
 name, DEFAULT / PUBLIC / PRIVATE, its pilots, LEAVE, DELETE when you created
-it), ALL GROUPS (every other group with JOIN, a password field beside a
+it), PILOTS (who is in it, squad by squad: pilots_section.py), the CHAT, ALL GROUPS (every other group with JOIN, a password field beside a
 private one) and NEW GROUP (name, PUBLIC / PRIVATE, password, CREATE).
 
 Every server call runs off the wx thread through `runner(work, done)`: the
@@ -67,6 +67,7 @@ from ..realtime.orders import new_keys
 from ..services.orders_desk import DeskState
 from .chat_section import ChatSection
 from .hud_parts import WrappedLabel, run_in_thread, set_caption
+from .pilots_section import PilotsSection
 from .view_text import join_question, orders_text
 
 log = logging.getLogger(__name__)
@@ -130,7 +131,7 @@ class GroupsPage:
     text)` asks before joining a group for orders."""
 
     def __init__(self, bus, config, services, api_factory=api_from_config, runner=None, clock=time.monotonic,
-                 handle=lambda: "", confirm=lambda title, text: False):
+                 handle=lambda: "", confirm=lambda title, text: False, shard=lambda: ""):
         self._config = config
         self._services = services
         self._bus = bus
@@ -204,10 +205,12 @@ class GroupsPage:
         # before the chat's own: the words in its field go above the new group's line
         self._subscriptions = [bus.subscribe(REALTIME_STATUS_CHANNEL, self._on_group_state),
                                bus.subscribe(ORDERS_CHANNEL, self._on_orders)]
+        # who is in it, from STATUS, and moving them from squad to squad, from the web panel (2026-12-29, user)
+        self.pilots = PilotsSection(bus, services, shard)
         # the conversation of the session, under YOUR GROUP (2026-12-25, user)
         self.chat = ChatSection(bus, services)
 
-        self.widget = ScrollView(Column(self.notice, self.your_section, self.chat.widget,
+        self.widget = ScrollView(Column(self.notice, self.your_section, self.pilots.widget, self.chat.widget,
                                         self.all_section, self.new_section, padding=12, gap=10))
         self._show_current()  # the settings know it before the first list
 
@@ -215,12 +218,14 @@ class GroupsPage:
 
     def show(self):
         """The tab was shown: read the list now."""
+        self.pilots.tick(current_group(self._config) is None)
         self._refresh()
 
     def tick(self, visible: bool):
         """The window's tick: while shown, the list again every REFRESH_S."""
         if self._closed or not visible:
             return
+        self.pilots.tick(current_group(self._config) is None)
         if self._last_list is None or self._clock() - self._last_list >= self._list_again_s:
             self._refresh()
 
@@ -231,7 +236,7 @@ class GroupsPage:
         api = self._api_factory(self._config)
         if api is None:
             # the chat hides too: there is nobody to talk to
-            for part in (self.your_section, self.all_section, self.new_section, self.chat.widget):
+            for part in (self.your_section, self.all_section, self.new_section, self.chat.widget, self.pilots.widget):
                 part.set_visible(False)
             self._say(ERROR_TEXT["no_connection"])
         return api
@@ -258,12 +263,13 @@ class GroupsPage:
                 for part in (self.your_section, self.all_section, self.new_section):
                     part.set_visible(False)
                 self.chat.widget.set_visible(True)  # everybody is on the shared channel
+                self.pilots.widget.set_visible(True)
                 self.chat.set_group(None, "your group")
                 self._say(str(error))
             else:
                 self._say(str(error) if error.code == "wrong_key" else f"Could not refresh: {error}")  # the last rows stay
             return
-        for part in (self.your_section, self.all_section, self.new_section, self.chat.widget):
+        for part in (self.your_section, self.all_section, self.new_section, self.chat.widget, self.pilots.widget):
             part.set_visible(True)
         self._say("")
         self._groups = groups
@@ -527,4 +533,5 @@ class GroupsPage:
         self._closed = True
         for subscription in self._subscriptions:
             self._bus.unsubscribe(subscription)
+        self.pilots.close()
         self.chat.close()

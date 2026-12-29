@@ -1,21 +1,20 @@
-"""The STATUS page: POWER, MISSION + EVENTS and GROUP, drawn with wxhud.
+"""The STATUS page: POWER and MISSION + EVENTS, drawn with wxhud.
 
 There is no ME section: the overlay already shows the player's own state
 (2026-12-21, user: "que repita el estado del overlay en ME es un desperdicio
 de espacio"); where the player is stays in the window's title (game_mode).
+Nor GROUP: who is in the group is in the GROUPS tab since 2026-12-29 (user).
 
 The page listens to the same bus channels as the old window, and every
 message hops to the wx main thread through wx.CallAfter. Every frame goes
 into one overlay Tracker, the same one the overlay reads, so the page shows
-the overlay's own data. It never has a second interpretation of it: the
-telemetry status rule, the tags, the shard colour and the participant
-status colours come from the overlay's own helpers.
+the overlay's own data. It never has a second interpretation of it.
 
 The widgets change only in refresh() (the window's 4 Hz tick) and only where
 a value changed: a frame or a message only updates the page's state. POWER
 is read again on every tick, because a switch can flip from the tray or from
 SETTINGS without a message on the bus. A capture's frames go to a Tracker of
-their own (the overlay's split), so the mission, GROUP and the game mode
+their own (the overlay's split), so the mission and the game mode
 never mix live and replayed state; the replayed one goes when the playback
 stops.
 """
@@ -26,7 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import wx
-from wxhud import Label, Section, StatusDot, Table, TableColumn, Toggle
+from wxhud import Label, Section, StatusDot, Toggle
 from wxhud.layout import Column, Row, Spacer
 from wxhud.scroll import ScrollView
 from wxhud.theme import DEFAULT_THEME as T
@@ -37,10 +36,8 @@ from ..core.channels import (
     PLAYBACK_CHANNEL, REALTIME_STATUS_CHANNEL, STATUS_CHANNEL,
 )
 from ..core.game_env import GAME_LOG, GameEnvironment
-from ..overlay.panel import (
-    PHASE_STATUSES, STATUS_COLORS, own_shard, participant_shard_color, participant_tags,
-)
-from ..overlay.state import EVENT_KINDS, EVENT_TEXT, Tracker, short_shard
+from ..overlay.panel import own_shard
+from ..overlay.state import EVENT_KINDS, EVENT_TEXT, Tracker
 from ..realtime.groups import DEFAULT_GROUP_NAME, ERROR_TEXT
 from ..services.capture import REPLAY_KEY
 from .hud_parts import FixedLabel
@@ -48,9 +45,6 @@ from .view_text import mission_lines, mission_progress, select_mission
 
 MAX_EVENTS = 6
 MAX_OBJECTIVES = 6
-GROUP_EMPTY = "Nobody else in the group right now"
-NO_GROUP_YET = "In no group yet"
-NO_GROUP_OFF = "In no group (the group is off)"
 DEFAULT_TARGET = "127.0.0.1:2942"
 FPS_WINDOW_S = 1.0
 PART_NAMES = {"telemetry": "Telemetry", "realtime": "Group", "gamelog": "Game.log", "overlay": "Overlay",
@@ -100,7 +94,7 @@ class StatusPage:
         self._saw_contract = False     # live telemetry has shown a tracked contract
         self._last_sequence = None     # the last frame's header.sequence
         self._frame_times = collections.deque()
-        self._dirty = False            # the mission, the events or the group changed
+        self._dirty = False            # the mission or the events changed
         self._telemetry_status = None
         self._realtime_status = None
         self._participants = []
@@ -113,7 +107,7 @@ class StatusPage:
         self._gamelog_reads = 0
 
         self.widget = ScrollView(Column(
-            self._build_power(), self._build_mission(), self._build_group(),
+            self._build_power(), self._build_mission(),
             padding=12, gap=10))
 
         hops = (
@@ -154,16 +148,6 @@ class StatusPage:
         return Section("MISSION + EVENTS", self.mission_title, *self.objectives, Spacer(h=4),
                        *self.event_lines)
 
-    def _build_group(self):
-        self.group_label = Label(NO_GROUP_YET, weight=700)
-        self.group = Table(  # what has a known length is as wide as its longest; names and places share the rest
-            [TableColumn("Pilot", flex=6), TableColumn("Ship", flex=5), TableColumn("Status", width=70),
-             TableColumn("Hull", width=52, kind="bar"), TableColumn("Mission", flex=7),
-             TableColumn("Location", flex=7), TableColumn("Shard", width=68), TableColumn("Tags", width=62)],
-            rows=[], max_rows=8, empty=GROUP_EMPTY)
-        self.group_section = Section("GROUP", self.group_label, self.group)
-        return self.group_section
-
     # -- the bus (every handler runs on the wx main thread) ----------------------------------
 
     def _hop(self, handler):
@@ -188,7 +172,6 @@ class StatusPage:
         if replay:
             if self._replay_tracker is None:
                 self._replay_tracker = Tracker()
-                self._replay_tracker.set_participants(self._participants)
             self._state = self._replay_tracker.update(frame, now - self._started)
         else:
             self._state = self._tracker.update(frame, now - self._started)
@@ -222,11 +205,7 @@ class StatusPage:
         self._realtime_status = status
 
     def _on_participants(self, participants):
-        self._participants = list(participants or [])
-        for tracker in (self._tracker, self._replay_tracker):
-            if tracker is not None:
-                tracker.set_participants(self._participants)
-        self._dirty = True
+        self._participants = list(participants or [])  # POWER counts them
 
     def _on_gamelog_event(self, event):
         event = event or {}
@@ -283,6 +262,11 @@ class StatusPage:
         """The game mode of the state on screen (live or replayed), or ""."""
         return getattr(self._state, "game_mode", "") if self._state is not None else ""
 
+    @property
+    def my_shard(self) -> str:
+        """The server where the player is, live or replayed, or ""."""
+        return own_shard(self._state) if self._state is not None else ""
+
     def chrome_state(self) -> str:
         """The window's title dot: ok connected, busy connecting, error on an
         error, off otherwise (telemetry stopped or a capture playing)."""
@@ -336,18 +320,6 @@ class StatusPage:
         return (status.get("group") or status.get("channel") or self._config.get("realtime.channel", "")
                 or "group")
 
-    def _group_line(self):
-        """GROUP's first row: which group you are in."""
-        if not self._services.running("realtime"):
-            return NO_GROUP_OFF
-        status = self._realtime_status or {}
-        state = status.get("state")
-        if state == "connected":
-            return f"In {self._group_name(status)}"
-        if state == "group_gone":
-            return f"In {DEFAULT_GROUP_NAME}"
-        return NO_GROUP_YET
-
     def _gamelog_view(self):
         if not self._services.running("gamelog"):
             return self._off_view("gamelog")
@@ -388,7 +360,6 @@ class StatusPage:
         if self._dirty:
             self._dirty = False
             self._refresh_mission()
-            self._refresh_group()
 
     def _refresh_power(self):
         # A part seen stopped forgets its status: the next run starts clean. Never
@@ -399,7 +370,7 @@ class StatusPage:
         if not self._services.running("realtime"):
             self._realtime_status = None
             if self._participants:
-                self._on_participants([])  # the group is gone with the bridge
+                self._participants = []  # the group is gone with the bridge
         views = {"telemetry": self._telemetry_view(), "realtime": self._realtime_view(),
                  "gamelog": self._gamelog_view(), "overlay": self._overlay_view(), "web": self._web_view()}
         playing = bool(getattr(self._captures, "playing", False))
@@ -409,7 +380,6 @@ class StatusPage:
             row.line.set_text(line)
             row.switch.set_value(bool(self._config.get(SWITCH_KEYS[part], False)))
         self.power["telemetry"].switch.set_enabled(not playing)
-        self.group_label.set_text(self._group_line())
 
     def _refresh_mission(self):
         S = self._state
@@ -428,34 +398,6 @@ class StatusPage:
             lines = []
         _fill(self.objectives, lines)
         _fill(self.event_lines, list(self._events))
-
-    def _refresh_group(self):
-        mine = own_shard(self._state) if self._state is not None else ""
-        rows, seen = [], collections.Counter()
-        for p in self._participants:
-            handle = p.get("handle") or "?"
-            seen[handle] += 1
-            key = handle if seen[handle] == 1 else f"{handle}#{seen[handle]}"
-            status = p.get("status") or ""
-            mission = p.get("mission")
-            shard = p.get("shard") or ""
-            if status in PHASE_STATUSES:
-                bar = 0.0  # at the main menu or loading: wxhud's bar column keeps only its track
-            elif p.get("ship"):
-                bar = float(p.get("hull") or 0.0)
-            else:
-                bar = float(p.get("health") or 0.0) / 100.0
-            rows.append((key, [
-                handle,
-                p.get("ship") or "",
-                (status, STATUS_COLORS.get(status, T.dim)),
-                bar,
-                " \u203a ".join(part for part in mission if part) if mission else "",
-                p.get("location") or "",
-                (short_shard(shard), participant_shard_color(mine, shard)) if shard else "",
-                "  ".join(text for text, _colour in participant_tags(p)),
-            ]))
-        self.group.set_rows(rows)
 
     # -- closing -----------------------------------------------------------------------------
 

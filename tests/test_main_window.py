@@ -207,6 +207,7 @@ wxhud.confirm = _confirm
 from wxhud import HudFrame, Tabs  # noqa: E402
 from wxhud.testing import shortcut, type_text  # noqa: E402
 
+from helpers.realtime.wings import Wings  # noqa: E402
 from helpers.core.app_services import SWITCH_KEYS  # noqa: E402
 from helpers.core.channels import FRAME_CHANNEL, STATUS_CHANNEL  # noqa: E402
 from helpers.core.message_bus import MessageBus  # noqa: E402
@@ -274,6 +275,7 @@ class FakeServices:
         self.on = set(running)
         self.calls = []
         self.web, self.web_error = None, ""
+        self.wings = Wings(config, lambda _group: False)
 
     def running(self, part):
         return part in self.on
