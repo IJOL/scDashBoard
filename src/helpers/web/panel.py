@@ -144,7 +144,7 @@ class WebPanel:
         """The JSON of now: the state the page shows, with the buttons as the
         settings say."""
         state, demo = self._state.shown(self._buttons_ok()), self._demo
-        state.update(more=more(self._state.parts(), state["where"]), map=self._planet.shown)
+        state.update(more=more(self._state.parts(), state["where"]), map=self._planet.shown if state["where"] else None)  # or it would be where one was
         if demo is None:
             return json.dumps({**state, "group": self._group.shown(bool(self._config.get("realtime.enabled")), self._shard)})
         if not state["where"]:  # nobody in the game: never over a real ship and its warnings

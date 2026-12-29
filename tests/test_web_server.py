@@ -504,6 +504,10 @@ def the_panel():
         site.bus.publish(FRAME_CHANNEL, {**ship(), REPLAY_KEY: {"speed": 1.0}})
         check("a capture played: seen, and no press", until(lambda: json.loads(site.panel.look())["replay"])
               and site.ask("POST", "/press", {"action": "v_lights_on"})[0] == 403 and site.pressed == ["v_lights_on"], site.pressed)
+        site.bus.publish(FRAME_CHANNEL, ship())
+        check("the page has the map", until(lambda: json.loads(site.panel.look())["map"] is not None))
+        site.bus.publish(FRAME_CHANNEL, {"game": {"state": "GAME_STATE_FRONT_END"}})
+        check("... and none with nobody in the game: it would be where one was", until(lambda: json.loads(site.panel.look())["map"] is None))
         old = site.cookie
         site.panel.renew_code()
         check("NEW CODE: another one, saved", site.panel.code != code and site.config.values["web.code"] == site.panel.code)

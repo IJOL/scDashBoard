@@ -75,6 +75,10 @@ check("off at first", json.loads(panel.look())["group"]["demo"] is False)
 panel._wing({"demo": True})
 look = json.loads(panel.look())
 check("on: a ship too, with nobody in the game", look["where"] == "ship" and look["group"]["demo"] is True)
+panel._planet.heard({"game": {"state": "GAME_STATE_IN_GAME"}})
+real, shown = panel._planet.shown, look["map"]
+check("... and a map, as the real one is told", shown and set(shown) == set(real) and all(set(row) == {"kind", "name", "note", "at", "far"} for row in shown["rows"])
+      and {row["name"] for row in shown["rows"] if row["kind"] == "pilot"} <= {p["name"] for p in look["group"]["pilots"]}, shown)
 panel._wing({"who": ["Vexa"], "wing": 3})
 panel._wing({"wing": 3, "name": "Alfa"})
 moved = json.loads(panel.look())["group"]

@@ -26,6 +26,10 @@ NAMES = ["Fighters", "FPS", "Capitals", "Bombers", "", ""]  # the page says them
 PLACES = ("Stanton \u203a Port Tressler", "Stanton \u203a Everus Harbor", "Stanton \u203a Grim HEX", "Pyro \u203a Checkmate", "Pyro \u203a Ruin Station")
 WARNINGS = ((90, "", False), (92, "targeted", True), (97, "targeted", False), (102, "locked", True), (107, "missile", True))  # until that second, of a round
 
+MAP = {"body": "Stanton4", "title": "MicroTech", "frame": [180.0, 0.0, 1.0], "elsewhere": 9, "note": "", "rows": [  # as helpers.web.planet tells it
+    {"kind": "contract", "name": "Dunboro", "note": "your contract", "at": [.63, .3], "far": "940 km"}, {"kind": "pilot", "name": "Kestrel", "note": "Harper's Point", "at": [.55, .58], "far": "310 km"},
+    {"kind": "pilot", "name": "Nox", "note": "Frostbite", "at": [.24, .36], "far": "1,480 km"}, {"kind": "me", "name": "Port Tressler", "note": "you", "at": [.45, .46], "far": ""}]}
+
 # name, ship, wing, how they begin, their hull. A name with no ship is on foot, and "+" is somebody in a seat.
 PILOTS = (
     ("Vexa", "ANVL_Hornet_F7A_Mk2", 1, "fly", 1.0), ("Tormenta", "AEGS_Gladius", 1, "missile", .8), ("Kestrel", "ANVL_Arrow", 1, "fight", .2),
@@ -243,7 +247,7 @@ class Demo:
                 "whereabouts": {"path": ["Stanton System", "MicroTech", "Port Tressler"], "law": "UEE", "armistice": False, "crimes": 0},
                 "body": {"health": 100, "oxygen": 100, "food": 82, "drink": 74, "heart": 88, "heat": 36.6, "pressure": 1.0, "gravity": 1.0, "radiation": 0, "outside": 21, "breathable": True},
                 "server": {"name": "simulated", "fps": 60, "frame": 16.7, "gpu": 9.1, "cpu": 11.2, "vram": [11.6, 14.9], "ping": 48, "server_fps": 30, "down": 190, "up": 98}}
-        return {"link": "live", "replay": False, "buttons": True, "where": "ship", "place": "Port Tressler", "ship": ship, "foot": None, "more": more, "map": None,
+        return {"link": "live", "replay": False, "buttons": True, "where": "ship", "place": "Port Tressler", "ship": ship, "foot": None, "more": more, "map": MAP,
                 "warning": {"name": name, "full": full}, "others": [], "ended": None, "art": None,
                 "mission": {"title": "Simulated contract", "giver": "scDashBoard", "objective": goals[done], "done": done, "total": len(goals), "ends": None,
                             "objectives": [{"text": goal, "state": "done" if index < done else "pending", "optional": False} for index, goal in enumerate(goals)]}}
