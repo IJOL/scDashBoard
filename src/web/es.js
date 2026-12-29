@@ -27,7 +27,7 @@
     "Cannot be held": "No se puede mantener", "Off in the game": "Apagado en el juego", "Not connected": "Sin conexi\u00f3n", "No answer": "Sin respuesta",
     "Still waiting for the game": "Esperando al juego", "Lock mouse": "Bloquear rat\u00f3n", "Unlock mouse": "Soltar rat\u00f3n", "MOUSE LOCKED OUT": "RAT\u00d3N BLOQUEADO", "Ctrl+Alt+B, or touch here, to let it in": "Ctrl+Alt+B, o toca aqu\u00ed, para soltarlo", "The mouse can come in": "Rat\u00f3n libre",
     "Wrong code": "C\u00f3digo incorrecto",
-    "My panel": "Mi panel", "Quantum fuel": "Combustible QT", Edit: "Editar", Place: "Lugar", "Arrives in": "Llegas en", "Drawing of the ship": "Dibujo de la nave", "The whole group": "Todo el grupo", "My squad": "Mi grupo", "My squad, all of it": "Mi grupo, detalle",
+    "My panel": "Mi panel", "Quantum fuel": "Combustible QT", Edit: "Editar", Place: "Lugar", "Arrives in": "Llegas en", "The whole group": "Todo el grupo", "My squad": "Mi grupo", "My squad, all of it": "Mi grupo, detalle",
     Width: "Ancho", Height: "Alto", "Take away": "Quitar", "In a ship": "En nave", "As at first": "Como al principio", "What goes here": "Qu\u00e9 pones aqu\u00ed", "The dim ones are on it already": "Los apagados ya los tienes puestos",
     "Touch a piece to change it, or a + to add one": "Toca una pieza para cambiarla, o un + para a\u00f1adir otra", "It does not fit there: make it smaller, or move another one": "Ah\u00ed no cabe: hazla m\u00e1s peque\u00f1a o mueve otra",
     "There is no room: move or take away what is beside it": "No hay sitio: mueve o quita lo de al lado", "It could not be kept: cannot reach the PC": "No se ha guardado: no llego al PC",

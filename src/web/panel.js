@@ -456,7 +456,7 @@ function show(next) {
   say($("place"), next.place || "");
   say($("shard"), next.group && next.group.shard || "");  // the server where one is
   lay(next.where === "foot" ? FOOT_KEYS : SHIP_KEYS);
-  if (next.ship) showShip(next.ship);
+  if (next.ship) { showShip(next.ship); showAround(next); }
   if (next.foot) showFoot(next.foot);
   keyElements.forEach((el, index) => tellKey(el, keys[index], next));
   showMission(next);

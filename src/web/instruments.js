@@ -78,16 +78,26 @@ window.ringOf = () => {
     for (const how of ["low", "critical"]) toggle(whole, how, how === (hull == null ? "" : hull < 25 ? "critical" : hull < 50 ? "low" : ""));
   } };
 };
+/* One's own shields in a ring; it answers whether they are off, as in NAV: nobody has shot them down. */
+const tellRing = ring => next => {
+  const off = next.more.systems.some(([system, on]) => system === "shields" && !on);
+  ring.tell(off || !next.more.shields ? [] : next.more.shields.faces, document.body.classList.contains("has-ship") ? $("flown").style.mask : "", null, null);
+  return off;
+};
 function shields(box) {
-  const ring = ringOf(), label = make("div", "", "bit-label"), name = make("div", "", "bit-name");
+  const ring = ringOf(), label = make("div", "", "bit-label"), name = make("div", "", "bit-name"), tell = tellRing(ring);
   box.append(label, ring.el, name);
   return next => {
-    const off = next.more.systems.some(([system, on]) => system === "shields" && !on);  // as in NAV: nobody has shot them down
-    say(label, off ? "Shields, off" : "Shields");
-    ring.tell(off || !next.more.shields ? [] : next.more.shields.faces, document.body.classList.contains("has-ship") ? $("flown").style.mask : "", null, null);
+    say(label, tell(next) ? "Shields, off" : "Shields");
     say(name, next.ship ? next.ship.name || "Ship" : "");
   };
 }
+/* On the first page of a phone and of a touch bar, round the drawing of the ship. */
+const around = ringOf();
+around.el.id = "around";
+$("flown").after(around.el);
+const tellAround = tellRing(around);
+window.showAround = next => { if (!document.body.classList.contains("desk")) tellAround(next); };
 /* The body, filled up to its health: that of the page of the pilot, copied when its drawings have come. */
 function figure(box) {
   const standing = make("div", "", "standing"), dim = make("div", "", "pieces"), alive = make("div", "", "pieces alive");

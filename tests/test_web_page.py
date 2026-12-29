@@ -84,6 +84,11 @@ check("with the buttons at the left, the wait is beside them", re.search(r"\.wid
 # --- the ship is one's own, or none
 check("no other ship stands in for one that has no drawing", "<img" not in html and not re.search(r"make\(\"img\"\)|\bcraft\b", js) and "craft" not in css and not list(WEB.glob("*.webp")))
 
+# --- one's own shields, on every shape of the page
+check("the first page has them round the ship", "showAround(next)" in js and all(f".{one} #around {{" in css for one in ("bar", "wide", "tall")))
+check("a layout kept with the drawing alone has them too", 'kind === "ship" ? "shields" : kind' in own_js and not re.search(r"^  ship: \[", own_js, re.M))
+check("a side that is gone is seen under a warning too", "body.alarm .ring .gone" in css and re.search(r"^\.ring \.gone \{ stroke-dasharray", css, re.M) is not None)
+
 # --- what it says, and to whom
 everything = html + css + js + icons
 check("nothing from elsewhere", not re.search(r"https?://|//cdn|@import", everything))
