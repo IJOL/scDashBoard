@@ -40,7 +40,8 @@ fifteen things.
   button stays where it was. A page that somebody has arranged is the same with company or without.
 - **What is off is not broken.** In NAV the game takes the power from the shields: they are drawn dim, and the title says so. In
   a jump the game says no speed, or some metres a second, so none is shown.
-- **Warnings** still take the whole window, with the word where the flight was.
+- **Warnings** still take the whole window, with the word where the flight was. A missile for somebody of the group is
+  written in white while the window is red for one's own: it was red on red, on every page.
 - **Nobody in the game:** it says why, in the same place.
 
 ## Measured

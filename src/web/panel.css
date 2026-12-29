@@ -307,6 +307,9 @@ body:not(.alarm) .critical strong { color:#ff3b30 }
 .wide [data-view=wing] #pilots,.bar [data-view=wing] #pilots { grid-template-columns:repeat(2,minmax(0,1fr)) }
 .pilot { background:var(--piece); padding:9px 13px 9px; color:inherit; min-width:0 }
 .pilot.missile { box-shadow:inset 0 0 0 3px #ff3b30 }
+/* While the window is red for a missile of one's own, theirs is told in the letters' colour: red on red is not read. */
+body.alarm .line.missile b,body.alarm .line.missile i,body.alarm .pilot.missile b,body.alarm .pilot.missile .doing i:first-child { color:inherit }
+body.alarm .line.missile,body.alarm .pilot.missile,body.alarm .calls,body.alarm #menu .calls { box-shadow:inset 0 0 0 3px var(--text) }
 .pilot .top { display:flex; align-items:center; gap:12px }
 .pilot .words { flex:1; min-width:0 }
 .pilot b { display:block; font-weight:800; font-size:27px; line-height:1.05; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
