@@ -290,7 +290,9 @@ body.alarm #actions .head .ship-name { color:inherit }
 .line { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) 40px; gap:10px; align-items:center; height:32px; padding:0 10px; background:var(--piece); margin-bottom:3px; break-inside:avoid; color:inherit; white-space:nowrap }
 .line b { font-weight:700; font-size:21px; overflow:hidden; text-overflow:ellipsis }
 .line i { font-style:normal; font-size:17px; opacity:.75; overflow:hidden; text-overflow:ellipsis }
-.line .you { opacity:1 }
+.line .you,.line .bad,.line .careful { opacity:1 }
+body:not(.alarm) .line .bad { color:#ff3b30; font-weight:700 }
+body:not(.alarm) .line .careful,body:not(.alarm) .pilot .careful { color:#f5ab1e; font-weight:700 }
 .you span+span { opacity:.65; margin-left:.55em }
 .line strong { font-weight:800; font-size:24px; text-align:right }
 .line.away,.pilot.away { opacity:.45 }
@@ -324,6 +326,7 @@ body:not(.alarm) .shield .low { stroke:#f5ab1e }
 body:not(.alarm) .shield .gone { stroke:#ff3b30; stroke-dasharray:4 3 }
 .shield span { position:absolute; inset:0; display:grid; place-items:center; font-size:18px; font-weight:700 }
 .facts { display:flex; justify-content:space-between; gap:8px; margin-top:8px }
+.facts.afoot { justify-content:flex-start; gap:26px }
 .facts span { font-size:18px; line-height:1; color:inherit }
 .facts i { display:block; font-style:normal; font-size:14px; opacity:.7; margin-bottom:3px }
 .facts u { text-decoration:none; font-weight:700 }

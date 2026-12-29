@@ -14,7 +14,7 @@
     Wave: "Saludar", Salute: "Firmes", Yes: "S\u00ed", No: "No", Come: "Ven", Wait: "Espera", Point: "Se\u00f1alar", Attention: "Atenci\u00f3n", Clap: "Aplaudir", Cheer: "Animar",
     Dance: "Bailar", Laugh: "Re\u00edr", Flex: "Fuerza", Taunt: "Burla", Bow: "Reverencia", Sit: "Sentarse", Seated: "Sentado", "On foot": "A pie",
     Air: "Aire", Breathable: "Respirable", "No helmet": "Sin casco", "No air": "Sin aire", Zone: "Zona", Armistice: "Armisticio", "Not safe": "Insegura",
-    Crimes: "Delitos", None: "Ninguno", Food: "Comida", Drink: "Bebida", Heart: "Pulso", Outside: "Fuera",
+    Crimes: "Delitos", None: "Ninguno", Food: "Comida", Drink: "Bebida", Heart: "Pulso", Outside: "Fuera", "Max health": "Salud m\u00e1x.",
     TARGETED: "APUNTADO", LOCKED: "FIJADO", MISSILE: "MISIL", "somebody has selected you": "te han seleccionado", "a missile is locking on you": "te est\u00e1n fijando un misil",
     incoming: "en camino", "No objective in sight": "Sin objetivo a la vista", "Time left ": "Quedan ", " (optional)": " (opcional)", "No mission": "Sin misi\u00f3n",
     "Track a contract in the mobiGlas and it shows here.": "Sigue un contrato en el mobiGlas y saldr\u00e1 aqu\u00ed.", Completed: "Completada", Failed: "Fallida",
@@ -63,7 +63,7 @@
   const FORMS = [
     [/^Arriving at (.+) in$/, "Llegas a $1 en"], [/^Aligning with (.+)$/, "Alineando con $1"], [/^the destination$/, "el destino"],
     [/^(\S+) (Gm|km) left$/, (_, n, unit) => `Faltan ${number(n)} ${unit}`], [/^Down (\S+) m\/s$/, (_, n) => `Baja ${number(n)} m/s`], [/^Up (\S+) m\/s$/, (_, n) => `Sube ${number(n)} m/s`],
-    [/^Hull (.+)$/, "Casco $1"], [/^Boost (.+)$/, "Impulso $1"], [/^Contract (.+)$/, "Contrato, a $1"], [/^(\w+), spooling$/, "$1, cargando"], [/^Health (.+)$/, "Salud $1"], [/^Max (.+)$/, "M\u00e1ximo $1"], [/^Wanted, (\d+)$/, "Buscado, $1"],
+    [/^Hull (.+)$/, "Casco $1"], [/^Boost (.+)$/, "Impulso $1"], [/^Contract (.+)$/, "Contrato, a $1"], [/^(\w+), spooling$/, "$1, cargando"], [/^Health (.+)$/, "Salud $1"], [/^Oxygen (.+)$/, "Ox\u00edgeno $1"], [/^Max (.+)$/, "M\u00e1x. $1"], [/^Wanted, (\d+)$/, "Buscado, $1"],
     [/^(\d+) of (\d+) on your server$/, "$1 de $2 en tu servidor"], [/^Squad (\d)$/, "Grupo $1"], [/^(\d+) pilots$/, "$1 pilotos"], [/^1 pilot$/, "1 piloto"], [/^(\d+) of (\d+)$/, "$1 de $2"], [/^(\d+) accepted$/, "$1 aceptadas"],
     [/^([^:]{1,14}): (.+)$/, (all, what, why) => SAYS[what] && SAYS[why] ? `${SAYS[what]}: ${SAYS[why]}` : all],
   ];

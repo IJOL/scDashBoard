@@ -52,6 +52,7 @@ class _Pilot:
         self.faces = [1.0] * 4 if begins in ("fly", "land") else [0.0] * 4 if begins in ("bare", "disabled", "jump", "down") else [.6, .1, .8, 0.0]
         self.decoys, self.noise, self.boost, self.speed = 24, 8, 1.0, 200.0
         self.place, self.far, self.air = rnd.choice(PLACES), False, True
+        self.oxygen, self.ceiling, self.leaks = 100.0, 100.0, False
         self.begin("fight" if begins == "bare" else begins)
 
     def begin(self, doing):
@@ -59,6 +60,7 @@ class _Pilot:
         low, high = {"fly": (6, 18), "fight": (14, 30), "missile": (3, 5), "disabled": (6, 10), "down": (6, 11), "loading": (3, 6), "land": (6, 10),
                      "jump": (8, 14), "walk": (6, 16), "shot": (5, 12), "float": (8, 14), "seat": (8, 20)}[doing]
         self.left = self.rnd.uniform(low, high)
+        self.leaks = doing == "float" and self.rnd.random() < .5
 
     def step(self):
         rnd = self.rnd
@@ -117,6 +119,7 @@ class _Pilot:
     def _loading(self, rnd, over):
         if over:
             self.health, self.hull, self.faces, self.decoys, self.boost = 100.0, 1.0, [1.0] * 4, 24, 1.0
+            self.oxygen, self.ceiling, self.air = 100.0, 100.0, True
             self.far = rnd.random() < .12  # now and then the game puts one on another server
             self.place = rnd.choice(PLACES)
             self.begin("seat" if self.seat else "land" if self.cls else "walk")
@@ -134,13 +137,14 @@ class _Pilot:
             self.begin("fly")
 
     def _walk(self, rnd, over):
-        self.health, self.air = min(100.0, self.health + 3), True
+        self.health, self.air, self.oxygen = min(self.ceiling, self.health + 3), True, min(100.0, self.oxygen + 12)
         if over:
             self.begin(rnd.choice(("shot", "shot", "float", "walk")))
 
     def _shot(self, rnd, over):
         if rnd.random() < .45:
             self.health = max(0.0, self.health - rnd.uniform(4, 26))
+            self.ceiling = max(60.0, self.ceiling - rnd.choice((0, 0, 0, 10)))
         if self.health <= 0:
             self.begin("down")
         elif over:
@@ -148,7 +152,9 @@ class _Pilot:
 
     def _float(self, rnd, over):
         self.air = False
-        self.health = max(5.0, self.health - rnd.uniform(0, 2))
+        if self.leaks:  # the helmet is off, or the suit is empty: most have it on, and nothing happens to them
+            self.oxygen = max(20.0, self.oxygen - rnd.uniform(3, 9))
+            self.health = max(5.0, self.health - rnd.uniform(0, 2))
         if over:
             self.begin("walk")
 
@@ -170,7 +176,7 @@ class _Pilot:
             combat = {"mode": "QT" if self.doing == "jump" else "NAV" if self.doing == "fly" and self.speed > 330 else "SCM", "speed": int(self.speed), "boost": self.boost,
                       "cm": [self.decoys, self.noise], "alarms": lights, "hit": self.side, "lock": self.doing in ("fight", "missile") and self.hull > .5}
         elif self.doing not in ("down", "loading"):
-            combat = {"eva": self.doing == "float", "air": self.air, "crew": "Gunner" if self.seat else ""}
+            combat = {"eva": self.doing == "float", "air": self.air, "crew": "Gunner" if self.seat else "", "oxygen": round(self.oxygen), "ceiling": round(self.ceiling)}
         there = "" if self.doing in ("jump", "loading") else self.place.split(" \u203a ")[-1]
         return {"mission": self.mission, "crime_stat": 2 if self.name == "Nox" else 0, **({"spot": {"body": "Stanton4", "name": there, "km": [1000.0, 0.0, 0.0]}} if there in GROUND else {}), "status": status, "cls": ship, "shard": "" if self.doing == "loading" else FAR if self.far or self.name == "Yunque" else HERE, "game_mode": "" if self.doing == "loading" else "SC_Default", "faces": self.faces if ship else [],
                 "hull": self.hull if ship else 1.0, "health": self.health, "location": "" if self.doing in ("jump", "loading") else self.place, "combat": combat}

@@ -16,7 +16,7 @@ import random
 # What others would notice in a state, and what they would not: a change of
 # no more than the tolerance is not worth a message. The hull and each
 # shield face, the health; in the combat part the boost and the speed (the
-# larger of 10 and 5 % of the speed before). Anything else — a new mission,
+# larger of 10 and 5 % of the speed before), and on foot the oxygen. Anything else — a new mission,
 # place, shard, alarm, mode, countermeasures, side hit, a key of another
 # version — goes however small its difference. The time a state was sent at
 # says nothing.
@@ -26,6 +26,7 @@ HEALTH_TOL = 1.0
 BOOST_TOL = 0.1
 SPEED_TOL_MIN = 10.0
 SPEED_TOL_PCT = 0.05
+OXYGEN_TOL = 4
 
 # What cannot wait: trouble, each worse than the one before. That it is over can:
 # in a fight one is hit for a second and not the next, and telling both at once
@@ -64,14 +65,14 @@ def _faces_differs(before, after) -> bool:
 
 
 def _combat_differs(before, after) -> bool:
-    """The combat part: the boost and the speed within their tolerances, and
-    anything else of it (the mode, the countermeasures, the alarms, the side
-    hit, the lock, and on foot the EVA, the air and the crew) however small.
+    """The combat part: the boost, the speed and the oxygen within their tolerances,
+    and anything else of it (the mode, the countermeasures, the alarms, the side
+    hit, the lock, and on foot the EVA, the air, the crew and the health's ceiling) however small.
     A state without a combat part against one with it is something new, and
     nothing raises."""
     if not isinstance(before, dict) or not isinstance(after, dict):
         return before != after
-    if not _near(before.get("boost"), after.get("boost"), BOOST_TOL):
+    if not _near(before.get("boost"), after.get("boost"), BOOST_TOL) or not _near(before.get("oxygen"), after.get("oxygen"), OXYGEN_TOL):
         return True
     speed_before, speed_after = before.get("speed"), after.get("speed")
     if _number(speed_before) and _number(speed_after):
@@ -80,7 +81,7 @@ def _combat_differs(before, after) -> bool:
     elif speed_before != speed_after:
         return True
     for key in set(before) | set(after):
-        if key not in ("boost", "speed") and before.get(key) != after.get(key):
+        if key not in ("boost", "speed", "oxygen") and before.get(key) != after.get(key):
             return True
     return False
 

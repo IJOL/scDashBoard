@@ -77,7 +77,7 @@ def ship(faces=(0.9, 0.8, 1.0, 0.7), speed=214.4, mode="SCM", boost=0.314, ann=N
             "weapons": {"countermeasures": [{"amount": amount, "type": f"COUNTERMEASURE_TYPE_{kind}"} for amount, kind in cm]}}
 
 
-def person(locomotion="ON_FOOT", crew=None, health=100.0, air=True):
+def person(locomotion="ON_FOOT", crew=None, health=100.0, air=True, **vitals):
     """A frame of somebody without a ship of their own."""
     state = {"player_name": "Ana"}
     if locomotion:
@@ -85,7 +85,7 @@ def person(locomotion="ON_FOOT", crew=None, health=100.0, air=True):
     if crew:
         state["crew_role"] = f"ACTOR_CREW_ROLE_{crew}"
     return {"game": copy.deepcopy(GAME),
-            "actor": {"vitals": {"health": {"current": health}}, "state": state,
+            "actor": {"vitals": {"health": {"current": health}, **vitals}, "state": state,
                       "environment": {"breathable_atmosphere": True} if air else {}}}
 
 
@@ -185,6 +185,9 @@ def sent_checks():
           combat_payload(seen(person(air=False))))
     check("outside", combat_payload(seen(person("EVA", air=False))) == {"eva": True, "air": False, "crew": ""})
     check("in somebody else's turret", combat_payload(seen(person("SEATED", "GUNNER"))) == {"eva": False, "air": True, "crew": "Gunner"})
+    hurt = seen(person(health=62.0) | {"actor": {**person()["actor"], "vitals": {"health": {"current": 62.0, "max": 80.0}, "oxygen": {"current": .72, "max": 1.0}}}})
+    check("the blood's oxygen, and the most health that somebody hurt can have", combat_payload(hurt) == {"eva": False, "air": True, "crew": "", "oxygen": 72, "ceiling": 80}, combat_payload(hurt))
+    check("... not one that is whole", "ceiling" not in combat_payload(seen(person(oxygen={"current": 1.0, "max": 1.0}))) and combat_payload(seen(person(oxygen={"current": 1.0, "max": 1.0})))["oxygen"] == 100)
     nobody = {"menu": {"game": {"state": "GAME_STATE_FRONT_END"}}, "loading": {"game": {"state": "GAME_STATE_LOADING"}},
               "dead": person(health=0.0), "dead in the ship": ship(health=0.0)}
     check("at the menu, while loading and when down there is nothing to tell",
@@ -253,6 +256,10 @@ def bounded_checks():
     crew = received({"eva": "yes", "air": 0, "crew": " two\nlines \x00" + "x" * 90}, cls="")
     check("a person: one short line, and no alarm out of a value that is none", crew["eva"] is False and crew["air"] is True
           and crew["crew"].startswith("two lines") and len(crew["crew"]) <= 40 and "\n" not in crew["crew"], crew)
+    got = [received({"oxygen": value, "ceiling": value}, cls="") for value in (72, 72.9, -4, 900, 10 ** 400)]
+    check("the oxygen and the most health are percentages", [(one["oxygen"], one["ceiling"]) for one in got] == [(72, 72), (72, 72), (0, 0), (100, 100), (0, 0)], got)
+    got = [received({"oxygen": value, "ceiling": value}, cls="") for value in ("x", None, True, [5], float("nan"))]
+    check("... and what is no number is not known, which is not an empty one", all("oxygen" not in one and "ceiling" not in one for one in got), got)
     check("a class name with no ship in it is a person's row, and has a person's part", participant_from_envelope(
         "Peer", {"type": "player_state", "cls": "Unknown", "combat": GOOD})["combat"] == {"eva": False, "air": True, "crew": ""})
     check("what a ship says is not asked of a person, nor the other way round",

@@ -264,7 +264,7 @@ def shown_error(row):
 TOLD = {"handle": "your name", "cls": "ship", "status": "status", "mission": "mission", "goal": "its place", "location": "location", "spot": "location",
         "shard": "shard", "crime_stat": "tags", "armistice": "tags", "game_mode": "tags", "faces": "shields",
         "hull": "hull", "mode": "flight mode", "speed": "speed", "boost": "boost", "cm": "countermeasures",
-        "alarms": "alarms", "lock": "alarms", "hit": "shields", "health": "health", "air": "air", "eva": "EVA", "crew": "seat"}
+        "alarms": "alarms", "lock": "alarms", "hit": "shields", "health": "health", "air": "air", "oxygen": "oxygen", "ceiling": "injuries", "eva": "EVA", "crew": "seat"}
 ON_FOOT = "without a ship of your own"  # what comes after it goes only then
 
 
@@ -277,7 +277,7 @@ def sent_to_the_group():
         def of_location(self, _hierarchy):
             return Spot("Nyx1", "Nyx I", None)
 
-    game, vitals = {"state": "GAME_STATE_IN_GAME"}, {"health": {"current": 100.0}}
+    game, vitals = {"state": "GAME_STATE_IN_GAME"}, {"health": {"current": 80.0, "max": 90.0}, "oxygen": {"current": 1.0, "max": 1.0}}
     contract = {"tracked_contract": {"revision": 1, "details": {"title": "A contract"}}}
     ship = {"game": game, "actor": {"vitals": vitals, "state": {"player_name": "Ana", **contract}},
             "vehicle": {"state": {"class_name": "AEGS_Gladius", "health": 1.0}}}

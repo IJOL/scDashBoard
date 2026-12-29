@@ -217,7 +217,8 @@ def combat_payload(S):
     the speed as an int, the boost to two decimals, the countermeasures, the
     alarms of SYSTEMS (the red ones first, four at most), the side hit in the
     last second, and whether somebody has the ship targeted (lock, the RADR
-    light on its own). On foot: the EVA, the air and the crew role. The
+    light on its own). On foot: the EVA, the air and the crew role, the blood's
+    oxygen when it is known, and the health's ceiling when it is not whole. The
     alarms come from panel.alarms, a local import: this module stays light.
     """
     if getattr(S, "phase", "") in ("menu", "loading") or S.dead:
@@ -237,7 +238,12 @@ def combat_payload(S):
             # who has the ship targeted; nothing else is.
             "lock": S.ann["radr"][0] == "major",
         }
-    return {"eva": S.loco == 2, "air": S.breathable, "crew": S.crew}
+    person, body = getattr(S, "person", None), {}
+    if person is not None and person.oxygen is not None:
+        body["oxygen"] = round(person.oxygen)
+    if person is not None and round(person.ceiling) < 100:
+        body["ceiling"] = round(person.ceiling)
+    return {"eva": S.loco == 2, "air": S.breathable, "crew": S.crew, **body}
 
 
 def _side_hit(S):
@@ -309,12 +315,23 @@ def _ship_combat(value):
     }
 
 
+def _percent(value):
+    """A percentage as a whole number from 0 to 100; None for what is no number."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:
+        return None
+    return int(_number(value, 0.0, 100.0))
+
+
 def _person_combat(value):
+    """The oxygen and the health's ceiling are there only when they came: an older version
+    sends neither, and an oxygen that is not known is not an empty one."""
     eva, air = value.get("eva"), value.get("air")
+    body = {key: _percent(value.get(key)) for key in ("oxygen", "ceiling")}
     return {
         "eva": eva if isinstance(eva, bool) else False,
         "air": air if isinstance(air, bool) else True,  # unknown air is no alarm
         "crew": _crew_text(value.get("crew")),
+        **{key: figure for key, figure in body.items() if figure is not None},
     }
 
 

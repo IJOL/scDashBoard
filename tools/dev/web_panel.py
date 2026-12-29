@@ -55,7 +55,7 @@ def _state(**changes):
 
 def _pilot(name, ship, state, hull, **changes):
     return {"name": name, "wing": 1, "shields": [100, 80, 40, 0] if ship else [], "speed": 212, "boost": 80, "decoys": 24, "noise": 8, "lights": [], "ship": ship, "state": state, "hull": hull, "health": 100, "trouble": "", "place": "Port Tressler", "here": True, "mode": "SCM", "role": "",
-            "eva": False, "air": True, "art": "", "hit": None, "aimed": False, "around": "Hurston", "far": "70 km", "there": True, "mission": ["Bounty Hunt: High Threat", "Neutralize the target"], "crimes": 0, "shard": "euw1b-230", "game": "PU", "heard": 1, **changes}
+            "eva": False, "air": True, "oxygen": None, "ceiling": None, "art": "", "hit": None, "aimed": False, "around": "Hurston", "far": "70 km", "there": True, "mission": ["Bounty Hunt: High Threat", "Neutralize the target"], "crimes": 0, "shard": "euw1b-230", "game": "PU", "heard": 1, **changes}
 
 
 MISSION = {"title": "Bounty Hunt: Medium Threat", "giver": "Bounty Guild", "objective": "Neutralize the target ship", "done": 1, "total": 3, "ends": None,

@@ -99,6 +99,8 @@ def news():
     check("anything else is, however small", all(got.values()), got)
     pairs = [(SHIP, WALKER), (WALKER, SHIP), (SHIP, with_(combat=None) | {"combat": None}), ({**SHIP, "combat": None}, SHIP), (WALKER, with_(WALKER, combat={"air": False}))]
     check("from the ship to the ground, down, or without air", all(differs(*pair) for pair in pairs), [differs(*pair) for pair in pairs])
+    air = [(with_(WALKER, combat={"oxygen": 90}), with_(WALKER, combat={"oxygen": after})) for after in (87, 80)] + [(WALKER, with_(WALKER, combat={"ceiling": 90}))]
+    check("on foot: a little less oxygen is not, a lot is, and so is being hurt", [differs(*pair) for pair in air] == [False, True, True], [differs(*pair) for pair in air])
     check("the time it was sent at says nothing", not differs({**SHIP, "timestamp": 1}, {**SHIP, "timestamp": 2}))
 
 

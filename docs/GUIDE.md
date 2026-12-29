@@ -310,7 +310,8 @@ Mode; nothing restarts.
 
 Each app sends this in the `combat` part of its `player_state`, whichever mode
 its own overlay is in: `mode`, `speed`, `boost`, `cm`, `alarms`, `hit` and
-`lock` in a ship; `eva`, `air` and `crew` without one; nothing at the main
+`lock` in a ship; `eva`, `air`, `crew`, `oxygen` (of the blood) and `ceiling`
+(the most health they can have, when it is less than 100) without one; nothing at the main
 menu, while loading or when down. What arrives is checked like the rest: only
 those six lights, four at most, every number in the range its column draws,
 and `lock` true only when the sender says so — an older version, which sends

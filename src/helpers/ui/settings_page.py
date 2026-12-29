@@ -62,7 +62,7 @@ READS = ("Reads the game's telemetry on this PC, its Game.log, the planets and p
 SENDS = ("Sends to the group, only while the group switch is on: what you write in the chat and where",
          "you call to meet; your name, status, health, mission, its place, location, shard and tags; your",
          "ship, its shields, hull, speed, flight mode, boost, countermeasures and alarms; and without a",
-         "ship of your own, the air, EVA and your seat.")
+         "ship of your own, the air, your oxygen, injuries, EVA and your seat.")
 SENTENCE_GAP = -5  # a label is as tall as a row: the lines of one sentence go closer
 AUTOSTART_LABEL = "Start with Windows"
 AUTOSTART_HELP = "With your Windows session, in the tray next to the clock."

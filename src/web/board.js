@@ -53,9 +53,9 @@ function card(name) {
     inside.className = `card ${pilot.trouble} ${mode}`;
     for (const [name, on] of [["away", away && mode !== "tech"], ["aimed", pilot.aimed], ["picked", picked.has(pilot.name)], ["on-foot", !inShip], ["nobody", value == null]]) toggle(inside, name, on);
     el.style.setProperty("--squad", COLOURS[pilot.wing] || COLOURS[0]);
-    say(doing, !kit.here(pilot) ? "Another server" : !pilot.air ? "No air" : pilot.state === "flying" && !pilot.aimed && pilot.mode ? pilot.mode : state_);
-    toggle(doing, "bad", pilot.state === "missile" || pilot.state === "down" || pilot.state === "disabled" || !pilot.air);
-    toggle(doing, "careful", pilot.aimed && pilot.state === "flying");
+    say(doing, !kit.here(pilot) ? "Another server" : kit.breath(pilot) || (pilot.state === "flying" && !pilot.aimed && pilot.mode ? pilot.mode : state_));
+    toggle(doing, "bad", pilot.state === "missile" || pilot.state === "down" || pilot.state === "disabled" || kit.breathing(pilot) === "bad");
+    toggle(doing, "careful", pilot.aimed && pilot.state === "flying" || kit.breathing(pilot) === "careful");
     say(number, value == null ? "" : String(value));
     say(what, value == null ? "" : inShip ? "% Hull" : "% Health");
     dressed(figure, look(value, 50, 25));
@@ -64,7 +64,7 @@ function card(name) {
     if (inShip) ring.tell(faces(pilot), maskOf(pilot.art), pilot.hull, mode === "pvp" ? pilot.hit ?? null : null);
     else person.tell(pilot.health);
     facts(mode === "tech" ? [["Server", pilot.shard || NONE, elsewhere(pilot) ? "low" : ""], ["Heard", ago(pilot), late(pilot)], ["Game", pilot.game || NONE], ["Mode", pilot.mode || NONE], ["Health", percent(pilot.health), look(pilot.health, 50, 25)]]
-      : !inShip ? [] : [["Speed", pilot.speed == null ? NONE : String(pilot.speed)], ["Boost", percent(pilot.boost), pilot.boost != null && pilot.boost < 35 ? "low" : ""], ["Decoys", pilot.decoys == null ? NONE : String(pilot.decoys), look(pilot.decoys, 9, 1)],
+      : !inShip ? kit.body(pilot) : [["Speed", pilot.speed == null ? NONE : String(pilot.speed)], ["Boost", percent(pilot.boost), pilot.boost != null && pilot.boost < 35 ? "low" : ""], ["Decoys", pilot.decoys == null ? NONE : String(pilot.decoys), look(pilot.decoys, 9, 1)],
         ["Noise", pilot.noise == null ? NONE : String(pilot.noise), look(pilot.noise, 2, 0)], ["Shields", !faces(pilot).length ? "Off" : percent(Math.round(pilot.shields.reduce((sum, face) => sum + face, 0) / pilot.shields.length))], ["Health", percent(pilot.health), look(pilot.health, 50, 25)]]);
     warnings([...pilot.crimes ? [[`Wanted, ${pilot.crimes}`, false]] : [], ...pilot.lights.map(([light, bad]) => [kit.LIGHTS[light] || light, bad])]);
     say(ship, value == null ? "" : pilot.ship);
@@ -73,7 +73,7 @@ function card(name) {
     say(title, pilot.mission ? pilot.mission[0] : "");
     say(goal, pilot.mission ? pilot.mission[1] : "");
     toggle(work, "none", mode !== "pve" || !pilot.mission);
-    toggle(dials, "none", mode === "pve");
+    toggle(dials, "none", mode === "pve" && inShip);
     toggle(lights, "none", mode === "tech" || mode === "pve" && pilot.trouble !== "critical");
   } };
 }
@@ -97,15 +97,15 @@ function row(name) {
     toggle(one, "red", bad);
   });
   return { el, tell(pilot) {
-    const value = pilot.hull ?? pilot.health, inShip = pilot.hull != null, quiet = pilot.state === "flying" && pilot.air && kit.here(pilot), pvp = mode === "pvp", tech = mode === "tech";
+    const value = pilot.hull ?? pilot.health, inShip = pilot.hull != null, breath = kit.breath(pilot), quiet = pilot.state === "flying" && !breath && kit.here(pilot), pvp = mode === "pvp", tech = mode === "tech";
     el.className = `row ${pilot.trouble} ${mode}`;
     for (const one of new Set(Object.values(cells).flat())) toggle(one, "none", !cells[mode].includes(one) || pvp && !inShip && one !== where);
     toggle(el, "away", !tech && (value == null || !kit.here(pilot)));
     toggle(el, "picked", picked.has(pilot.name));
     el.style.setProperty("--squad", COLOURS[pilot.wing] || COLOURS[0]);
     const named = quiet && !tech && !(pvp && pilot.aimed);
-    say(doing, tech ? kit.what(pilot) : !kit.here(pilot) ? "Another server" : !pilot.air ? "No air" : named ? (pvp && pilot.mode === "NAV" ? "NAV " : "") + pilot.ship : quiet ? "Targeted" : SHORT[pilot.state] || kit.what(pilot));
-    doing.className = named ? "given" : quiet && pvp ? "careful" : ["missile", "down", "disabled"].includes(pilot.state) || !pilot.air ? "bad" : "";
+    say(doing, tech ? kit.what(pilot) : !kit.here(pilot) ? "Another server" : breath ? breath.replace("Oxygen", "O2") : named ? (pvp && pilot.mode === "NAV" ? "NAV " : "") + pilot.ship : quiet ? "Targeted" : SHORT[pilot.state] || kit.brief(pilot));
+    doing.className = named ? "given" : quiet && pvp ? "careful" : ["missile", "down", "disabled"].includes(pilot.state) ? "bad" : kit.breathing(pilot);
     say(number, value == null ? "" : String(value));
     dressed(number, look(value, 50, 25));
     say(where, pilot.place);

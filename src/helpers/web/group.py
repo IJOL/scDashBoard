@@ -25,13 +25,14 @@ STATES = {
 AWAY = ("menu", "loading")
 
 
-def _trouble(state, figure) -> str:
+def _trouble(state, *figures) -> str:
     """How bad it is: "missile", "critical", "low" or ""."""
     if state == "missile":
         return state
-    if state in ("down", "disabled") or figure is not None and figure < CRITICAL:
+    least = min((figure for figure in figures if figure is not None), default=100)
+    if state in ("down", "disabled") or least < CRITICAL:
         return "critical"
-    return "low" if figure is not None and figure < LOW else ""
+    return "low" if least < LOW else ""
 
 
 def pilot(row, shard="", wing=0, far=lambda spot: "", now=None) -> dict:
@@ -44,10 +45,11 @@ def pilot(row, shard="", wing=0, far=lambda spot: "", now=None) -> dict:
     health = None if away else 0 if state == "down" else round(row["health"])
     hull = round(row["hull"] * 100) if in_ship else None
     alone = not in_ship and not away
+    oxygen = combat.get("oxygen") if alone else None
     spot, mission, around = row.get("spot"), row.get("mission"), [part.strip() for part in row["location"].split("\u203a")][:-1]
     return {
         "name": row["handle"], "wing": wing, "ship": row["ship"], "state": state, "hull": hull, "health": health,
-        "trouble": _trouble(state, hull if in_ship else health),
+        "trouble": _trouble(state, hull if in_ship else health, oxygen),
         "place": row["location"].split("\u203a")[-1].strip(), "here": row["shard"] == shard if row["shard"] and shard else None,
         "mode": combat.get("mode", "") if in_ship else "", "role": combat.get("crew", "") if alone else "",
         "shields": [round(face * 100) for face in row["faces"]] if in_ship else [],  # front, rear, left, right; or one for all
@@ -57,6 +59,8 @@ def pilot(row, shard="", wing=0, far=lambda spot: "", now=None) -> dict:
         # the engines off and shld while the shields come up (gutiforall's recordings of 5.0, 2026-11 and 12).
         "lights": [[name, level == "major"] for name, level in combat.get("alarms", ())] if in_ship else [],
         "eva": alone and bool(combat.get("eva")), "air": not (alone and combat.get("air") is False),
+        # Of the blood, so with a helmet on it is whole where there is no air. And the most health that they can have: less than 100 once hurt. None: not known.
+        "oxygen": oxygen, "ceiling": combat.get("ceiling") if alone else None,
         # What only a big screen has room for (board.js).
         "cls": row.get("cls", "") if in_ship else "", "hit": combat.get("hit") if in_ship else None, "aimed": in_ship and combat.get("lock") is True,
         "around": "" if away or not around else around[-1], "far": "" if away or spot is None else far(spot), "there": not away and spot is not None and spot.km is not None,

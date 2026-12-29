@@ -293,7 +293,7 @@ flowchart LR
   changes, once a second at most, each pilot broadcasts handle, ship, shields, hull, health, status,
   mission and its place, location, shard and tags, and what the PVP mode shows of them:
   flight mode, speed, boost, countermeasures and alarms, or without a ship of
-  their own the air, EVA and seat. What you write in the chat goes the same way
+  their own the air, oxygen, injuries, EVA and seat. What you write in the chat goes the same way
   and is stored nowhere. Nothing a peer sends is trusted: texts are cut to one
   line, numbers clamped, malformed messages dropped. The groups themselves live
   in that server too, which is part of this repository (`relay/`) and fits

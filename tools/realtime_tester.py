@@ -139,7 +139,7 @@ def _on_foot(u: float) -> dict:
         "location": "Pyro › Ruin Station",
         "crime_stat": 1 + step % 5,
         "armistice": True,
-        "combat": {"eva": phase == 2, "air": phase == 0, "crew": ""},
+        "combat": {"eva": phase == 2, "air": phase == 0, "crew": "", "oxygen": 100 - 9 * phase, "ceiling": 90},
     }
 
 

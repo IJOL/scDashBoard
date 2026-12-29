@@ -25,6 +25,15 @@ const given = wing => wing && last.wings[wing - 1] && !(last.demo && READY.inclu
 const mine = pilot => pilot.name === last.me;
 const here = pilot => pilot.here !== false;
 const what = pilot => pilot.state === "seated" && pilot.role ? pilot.role : pilot.state === "foot" && pilot.eva ? "EVA" : DOING[pilot.state];
+/* On foot, whether they can breathe. With a helmet on the blood's oxygen is whole where there is no air, and that is no trouble; an older
+   app sends no oxygen, and then all that is known is that there is no air. */
+const breath = pilot => pilot.oxygen == null ? pilot.air ? "" : "No air" : pilot.oxygen < 95 ? `Oxygen ${pilot.oxygen} %` : "";
+const breathing = pilot => !breath(pilot) ? "" : pilot.oxygen != null && pilot.oxygen < 50 ? "bad" : "careful";
+const afoot = pilot => pilot.hull == null && pilot.health != null && pilot.state !== "down";
+const hurt = pilot => pilot.ceiling != null && pilot.ceiling < 100 ? `Max ${pilot.ceiling} %` : "";
+/* The body's figures, [name, words, "low" or ""]. */
+const figuresOf = pilot => !afoot(pilot) ? [] : [...pilot.oxygen == null ? [] : [["Oxygen", percent(pilot.oxygen), pilot.oxygen < 95 ? "low" : ""]], ...hurt(pilot) ? [["Max health", percent(pilot.ceiling), "low"]] : [], ...pilot.air ? [] : [["Outside", "No air", ""]]];
+const brief = pilot => pilot.state === "foot" && !pilot.eva && hurt(pilot) || what(pilot);  // in a line: that somebody is hurt, rather than that they walk
 const everybody = () => [{ name: last.me, wing: last.wing, trouble: "", state: "flying", ship: "", hull: own, health: null }, ...last.pilots];
 function touch(el, act) { el.addEventListener("click", act); return el; }
 function choose(which) { chosen = which; try { sessionStorage.setItem("wing", String(which)); } catch { /* a private window */ } again(); }
@@ -42,7 +51,7 @@ function line(pilot) {
   const figure = pilot.hull ?? pilot.health, row = make("div", "", "line " + pilot.trouble);
   toggle(row, "away", !mine(pilot) && (!here(pilot) || figure == null));
   const quiet = pilot.state === "flying" && pilot.ship;
-  row.append(make("b", pilot.name), mine(pilot) ? you() : quiet ? make("i", pilot.ship, "ship") : make("i", what(pilot)));
+  row.append(make("b", pilot.name), mine(pilot) ? you() : quiet ? make("i", pilot.ship, "ship") : breath(pilot) ? make("i", breath(pilot), breathing(pilot)) : make("i", brief(pilot)));
   row.append(make("strong", figure == null ? "" : String(figure)));
   return row;
 }
@@ -89,7 +98,7 @@ function card(pilot) {
   const state = make("span", "", "doing");
   state.append(make("i", what(pilot)));
   if (pilot.state === "flying" && pilot.mode) state.append(make("i", pilot.mode));
-  if (!pilot.air) state.append(make("i", "No air", "bad"));
+  if (breath(pilot)) state.append(make("i", breath(pilot), breathing(pilot)));
   if (!here(pilot)) state.append(make("i", "Another server"));
   words.append(state);
   const where = make("span", "", "where");
@@ -103,6 +112,11 @@ function card(pilot) {
   }
   box.append(top);
   if (where.childNodes.length) box.append(where);
+  if (afoot(pilot)) {
+    const facts = make("div", "", "facts afoot");
+    facts.append(...figuresOf(pilot).map(([name, value, low]) => fact(name, value, low)));
+    box.append(facts);
+  }
   if (pilot.hull != null) {
     const facts = make("div", "", "facts");
     facts.append(fact("Speed", pilot.speed == null ? NONE : String(pilot.speed)), fact("Boost", percent(pilot.boost), pilot.boost != null && pilot.boost < 35),
@@ -271,7 +285,7 @@ function chips(others) {
 }
 
 const ORGANIZING = ["move", "name"];
-window.groupKit = { nameOf, given, here, what, send, write, LIGHTS, ALONE, choose };  // for board.js
+window.groupKit = { brief, breath, breathing, body: figuresOf, nameOf, given, here, what, send, write, LIGHTS, ALONE, choose };  // for board.js
 function showGroup(group, figure) {
   last = group;
   own = figure ?? null;
