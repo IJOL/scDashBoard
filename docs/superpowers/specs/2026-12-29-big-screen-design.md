@@ -2,7 +2,7 @@
 
 User, 2026-12-29: "tenemos que adaptar un formato para una segunda pantalla grande como la mía; ahora se ve enorme;
 podrían meterse muchos más datos y cosas según el tamaño del dispositivo". They went out for an hour and asked to go on
-without them, so what follows is built on the branch `big-screen` for them to judge, and is not in main.
+without them, so it was built first; on their return they saw it with the simulation and said to publish it.
 
 ## What was wrong
 

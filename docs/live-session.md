@@ -68,5 +68,7 @@ Before: stop qwen4 (port 8088; ask if I did not start it) and tell the user that
       over Mission, *Lock the mouse out*, and Ctrl+Alt+B with the game in front.
    g. What gutiforall added with #3, which nobody has seen in the game but for Group with four pilots on foot: squads, joining and
       creating groups from the panel, My panel, the colours of the height near the ground, and the panel opening over a running game.
+   h. The page of a monitor (2026-12-29), in the browser of the second screen: do the shields, the lights, the aids and the guns say what
+      the ship does? In NAV the shields dim and not red; the map with a contract on the planet, and with a friend; alone and in a group.
 
 After it: push main and publish the release (the user's decision of 2026-12-25).

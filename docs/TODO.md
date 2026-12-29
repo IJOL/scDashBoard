@@ -78,9 +78,8 @@ Guty's touch panel inside the app: `superpowers/specs/2026-12-28-web-panel-desig
 - [x] 32. Group, squads, groups from the panel, My panel, SIMULATE and Spanish on the page, by gutiforall (#3), accepted as it was on
       2026-12-29. Left: the game (`live-session.md`, 9 g).
 - [x] 33. GitHub runs the tests on each push to main and on each pull request (`.github/workflows/tests.yml`), 2026-12-29.
-- [ ] 34. The page of a monitor or a large tablet (user, 2026-12-29): `superpowers/specs/2026-12-29-big-screen-design.md`. Built on the branch
-      `big-screen` and tried in a browser with invented figures and with the two recorded flights. Left: the user's word on how
-      it looks, and the game.
+- [x] 34. The page of a monitor or a large tablet (user, 2026-12-29): `superpowers/specs/2026-12-29-big-screen-design.md`. Tried in a
+      browser with invented figures and with the two recorded flights. Left: the game (`live-session.md`, 9 h).
 - [x] 29. The overlay tells the helmet, and the hull and the health with their %. Left: seeing it in the game.
 
 ## Ideas on hold
