@@ -385,6 +385,8 @@ def main():
     # screen or in the tray — so it needs no shown window either.
     start_updater(is_frozen(), VERSION, app, window)
     window.check_for_updates = UpdateCheck(is_frozen(), VERSION, app, window)
+    # The keys that open the three windows from the game (2026-12-29, user).
+    services.hotkeys.start({"keys.window": window.toggle, "keys.overlay": window.toggle_overlay, "keys.panel": window.toggle_panel})
 
     app.MainLoop()
 

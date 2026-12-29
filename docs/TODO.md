@@ -82,6 +82,8 @@ Guty's touch panel inside the app: `superpowers/specs/2026-12-28-web-panel-desig
       browser with invented figures and with the two recorded flights. Left: the game (`live-session.md`, 9 h).
 - [x] 35. The group first on a monitor, with PVE, PVP and Technical, the talk and the map (user, 2026-12-29):
       `superpowers/specs/2026-12-29-group-board-design.md`. Left: the game (`live-session.md`, 9 h).
+- [ ] 37. The pilots of the group in GROUPS, squad by squad, and moving them there; and a key for each of the three windows (user,
+      2026-12-29). Left: the game (`live-session.md`, 10).
 - [ ] 36. *Locate me*: `/showlocation` with a button (user, 2026-12-29), in the same design. Left: whether the game's chat takes it
       (`live-session.md`, 9 i).
 - [x] 29. The overlay tells the helmet, and the hull and the health with their %. Left: seeing it in the game.

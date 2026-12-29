@@ -102,6 +102,11 @@ class TouchScreen:
         return name_of(rect) if rect else ""
 
     @property
+    def has_a_place(self) -> bool:
+        """Whether there is a screen for it to open on, and it was not told never to."""
+        return self.chosen != NONE and self._target() is not None
+
+    @property
     def chosen(self) -> str:
         return str(self._config.get(SCREEN_KEY, "") or "")
 
@@ -116,7 +121,7 @@ class TouchScreen:
 
     def open_at_start(self):
         """With the web panel: on the screen that was chosen or found."""
-        if self.chosen != NONE and self._target():
+        if self.has_a_place:
             self.open()
 
     def open(self):

@@ -40,10 +40,11 @@ from wxhud.theme import DEFAULT_THEME as T
 from ..core.app_services import SWITCH_KEYS
 from ..core.autostart import this_app
 from ..core.config_utils import TEMPLATE_PATH
+from ..core.hotkeys import MOUSE_KEYS, OTHERS, combination_of, words as key_words
 from ..realtime.connection import ConnectionTextError, KEY_KEY, URL_KEY, parse_connection
-from .hud_parts import FixedLabel, LockGlyph
+from .hud_parts import FixedLabel, LockGlyph, set_caption
 from .settings_model import build_sections, environment_choices, parse_value
-from .settings_schema import APPLICATION, GROUP, WEB_PANEL
+from .settings_schema import APPLICATION, GROUP, KEYS as KEYS_SECTION, WEB_PANEL
 from .view_text import version_label
 from .web_section import WebSection
 
@@ -55,7 +56,7 @@ SAVED = "\u2713 saved"
 COPIED = "\u2713 copied"
 READS = ("Reads the game's telemetry on this PC, its Game.log, the planets and places of its files and what",
          "its /showlocation leaves on the clipboard; sends the game only the actions you click, here or on",
-         "the web panel.")
+         "the web panel, and /showlocation in its chat when you press Locate me there.")
 # All of player_state_payload, in words. A label is one line, and these and the ones above are
 # whole in the smallest window too: what is read and what goes out must be seen.
 SENDS = ("Sends to the group, only while the group switch is on: what you write in the chat and where",
@@ -98,11 +99,17 @@ RESTARTS = {
     "gamelog": ("gamelog",),
     "telemetry": ("telemetry",),
     "game": ("telemetry", "gamelog"),
+    "keys": (),  # looked at each time
 }
 
 
 # The keys that cannot be the same one, and whose each is.
-KEYS = {"overlay.chat_key": "chat", "overlay.orders_key": "orders", "overlay.map_key": "map"}
+KEYS = {**dict(zip(OTHERS, ("chat", "orders", "map"))), "keys.window": "window's", "keys.overlay": "overlay's", "keys.panel": "web panel's"}
+KEYS_HELP = "Click one and press the keys that you want. They work in the game too, and it hears them: choose some that do nothing there."
+PRESS_THEM = "PRESS THE KEYS\u2026 (ESC: AS IT WAS)"
+NO_KEYS = "NONE"
+
+
 # What the overlay's own buttons change: SETTINGS follows them while it is on the screen.
 FOLLOWED = ("overlay.zoom", "overlay.mode", "overlay.compact", "web.enabled")  # the last one, from the tray
 
@@ -144,6 +151,50 @@ class _SettingField(TextField):
         if self.text != self.saved or self.committed != self.saved:
             self.set_text(self.saved)
         self._on_revert(escaped)
+
+
+class KeyField(Row):
+    """A combination of keys: a button that says it and, clicked, waits for another; and NONE."""
+
+    def __init__(self, value, hotkeys, on_value):
+        self.value, self.waiting = value, False
+        self._hotkeys, self._on_value = hotkeys, on_value
+        self.button = Button(self._words(), on_click=self._ask)
+        self.none = Button(NO_KEYS, on_click=self._take_away, small=True)
+        super().__init__(self.button, self.none, gap=8, align="center")
+
+    def _words(self):
+        return key_words(self.value).upper() or NO_KEYS
+
+    def set_value(self, value):
+        self.value = value
+        if not self.waiting:
+            set_caption(self.button, self._words())
+        self.none.set_visible(bool(value))
+
+    def _ask(self):
+        if self.waiting:
+            self.forget()
+        elif self._hotkeys is not None:
+            self.waiting = True
+            set_caption(self.button, PRESS_THEM)
+            self._hotkeys.record(self._pressed)
+
+    def forget(self):
+        """As it was: it was clicked again, or SETTINGS is not on the screen any more."""
+        if self.waiting:
+            self._hotkeys.forget()
+            self._pressed(None)
+
+    def _pressed(self, combination):
+        self.waiting = False
+        set_caption(self.button, self._words())
+        if combination is not None:
+            self._on_value(combination)
+
+    def _take_away(self):
+        self.forget()
+        self._on_value("")
 
 
 def _load_template():
@@ -210,6 +261,8 @@ class SettingsPage:
             advanced = [self._row(setting) for setting in group.advanced]
             if group.title == APPLICATION:
                 plain = self._application_rows() + plain
+            elif group.title == KEYS_SECTION:
+                plain = [Label(KEYS_HELP, color=T.dim, size=T.size_small)] + plain
             elif group.title == GROUP:
                 plain = [self._paste_row()] + plain
             elif group.title == WEB_PANEL:
@@ -299,6 +352,8 @@ class SettingsPage:
             return Toggle(bool(value), on_change=lambda on, key=key: self._chosen(key, on))
         if kind == "choice":
             return self._segmented(setting)
+        if kind == "key":
+            return KeyField(_display(value), getattr(self._services, "hotkeys", None), lambda combination, key=key: self._typed(key, combination))
         if kind == "path":
             control = PathField(_display(value), on_commit=lambda text, key=key: self._typed(key, text),
                                 choose=self._choose)
@@ -318,17 +373,30 @@ class SettingsPage:
     def _chosen(self, key, value):
         """A toggle flipped: saved at once."""
         ok, parsed, message = parse_value(self._settings[key], value)
-        others = [other for other in KEYS if key in KEYS and other != key]
-        taken = next((KEYS[other] for other in others if parsed != "off" and parsed == self._settings[other].value), "")
+        taken = self._taken(key, parsed)
         if ok and taken:
             ok, message = False, f"The {taken} key uses it."
             self.rows[key].control.set_index(_index(self._settings[key].field.choices, self._settings[key].value))
         if ok:
             self._save(key, parsed)
-            for other in others:
-                self._hide_error(other)  # it may have been about this one
+            self._forget_taken(key)
         else:
             self._show_error(key, message)
+
+    def _taken(self, key, value) -> str:
+        """Whose the keys of `value` are already, or "" when they are nobody's."""
+        wanted = combination_of(key, value) if key in KEYS else ""
+        if not wanted:
+            return ""
+        if wanted == MOUSE_KEYS:
+            return "mouse's"
+        return next((whose for other, whose in KEYS.items() if other != key and combination_of(other, self._settings[other].value) == wanted), "")
+
+    def _forget_taken(self, key):
+        """What was said of the others may have been about this one."""
+        for other in KEYS if key in KEYS else ():
+            if other != key:
+                self._hide_error(other)
 
     def _picked(self, key, index):
         """A segment chosen: saved at once."""
@@ -339,12 +407,17 @@ class SettingsPage:
     def _typed(self, key, text):
         """A text field committed (Enter or focus loss)."""
         ok, parsed, message = parse_value(self._settings[key], text)
-        if not ok:
-            self._show_error(key, message)
+        taken = self._taken(key, parsed) if ok else ""
+        if not ok or taken:
+            self._show_error(key, f"The {taken} key uses it." if taken else message)
             return
         self._save(key, parsed)
+        self._forget_taken(key)
         shown = _display(parsed)
         control = self.rows[key].control
+        if isinstance(control, KeyField):
+            control.set_value(shown)
+            return
         if isinstance(control, _SettingField):
             control.saved = shown
         if control_text(control) != shown:
@@ -540,7 +613,12 @@ class SettingsPage:
     def tick(self, visible: bool):
         """The window's tick: with SETTINGS on the screen, what the overlay's buttons
         have changed shows here too. It saves nothing."""
-        if self._closed or not visible:
+        if self._closed:
+            return
+        if not visible:
+            for row in self.rows.values():
+                if isinstance(row.control, KeyField):
+                    row.control.forget()  # nobody sees what it asks for, and the windows' keys would do nothing
             return
         if any(key in self.rows and self._config.get(key) != self._settings[key].value for key in FOLLOWED):
             self.refresh()
@@ -556,6 +634,8 @@ class SettingsPage:
             control.set_value(bool(setting.value))
         elif isinstance(control, Segmented):
             self._show_choice(setting)
+        elif isinstance(control, KeyField):
+            control.set_value(shown)
         elif isinstance(control, PathField):
             if not control.field.focused and (control.field.text != shown or control.field.committed != shown):
                 control.set_text(shown)

@@ -36,6 +36,7 @@ from wxhud import confirm as hud_confirm
 from ..core.app_services import SWITCH_KEYS
 from ..core.channels import GAME_SETUP_CHANNEL
 from ..core.game_env import GameEnvironment
+from ..overlay.chat_box import Desktop
 from ..overlay.state import mode_short
 from ..core.paths import resource_dir
 from .actions_page import ActionsPage
@@ -79,7 +80,7 @@ class MainWindow:
     """The window and the tray. `tray_factory(tooltip, items, on_activate)`
     builds the tray icon (default: wxhud's TrayIcon)."""
 
-    def __init__(self, bus, config, services, captures, version: str, tray_factory=None):
+    def __init__(self, bus, config, services, captures, version: str, tray_factory=None, desktop=None, browse=webbrowser.open):
         self._bus = bus
         self._config = config
         self._services = services
@@ -89,6 +90,8 @@ class MainWindow:
         self._balloon_shown = False
         self._quitted = False
         self.check_for_updates = None  # gui.py puts here who looks for them
+        self._desktop, self._browse = desktop or Desktop(), browse
+        self._had_the_keys = None  # the window that was in front before this one was asked for
         self._ticks = 0
         self._install = self._install_in_use()
 
@@ -137,6 +140,43 @@ class MainWindow:
             frame.Iconize(False)
         frame.Show(True)
         frame.Raise()
+
+    def toggle(self):
+        """The window's key (helpers.core.hotkeys): over the game and with the keyboard, or away
+        when it is there already, and the keyboard back to whoever had it."""
+        if self._quitted:
+            return
+        frame, front = self.frame, self._desktop.foreground()
+        if frame.IsShown() and not frame.IsIconized() and front == frame.GetHandle():
+            self.Close()
+            self._desktop.give(self._had_the_keys)
+            return
+        self._had_the_keys = front
+        self.Show()
+        self._desktop.give(frame.GetHandle())  # Raise() alone leaves it blinking in the taskbar: the game is in front
+
+    def toggle_overlay(self):
+        """The overlay's key: the same switch as in the tray's menu."""
+        if not self._quitted:
+            self._services.set_enabled("overlay", not self._services.running("overlay"))
+
+    def toggle_panel(self):
+        """The web panel's key: open on the screen that was chosen for it, or closed; with none, in the
+        browser. Switched on first when it is off."""
+        if self._quitted:
+            return
+        started = not self._services.running("web")
+        if started:
+            self._services.set_enabled("web", True)  # it opens by itself where it has a screen
+        panel = self._services.web
+        if panel is None:
+            self.tray.balloon(WEB_TITLE, f"It could not start: {self._services.last_error('web')}")
+        elif panel.screen.state and not started:
+            panel.screen.close()
+        elif panel.screen.has_a_place:
+            panel.screen.open()
+        else:
+            self._browse(panel.here)
 
     def Close(self):  # noqa: N802 - the ✕ and Alt+F4 reach it; an update calls quit() instead (329)
         """Hide to the tray; the app keeps running. An edited field commits

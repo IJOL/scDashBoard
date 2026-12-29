@@ -15,6 +15,7 @@ import dataclasses
 import math
 from dataclasses import dataclass, field
 
+from ..core.hotkeys import parse as parse_keys
 from ..core.shared_config import SHARED_KEYS
 from .settings_schema import APPLICATION, GROUP_SECTIONS, SCHEMA, SECTIONS, Field
 
@@ -171,6 +172,11 @@ def parse_value(setting: Setting, text_or_value):
             if str(choice).lower() == text.lower():
                 return True, choice, ""
         return False, setting.value, "Must be one of: " + ", ".join(str(c) for c in spec.choices) + "."
+    if kind == "key":
+        try:
+            return True, parse_keys(raw), ""
+        except ValueError as exc:
+            return False, setting.value, str(exc)
     # path, secret and text are kept as typed, trimmed; empty is allowed
     text = str(raw if raw is not None else "").strip()
     if text and spec.accepts is not None and not spec.accepts(text):

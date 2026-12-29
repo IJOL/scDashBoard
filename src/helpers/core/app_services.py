@@ -30,6 +30,7 @@ from ..services.locate import Locator
 from ..services.meeting import Meeting
 from ..services.orders_desk import OrdersDesk
 from .channels import CHAT_CHANNEL, GAMELOG_CHANNEL, PARTICIPANTS_CHANNEL
+from .hotkeys import Hotkeys
 
 log = logging.getLogger(__name__)
 
@@ -81,6 +82,7 @@ class AppServices:
         self.orders = OrdersDesk(bus, config, self)
         self.meeting = Meeting()
         self.locator = Locator()
+        self.hotkeys = Hotkeys(config, lambda call: wx.CallAfter(call))  # what each one opens, gui.py says
         self.rooms = GroupAdmin(config, self, lambda call: wx.CallAfter(call))
         self.wings = Wings(config, lambda group: bool(owned_token(config, group)))
 
@@ -265,6 +267,7 @@ class AppServices:
         if self._closed:
             return
         self._closed = True
+        self.hotkeys.stop()
         try:
             self.orders.close()
         except Exception:

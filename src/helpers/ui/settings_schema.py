@@ -17,22 +17,24 @@ from ..core.game_cfg import usable_passphrase
 from ..overlay.place import STEPS
 from ..realtime.connection import usable_address, usable_key
 
-KINDS = ("bool", "choice", "path", "secret", "text", "int", "float")
+KINDS = ("bool", "choice", "path", "secret", "text", "int", "float", "key")
 
 # The five Star Citizen channels, in the template's order (user decision,
 # 2026-12-19): each has an optional install folder, empty when not installed.
 CHANNELS = ("LIVE", "PTU", "EPTU", "TECH-PREVIEW", "HOTFIX")
 
 APPLICATION = "APPLICATION"
+KEYS = "KEYS"
 GAME = "GAME"
 OVERLAY = "OVERLAY"
 WEB_PANEL = "WEB PANEL"
 TELEMETRY = "TELEMETRY AND GAME.LOG"
 GROUP = "GROUP (REALTIME)"
-SECTIONS = (APPLICATION, GAME, OVERLAY, WEB_PANEL, TELEMETRY, GROUP)
+SECTIONS = (APPLICATION, KEYS, GAME, OVERLAY, WEB_PANEL, TELEMETRY, GROUP)
 
 # A template group's section; a group not listed here goes to APPLICATION.
 GROUP_SECTIONS = {
+    "keys": KEYS,
     "game": GAME,
     "overlay": OVERLAY,
     "web": WEB_PANEL,
@@ -81,6 +83,9 @@ SCHEMA = {
                      "private networks.", kind="bool"),
     "web.actions": Field("Buttons act on the game", "Off, the panel only shows.", kind="bool"),
     "web.port": Field("Port", "The number at the end of the address.", kind="int", minimum=1024, maximum=65535, advanced=True),
+    "keys.window": Field("This window", "Opens it over the game, and puts it away.", kind="key"),
+    "keys.overlay": Field("Overlay", "Shows and hides it.", kind="key"),
+    "keys.panel": Field("Web panel", "Opens it on the screen that you chose for it and closes it, or else opens it in your browser.", kind="key"),
     "web.screen": Field("Touch screen", "The screen of this PC where the panel opens.", hidden=True),  # with rows of their own: web_section.py
     "web.mouse_out": Field("Lock the mouse out", "The pointer cannot enter that screen.", hidden=True),
     "web.code": Field("Code", "What a device is asked once.", hidden=True),

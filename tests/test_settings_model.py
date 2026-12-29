@@ -82,7 +82,7 @@ from helpers.core.shared_config import SHARED_KEYS  # noqa: E402
 # What the plan fixes --------------------------------------------------------------------
 CHANNELS = ["LIVE", "PTU", "EPTU", "TECH-PREVIEW", "HOTFIX"]
 SWITCH_KEYS = ("telemetry.auto_connect", "realtime.enabled", "gamelog.enabled", "overlay.enabled")
-SECTION_TITLES = ["APPLICATION", "GAME", "OVERLAY", "WEB PANEL", "TELEMETRY AND GAME.LOG", "GROUP (REALTIME)"]
+SECTION_TITLES = ["APPLICATION", "KEYS", "GAME", "OVERLAY", "WEB PANEL", "TELEMETRY AND GAME.LOG", "GROUP (REALTIME)"]
 GROUP_SECTION = {
     "game": "GAME",
     "overlay": "OVERLAY",
@@ -90,7 +90,7 @@ GROUP_SECTION = {
     "gamelog": "TELEMETRY AND GAME.LOG",
     "realtime": "GROUP (REALTIME)",
 }
-KINDS = {"bool", "choice", "path", "secret", "text", "int", "float"}
+KINDS = {"bool", "choice", "path", "secret", "text", "int", "float", "key"}
 RANGES = {  # key -> (minimum, maximum)
     "realtime.broadcast_interval_s": (0.2, 10),
     "realtime.heartbeat_interval_s": (5, 300),
@@ -336,7 +336,7 @@ def structure_checks():
           isinstance(sections, list) and all(isinstance(sec, model.SettingsSection) for sec in sections),
           type(sections).__name__)
     titles = [sec.title for sec in sections]
-    check("the sections are APPLICATION, GAME, OVERLAY, WEB PANEL, TELEMETRY AND GAME.LOG, GROUP (REALTIME), in that order",
+    check("the sections are APPLICATION, KEYS, GAME, OVERLAY, WEB PANEL, TELEMETRY AND GAME.LOG, GROUP (REALTIME), in that order",
           titles == SECTION_TITLES, titles)
     application = [sec for sec in sections if sec.title == "APPLICATION"]
     held = [setting.key for sec in application for setting in list(sec.settings) + list(sec.advanced)]

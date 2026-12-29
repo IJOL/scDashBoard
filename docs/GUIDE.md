@@ -353,6 +353,14 @@ Windows* makes scDashBoard start with your Windows session and sit in the
 tray next to the clock; only the packaged exe can do this, and switching it
 off in Windows' own Startup page counts here too.
 
+**From the game**, three keys open the three windows, and put them away: Ctrl+Alt+Page Up
+this one, over the game and with the keyboard, which goes back to the game when it closes;
+Ctrl+Alt+Insert the overlay; and Ctrl+Shift+Page Up the web panel, on the screen that you
+chose for it, or else in your browser. SETTINGS › KEYS changes them: click one and press the
+combination that you want, with Ctrl, Alt or Shift, or a function key alone; NONE takes it away.
+Two things of the app cannot have the same one. The game hears those keys too: choose some
+that do nothing in it.
+
 ### Groups
 
 Anyone with the project's key creates groups at will, public or private

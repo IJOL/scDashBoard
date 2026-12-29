@@ -79,7 +79,7 @@ TEMPLATE = json.loads((ROOT / "src" / "config.json.template").read_text(encoding
 FOUND = {"LIVE": "C:\\Games\\StarCitizen\\LIVE", "PTU": "D:\\Games\\StarCitizen\\PTU"}
 VALUES = copy.deepcopy(TEMPLATE)
 VALUES["game"]["installs"].update(FOUND)
-TITLES = ["APPLICATION", "GAME", "OVERLAY", "WEB PANEL", "TELEMETRY AND GAME.LOG", "GROUP (REALTIME)"]
+TITLES = ["APPLICATION", "KEYS", "GAME", "OVERLAY", "WEB PANEL", "TELEMETRY AND GAME.LOG", "GROUP (REALTIME)"]
 EDITABLE = (TextField, Toggle, Segmented, PathField)
 ADVANCED = ("overlay.refresh_hz", "web.port", "telemetry.target", "telemetry.passphrase_env", "gamelog.poll_interval_s")
 
@@ -564,9 +564,79 @@ def zoom_checks():
     check("a 3 written 3.0 is the same", dict(selectors(env)["OVERLAY"]).get(tuple(sizes)) == 6, selectors(env)["OVERLAY"])
 
 
+def without_window_keys(env):
+    """Two of the five that the overlay's keys may be are, at first, those that open the windows."""
+    env.config.values["keys"].update(window="", overlay="", panel="")
+    env.page.refresh()
+    return env
+
+
+class FakeHotkeys:
+    """helpers.core.hotkeys.Hotkeys, as SETTINGS asks it: who waits for a combination."""
+
+    def __init__(self):
+        self.waiting = None
+
+    def record(self, done):
+        self.waiting = done
+
+    def forget(self):
+        self.waiting = None
+
+    def press(self, combination):
+        done, self.waiting = self.waiting, None
+        done(combination)
+
+
+def window_keys_checks():
+    """The keys that open the three windows (2026-12-29, user): any combination, by pressing it."""
+    env = Env()
+    env.services.hotkeys = keys = FakeHotkeys()
+    env.page = SettingsPage(env.config, env.services, "1.2.3")
+    env.surface = Surface(env.page.widget)
+    env.surface.resize(900, 3400)
+    rows = {name: env.row(f"keys.{name}") for name in ("window", "overlay", "panel")}
+    said = lambda: {name: row.control.button.text for name, row in rows.items()}  # noqa: E731
+    check("SETTINGS > KEYS says the three", said() == {"window": "CTRL+ALT+PAGE UP", "overlay": "CTRL+ALT+INSERT", "panel": "CTRL+SHIFT+PAGE UP"}, said())
+    check("... with what each one does", {"This window", "Overlay", "Web panel"} <= set(texts(env.page.sections["KEYS"])), texts(env.page.sections["KEYS"]))
+    window = rows["window"].control
+    click(env.surface, *centre(window.button))
+    check("a click asks for the keys", keys.waiting is not None and "PRESS THE KEYS" in window.button.text, window.button.text)
+    keys.press("ctrl+shift+f9")
+    check("the combination is saved, and restarts nothing", env.config.sets == [("keys.window", "ctrl+shift+f9")] and env.services.calls == [] and window.button.text == "CTRL+SHIFT+F9", (env.config.sets, window.button.text))
+    env.config.sets.clear()
+    for combination, why in (("ctrl+alt+insert", "The overlay's key uses it."), ("ctrl+alt+home", "The chat key uses it."), ("ctrl+alt+end", "The orders key uses it."),
+                             ("ctrl+alt+b", "The mouse's key uses it."), ("ctrl+alt+delete", "Windows uses it.")):
+        click(env.surface, *centre(window.button))
+        keys.press(combination)
+        check(f"{combination} is refused, and why", env.config.sets == [] and shown_error(rows["window"]) == f"Not saved: {why}" and window.button.text == "CTRL+SHIFT+F9", (env.config.sets, shown_error(rows["window"]), window.button.text))
+    click(env.surface, *centre(window.button))
+    keys.press(None)
+    check("Escape leaves it as it was", env.config.sets == [] and window.button.text == "CTRL+SHIFT+F9", window.button.text)
+    click(env.surface, *centre(window.button))
+    click(env.surface, *centre(window.button))
+    check("a second click too", keys.waiting is None and window.button.text == "CTRL+SHIFT+F9", window.button.text)
+    click(env.surface, *centre(window.button))
+    env.page.tick(visible=False)
+    check("SETTINGS goes from the screen while it waits: it waits no more", keys.waiting is None and window.button.text == "CTRL+SHIFT+F9", window.button.text)
+    click(env.surface, *centre(window.none))
+    check("NONE takes it away", env.config.sets == [("keys.window", "")] and window.button.text == "NONE" and not window.none.visible, (env.config.sets, window.button.text))
+    env.config.sets.clear()
+    chat = env.row("overlay.chat_key")
+    click_option(env.surface, chat.control, "INSERT")
+    check("the overlay's keys do not take one of these", env.config.sets == [] and shown_error(chat) == "Not saved: The overlay's key uses it.", (env.config.sets, shown_error(chat)))
+    click(env.surface, *centre(rows["overlay"].control.none))
+    check("... until it is free", shown_error(chat) == "", shown_error(chat))
+    env.config.values["keys"]["panel"] = "alt+num5"
+    env.page.refresh()
+    check("shown again it reads what there is", rows["panel"].control.button.text == "ALT+NUM 5", rows["panel"].control.button.text)
+    env.surface.resize(558, 3400)
+    check("it fits in the smallest window, also while it asks", (click(env.surface, *centre(window.button)), window.rect[0] + window.rect[2] <= 558)[1], window.rect)
+
+
 def chat_key_checks():
     """What opens the line to write to the group from the game (2026-12-25, user: Ctrl+Alt+Home)."""
-    env = Env(running=("telemetry", "overlay"))
+    env = without_window_keys(Env(running=("telemetry", "overlay")))
     shown, row = texts(env.page.sections["OVERLAY"]), env.row("overlay.chat_key")
     check("SETTINGS > OVERLAY has the chat's key", "Chat key" in shown and row.control.options == ["HOME", "END", "INSERT", "PAGEUP", "PAGEDOWN", "OFF"] and row.control.index == 0
           and "With Ctrl+Alt it opens a line to write to your group. The game does not get your keys until Enter or Esc." in shown, (row.control.options, shown))
@@ -580,7 +650,7 @@ def chat_key_checks():
 
 def orders_key_checks():
     """What stops the orders of the group from the game (2026-12-25, user: Ctrl+Alt+End), and never the chat's."""
-    env = Env(running=("telemetry", "overlay", "realtime"))
+    env = without_window_keys(Env(running=("telemetry", "overlay", "realtime")))
     shown, row = texts(env.page.sections["OVERLAY"]), env.row("overlay.orders_key")
     check("SETTINGS > OVERLAY has the orders' key", "Orders key" in shown and row.control.options == env.row("overlay.chat_key").control.options and row.control.index == 1
           and "With Ctrl+Alt it stops or follows the orders of your group." in shown, (row.control.options, row.control.index, shown))
@@ -605,7 +675,7 @@ def orders_key_checks():
 
 def map_key_checks():
     """What opens the map (2026-12-27): three keys that cannot be the same one."""
-    env = Env(running=("telemetry", "overlay"))
+    env = without_window_keys(Env(running=("telemetry", "overlay")))
     shown, row = texts(env.page.sections["OVERLAY"]), env.row("overlay.map_key")
     check("SETTINGS > OVERLAY has the map's key", "Map key" in shown and row.control.options == env.row("overlay.chat_key").control.options and
           row.control.options[row.control.index] == "PAGEDOWN" and any("map" in text and "Ctrl+Alt" in text for text in shown), (row.control.options, row.control.index))
@@ -910,6 +980,7 @@ section("text", text_checks)
 section("environment", environment_checks)
 section("the overlay's mode", mode_checks)
 section("the overlay's zoom", zoom_checks)
+section("the windows' keys", window_keys_checks)
 section("the chat's key", chat_key_checks)
 section("the orders' key", orders_key_checks)
 section("the map's key", map_key_checks)

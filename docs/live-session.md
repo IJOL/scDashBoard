@@ -74,4 +74,8 @@ Before: stop qwen4 (port 8088; ask if I did not start it) and tell the user that
    i. *Locate me*, on the map of that page: does the game come to the front, does its chat open with Enter and take
       `/showlocation`, does it close after, and does the mark go to the exact spot? With the chat hidden (F12) too, in a ship and on foot.
 
+10. **The keys of the three windows** (2026-12-29), in the game: Ctrl+Alt+Page Up opens the window over it, with the keyboard, and
+    gives it back; Ctrl+Alt+Insert, the overlay; Ctrl+Shift+Page Up, the web panel. Does the game do anything of its own with them?
+    And in GROUPS, with a friend in a group of yours: each one to a squad; do they see it?
+
 After it: push main and publish the release (the user's decision of 2026-12-25).

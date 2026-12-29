@@ -65,6 +65,11 @@
     "favourites": [],
     "hold_ms": null
   },
+  "keys": {
+    "window": "ctrl+alt+pageup",
+    "overlay": "ctrl+alt+insert",
+    "panel": "ctrl+shift+pageup"
+  },
   "ui": {
     "window": null
   }

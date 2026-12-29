@@ -912,6 +912,69 @@ def back_from_tray_checks():
 section("back from the tray", back_from_tray_checks)
 
 
+def keys_checks():
+    """What each of the three keys opens (helpers.core.hotkeys; 2026-12-29, user)."""
+    env = make()
+    window, game, other = env.window, 111, 222
+    here, front, given, shown = window.frame.GetHandle(), [game], [], [False]
+    window.frame.IsShown = lambda: shown[0]  # it is never shown here: only what is asked of it is kept
+    window.frame.Show = lambda on=True: shown.__setitem__(0, bool(on))
+    window.frame.Hide = lambda: shown.__setitem__(0, False)
+
+    def give(hwnd):
+        given.append(hwnd)
+        front[0] = hwnd
+        return True
+    window._desktop = types.SimpleNamespace(foreground=lambda: front[0], give=give)
+    window.toggle()
+    check("the window's key: it is here, with the keyboard", window.frame.IsShown() and given == [here], (window.frame.IsShown(), given))
+    window.toggle()
+    check("... and again: away, and the keyboard back to the game", not window.frame.IsShown() and given == [here, game], (window.frame.IsShown(), given))
+    window.toggle()
+    front[0] = other
+    window.toggle()
+    check("open, but with another one in front, it comes to the front", window.frame.IsShown() and front == [here], front)
+    window.toggle()
+    check("... and goes back to that one", not window.frame.IsShown() and front == [other], front)
+
+    env.services.calls.clear()
+    window.toggle_overlay()
+    window.toggle_overlay()
+    check("the overlay's key is its switch", env.services.calls == [("set_enabled", "overlay", False), ("set_enabled", "overlay", True)], env.services.calls)
+
+    done, browsed = [], []
+    screen = types.SimpleNamespace(state="", has_a_place=True, open=lambda: done.append("open"), close=lambda: done.append("close"))
+    env.services.web, window._browse = types.SimpleNamespace(screen=screen, here="http://localhost:8765"), browsed.append
+    env.services.on.add("web")
+    window.toggle_panel()
+    screen.state = "open"
+    window.toggle_panel()
+    check("the web panel's key: on its screen, and closed", (done, browsed) == (["open", "close"], []), (done, browsed))
+    screen.state, screen.has_a_place = "", False
+    window.toggle_panel()
+    check("... with no screen for it, in the browser", (done, browsed) == (["open", "close"], ["http://localhost:8765"]), (done, browsed))
+    env.services.on.discard("web")
+    started, real = [], env.services.set_enabled
+    env.services.set_enabled = lambda part, on: (started.append((part, on)), env.services.on.add(part))
+    screen.state, screen.has_a_place = "opening", True  # it opens by itself when it starts
+    window.toggle_panel()
+    check("... off, it is switched on first, and what opens then is not closed", started == [("web", True)] and done[2:] == ["open"], (started, done))
+    env.services.set_enabled = real
+    window.quit()
+    source = (ROOT / "src" / "gui.py").read_text(encoding="utf-8")
+    import re
+    wired = dict(re.findall(r'"(keys\.\w+)": window\.(\w+)', source))
+    check("gui.py gives each key of the settings what it opens", set(wired) == {f"keys.{name}" for name in TEMPLATE["keys"]} and all(callable(getattr(window, name, None)) for name in wired.values()), wired)
+    before = list(given)
+    window.toggle()
+    window.toggle_overlay()
+    window.toggle_panel()
+    check("after quitting they do nothing", given == before)
+
+
+section("the windows' keys", keys_checks)
+
+
 def action_question_checks():
     """ACTIONS asks over the window before what cannot be undone."""
     env = make()
