@@ -32,7 +32,7 @@ function fit() {
 }
 const tabs = [...document.querySelectorAll("#menu [data-page]")];
 function choose(page) {
-  if (body.classList.contains("desk") && page !== "group") page = "own";  // the ship, its buttons and the contract are all there
+  if (body.classList.contains("desk") && page !== "own") page = "group";  // the board: one's hull, everybody, the map and the talk
   body.dataset.page = page;
   const shown = page === "main" && body.classList.contains("bar") ? "actions" : page;  // a touch bar has both at once
   for (const tab of tabs) toggle(tab, "chosen", tab.dataset.page === shown);

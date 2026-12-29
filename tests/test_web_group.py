@@ -39,6 +39,13 @@ full = one("a", faces=[1, .5, 0, .254], combat={"mode": "SCM", "speed": 212, "bo
 check("all that is known of a ship", (full["shields"], full["speed"], full["boost"], full["decoys"], full["noise"], full["lights"]) == ([100, 50, 0, 25], 212, 34, 24, 8, [["pwr", True], ["thr", False]]), full)
 old = one("a")
 check("an app that says less", (old["speed"], old["boost"], old["decoys"], old["lights"]) == (None, None, None, []), old)
+board = one("a", cls="DRAK_Cutlass_Black", faces=[1, 1, 1, 1], combat={"mode": "SCM", "hit": 2, "lock": True}, mission=["Bounty Hunt", "Neutralize the target"], crime_stat=2, location="Stanton \u203a Hurston \u203a Lorville",
+            spot={"body": "Stanton1", "name": "Lorville", "km": [1000.0, 0.0, 0.0]})
+check("what a monitor adds: its class for the drawing, the side that is hit, whether it is targeted, the contract, the crimes and where around", [board[key] for key in ("cls", "hit", "aimed", "mission", "crimes", "around", "there")]
+      == ["DRAK_Cutlass_Black", 2, True, ["Bounty Hunt", "Neutralize the target"], 2, "Hurston", True], board)
+check("how far, as it is told", pilots([row("a", spot={"body": "Stanton1", "name": "Lorville", "km": [1000.0, 0.0, 0.0]})], "eu-1", far=lambda spot: f"{spot.name}, 70 km")[0]["far"] == "Lorville, 70 km")
+gone = one("a", "MENU", mission=["Bounty Hunt", ""], crime_stat=2, spot={"body": "Stanton1", "name": "Lorville", "km": [1000.0, 0.0, 0.0]})
+check("at the menu none of it", [gone[key] for key in ("cls", "hit", "aimed", "mission", "crimes", "around", "far", "there")] == ["", None, False, None, 0, "", "", False], gone)
 check("being shot at is not said", one("a", "UNDER FIRE")["state"] == "flying" and one("a", "UNDER FIRE")["trouble"] == "")
 check("a missile is", one("a", "MISSILE")["trouble"] == "missile")
 check("the hull that is low, and critical", (one("a", hull=.49)["trouble"], one("a", hull=.24)["trouble"], one("a", hull=.5)["trouble"]) == ("low", "critical", ""))
@@ -73,6 +80,9 @@ class Wings:
 winged = Group(Wings())
 winged.status({"state": "connected", "group": "g", "handle": "Me"})
 winged.rows([row("Ann", hull=.1), row("Bob"), row("Zed"), row("Hit", "MISSILE")])
+near = Group()
+near.rows([row("Ann", spot={"body": "Stanton1", "name": "Lorville", "km": [1000.0, 0.0, 0.0]}), row("Bob", spot={"body": "Stanton1", "name": "Hurston"}), row("Zed")])
+check("where to meet: only who is at a place", (near.spot_of("Ann").name, near.spot_of("Bob"), near.spot_of("Zed"), near.spot_of("Nobody")) == ("Lorville", None, None, None))
 seen = winged.shown(True, "eu-1")
 check("a missile first, one's own wing, the others and who has none", [(p["name"], p["wing"]) for p in seen["pilots"]] == [("Hit", 2), ("Zed", 1), ("Ann", 2), ("Bob", 0)], seen)
 check("one's own name and wing, and that one leads", (seen["me"], seen["wing"], seen["leads"], seen["wings"]) == ("Me", 1, True, ["Caza", ""]))

@@ -54,13 +54,17 @@
     "At the menu": "En el men\u00fa", Loading: "Cargando", Gunner: "Artillero", Crew: "Tripulaci\u00f3n", "Another server": "Otro servidor", "No group": "Sin grupo",
     "Touch Groups to join one or make yours.": "Toca Grupos para entrar en uno o crear el tuyo.", Connecting: "Conectando", "The group's server has not answered yet.": "El servidor del grupo todav\u00eda no ha contestado.",
     "No connection": "Sin conexi\u00f3n", "The group's server cannot be reached. It is tried again by itself.": "No se llega al servidor del grupo. Lo vuelve a intentar solo.",
+    "% Hull": "% casco", "% Health": "% salud", Rename: "Cambiar nombre", "Your squad": "Tu grupo", "In detail": "En detalle", Technical: "T\u00e9cnico", Doing: "Estado", Heard: "O\u00eddo hace", Game: "Juego", "Locate me": "Local\u00edzame", "There you are": "Aqu\u00ed est\u00e1s", "you are not in the game": "No est\u00e1s en partida", "it is off in SETTINGS: Find me with /showlocation": "Est\u00e1 apagado en SETTINGS: Find me with /showlocation", "the game is not open": "El juego no est\u00e1 abierto",
+    "the game has not answered: is its chat on?": "El juego no ha contestado: \u00bftienes el chat a la vista?", "the game's window did not come to the front": "No he podido poner el juego delante", "let go of the keys, and touch it again": "Suelta las teclas y vuelve a tocarlo", "wait a moment": "Espera un momento", "No crimes": "Sin delitos", "Meet there": "Quedar ah\u00ed", Write: "Escribirle", Close: "Cerrar", To: "Al grupo", "Write to the group": "Escribe al grupo", "Nobody has said anything yet": "Nadie ha dicho nada todav\u00eda",
+    "Not sent:": "Sin enviar:", "Out of the group": "Fuera del grupo", "the group has changed": "Has cambiado de grupo: no se ha enviado", "not connected to the group": "Sin conexi\u00f3n con el grupo", "the group is switched off": "El grupo est\u00e1 apagado", "nobody would read it": "No lo leer\u00eda nadie",
+    "nobody knows where that is": "No se sabe d\u00f3nde est\u00e1", "only in a group": "Solo dentro de un grupo", 
     "Nobody else": "Nadie m\u00e1s", "Whoever joins this group shows here.": "Quien entre en este grupo saldr\u00e1 aqu\u00ed.",
   };
   const FORMS = [
     [/^Arriving at (.+) in$/, "Llegas a $1 en"], [/^Aligning with (.+)$/, "Alineando con $1"], [/^the destination$/, "el destino"],
     [/^(\S+) (Gm|km) left$/, (_, n, unit) => `Faltan ${number(n)} ${unit}`], [/^Down (\S+) m\/s$/, (_, n) => `Baja ${number(n)} m/s`], [/^Up (\S+) m\/s$/, (_, n) => `Sube ${number(n)} m/s`],
     [/^Hull (.+)$/, "Casco $1"], [/^Boost (.+)$/, "Impulso $1"], [/^Contract (.+)$/, "Contrato, a $1"], [/^(\w+), spooling$/, "$1, cargando"], [/^Health (.+)$/, "Salud $1"], [/^Max (.+)$/, "M\u00e1ximo $1"], [/^Wanted, (\d+)$/, "Buscado, $1"],
-    [/^Squad (\d)$/, "Grupo $1"], [/^(\d+) pilots$/, "$1 pilotos"], [/^1 pilot$/, "1 piloto"], [/^(\d+) of (\d+)$/, "$1 de $2"], [/^(\d+) accepted$/, "$1 aceptadas"],
+    [/^(\d+) of (\d+) on your server$/, "$1 de $2 en tu servidor"], [/^Squad (\d)$/, "Grupo $1"], [/^(\d+) pilots$/, "$1 pilotos"], [/^1 pilot$/, "1 piloto"], [/^(\d+) of (\d+)$/, "$1 de $2"], [/^(\d+) accepted$/, "$1 aceptadas"],
     [/^([^:]{1,14}): (.+)$/, (all, what, why) => SAYS[what] && SAYS[why] ? `${SAYS[what]}: ${SAYS[why]}` : all],
   ];
   const number = text => text.replace(/[.,]/g, mark => mark === "." ? "," : ".");
@@ -68,17 +72,21 @@
   function translate(text, parent) {
     if (parent && parent.closest(GAME) && !(text in { " (optional)": 1, "No objective in sight": 1 }) && !/^\d+ accepted$/.test(text)) return text;
     if (parent && parent.id === "group-name" && !["Group", "Groups", "New group", "Everyone"].includes(text)) return text;
-    if (text === "Down" && parent?.closest(".doing, .line")) return "Ca\u00eddo";
+    if (text === "Down" && parent?.closest(".doing, .line, .card-top, .row")) return "Ca\u00eddo";
     if (parent && (parent.id === "second-figure" || parent.classList.contains("bit-figure"))) return number(text);
-    if (parent?.closest(".dials, .rows b") && /^-?[\d.,]+( \S+)?$/.test(text)) return number(text);
+    if (parent?.closest(".mine-second b, .row em, .card-where em, .dials, .rows b") && /^-?[\d.,]+( \S+)?$/.test(text)) return number(text);
     if ((text === "On" || text === "Off") && (/^(Helmet|Casco)/.test(parent?.closest(".key b")?.textContent) || /^(Helmet|Casco)$/.test(parent?.previousElementSibling?.textContent))) return text === "On" ? "Puesto" : "Quitado";
     if (Object.hasOwn(SAYS, text)) return SAYS[text];
     for (const [form, to] of FORMS) if (form.test(text)) return text.replace(form, to).replace("the destination", "el destino");
     return text;
   }
+  const done = new WeakMap();  // what was written in each: an element that is put in and filled is told twice, and a figure's point would go and come back
   function change(node) {
-    const now = node.data, then = translate(now, node.parentElement);
+    const now = node.data;
+    if (done.get(node) === now) return;
+    const then = translate(now, node.parentElement);
     if (then !== now) node.data = then;
+    done.set(node, then);
   }
   const watch = new MutationObserver(all => {
     for (const one of all) {
@@ -96,6 +104,7 @@
     found.forEach(change);
   }
   document.documentElement.lang = "es";
+  for (const field of document.querySelectorAll("[placeholder]")) field.placeholder = SAYS[field.placeholder] || field.placeholder;
   texts(document.body);
   watch.observe(document.body, { childList: true, characterData: true, subtree: true });
 })();

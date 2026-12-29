@@ -68,7 +68,10 @@ Before: stop qwen4 (port 8088; ask if I did not start it) and tell the user that
       over Mission, *Lock the mouse out*, and Ctrl+Alt+B with the game in front.
    g. What gutiforall added with #3, which nobody has seen in the game but for Group with four pilots on foot: squads, joining and
       creating groups from the panel, My panel, the colours of the height near the ground, and the panel opening over a running game.
-   h. The page of a monitor (2026-12-29), in the browser of the second screen: do the shields, the lights, the aids and the guns say what
-      the ship does? In NAV the shields dim and not red; the map with a contract on the planet, and with a friend; alone and in a group.
+   h. The pages of a monitor (2026-12-29), in the browser of the second screen. *Group*, with a friend: is each one's line right in
+      PVE, PVP and Technical, with their server and their place? A squad's cards; the talk both ways; to meet where one is; and the
+      hull at the left. *My panel*: do the shields, the lights, the aids and the guns say what the ship does?
+   i. *Locate me*, on the map of that page: does the game come to the front, does its chat open with Enter and take
+      `/showlocation`, does it close after, and does the mark go to the exact spot? With the chat hidden (F12) too, in a ship and on foot.
 
 After it: push main and publish the release (the user's decision of 2026-12-25).

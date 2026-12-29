@@ -8,7 +8,7 @@ is on or not. Here they are only put as the page wants them; the picture of the 
 
 import time
 
-from ..atlas.spots import far
+from ..atlas.spots import far, surface_km
 from ..overlay.map_view import look, place_in
 from ..overlay.state import Tracker
 from ..overlay.whereabouts import Whereabouts
@@ -36,6 +36,7 @@ class PlanetMap:
         self._tracker = Tracker(places=places, meeting=lambda: meeting.meet if meeting is not None else None,
                                 exact=self._whereabouts.place if self._whereabouts is not None else None)
         self._looked, self._planet = None, ""
+        self._places, self._here = places, None
         self.shown = None
 
     def pilots(self, rows):
@@ -49,10 +50,17 @@ class PlanetMap:
         """Each frame, for a jump's end is one of them; and the map once every EVERY_S."""
         now = self._clock()
         state = self._tracker.update(frame, now)
+        self._here = state.here
         if self._looked is None or now - self._looked >= EVERY_S:
             self._looked = now
             seen = look(state, self._planet)
             self._planet, self.shown = seen.body, told(seen)
+
+    def far(self, spot) -> str:
+        """How far from oneself that is, over the ground of the planet where both are; "" when it cannot be known."""
+        finder = self._places()
+        km = surface_km(finder.atlas, self._here, spot) if finder is not None else None
+        return "" if km is None else far(km)
 
 
 def told(seen) -> dict:

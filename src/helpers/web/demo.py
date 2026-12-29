@@ -19,16 +19,19 @@ import time
 from ..realtime.payload import participant_from_envelope
 from ..realtime.wings import Wings
 from .group import Group
+from .talk import Talk
 
 STEP_S = 0.5       # of the pilots' lives
 STEPS_MOST = 20    # at once, after nobody looked for a while
 NAMES = ["Fighters", "FPS", "Capitals", "Bombers", "", ""]  # the page says them in its language
-PLACES = ("Stanton \u203a Port Tressler", "Stanton \u203a Everus Harbor", "Stanton \u203a Grim HEX", "Pyro \u203a Checkmate", "Pyro \u203a Ruin Station")
+GROUND = {"Port Tressler": (.45, .46, "2 km"), "New Babbage": (.31, .5, "1,120 km"), "Frostbite": (.2, .3, "1,480 km"), "Harper's Point": (.57, .63, "310 km"), "Astor's Clearing": (.8, .5, "2,260 km")}  # on the map
+PLACES = (*(f"Stanton \u203a MicroTech \u203a {name}" for name in GROUND), "Pyro \u203a Checkmate", "Pyro \u203a Ruin Station")
+MISSIONS = {1: ["Bounty Hunt: High Threat", "Neutralize the target"], 2: ["Retake the outpost", "Eliminate the guards 7/12"], 3: ["Escort the convoy", "Protect the freighter"], 4: ["Strike: Idris", "Disable its turrets 2/6"]}
+TALK = (("Vexa", "Two contacts to the north, 8 km"), ("Orca", "Polaris moving in, keep them off me"), ("Lince", "We are at the door, going in"), ("Kestrel", "I am almost out of hull"), ("Bruma", "Jumping to you, two minutes"),
+        ("Zarpa", "I need air, who has a ship near?"), ("Yunque", "Landed at Port Tressler, repairing"), ("Nox", "Shields are gone, I am breaking off"), ("Tormenta", "Missile on me!"), ("Marmota", "Medic to the second floor"))
+SAID_STEPS = 18  # between two that speak
+HERE, FAR = "pub_euw1b_13486822_230", "pub_euw1b_13486822_110"  # the server where one is, and another
 WARNINGS = ((90, "", False), (92, "targeted", True), (97, "targeted", False), (102, "locked", True), (107, "missile", True))  # until that second, of a round
-
-MAP = {"body": "Stanton4", "title": "MicroTech", "frame": [180.0, 0.0, 1.0], "elsewhere": 9, "note": "", "rows": [  # as helpers.web.planet tells it
-    {"kind": "contract", "name": "Dunboro", "note": "your contract", "at": [.63, .3], "far": "940 km"}, {"kind": "pilot", "name": "Kestrel", "note": "Harper's Point", "at": [.55, .58], "far": "310 km"},
-    {"kind": "pilot", "name": "Nox", "note": "Frostbite", "at": [.24, .36], "far": "1,480 km"}, {"kind": "me", "name": "Port Tressler", "note": "you", "at": [.45, .46], "far": ""}]}
 
 # name, ship, wing, how they begin, their hull. A name with no ship is on foot, and "+" is somebody in a seat.
 PILOTS = (
@@ -41,8 +44,9 @@ PILOTS = (
 
 
 class _Pilot:
-    def __init__(self, rnd, name, ship, begins, hull):
-        self.rnd, self.name, self.cls = rnd, name, ship if ship != "+" else ""
+    def __init__(self, rnd, name, ship, begins, hull, mission=None):
+        self.rnd, self.name, self.cls, self.mission = rnd, name, ship if ship != "+" else "", mission
+        self.side = None  # where they are being hit
         self.seat = ship == "+"
         self.hull, self.health = hull, 0.0 if begins == "down" else 100.0
         self.faces = [1.0] * 4 if begins in ("fly", "land") else [0.0] * 4 if begins in ("bare", "disabled", "jump", "down") else [.6, .1, .8, 0.0]
@@ -51,7 +55,7 @@ class _Pilot:
         self.begin("fight" if begins == "bare" else begins)
 
     def begin(self, doing):
-        self.doing = doing
+        self.doing, self.side = doing, None
         low, high = {"fly": (6, 18), "fight": (14, 30), "missile": (3, 5), "disabled": (6, 10), "down": (6, 11), "loading": (3, 6), "land": (6, 10),
                      "jump": (8, 14), "walk": (6, 16), "shot": (5, 12), "float": (8, 14), "seat": (8, 20)}[doing]
         self.left = self.rnd.uniform(low, high)
@@ -77,11 +81,11 @@ class _Pilot:
         if rnd.random() < .5:
             side, blow = rnd.randrange(4), rnd.uniform(.1, .45)
             through = blow - self.faces[side]
-            self.faces[side] = max(0.0, self.faces[side] - blow)
+            self.faces[side], self.side = max(0.0, self.faces[side] - blow), side
             if through > 0:
                 self.hull = max(0.0, self.hull - through * .2)
         else:
-            self.faces = [min(1.0, face + .025) if face > 0 or rnd.random() < .05 else 0.0 for face in self.faces]
+            self.faces, self.side = [min(1.0, face + .025) if face > 0 or rnd.random() < .05 else 0.0 for face in self.faces], None
         if self.hull < .06:
             self.hull = .04
             self.begin("disabled")
@@ -164,10 +168,11 @@ class _Pilot:
             if self.doing not in ("jump", "land") and not any(self.faces):
                 lights = [["shld", "major"], *lights]
             combat = {"mode": "QT" if self.doing == "jump" else "NAV" if self.doing == "fly" and self.speed > 330 else "SCM", "speed": int(self.speed), "boost": self.boost,
-                      "cm": [self.decoys, self.noise], "alarms": lights}
+                      "cm": [self.decoys, self.noise], "alarms": lights, "hit": self.side, "lock": self.doing in ("fight", "missile") and self.hull > .5}
         elif self.doing not in ("down", "loading"):
             combat = {"eva": self.doing == "float", "air": self.air, "crew": "Gunner" if self.seat else ""}
-        return {"status": status, "cls": ship, "shard": "" if self.doing == "loading" else "far" if self.far else "here", "faces": self.faces if ship else [],
+        there = "" if self.doing in ("jump", "loading") else self.place.split(" \u203a ")[-1]
+        return {"mission": self.mission, "crime_stat": 2 if self.name == "Nox" else 0, **({"spot": {"body": "Stanton4", "name": there, "km": [1000.0, 0.0, 0.0]}} if there in GROUND else {}), "status": status, "cls": ship, "shard": "" if self.doing == "loading" else FAR if self.far or self.name == "Yunque" else HERE, "game_mode": "" if self.doing == "loading" else "SC_Default", "faces": self.faces if ship else [],
                 "hull": self.hull if ship else 1.0, "health": self.health, "location": "" if self.doing in ("jump", "loading") else self.place, "combat": combat}
 
 
@@ -185,7 +190,10 @@ class Demo:
         self._clock, self._rnd = clock, rnd or random.Random()
         self._lock = threading.Lock()  # each page that opens looks from a thread of its own
         self._began = self._seen = clock()
-        self._pilots = [_Pilot(self._rnd, name, ship, begins, hull) for name, ship, _wing, begins, hull in PILOTS]
+        self._pilots = [_Pilot(self._rnd, name, ship, begins, hull, MISSIONS.get(wing)) for name, ship, wing, begins, hull in PILOTS]
+        self.talk = Talk(lambda text: self.talk.heard({"handle": me, "text": text, "own": True}) or "")
+        self.talk.entered("")  # it has no name
+        self.meet, self.mode, self._lived = "", "pve", 0
         self.wings = Wings(_Kept(), lambda group: True)
         self.wings.entered("demo")
         for wing, name in enumerate(NAMES, 1):
@@ -194,7 +202,7 @@ class Demo:
             if wing:
                 self.wings.put([name], wing)
         self.wings.put([me], 1)
-        self._group = Group(self.wings)
+        self._group = Group(self.wings, clock)
         self._group.status({"state": "connected", "group": "", "handle": me})
         self._own = _Pilot(self._rnd, me, "ANVL_Hornet_F7A_Mk2", "fly", 1.0)
         self._on = {"power": True, "engines": True, "shields": True, "weapons": True, "lights": True, "gear": False, "vtol": False, "quantum": False,
@@ -214,6 +222,10 @@ class Demo:
         for _ in range(steps):
             for pilot in self._pilots:
                 pilot.step()
+            self._lived += 1
+            if self._lived % SAID_STEPS == 1:
+                who, text = TALK[self._lived // SAID_STEPS % len(TALK)]
+                self.talk.heard({"handle": who, "text": text})
             own = self._own
             own.step()
             if own.doing in ("jump", "disabled", "down", "loading", "land"):  # one's own ship is always there to be looked at
@@ -222,8 +234,23 @@ class Demo:
 
     def group(self) -> dict:
         self._live()
-        self._group.rows([participant_from_envelope(pilot.name, pilot.said()) for pilot in self._pilots])
-        return {**self._group.shown(True, "here"), "demo": True}
+        self._group.rows([{**participant_from_envelope(pilot.name, pilot.said()), "heard": self._seen - (14 if pilot.doing == "loading" else 0)} for pilot in self._pilots])
+        return {**self._group.shown(True, HERE, lambda spot: GROUND[spot.name][2]), "demo": True}
+
+    def map(self) -> dict:
+        """The planet where some of them are, as helpers.web.planet tells it."""
+        rows = [{"kind": "me", "name": "Port Tressler", "note": "you", "at": list(GROUND["Port Tressler"][:2]), "far": ""}]
+        if self.meet:
+            rows.append({"kind": "meet", "name": self.meet, "note": "", "at": list(GROUND[self.meet][:2]), "far": GROUND[self.meet][2]})
+        there = [(pilot.name, self._group.spot_of(pilot.name)) for pilot in self._pilots]
+        rows += [{"kind": "pilot", "name": name, "note": spot.name, "at": [GROUND[spot.name][0] + number % 3 * .012, GROUND[spot.name][1] + number % 4 * .02], "far": GROUND[spot.name][2]}
+                 for number, (name, spot) in enumerate(there) if spot is not None]
+        return {"body": "Stanton4", "title": "MicroTech", "frame": [180.0, 0.0, 1.0], "rows": rows, "elsewhere": len(there) - len(rows) + 1, "note": ""}
+
+    def meet_at(self, name) -> str:
+        spot = self._group.spot_of(name) if name else None
+        self.meet = "" if spot is None or spot.name == self.meet else spot.name
+        return "" if spot is not None or not name else "nobody knows where that is"
 
     def state(self) -> dict:
         """The made-up player, as PageState.shown says the real one. The drawing is for whoever has the atlas."""
@@ -246,8 +273,8 @@ class Demo:
                 "drive": {"state": "idle", "to": "", "eta": None, "left": None, "spool": 100, "ready": 0},
                 "whereabouts": {"path": ["Stanton System", "MicroTech", "Port Tressler"], "law": "UEE", "armistice": False, "crimes": 0},
                 "body": {"health": 100, "oxygen": 100, "food": 82, "drink": 74, "heart": 88, "heat": 36.6, "pressure": 1.0, "gravity": 1.0, "radiation": 0, "outside": 21, "breathable": True},
-                "server": {"name": "simulated", "fps": 60, "frame": 16.7, "gpu": 9.1, "cpu": 11.2, "vram": [11.6, 14.9], "ping": 48, "server_fps": 30, "down": 190, "up": 98}}
-        return {"link": "live", "replay": False, "buttons": True, "where": "ship", "place": "Port Tressler", "ship": ship, "foot": None, "more": more, "map": MAP,
+                "server": {"name": "euw1b-230", "fps": 60, "frame": 16.7, "gpu": 9.1, "cpu": 11.2, "vram": [11.6, 14.9], "ping": 48, "server_fps": 30, "down": 190, "up": 98}}
+        return {"link": "live", "replay": False, "buttons": True, "where": "ship", "place": "Port Tressler", "ship": ship, "foot": None, "more": more, "map": self.map(),
                 "warning": {"name": name, "full": full}, "others": [], "ended": None, "art": None,
                 "mission": {"title": "Simulated contract", "giver": "scDashBoard", "objective": goals[done], "done": done, "total": len(goals), "ends": None,
                             "objectives": [{"text": goal, "state": "done" if index < done else "pending", "optional": False} for index, goal in enumerate(goals)]}}

@@ -7,7 +7,10 @@ Decided by gutiforall, 2026-12-28: that somebody is being shot at is not said, f
 tell who shoots nor whether it is worth going; that a missile is coming at them is.
 """
 
+import time
+
 from ..core.channels import PARTICIPANTS_CHANNEL, REALTIME_STATUS_CHANNEL
+from ..overlay.state import mode_short, short_shard
 from ..realtime import payload as p
 from ..realtime.payload import peer_handle
 
@@ -31,15 +34,17 @@ def _trouble(state, figure) -> str:
     return "low" if figure is not None and figure < LOW else ""
 
 
-def pilot(row, shard="", wing=0) -> dict:
+def pilot(row, shard="", wing=0, far=lambda spot: "", now=None) -> dict:
     """One participant row (payload.participant_from_envelope) as the page shows it. `here` is
-    False on another server, and None when one of the two is not known; `wing` is 0 in none."""
+    False on another server, and None when one of the two is not known; `wing` is 0 in none.
+    `far(spot)` says how far from oneself that is; `now` is the bridge's clock, for how long ago each was heard."""
     state = STATES.get(row["status"], "flying" if row["ship"] else "foot")
     away, combat = state in AWAY, row["combat"] or {}
     in_ship = bool(row["ship"]) and not away and state != "down"  # who has died has no ship to show
     health = None if away else 0 if state == "down" else round(row["health"])
     hull = round(row["hull"] * 100) if in_ship else None
     alone = not in_ship and not away
+    spot, mission, around = row.get("spot"), row.get("mission"), [part.strip() for part in row["location"].split("\u203a")][:-1]
     return {
         "name": row["handle"], "wing": wing, "ship": row["ship"], "state": state, "hull": hull, "health": health,
         "trouble": _trouble(state, hull if in_ship else health),
@@ -52,16 +57,21 @@ def pilot(row, shard="", wing=0) -> dict:
         # the engines off and shld while the shields come up (gutiforall's recordings of 5.0, 2026-11 and 12).
         "lights": [[name, level == "major"] for name, level in combat.get("alarms", ())] if in_ship else [],
         "eva": alone and bool(combat.get("eva")), "air": not (alone and combat.get("air") is False),
+        # What only a big screen has room for (board.js).
+        "cls": row.get("cls", "") if in_ship else "", "hit": combat.get("hit") if in_ship else None, "aimed": in_ship and combat.get("lock") is True,
+        "around": "" if away or not around else around[-1], "far": "" if away or spot is None else far(spot), "there": not away and spot is not None and spot.km is not None,
+        "mission": list(mission) if mission and not away else None, "crimes": 0 if away else row["crime_stat"],
+        "shard": short_shard(row["shard"]), "game": mode_short(row["game_mode"]), "heard": None if now is None or "heard" not in row else max(0, int(now - row["heard"])),
     }
 
 
 ORDER = {"missile": 0, "critical": 1, "low": 2, "": 3}
 
 
-def pilots(rows, shard="", who=None, mine=0) -> list:
+def pilots(rows, shard="", who=None, mine=0, far=lambda spot: "", now=None) -> list:
     """Everybody: who has a missile coming; then one's own wing, the others in order and who is in
     none, whoever is in trouble first in each; then another server, and the menus."""
-    shown = [pilot(row, shard, (who or {}).get(row["handle"], 0)) for row in rows]
+    shown = [pilot(row, shard, (who or {}).get(row["handle"], 0), far, now) for row in rows]
     shown.sort(key=lambda one: (one["state"] in AWAY, one["here"] is False, one["trouble"] != "missile", not mine or one["wing"] != mine,
                                 one["wing"] or 99, ORDER[one["trouble"]], one["name"].casefold()))
     return shown[:PILOTS_MAX]
@@ -71,7 +81,8 @@ class Group:
     """The group as it is now, heard on the bus's two channels. `said` is what they last carried: the
     group says once that it is connected, and the panel may be opened later."""
 
-    def __init__(self, wings=None):
+    def __init__(self, wings=None, clock=time.monotonic):
+        self._clock = clock
         self._rows, self._state, self._name, self._me = [], "off", "", ""
         self._wings = wings  # helpers.realtime.wings.Wings, or None
 
@@ -101,13 +112,23 @@ class Group:
         """One's own name in the group, or "" while the game has not said it."""
         return "" if self._me == peer_handle(None) else self._me
 
-    def shown(self, on, shard="") -> dict:
+    @property
+    def name(self) -> str:
+        """The group where one is; "" in none."""
+        return self._name if self._state == "connected" else ""
+
+    def spot_of(self, name):
+        """Where that pilot is on the ground of a planet (helpers.atlas.spots.Spot), or None."""
+        spot = next((row.get("spot") for row in self._rows if row["handle"] == name), None)
+        return spot if spot is not None and spot.km is not None else None
+
+    def shown(self, on, shard="", far=lambda spot: "") -> dict:
         """`on` is the group's switch: off, there is nobody."""
         if not on:
-            return {"state": "off", "name": "", "me": "", "wing": 0, "leads": False, "demo": False, "wings": [], "pilots": []}
+            return {"state": "off", "name": "", "me": "", "wing": 0, "leads": False, "demo": False, "shard": short_shard(shard), "wings": [], "pilots": []}
         in_it = self._state == "connected"
         who = self._wings.who if self._wings is not None and in_it else {}
         mine = who.get(self._me, 0)
         return {"state": "connecting" if self._state == "off" else self._state, "name": self._name, "me": self._me, "wing": mine,
-                "demo": False, "wings": list(self._wings.names) if self._wings is not None and in_it else [],
-                "leads": in_it and self._wings is not None and self._wings.leads, "pilots": pilots(self._rows, shard, who, mine) if in_it else []}
+                "demo": False, "shard": short_shard(shard), "wings": list(self._wings.names) if self._wings is not None and in_it else [],
+                "leads": in_it and self._wings is not None and self._wings.leads, "pilots": pilots(self._rows, shard, who, mine, far, self._clock()) if in_it else []}

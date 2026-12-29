@@ -26,6 +26,7 @@ import wx
 from ..realtime.groups import owned_token
 from ..realtime.wings import Wings
 from ..services.group_admin import GroupAdmin
+from ..services.locate import Locator
 from ..services.meeting import Meeting
 from ..services.orders_desk import OrdersDesk
 from .channels import CHAT_CHANNEL, GAMELOG_CHANNEL, PARTICIPANTS_CHANNEL
@@ -79,6 +80,7 @@ class AppServices:
         self._closed = False
         self.orders = OrdersDesk(bus, config, self)
         self.meeting = Meeting()
+        self.locator = Locator()
         self.rooms = GroupAdmin(config, self, lambda call: wx.CallAfter(call))
         self.wings = Wings(config, lambda group: bool(owned_token(config, group)))
 
@@ -108,7 +110,7 @@ class AppServices:
         def make_web(bus, config):
             from ..web.panel import WebPanel
             return WebPanel(bus, config, self.trigger_action, keeper=self._keeper, log=self._log_says, group=self._group_said, wings=self.wings, rooms=self.rooms.do,
-                            places=self._places, meeting=self.meeting, turns=self._turns)
+                            places=self._places, meeting=self.meeting, turns=self._turns, say=self.say, locate=self.locator.ask)
 
         return {"realtime": make_realtime, "gamelog": make_gamelog, "overlay": make_overlay, "web": make_web}
 

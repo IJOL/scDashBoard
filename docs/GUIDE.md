@@ -216,7 +216,7 @@ until your contract goes elsewhere, somebody calls a meeting or you arrive on an
 
 **Where you are** is what the telemetry says. On the ground of a planet that is often only its
 name, and then the list says "somewhere on Nyx I"; after a jump to a place, "near" it. To say
-exactly where, type `/showlocation` in the game's chat: the game leaves your spot on the
+exactly where, type `/showlocation` in the game's chat, or press *Locate me* on the web panel of a monitor: the game leaves your spot on the
 clipboard, the app hears it, and your mark goes there, with how long ago that was. It holds
 until you jump, or the game names another place. SETTINGS › OVERLAY › Find me with
 /showlocation (`overlay.point`) turns it off.
@@ -549,13 +549,25 @@ It has five pages, and on a touch bar the first two show together:
   being the real ones; with nobody in the game there is a made-up ship too, a contract, and a
   missile now and then. The same button ends it, and so does starting the app again.
 
-**On a monitor or a large tablet** (from 1180 x 680) everything is on one page, with letters of an
-ordinary size: the ship with its shields side by side, hull, speed and height, the flight, the
-warning lights, the systems, the aids and the guns, the quantum drive, the place and whose law it
-is, how the game and its server are doing, the 18 buttons, the contracts, the group and the map of
-the planet, with the pilots, the contract and the meetings that the overlay's has. On foot, the
-body and its air take the place of the ship. With nobody in your group, the map takes its room.
-**Edit** changes what there is and where, as in *My panel*. **Group** has there a whole card for each pilot. With nobody in the game it says why.
+**On a monitor or a large tablet** (from 1180 x 680) the first page is the **Group**, with your own hull
+beside it, large, and apart from the others.
+
+- **Everybody** is a list, a line for each pilot, under their squad. Touch a squad, its title or its button
+  at the top, and its pilots have a card each, with all that is known of them. A red figure on a button says
+  how many are in a bad way there.
+- **PVE** shows what contract each one is at and where they are. **PVP**, where they are, their shields, the speed, the
+  boost, the decoys and what is failing. It is the overlay's own switch, and the two change together.
+  **Technical**, which only this page has, shows the server of each one, in amber when it is not yours, what they are doing,
+  the mode of the game and how long ago they were heard.
+- **Touch one or more pilots** and a row at the bottom says what you can do: move them to a squad, if you created the
+  group; meet where one is; write to them.
+- **The map** of the planet takes the room that is left, with each pilot in the colour of their squad. **Locate me** asks the
+  game for your exact spot: it writes `/showlocation` in the game's chat for you, once, with the game in front.
+- **What is said** in the group is under your hull, with a line to answer.
+
+**My panel**, the other page there, has all the rest at once: the shields, the flight, the warning lights, the systems, the
+aids and the guns, the quantum drive, the place and whose law it is, how the game and its server are doing, the 18 buttons
+and the contracts. **Edit** changes what there is and where. With nobody in the game each one says why.
 
 The helmet, the list of objectives and the other contracts come from the Game.log, for the
 telemetry does not say them: with *Read the Game.log* off, or after a patch that changes its

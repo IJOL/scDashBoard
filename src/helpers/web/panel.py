@@ -21,9 +21,11 @@ import threading
 import time
 from pathlib import Path
 
-from ..core.channels import FRAME_CHANNEL, PARTICIPANTS_CHANNEL, POINT_CHANNEL, STATUS_CHANNEL
+from ..core.channels import CHAT_CHANNEL, FRAME_CHANNEL, PARTICIPANTS_CHANNEL, POINT_CHANNEL, STATUS_CHANNEL
 from ..core.paths import resource_dir
+from ..atlas.drawings import ship_of
 from ..core.telemetry_client import ActionCallError
+from ..overlay.panel import PVE, PVP
 from ..overlay.state import MENU_SHARD
 from ..services.capture import REPLAY_KEY
 from .door import Door, new_code, new_secret
@@ -34,11 +36,15 @@ from .layouts import layouts
 from .planet import PlanetMap
 from .server import WebServer
 from .state import PageState
+from .talk import Talk
 from .touch_screen import TouchScreen
 
 log = logging.getLogger(__name__)
 
 POLL_S = 0.1  # how often the state is asked: at most ten messages a second
+NOT_THERE = "nobody knows where that is"
+ANSWER_S = 4.0  # what the game is given to say where one is
+NOT_PLAYING, POINT_OFF, NO_ANSWER = "you are not in the game", "it is off in SETTINGS: Find me with /showlocation", "the game has not answered: is its chat on?"
 
 
 def address_of_this_pc() -> str:
@@ -80,7 +86,7 @@ class WebPanel:
 
     def __init__(self, bus, config, press, folder=None, clock=time.monotonic, keeper=None,
                  log=lambda: None, group=dict, wings=None, rooms=lambda data: {"why": ""},
-                 places=lambda: None, meeting=None, turns=None):
+                 places=lambda: None, meeting=None, turns=None, say=None, locate=None):
         self._bus = bus
         self._config = config
         self._press_game = press
@@ -101,6 +107,9 @@ class WebPanel:
         self._group = Group(wings)
         self._wings = wings
         self._rooms = rooms  # the groups themselves (services.group_admin)
+        self._meeting = meeting  # where one says to meet (services.meeting), or None
+        self._talk = Talk(say)   # what is said in the group
+        self._locate, self._pointed = locate, threading.Event()  # asks the game where one is (services.locate), and whether it has said it
         self._demo = None  # the made-up group, while it is on
         self._group_said = group  # gives what the group last told (AppServices)
         self._shard = ""  # the server where the player is, to tell who is in another
@@ -144,13 +153,39 @@ class WebPanel:
         """The JSON of now: the state the page shows, with the buttons as the
         settings say."""
         state, demo = self._state.shown(self._buttons_ok()), self._demo
+        self._talk.entered(self._group.name)
         state.update(more=more(self._state.parts(), state["where"]), map=self._planet.shown if state["where"] else None)  # or it would be where one was
         if demo is None:
-            return json.dumps({**state, "group": self._group.shown(bool(self._config.get("realtime.enabled")), self._shard)})
+            meet = self._meeting.meet if self._meeting is not None else None
+            group = self._group.shown(bool(self._config.get("realtime.enabled")), self._shard, self._planet.far)
+            return json.dumps({**state, "group": self._drawn(group), "talk": self._talk.shown, "meet": meet.spot.name if meet is not None else "", "mode": self._mode()})
         if not state["where"]:  # nobody in the game: never over a real ship and its warnings
             state = demo.state()
             state["art"] = self._state.art(state["ship"])
-        return json.dumps({**state, "group": demo.group()})
+        return json.dumps({**state, "group": self._drawn(demo.group()), "talk": demo.talk.shown, "meet": demo.meet, "mode": demo.mode})
+
+    def _mode(self) -> str:
+        """PVE, with everybody's missions, or PVP, with how they are holding up: the overlay's own switch."""
+        return PVP if str(self._config.get("overlay.mode")).lower() == PVP else PVE
+
+    def _set_mode(self, data) -> str:
+        """The page's switch: the overlay changes with it."""
+        mode = data.get("mode")
+        if mode not in (PVE, PVP):
+            return "no such mode"
+        if self._demo is not None:
+            self._demo.mode = mode
+        else:
+            self._config.set("overlay.mode", mode)
+        return ""
+
+    def _drawn(self, group) -> dict:
+        """The group, with the name of the game's drawing of each one's ship in the place of the ship's class."""
+        atlas = getattr(self._keeper, "atlas", None)
+        for one in group["pilots"]:
+            name = one.pop("cls")
+            one["art"] = ship_of(atlas, name) if atlas is not None and name else ""
+        return group
 
     # -- starting and stopping ----------------------------------------------------------
 
@@ -172,14 +207,15 @@ class WebPanel:
         port = port if isinstance(port, int) and not isinstance(port, bool) and 0 <= port <= 65535 else 8765
         self._server = WebServer(self._folder, port, self._door, self.look, self._press,
                                  names=(socket.gethostname(),), on_mouse=self.screen.toggle_mouse,
-                                 on_wing=self._wing, on_groups=self._rooms, on_layout=lambda data: layouts(self._config, data),
+                                 on_wing=self._wing, on_say=self._say, on_meet=self._meet, on_mode=self._set_mode, on_locate=self._where_am_i, on_groups=self._rooms, on_layout=lambda data: layouts(self._config, data),
                                  **({"art": self._keeper.drawing} if self._keeper is not None else {}))
         self._server.start()  # raises OSError when another program has the port
         self._subs = [
             self._bus.subscribe(FRAME_CHANNEL, self._on_frame),
             self._bus.subscribe(STATUS_CHANNEL, self._on_status),
             self._bus.subscribe(PARTICIPANTS_CHANNEL, lambda message: self._planet.pilots(message.content)),
-            self._bus.subscribe(POINT_CHANNEL, lambda message: self._planet.point(message.content)),
+            self._bus.subscribe(POINT_CHANNEL, self._on_point),
+            self._bus.subscribe(CHAT_CHANNEL, lambda message: self._talk.heard(message.content)),
             *self._group.listen(self._bus, self._group_said()),
         ]
         self._stop.clear()
@@ -227,6 +263,10 @@ class WebPanel:
             shard = (debug.get("shard_name") or "").strip() or (debug.get("shard_id") or "").strip()
             self._shard = shard if shard != MENU_SHARD else ""
 
+    def _on_point(self, message):
+        self._planet.point(message.content)
+        self._pointed.set()
+
     def _on_status(self, message):
         self._state.status(message.content)
 
@@ -258,6 +298,33 @@ class WebPanel:
         if "name" in data:
             return wings.name(data.get("wing"), data["name"])
         return wings.put(data.get("who"), data.get("wing"))
+
+    def _say(self, data) -> str:
+        """A line for the group, from the page: "" when it was taken, or why not."""
+        self._talk.entered(self._group.name)
+        return (self._demo.talk if self._demo is not None else self._talk).say(data)
+
+    def _meet(self, data) -> str:
+        """To meet where a pilot of the group is now, or nowhere with no name: "" when done, or why not."""
+        name = data.get("who")
+        if self._demo is not None:
+            return self._demo.meet_at(name)
+        if self._meeting is None:
+            return NOT_THERE
+        if not name:
+            self._meeting.clear()
+            return ""
+        spot = self._group.spot_of(name)
+        return NOT_THERE if spot is None else self._meeting.set(spot)
+
+    def _where_am_i(self, _data) -> str:
+        """The player's button: `/showlocation` in the game's chat; "" once the game has said it, or why not."""
+        if self._locate is None or not self._state.shown(False)["where"] or self._replay:
+            return NOT_PLAYING
+        if self._config.get("overlay.point") is False:
+            return POINT_OFF
+        self._pointed.clear()
+        return self._locate() or ("" if self._pointed.wait(ANSWER_S) else NO_ANSWER)
 
     def _press(self, name):
         """The server's press: None when the buttons are off (403); the game's

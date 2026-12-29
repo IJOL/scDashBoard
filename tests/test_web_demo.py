@@ -33,8 +33,7 @@ first = demo.group()
 check("everybody is there, and one leads", len(first["pilots"]) == len(PILOTS) and first["leads"] and first["me"] == "Me" and first["wing"] == 1)
 check("from the start: a missile, no shields, twenty per cent, somebody down", {"missile", "disabled", "down", "quantum", "seated", "foot"} <= {p["state"] for p in first["pilots"]}
       and any(p["hull"] == 20 for p in first["pilots"]) and any(p["hull"] and p["shields"] == [0] * 4 for p in first["pilots"]))
-check("it has what the page reads", set(STATES["ship"]) == set({**demo.state(), "group": first}) and set(STATES["ship"]["ship"]) == set(demo.state()["ship"]),
-      set(STATES["ship"]) ^ set({**demo.state(), "group": first}))
+check("its ship has what the page reads", set(STATES["ship"]["ship"]) == set(demo.state()["ship"]), set(STATES["ship"]["ship"]) ^ set(demo.state()["ship"]))
 seen, changes, last, warned = set(), 0, None, set()
 for _ in range(2400):
     now[0] += 0.5
@@ -74,6 +73,8 @@ panel = WebPanel(None, Config({"web.actions": True}), lambda name: (pressed.appe
 check("off at first", json.loads(panel.look())["group"]["demo"] is False)
 panel._wing({"demo": True})
 look = json.loads(panel.look())
+check("it has what the page reads, and each pilot too", set(look) == set(STATES["ship"]) and set(look["group"]["pilots"][0]) == set(STATES["group"]["group"]["pilots"][0]),
+      [set(look) ^ set(STATES["ship"]), set(look["group"]["pilots"][0]) ^ set(STATES["group"]["group"]["pilots"][0])])
 check("on: a ship too, with nobody in the game", look["where"] == "ship" and look["group"]["demo"] is True)
 panel._planet.heard({"game": {"state": "GAME_STATE_IN_GAME"}})
 real, shown = panel._planet.shown, look["map"]
@@ -83,6 +84,14 @@ panel._wing({"who": ["Vexa"], "wing": 3})
 panel._wing({"wing": 3, "name": "Alfa"})
 moved = json.loads(panel.look())["group"]
 check("one moves and names there, and the real group hears nothing", next(p["wing"] for p in moved["pilots"] if p["name"] == "Vexa") == 3 and moved["wings"][2] == "Alfa" and not Wings.calls)
+panel._set_mode({"mode": "pvp"})
+panel._say({"text": "hello", "group": look["group"]["name"]})
+there = next(p["name"] for p in look["group"]["pilots"] if p["there"])
+panel._meet({"who": there})
+now[0] += .1
+talked = json.loads(panel.look())
+check("its mode, its talk and its meeting are its own: the overlay's and the real group's stay", (talked["mode"], talked["talk"][-1]["text"], talked["talk"][-1]["own"], bool(talked["meet"])) == ("pvp", "hello", True, True)
+      and "overlay.mode" not in panel._config and [row["kind"] for row in talked["map"]["rows"]].count("meet") == 1, talked["talk"][-1:])
 panel._press("v_lights_off")
 check("nor does the game", not pressed and json.loads(panel.look())["ship"]["on"]["lights"] is False)
 frame = {"game": {"state": "GAME_STATE_IN_GAME"}, "vehicle": {"state": {"name": "Arrow", "class_name": "ANVL_Arrow", "health": .5}}}

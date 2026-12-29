@@ -46,15 +46,16 @@ MAP = {"body": "Stanton1", "title": "Hurston", "frame": [130.0, 5.0, 2.2], "else
 
 def _state(**changes):
     state = {"link": "live", "replay": False, "buttons": True, "where": "ship", "place": "Everus Harbor", "ship": _ship(), "foot": None, "more": MORE, "map": MAP,
-             "warning": {"name": "", "full": False}, "mission": None, "others": [], "ended": None, "art": None,
-             "group": {"state": "off", "name": "", "me": "", "wing": 0, "leads": False, "demo": False, "wings": [], "pilots": []}}
+             "warning": {"name": "", "full": False}, "mission": None, "others": [], "ended": None, "art": None, "mode": "pve", "meet": "",
+             "talk": [{"at": 1798540000, "who": "Mirlo", "text": "Two contacts to the north", "own": False, "lost": False}, {"at": 1798540060, "who": "Kestrel", "text": "On my way", "own": True, "lost": False}],
+             "group": {"state": "off", "name": "", "me": "", "wing": 0, "leads": False, "demo": False, "shard": "euw1b-230", "wings": [], "pilots": []}}
     state.update(changes)
     return state
 
 
 def _pilot(name, ship, state, hull, **changes):
     return {"name": name, "wing": 1, "shields": [100, 80, 40, 0] if ship else [], "speed": 212, "boost": 80, "decoys": 24, "noise": 8, "lights": [], "ship": ship, "state": state, "hull": hull, "health": 100, "trouble": "", "place": "Port Tressler", "here": True, "mode": "SCM", "role": "",
-            "eva": False, "air": True, **changes}
+            "eva": False, "air": True, "art": "", "hit": None, "aimed": False, "around": "Hurston", "far": "70 km", "there": True, "mission": ["Bounty Hunt: High Threat", "Neutralize the target"], "crimes": 0, "shard": "euw1b-230", "game": "PU", "heard": 1, **changes}
 
 
 MISSION = {"title": "Bounty Hunt: Medium Threat", "giver": "Bounty Guild", "objective": "Neutralize the target ship", "done": 1, "total": 3, "ends": None,
@@ -75,7 +76,7 @@ STATES = {
     "locked": _state(warning={"name": "locked", "full": True}),
     "missile": _state(warning={"name": "missile", "full": True}),
     "mission": _state(mission=MISSION, others=OTHERS, ended={"title": "Bounty Hunt: Low Threat", "how": "completed"}),
-    "group": _state(group={"state": "connected", "name": "Night Ops", "me": "Kestrel", "wing": 1, "leads": True, "demo": False, "wings": ["Fighters", "FPS", "", "", "", ""], "pilots": [
+    "group": _state(group={"state": "connected", "name": "Night Ops", "me": "Kestrel", "wing": 1, "leads": True, "demo": False, "shard": "euw1b-230", "wings": ["Fighters", "FPS", "", "", "", ""], "pilots": [
         _pilot("Mirlo", "Hornet F7A Mk II", "missile", 62, trouble="missile"), _pilot("Yunque", "Star Runner", "disabled", 7, trouble="critical"),
         _pilot("Marmota", "", "foot", None, health=42, trouble="low", place="Checkmate", mode="", air=False), _pilot("Tuerca", "Corsair", "flying", 100),
         _pilot("Lince", "Polaris", "landed", 100, here=False)]}),

@@ -902,6 +902,7 @@ class RealtimeBridge:
             row = participant_from_envelope(handle, event_data)
             if not self._chat_group and not self._channel_override:
                 row["meet"] = None  # Everyone has no meetings, though an app that was changed may send them
+            row["heard"] = now
             self._states[handle] = (now, row)
             self._dirty = True
         elif kind == WINGS_TYPE:

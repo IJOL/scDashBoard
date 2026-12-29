@@ -27,9 +27,10 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 from helpers.core.actions import Action  # noqa: E402
 from helpers.core.app_services import AppServices  # noqa: E402
-from helpers.core.channels import FRAME_CHANNEL, STATUS_CHANNEL  # noqa: E402
+from helpers.core.channels import CHAT_CHANNEL, FRAME_CHANNEL, PARTICIPANTS_CHANNEL, POINT_CHANNEL, REALTIME_STATUS_CHANNEL, STATUS_CHANNEL  # noqa: E402
 from helpers.core.message_bus import MessageBus  # noqa: E402
 from helpers.core.telemetry_client import ActionCallError  # noqa: E402
+from helpers.realtime.payload import participant_from_envelope  # noqa: E402
 from helpers.services.capture import REPLAY_KEY  # noqa: E402
 from helpers.web.buttons import ACTIONS  # noqa: E402
 from helpers.web.door import Door  # noqa: E402
@@ -459,10 +460,10 @@ def ship(hull=0.86):
 class PanelSite(Site):
     """The same questions, asked to a WebPanel on a bus."""
 
-    def __init__(self, config=None, press=None, keeper=None):
+    def __init__(self, config=None, press=None, keeper=None, **more):
         self.bus, self.config, self.pressed = CountingBus(), config or FakeConfig(), []
         self.bus.start()
-        self.panel = WebPanel(self.bus, self.config, press or (lambda name: (self.pressed.append(name), ("OK", ""))[1]), folder=FOLDER, keeper=keeper)
+        self.panel = WebPanel(self.bus, self.config, press or (lambda name: (self.pressed.append(name), ("OK", ""))[1]), folder=FOLDER, keeper=keeper, **more)
         self.panel.start()
         self.server = self.panel.server
         self.host = f"127.0.0.1:{self.server.port}"
@@ -524,6 +525,53 @@ def the_panel():
         check("the next start keeps the code and the secret", (again.panel.code, site.config.values["web.secret"]) == (site.panel.code, secret))
         check("... and whoever was in stays in", again.ask("GET", "/", cookie=site.cookie)[2].count("THE PANEL") == 1)
         again.close()
+    finally:
+        site.close()
+
+
+class Meeting:
+    """helpers.services.meeting, as far as the panel asks it."""
+
+    def __init__(self):
+        self.meet = None
+
+    def set(self, spot):
+        self.meet = types.SimpleNamespace(spot=spot, at=0.0)
+        return ""
+
+    def clear(self):
+        self.meet = None
+
+
+def from_the_board():
+    """What the page of a monitor asks for: to talk, to meet, PVE or PVP, and that the game says where one is."""
+    said, meeting, asked = [], Meeting(), []
+    site = PanelSite(say=lambda text: (said.append(text), "")[1], meeting=meeting, locate=lambda: (asked.append(1), site.bus.publish(POINT_CHANNEL, {"at": 1.0, "point": (1.0, 2.0, 3.0)}), "")[2])
+    try:
+        site.enter()
+        post = lambda where, what: json.loads(site.ask("POST", where, what)[2])["why"]  # noqa: E731
+        check("none of it without the code", [site.ask("POST", where, {}, cookie=None)[0] for where in ("/say", "/meet", "/mode", "/locate")] == [401] * 4)
+        check("nor from another page", site.ask("POST", "/say", {"text": "x"}, Origin="http://elsewhere")[0] == 403)
+        site.bus.publish(REALTIME_STATUS_CHANNEL, {"state": "connected", "group": "Night Ops", "handle": "Me"})
+        site.bus.publish(PARTICIPANTS_CHANNEL, [participant_from_envelope("Ann", {"status": "FLYING", "cls": "ANVL_Arrow", "hull": 1.0, "health": 100.0, "spot": {"body": "Stanton1", "name": "Lorville", "km": [1000.0, 0.0, 0.0]}})])
+        site.config.values["realtime.enabled"] = True
+        check("the group", until(lambda: [one["name"] for one in json.loads(site.panel.look())["group"]["pilots"]] == ["Ann"]))
+        check("a line for it", (post("/say", {"text": "on my way", "group": "Night Ops"}), said) == ("", ["on my way"]), said)
+        check("... and not for another", (post("/say", {"text": "x", "group": "Everyone"}), said) == ("the group has changed", ["on my way"]), said)
+        site.bus.publish(CHAT_CHANNEL, {"handle": "Ann", "text": "hurry up", "own": False, "lost": False})
+        check("what they say", until(lambda: [line.get("text") for line in json.loads(site.panel.look())["talk"]][-1:] == ["hurry up"]))
+        check("to meet where one is", (post("/meet", {"who": "Ann"}), json.loads(site.panel.look())["meet"]) == ("", "Lorville"))
+        check("... nobody, nowhere", post("/meet", {"who": "Nobody"}) != "" and meeting.meet is not None)
+        check("... no more", (post("/meet", {"who": ""}), meeting.meet) == ("", None))
+        check("PVE at first", json.loads(site.panel.look())["mode"] == "pve")
+        check("PVP: the overlay's own switch", (post("/mode", {"mode": "pvp"}), site.config.values.get("overlay.mode"), json.loads(site.panel.look())["mode"]) == ("", "pvp", "pvp"))
+        check("... and nothing else", (post("/mode", {"mode": "x"}) != "", site.config.values["overlay.mode"]) == (True, "pvp"))
+        check("where one is: not out of the game", (post("/locate", {}) != "", asked) == (True, []))
+        site.bus.publish(FRAME_CHANNEL, ship())
+        until(lambda: json.loads(site.panel.look())["where"])
+        check("... in it, once the game has said it", (post("/locate", {}), asked) == ("", [1]))
+        site.config.values["overlay.point"] = False
+        check("... and not with it off in SETTINGS", (post("/locate", {}) != "", asked) == (True, [1]))
     finally:
         site.close()
 
@@ -696,7 +744,7 @@ def the_log():
 try:
     for title, body in (("without the code", without_the_code), ("with the code", with_the_code), ("wrong codes", wrong_codes),
                         ("only from our page", only_from_our_page), ("the presses", the_presses), ("the files", the_files), ("the drawings", the_drawings), ("the stream", the_stream),
-                        ("from this very PC", from_this_very_pc), ("the screen of this PC", the_screen_of_this_pc), ("a slow page", a_slow_page), ("the panel", the_panel), ("its pace", its_pace), ("drawings through the panel", drawings_through_the_panel), ("the log through the app", the_log_through_the_app), ("no answer", no_answer), ("the port", the_port), ("all at once", all_at_once),
+                        ("from this very PC", from_this_very_pc), ("the screen of this PC", the_screen_of_this_pc), ("a slow page", a_slow_page), ("the panel", the_panel), ("from the board", from_the_board), ("its pace", its_pace), ("drawings through the panel", drawings_through_the_panel), ("the log through the app", the_log_through_the_app), ("no answer", no_answer), ("the port", the_port), ("all at once", all_at_once),
                         ("the real door", the_real_door), ("the log", the_log)):
         section(title, body)
 finally:

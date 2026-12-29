@@ -592,9 +592,17 @@ body[data-page=own] #edit-own { display:grid!important }
 .ring .off { stroke:var(--off) }
 body:not(.alarm) .ring .low { stroke:#f5ab1e }
 body:not(.alarm) .ring .gone { stroke:#ff3b30; stroke-dasharray:3 2.2 }
-.ring .bit-ship,.ring img { position:absolute; inset:19% }
+.ring .hit { stroke:#fff; stroke-width:7 }
+.ring .hulk,.ring img { position:absolute; inset:19% }
+.hulk { display:none; background:#39434a }
+.hulk.full { background:#cbd9e2 }
+.hulk.full.low { background:#f5ab1e }
+.hulk.full.critical { background:#ff2f36 }
+.drawn .hulk { display:block }
+body.alarm .hulk { background:var(--off) }
+body.alarm .hulk.full { background:var(--text) }
 .ring img { width:62%; height:62%; object-fit:contain; filter:brightness(1.5) contrast(1.15) }
-body.has-ship .ring img { display:none }
+.ring.drawn img { display:none }
 .ring b { position:absolute; font-weight:800; font-size:21px; line-height:1 }
 .ring .front { top:8%; left:50%; transform:translateX(-50%) }
 .ring .rear { bottom:8%; left:50%; transform:translateX(-50%) }
@@ -615,12 +623,6 @@ body.has-ship .ring img { display:none }
 .contract .hint { padding:0; font-size:18px }
 .contract .others>div { background:var(--off); padding:6px 11px 7px; font-size:16px }
 .contract .others b,.contract .others u { font-size:18px }
-.desk [data-view=all] #pilots { column-count:auto }
-.cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(262px,1fr)); gap:8px; margin-bottom:14px }
-.cards .pilot b { font-size:24px }
-.cards .pilot strong { font-size:42px }
-.pilot.me { box-shadow:inset 4px 0 0 var(--accent) }
-.desk [data-view=wing] #pilots { grid-template-columns:repeat(4,minmax(0,1fr)) }
 .desk [data-doing=rooms] #pilots { grid-template-columns:repeat(3,minmax(0,1fr)) }
 .desk [data-doing=move] #pilots { grid-template-columns:repeat(6,minmax(0,1fr)) }
 .chart { position:relative; container-type:size; width:100%; aspect-ratio:2; max-height:calc(100cqh - 46px); margin-top:6px; overflow:hidden; background:#05070a }
@@ -633,6 +635,7 @@ body.has-ship .ring img { display:none }
 .pins .is-contract i { border-radius:0; transform:rotate(45deg); background:#f5ab1e }
 .pins .is-contract b { color:#f5ab1e }
 .pins .is-meet i { background:none; border:3px solid #48d06b }
+.pins .is-me { z-index:2 }
 .pins .is-me i { background:#35e0ff; left:-7px; top:-7px; width:14px; height:14px }
 .desk .bit.map { display:flex; flex-direction:column }
 .chart-box { flex:1; min-height:0; display:flex; flex-direction:column }
@@ -643,3 +646,204 @@ body.has-ship .ring img { display:none }
 .bit.map .rows .is-contract { color:#f5ab1e }
 body.alarm .bit.map .rows div { color:inherit }
 .bit.map .hint { padding:8px 0; font-size:18px; opacity:.7 }
+
+/* THE BOARD: the group on a monitor or a large tablet (board.js). Each slot is a container, and its card grows with it. */
+#board,#board-map,#board-acts,#board-mode,#beside { display:none }
+.desk #beside { display:grid; position:absolute; left:10px; top:10px; bottom:10px; width:344px; grid-template-rows:404px minmax(0,1fr); gap:8px }
+.desk #group .head { left:368px; right:14px; top:12px; height:36px; font-size:29px; gap:14px }
+.desk #group .wedge { display:none!important }
+.desk #group #group-name { display:block!important; flex:0 1 auto }
+.desk #group.counted #group-count { display:block!important; color:inherit; opacity:.65; margin:0; font-size:21px }
+.desk #group .head>button { order:3 }
+.chip em { font-style:normal; font-size:15px; font-weight:800; line-height:20px; min-width:20px; text-align:center; background:#d3222a; color:#fff }
+#group.boarded #board-mode { display:flex; order:2; margin-left:auto; flex:none }
+#board-mode button { height:38px; padding:0 15px; background:var(--off); color:var(--off-text)!important; font-weight:700!important; font-size:20px!important; transform:skewX(-7deg) }
+#board-mode .chosen { background:var(--on); color:var(--on-text)!important }
+.desk #group.boarded #group-name,.desk #group.boarded #group-count { display:none!important }
+.desk .boarded #chips { flex:0 1 auto }
+.desk #pilots { left:366px; right:12px; top:62px }
+.desk #wings { left:370px }
+.boarded #pilots { display:none }
+.desk .boarded #board { display:block; position:absolute; left:366px; right:12px; top:58px; overflow:hidden auto; scrollbar-width:none }
+.desk .boarded #board-map:not(.none) { display:flex; position:absolute; left:366px; right:12px; bottom:10px }
+.desk .boarded.acting #board-map:not(.none) { bottom:70px }
+#board-none { padding:14px 6px; font-size:24px; line-height:1.25 }
+#board-none b { display:block; font-size:44px; font-weight:800; line-height:1.1 }
+.desk .boarded.acting #board-acts { display:flex; position:absolute; left:370px; right:16px; bottom:10px; height:52px; gap:8px; align-items:center; font-size:19px; white-space:nowrap }
+#board-acts b { font-size:24px; font-weight:800; overflow:hidden; text-overflow:ellipsis; margin-right:6px }
+#board-acts span { opacity:.65 }
+#board-acts button { height:46px; padding:0 13px; background:var(--off); color:var(--off-text); font-weight:700; transform:skewX(-7deg) }
+#board-acts .to { box-shadow:inset 0 -4px 0 var(--squad) }
+#board-acts .quiet { margin-left:auto; opacity:.7 }
+.squad { position:absolute; left:0; top:0; display:flex; align-items:center; gap:10px; padding:0 4px 7px 2px; font-size:16px; white-space:nowrap; transition:transform .25s,width .25s }
+.squad::after { content:""; position:absolute; left:0; right:0; bottom:5px; height:3px; background:var(--squad) }
+.squad b { font-size:23px; font-weight:800; cursor:pointer; overflow:hidden; text-overflow:ellipsis }
+.squad small { font-size:18px; opacity:.65 }
+.squad em { font-style:normal; font-size:15px; font-weight:700; color:#35e0ff }
+.squad span { margin-left:auto; font-weight:700; font-size:17px }
+.squad button { font-size:15px; opacity:.55 }
+.row { position:absolute; left:0; top:0; container-type:size; display:grid; align-items:center; gap:12px; padding:0 12px 0 15px; background:var(--piece); box-shadow:inset 4px 0 0 var(--squad); white-space:nowrap; cursor:pointer; transition:transform .25s,width .25s,height .25s }
+.row.pve { grid-template-columns:minmax(0,1.05fr) minmax(0,1fr) minmax(0,1.7fr) minmax(0,1fr) minmax(0,.62fr) 46px }
+.row.pvp { grid-template-columns:minmax(0,1.14fr) minmax(0,1fr) minmax(0,1fr) 28px 31px 38px 41px 58px 40px; gap:8px }
+.row.tech { grid-template-columns:minmax(0,1.1fr) minmax(0,1.05fr) minmax(0,.95fr) 34px minmax(0,1.15fr) 42px 42px; gap:10px }
+.row>strong { grid-column:-2/-1 }
+.row-shield { width:28px; height:28px }
+.row .row-shard { opacity:.95; font-weight:700 }
+body:not(.alarm) .row em.low { color:#f5ab1e; opacity:1 }
+.row-shield path { stroke:var(--text); stroke-width:4.5; fill:none }
+.row-shield .off { stroke:var(--off) }
+body:not(.alarm) .row-shield .low { stroke:#f5ab1e }
+body:not(.alarm) .row-shield .gone { stroke:#ff3b30; stroke-dasharray:4 3 }
+.row .row-figure { opacity:1; font-size:18px; line-height:1 }
+.row-figure small { display:block; font-size:12px; opacity:.6; margin-bottom:2px }
+.row-figure b { font-size:19px!important; font-weight:700!important }
+.row .row-alarms { opacity:1; display:flex; align-items:center; gap:2px; font-size:13px; font-weight:700 }
+.row-alarms>i { font-style:normal; display:flex }
+body:not(.alarm) .row-alarms>i { color:#f5ab1e }
+body:not(.alarm) .row-alarms>.red { color:#ff3b30 }
+.row .row-work { opacity:.95; font-size:clamp(16px,42cqh,20px) }
+@container (max-height:36px) { .row-figure small { display:none } }
+.row b,.row>i,.row span { overflow:hidden; text-overflow:ellipsis }
+.row>b { font-weight:800; font-size:clamp(19px,56cqh,27px) }
+.row.pvp>b,.row.tech>b { font-size:clamp(19px,54cqh,24px) }
+.row.pvp>i,.row.tech>i { font-size:clamp(15px,40cqh,19px) }
+.row>i { font-style:normal; font-size:clamp(16px,43cqh,21px); opacity:.85 }
+.row span,.row em { font-style:normal; font-size:clamp(15px,38cqh,19px); opacity:.65 }
+.row em { text-align:right }
+.row strong { font-weight:800; font-size:clamp(21px,64cqh,32px); text-align:right }
+.row.low,.row.critical,.row.missile { color:inherit }
+.row.away { opacity:.45 }
+.row.missile { box-shadow:inset 0 0 0 3px #ff3b30 }
+.row.picked { box-shadow:inset 0 0 0 3px #f3f4f4 }
+.row .bad,.row .careful { font-weight:800; opacity:1 }
+body:not(.alarm) .row .bad { color:#ff3b30 }
+body:not(.alarm) .row .careful { color:#f5ab1e }
+.row.missile>.bad,.row.missile>b { animation:calling .5s steps(2,jump-none) infinite }
+.slot { position:absolute; left:0; top:0; container-type:size; cursor:pointer; transition:transform .25s,width .25s,height .25s }
+.card { position:absolute; inset:0; display:flex; flex-direction:column; gap:3.5cqh; padding:max(6px,3.6cqh) 12px max(7px,4cqh) 15px; background:var(--piece); box-shadow:inset 4px 0 0 var(--squad); overflow:hidden }
+.card.low,.card.critical,.card.missile { color:inherit }
+.card.away { opacity:.5 }
+.card.missile { box-shadow:inset 0 0 0 4px #ff3b30 }
+.card.picked { box-shadow:inset 0 0 0 4px #f3f4f4 }
+.card-top { display:flex; justify-content:space-between; align-items:baseline; gap:12px; white-space:nowrap }
+.card-top b { font-weight:800; font-size:clamp(20px,11cqh,34px); line-height:1; overflow:hidden; text-overflow:ellipsis }
+.card-top i { font-style:normal; font-size:clamp(15px,7.4cqh,22px); font-weight:500; opacity:.8 }
+.card-top .bad,.card-top .careful { font-weight:800; opacity:1 }
+body:not(.alarm) .card-top .bad { color:#ff3b30 }
+body:not(.alarm) .card-top .careful { color:#f5ab1e }
+.missile .card-top .bad,.missile .card-top b { animation:calling .5s steps(2,jump-none) infinite }
+.card-mid { flex:1; min-height:0; overflow:hidden; display:flex; align-items:center; gap:min(14px,4cqw) }
+.card-drawing { position:relative; flex:none; height:100%; width:min(46cqw,74cqh) }
+.card-drawing .ring { top:50%; height:auto; width:min(100%,60cqh) }
+.card.pve .card-drawing .ring { width:min(100%,48cqh) }
+.card-drawing .ring b { font-size:clamp(12px,7cqh,18px) }
+.card-drawing .standing { inset:0; display:none }
+.on-foot .ring { display:none }
+.on-foot .card-drawing .standing { display:block }
+#group .standing .pieces { color:#39434a }
+#group .standing .pieces.alive { color:#cbd9e2 }
+#group .standing .pieces.alive.low { color:#f5ab1e }
+#group .standing .pieces.alive.critical { color:#ff2f36 }
+.card-side { flex:1; min-width:0; display:flex; flex-direction:column; gap:max(5px,3cqh) }
+.card-figure { display:flex; align-items:baseline; gap:7px; white-space:nowrap }
+.card-figure strong { font-weight:800; font-size:clamp(36px,24cqh,92px); line-height:.76; letter-spacing:-.02em }
+.card-figure small { font-size:clamp(14px,7cqh,21px); font-weight:500; opacity:.75; color:var(--text) }
+.card-bar { display:block; height:max(5px,2.4cqh); background:var(--off) }
+.card-bar i { display:block; height:100%; background:#cbd9e2; transition:width .3s }
+.card-bar.low i { background:#f5ab1e }
+.card-bar.critical i { background:#ff2f36 }
+.card .dials { grid-template-columns:repeat(3,minmax(0,1fr)); gap:max(3px,2cqh) 10px; margin:0 }
+.card .dials i { font-size:clamp(12px,5.4cqh,16px) }
+.card .dials b { font-size:clamp(16px,8.4cqh,23px); line-height:1; letter-spacing:-.01em }
+.card-lights { display:flex; gap:12px; font-size:clamp(14px,6.4cqh,19px); font-weight:700; line-height:1; white-space:nowrap; overflow:hidden }
+.card-lights:empty { display:none }
+.card-lights i { font-style:normal }
+body:not(.alarm) .card-lights i { color:#f5ab1e }
+body:not(.alarm) .card-lights .red { color:#ff3b30 }
+.card-where { display:flex; gap:11px; font-size:clamp(15px,6.8cqh,20px); line-height:1.05; white-space:nowrap }
+.card-where span { overflow:hidden; text-overflow:ellipsis }
+.card-where span:first-child { font-weight:700; flex:none }
+.card-where span:empty { display:none }
+.card-where span+span { opacity:.7 }
+.card-where em { font-style:normal; font-weight:700; margin-left:auto }
+.card-work { border-top:1px solid #ffffff1f; padding-top:max(5px,2.6cqh); font-size:clamp(15px,6.6cqh,20px); line-height:1.1; white-space:nowrap }
+.card-work b,.card-work span { display:block; overflow:hidden; text-overflow:ellipsis }
+.card-work b { font-weight:500; opacity:.7 }
+.card-work span { font-weight:700 }
+.nobody .card-mid,.nobody .card-work,.nobody .card-where { display:none }
+@container (max-height:200px) { .card-work b { display:none } .card .dials>:nth-child(n+4) { display:none } }
+.card.tech .dials { grid-template-columns:repeat(2,minmax(0,1fr)) }
+.card.tech .dials>:first-child { grid-column:1/-1 }
+@container (max-width:300px) {
+  .card .dials { grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 8px }
+  .card .dials i { font-size:13px }
+  .card .dials b { font-size:19px }
+  .card-drawing { width:42cqw }
+  .card-figure strong { font-size:clamp(34px,18cqh,60px) }
+  .card-figure small { display:none }
+}
+#mine { position:relative; background:#10212a; box-shadow:inset 4px 0 0 #35e0ff; overflow:hidden }
+.mine-title { position:absolute; left:18px; top:11px; font-size:20px; opacity:.75 }
+.mine-figure { position:absolute; left:16px; top:43px; font-weight:800; font-size:118px; line-height:.76; letter-spacing:-.02em; white-space:nowrap }
+.mine-figure small { font-size:.34em; font-weight:500; margin-left:.1em; letter-spacing:0 }
+#mine>.card-bar { position:absolute; left:18px; width:162px; top:148px; height:9px }
+#mine .ring { left:auto; right:12px; top:12px; transform:none; width:146px; height:146px }
+#mine .ring b { font-size:15px }
+#mine .standing { inset:10px 26px 0 auto; width:120px; height:152px; display:none }
+#mine.on-foot .ring { display:none }
+#mine.on-foot .standing { display:block }
+.mine-second { position:absolute; left:18px; right:14px; top:177px; display:grid; grid-template-columns:auto 1fr; align-items:end; gap:0 14px }
+.mine-second small { grid-column:1/-1; font-size:17px; opacity:.7; margin-bottom:5px }
+.mine-second b { font-weight:800; font-size:52px; line-height:.8; letter-spacing:-.01em }
+.mine-second b small { font-size:.45em; font-weight:500; margin-left:.12em; opacity:1 }
+.mine-second i { font-style:normal; font-size:19px; text-align:right; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.mine-lit { position:absolute; left:18px; right:14px; top:257px; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; height:36px }
+.mine-lit span { position:relative; display:grid; place-items:center; min-width:0 }
+.mine-lit u { position:absolute; inset:0; transform:skewX(-7deg); background:#ffffff12 }
+.mine-lit b { position:relative; max-width:100%; font-size:17px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#7b8891 }
+.mine-lit .on u { background:var(--on) }
+.mine-lit .on b { color:var(--on-text) }
+.mine-lit .minor u { background:#f5ab1e }
+.mine-lit .minor b { color:#120c00 }
+.mine-lit .major u { background:#d3222a }
+.mine-lit .major b { color:#fff }
+.mine-dials { position:absolute; left:18px; right:14px; top:307px }
+.mine-dials .dials { grid-template-columns:repeat(4,minmax(0,1fr)); margin:0 }
+#mine.tech .dials { grid-template-columns:1.45fr 1fr 1fr .7fr }
+.mine-name { position:absolute; left:18px; right:14px; bottom:11px; display:flex; gap:12px; font-size:19px; white-space:nowrap }
+.mine-name b,.mine-name span { overflow:hidden; text-overflow:ellipsis }
+.mine-name b { font-weight:700; flex:none; max-width:62% }
+.mine-name span { opacity:.65 }
+.mine-note { position:absolute; left:18px; right:16px; top:78px; font-size:21px; opacity:.8 }
+#mine.nobody>:not(.mine-title):not(.mine-note) { display:none }
+#mine.nobody .mine-title { font-size:31px; font-weight:800; opacity:1; top:24px }
+#board-map>button { position:absolute; right:12px; top:7px; height:30px; padding:0 13px; background:var(--off); color:var(--off-text)!important; font-size:16px!important; font-weight:700!important; transform:skewX(-7deg) }
+#board-map>button.busy { opacity:.5 }
+#board-map>.bit-label { line-height:24px }
+#board-map .pins .is-pilot i { background:var(--squad,#f3f4f4) }
+#talk { position:relative; display:flex; flex-direction:column; background:var(--piece); overflow:hidden }
+.talk-lines { flex:1; min-height:0; overflow:hidden auto; scrollbar-width:none; padding:9px 12px 4px; font-size:18px; line-height:1.2; user-select:text; -webkit-user-select:text }
+.talk-lines div { margin-bottom:5px }
+.talk-lines i { font-style:normal; font-size:14px; opacity:.5; margin-right:7px }
+.talk-lines b { font-weight:800; margin-right:7px }
+.talk-lines .own b { color:#35e0ff }
+.talk-lines .lost { color:#ff3b30 }
+.talk-lines .lost em { font-style:normal; font-weight:700; margin-right:5px }
+.talk-group { text-align:center; font-size:15px; opacity:.6 }
+.talk-form { display:flex; gap:6px; padding:7px 9px 9px }
+.talk-form input { flex:1; min-width:0; height:38px; padding:0 11px; border:0; border-radius:0; background:var(--off); color:var(--off-text)!important; font-size:18px!important }
+.talk-form input::placeholder { color:inherit; opacity:.55 }
+.talk-form button { height:38px; padding:0 14px; background:var(--on); color:var(--on-text)!important; font-weight:700!important; font-size:18px!important }
+#talk.off .talk-form { display:none }
+/* The warnings on a monitor take all of it: the word, one's hull and what there is to throw. */
+.desk.alarm #main { display:block; left:0; z-index:7; background:var(--back) }
+.desk.alarm #main .word { left:64px; top:70px }
+.desk.alarm #main .word .big { font-size:330px; margin:0 }
+.desk.alarm #main .word p { font-size:62px; font-weight:700; margin-top:38px }
+.desk.alarm #main #first { left:66px; top:auto!important; bottom:64px }
+.desk.alarm #main #decoys { display:block; left:600px; top:auto; bottom:64px }
+.desk.alarm #main .label { font-size:34px }
+.desk.alarm #main .num { font-size:250px!important; margin-top:20px }
+.desk.alarm #main #flown { left:auto; right:80px; top:90px; width:460px; height:calc(100% - 180px); transform:none }
+.desk.alarm #main #craft { left:auto; right:80px; top:20%; width:460px; height:auto }
+.desk.alarm #main #plates,.desk.alarm #main #figures,.desk.alarm #main #quick,.desk.alarm #main #ceiling { display:none!important }

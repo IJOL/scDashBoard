@@ -58,27 +58,35 @@ const ARCS = [[-128, -52], [52, 128], [142, 218], [-38, 38]].map(turns => {  // 
   const [from, to] = turns.map(turn => [50 + 46 * Math.cos(turn * Math.PI / 180), 50 + 46 * Math.sin(turn * Math.PI / 180)].map(one => one.toFixed(2)).join(" "));
   return `M${from}A46 46 0 0 1 ${to}`;
 });
-function shields(box) {
-  const space = document.querySelector("svg").namespaceURI, ring = make("div", "", "ring"), drawing = document.createElementNS(space, "svg");
+window.ringOf = () => {
+  const space = document.querySelector("svg").namespaceURI, el = make("div", "", "ring"), drawing = document.createElementNS(space, "svg");
   drawing.setAttribute("viewBox", "0 0 100 100");
   const arcs = ARCS.map(path => { const one = document.createElementNS(space, "path"); one.setAttribute("d", path); drawing.append(one); return one; });
-  const shape = make("div", "", "bit-ship"), image = make("img"), numbers = ["front", "rear", "left", "right"].map(side => make("b", "", side)), name = make("div", "", "bit-name");
+  const dim = make("div", "", "hulk"), whole = make("div", "", "hulk full"), image = make("img"), numbers = ["front", "rear", "left", "right"].map(side => make("b", "", side));
   image.src = $("craft").src;
   image.alt = "";
-  ring.append(drawing, shape, image, ...numbers);
-  const label = make("div", "", "bit-label");
-  box.append(label, ring, name);
-  return next => {
-    const off = next.more.systems.some(([system, on]) => system === "shields" && !on);  // as in NAV: nobody has shot them down
-    const { faces } = off || !next.more.shields ? { faces: [] } : next.more.shields;
-    say(label, off ? "Shields, off" : "Shields");
+  el.append(drawing, dim, whole, image, ...numbers);
+  /* `faces`: four, or one for all, or none that is known; `mask` is the ship's drawing, "" when it has none; it is full up to its `hull`; `hit` is the side where it is being hit. */
+  return { el, tell(faces, mask, hull, hit) {
     arcs.forEach((arc, side) => {
       const face = faces.length === 1 ? faces[0] : faces[side];
-      arc.setAttribute("class", face == null ? "off" : face < 5 ? "gone" : face < 50 ? "low" : "");
-      arc.style.opacity = face == null || face < 5 ? 1 : .4 + face / 166;
+      arc.setAttribute("class", (face == null ? "off" : face < 5 ? "gone" : face < 50 ? "low" : "") + (side === hit ? " hit" : ""));
+      arc.style.opacity = face == null || face < 5 || side === hit ? 1 : .4 + face / 166;
     });
     numbers.forEach((number, side) => say(number, faces[side] == null ? "" : String(faces[side])));
-    shape.style.mask = shape.style.webkitMask = $("flown").style.mask;
+    toggle(el, "drawn", mask);
+    for (const one of [dim, whole]) if (one.style.mask !== mask) one.style.mask = one.style.webkitMask = mask;
+    whole.style.clipPath = `inset(${19 + 62 * (1 - (hull ?? 100) / 100) - 19}% 0 0 0)`;
+    for (const how of ["low", "critical"]) toggle(whole, how, how === (hull == null ? "" : hull < 25 ? "critical" : hull < 50 ? "low" : ""));
+  } };
+};
+function shields(box) {
+  const ring = ringOf(), label = make("div", "", "bit-label"), name = make("div", "", "bit-name");
+  box.append(label, ring.el, name);
+  return next => {
+    const off = next.more.systems.some(([system, on]) => system === "shields" && !on);  // as in NAV: nobody has shot them down
+    say(label, off ? "Shields, off" : "Shields");
+    ring.tell(off || !next.more.shields ? [] : next.more.shields.faces, document.body.classList.contains("has-ship") ? $("flown").style.mask : "", null, null);
     say(name, next.ship ? next.ship.name || "Ship" : "");
   };
 }
@@ -135,12 +143,19 @@ function chart(box) {
   window_.append(ground, pins);
   both.append(window_, list);
   box.append(title, note, both);
+  /* Those that are at the same place, to the eye, share a mark: the first one's name and how many more there are. */
+  const gathered = rows => rows.reduce((out, row) => {
+    const near = row.kind === "pilot" && out.find(one => one.kind === "pilot" && Math.abs(one.at[0] - row.at[0]) < .09 && Math.abs(one.at[1] - row.at[1]) < .13);
+    if (near) near.more++; else out.push({ ...row, more: 0 });
+    return out;
+  }, []);
   const mark = several(pins, () => { const one = make("div"); one.append(make("i"), make("b", "", "given")); return one; }, (one, row) => {
     one.className = `is-${row.kind}`;
+    one.style.setProperty("--squad", window.squadColour && row.kind === "pilot" ? squadColour(row.name) : "");
     toggle(one, "leftwards", row.at[0] > .62);
     one.style.left = row.at[0] * 100 + "%";
     one.style.top = row.at[1] * 100 + "%";
-    say(one.lastChild, row.kind === "me" ? "" : row.name);
+    say(one.lastChild, row.kind === "me" ? "" : row.more ? `${row.name} +${row.more}` : row.name);
   });
   const tell = several(list, () => { const one = make("div"); one.append(make("span", "", "given"), make("b")); return one; }, (one, row) => {
     one.className = `is-${row.kind}`;
@@ -159,7 +174,7 @@ function chart(box) {
     if (address !== pictured) { pictured = address; ground.style.backgroundImage = `url("${address}")`; }
     ground.style.backgroundSize = `${nearer * 100}cqw ${nearer * 100}cqh`;
     ground.style.backgroundPosition = `${(.5 - longitude * nearer / 360) * 100}cqw ${(.5 - (.5 - latitude / 180) * nearer) * 100}cqh`;
-    mark(map.rows.filter(row => row.at));
+    mark(gathered(map.rows.filter(row => row.at)));
     tell(map.rows.slice().sort((a, b) => (a.kind === "me") - (b.kind === "me")));
   };
 }
@@ -169,6 +184,7 @@ const LIGHTS = { pwr: "Power", wpn: "Weapons", thr: "Thrusters", shld: "Shields"
 const AIDS = { coupled: "Coupled", gsafe: "G-safe", esp: "ESP", gravity: "Gravity", wind: "Wind", stability: "Stability", proximity: "Proximity", landing: "Landing", limiter: "Limiter" };
 const DRIVE = { idle: "Ready", aligning: "Aligning", traveling: "Under way", cooldown: "Cooling down" };
 
+Object.assign(window, { several, figuresIn });  // for board.js
 window.instruments = {
   speed: ["Speed", "ship", 3, 2, box => {
     const text = make("div", "", "bit-figure");

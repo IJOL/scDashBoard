@@ -25,8 +25,8 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
-html, css, js, icons, group_js, own_js, instruments_js = ((WEB / name).read_text(encoding="utf-8") for name in ("panel.html", "panel.css", "panel.js", "icons.js", "group.js", "own.js", "instruments.js"))
-js += group_js + own_js + instruments_js
+html, css, js, icons, group_js, own_js, instruments_js, board_js = ((WEB / name).read_text(encoding="utf-8") for name in ("panel.html", "panel.css", "panel.js", "icons.js", "group.js", "own.js", "instruments.js", "board.js"))
+js += group_js + own_js + instruments_js + board_js
 
 # --- what it presses
 from helpers.web.buttons import ACTIONS  # noqa: E402
@@ -58,6 +58,16 @@ check("what it reads of ship.on exists", set(re.findall(r"ship\.on\.(\w+)", js))
 keys = set(re.findall(r'^  \["\w*", "[^"]+", "\w*", "(\w+)"', js, re.M)) - {"scm", "nav", "helmet"}
 check("... and each button's own", keys and keys <= set(ship["on"]), keys - set(ship["on"]))
 
+# --- the group on a monitor (board.js)
+squads = re.search(r"const COLOURS = \[(.*?)\]", board_js)[1]
+check("a colour for each squad and for who is in none", len(re.findall(r'"#[0-9a-f]{6}"', squads)) == 7, squads)
+from helpers.overlay.panel import PVE, PVP  # noqa: E402
+check("its two modes are the overlay's", set(re.findall(r'\["(\w+)", "PV[EP]"\]', board_js)) == {PVE, PVP})
+server_py = (ROOT / "src" / "helpers" / "web" / "server.py").read_text(encoding="utf-8")
+asked = set(re.findall(r'post\("(\w+)"', board_js)) | set(re.findall(r'fetch\("(\w+)"', js))
+check("what it asks for, the server has", asked >= {"say", "meet", "mode", "locate"} and all(f'path == "/{one}"' in server_py for one in asked), asked)
+check("oneself is never among the others", "myself" not in js and "kit.everybody" not in board_js and "all = group.pilots" in board_js)
+
 # --- what it says, and to whom
 everything = html + css + js + icons
 check("nothing from elsewhere", not re.search(r"https?://|//cdn|@import", everything))
@@ -77,7 +87,7 @@ for words in ("TARGETED", "somebody has selected you", "LOCKED", "a missile is l
 # --- its files
 named = {name.removeprefix("files/") for name in re.findall(r'(?:src|href)="([^"]+)"', html) if not name.startswith("data:")}
 named |= set(re.findall(r'url\("([^"]+)"\)', css))
-check("every file that it names is there", len(named) == 11 and all((WEB / name).is_file() for name in named), sorted(named))
+check("every file that it names is there", len(named) == 12 and all((WEB / name).is_file() for name in named), sorted(named))
 check("the typeface's licence goes with it", (WEB / "fonts" / "OFL.txt").is_file())
 
 print()

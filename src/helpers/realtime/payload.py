@@ -432,6 +432,7 @@ def participant_from_envelope(handle: str, event_data: dict) -> dict:
         # a v0.1.2 peer at the menu still sends the menu's local_shard: nobody's shard
         "shard": "" if shard == MENU_SHARD else shard,
         "ship": ship,
+        "cls": _text(event_data.get("cls")),  # the game's name for it, for its drawing
         "faces": _faces(event_data.get("faces")),
         "hull": _number(event_data.get("hull"), 0.0, 1.0),
         "health": _number(event_data.get("health"), 0.0, 100.0),

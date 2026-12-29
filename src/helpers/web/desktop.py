@@ -174,11 +174,26 @@ class Desktop:
             if joined:
                 self._user32.AttachThreadInput(ours, theirs, False)
 
+    def _is_game(self, window) -> bool:
+        """By its title: a browser's window has more in it, and is another thing."""
+        title = ctypes.create_unicode_buffer(64)
+        return bool(self._user32.GetWindowTextW(window, title, 64)) and title.value.strip().lower() == GAME_TITLE
+
+    def game_window(self):
+        """The game's window, in front or not, or None."""
+        found = []
+
+        def each(window, _data):
+            if self._user32.IsWindowVisible(window) and self._is_game(window):
+                found.append(window)
+            return True
+        self._user32.EnumWindows(ENUM_WINDOWS(each), 0)
+        return found[0] if found else None
+
     def game_place(self):
-        """The rectangle of the game's window while it is in front, or None. By its title: nothing of
-        the game itself is opened. A browser's window has more in its title, and is another thing."""
-        window, title, rect = self._user32.GetForegroundWindow(), ctypes.create_unicode_buffer(64), wintypes.RECT()
-        if not window or not self._user32.GetWindowTextW(window, title, 64) or title.value.strip().lower() != GAME_TITLE:
+        """The rectangle of the game's window while it is in front, or None. Nothing of the game itself is opened."""
+        window, rect = self._user32.GetForegroundWindow(), wintypes.RECT()
+        if not window or not self._is_game(window):
             return None
         return _rect(rect) if self._user32.GetWindowRect(window, ctypes.byref(rect)) else None
 
