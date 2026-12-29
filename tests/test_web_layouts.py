@@ -37,8 +37,9 @@ check("kept", layouts(config, one) == {"layouts": {"bar-ship": one["pieces"]}} a
 check("each device has its own", layouts(config, {"device": "phone"}) == {"layouts": {}})
 check("an empty one is one", layouts(config, {**one, "place": "bar-foot", "pieces": ""})["layouts"]["bar-foot"] == "")
 check("back to the first one", "bar-ship" not in layouts(config, {**one, "pieces": None})["layouts"])
+check("the page that it has open is kept beside them", layouts(config, {"device": "touch", "page": "own"})["layouts"] == {"bar-foot": "", "page": "own"} and layouts(config, {"device": "touch"})["layouts"]["page"] == "own")
 before = dict(config[KEY])
-for bad in ({"device": "../x"}, {"device": 7}, {**one, "place": "round-ship"}, {**one, "pieces": "hull,0,0,2"}, {**one, "pieces": "<b>,0,0,1,1"}, {**one, "pieces": 7}, {**one, "pieces": "hull,0,0,2,2;" * 80}):
+for bad in ({"device": "touch", "page": "settings"}, {"device": "touch", "page": ["own"]}, {"device": "../x", "page": "own"}, {"device": "../x"}, {"device": 7}, {**one, "place": "round-ship"}, {**one, "pieces": "hull,0,0,2"}, {**one, "pieces": "<b>,0,0,1,1"}, {**one, "pieces": 7}, {**one, "pieces": "hull,0,0,2,2;" * 80}):
     layouts(config, bad)
 check("what is not one changes nothing", config[KEY] == before)
 for number in range(40):

@@ -488,6 +488,10 @@ function touched(what) {
 window.touched = touched;
 if (SCREEN) {
   body.classList.add("screen");
+  // Its browser remembers nothing from one time to the next: the app keeps which page was open.
+  const kept = page => fetch("layout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ device: "touch", page }) }).then(answer => answer.json()).catch(() => ({}));
+  kept().then(({ layouts }) => { if (layouts && layouts.page) { choose(layouts.page); if (state) show(state); } });
+  for (const tab of tabs) tab.addEventListener("click", () => kept(tab.dataset.page));
   showMouse(false);
   for (const id of ["mouse", "mouse-sign"]) $(id).addEventListener("click", () => fetch("mouse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ screen: SCREEN }) }).catch(() => note("Cannot reach the PC")));
 }

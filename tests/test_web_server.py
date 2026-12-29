@@ -435,7 +435,7 @@ def a_slow_page():
 
 class FakeConfig:
     def __init__(self, **values):
-        self.values = {"web.enabled": True, "web.actions": True, "web.port": 0, "web.code": "", "web.secret": "", **values}
+        self.values = {"web.enabled": True, "web.actions": True, "web.port": 0, "web.screen": "none", "web.code": "", "web.secret": "", **values}
 
     def get(self, key, default=None):
         return self.values.get(key, default)

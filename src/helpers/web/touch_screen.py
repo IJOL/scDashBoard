@@ -11,9 +11,14 @@ the middle of a game had to ask for it each time). A browser that starts has the
 or two, and then it goes to where the player is: the last window that they had in front, which may be
 another than the one they had when it began. What has been closed stays closed. One thread does it
 all, from the browser's start to its end.
+
+A browser that is not the player's own needs a folder, which it fills with tens of MB. It is there only
+while the panel is open: it is deleted when the browser ends, and at the app's start for the times that
+the PC went off with it open. The page keeps nothing there that is worth it (helpers.web.layouts does).
 """
 
 import logging
+import shutil
 import tempfile
 import threading
 import time
@@ -31,14 +36,31 @@ WINDOW_WAIT_S, LOOK_S = 20.0, 0.1  # for the browser's window
 SETTLE_S = 1.0                     # what it is given to draw before it is put in its place
 TELL_MOUSE_TICKS = 20              # a page that has come back learns whether the mouse is out
 CLOSE_WAIT_S = 5.0
+HELD_S = 3.0                       # the most that a browser that has ended is given to let its files go
+
+
+def browser_folder() -> Path:
+    return Path(tempfile.gettempdir()) / "scDashBoard-screen"
+
+
+def remove_browser_folder(folder=None, wait_s=0.0):
+    """Delete the browser's folder, trying again for `wait_s` while a file of it is held. What cannot
+    be deleted stays for the next time."""
+    folder, end = folder or browser_folder(), time.monotonic() + wait_s
+    while True:
+        shutil.rmtree(folder, ignore_errors=True)
+        if not folder.exists() or time.monotonic() >= end:
+            return
+        time.sleep(0.05)
 
 
 class TouchScreen:
     """`server()` gives the WebServer that runs, or None. `state` is "", "opening" or "open", and
     `error` why it is not open when it should be."""
 
-    def __init__(self, config, server, desktop=None, sleep=time.sleep):
+    def __init__(self, config, server, desktop=None, sleep=time.sleep, folder=None):
         self._config, self._server, self._sleep = config, server, sleep
+        self._folder = folder or browser_folder()
         self._fronts = []  # the windows that were in front while it opens
         self._desktop = desktop
         self._thread = None
@@ -141,7 +163,7 @@ class TouchScreen:
         self._fronts, process, job = [desktop.in_front()], None, None
         try:
             address = f"http://127.0.0.1:{server.port}/screen/{server.invite_screen()}"
-            process, job = desktop.start(browser_command(exe, address, rect, Path(tempfile.gettempdir()) / "scDashBoard-screen"))
+            process, job = desktop.start(browser_command(exe, address, rect, self._folder))
             window = self._window_of(process)
             if self._closing.is_set():
                 return ""
@@ -162,6 +184,7 @@ class TouchScreen:
                 self._shut = None
                 desktop.shut_pointer(None)
             desktop.end(process, job)
+            remove_browser_folder(self._folder, HELD_S)
 
     def _window_of(self, process):
         for _ in range(int(WINDOW_WAIT_S / LOOK_S)):

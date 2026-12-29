@@ -334,6 +334,7 @@ def main():
     from helpers.services.point_watcher import PointWatcher
     from helpers.services.telemetry_service import TelemetryService
     from helpers.ui.main_window import MainWindow
+    from helpers.web.touch_screen import remove_browser_folder
     from version import VERSION
 
     _set_dpi_awareness()
@@ -372,6 +373,8 @@ def main():
     # folder starts them knowing the install.
     setup = GameSetup(bus, config, exe_dir=app_dir() if is_frozen() else None)
     setup.start()
+    # What the web panel's browser left if the PC went off with it open.
+    remove_browser_folder()
     services.start_configured()
     atlas.start()
     points.start()

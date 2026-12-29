@@ -265,7 +265,8 @@ function showGroup(group, figure) {
   last = group;
   own = figure ?? null;
   if (ORGANIZING.includes(doing) && (!group.leads || !group.wings.length)) { doing = "look"; entry = null; }
-  if (doing === "rooms" && !entry && Date.now() - lastLook > 30000) { lastLook = Date.now(); setTimeout(listRooms, 0); }
+  // only while somebody is looking at it: each time is one of the server's calls of the day, which are everybody's
+  if (doing === "rooms" && !entry && body.dataset.page === "group" && !document.hidden && Date.now() - lastLook > 30000) { lastLook = Date.now(); setTimeout(listRooms, 0); }
   toggle(tabs[3], "calls", group.pilots.some(pilot => pilot.trouble === "missile" && here(pilot)));
   const alone = doing === "look" && !group.pilots.length && !group.leads;
   const seen = entry ? [entry.title] : doing === "look" ? [group, own, chosen] : doing === "move" ? [everybody().map(one => [one.name, one.wing]), group.wings, [...picked]]

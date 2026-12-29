@@ -298,7 +298,7 @@ def the_address():
 
     class FakeConfig:
         def __init__(self):
-            self.values = {"web.enabled": True, "web.actions": True, "web.port": 0, "web.code": "", "web.secret": ""}
+            self.values = {"web.enabled": True, "web.actions": True, "web.port": 0, "web.screen": "none", "web.code": "", "web.secret": ""}
 
         def get(self, key, default=None):
             return self.values.get(key, default)

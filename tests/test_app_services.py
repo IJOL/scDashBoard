@@ -128,6 +128,8 @@ def game_setup_wiring_checks():
                                           "window.quit", "setup.stop", "bus.stop")]
     check("the game setup starts after the window is built and before the parts, and stops before the bus",
           None not in order and order == sorted(order), order)
+    left = lines.get("remove_browser_folder")
+    check("what the panel's browser left behind goes before the parts start, which may open it again", left is not None and left < lines["services.start_configured"], left)
     made = [ast.unparse(node) for node in ast.walk(main)
             if isinstance(node, ast.Call) and ast.unparse(node.func) == "GameSetup"]
     check("only the packaged exe looks at its own folder",

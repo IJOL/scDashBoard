@@ -66,5 +66,7 @@ Before: stop qwen4 (port 8088; ask if I did not start it) and tell the user that
    e. Two contracts at once, one shared, one abandoned: do they come and go from Mission?
    f. On a touch screen of the PC (Guty's): touch it while you fly, does the game keep the keyboard and the mouse? Two fingers, a slide
       over Mission, *Lock the mouse out*, and Ctrl+Alt+B with the game in front.
+   g. What gutiforall added with #3, which nobody has seen in the game but for Group with four pilots on foot: squads, joining and
+      creating groups from the panel, My panel, the colours of the height near the ground, and the panel opening over a running game.
 
 After it: push main and publish the release (the user's decision of 2026-12-25).

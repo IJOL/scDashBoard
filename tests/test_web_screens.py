@@ -72,6 +72,9 @@ same("anything else", s.touch_of(0x0F, 0, 0, EDGE), None)
 
 chrome = s.browser_command(r"C:\x\chrome.exe", "http://127.0.0.1:8765/screen/abc", EDGE, r"C:\tmp\profile")
 same("the browser: which, how and what", chrome[:4], [r"C:\x\chrome.exe", "--kiosk", "http://127.0.0.1:8765/screen/abc", r"--user-data-dir=C:\tmp\profile"])
+same("... and it brings none of what it downloads for itself, up to 41 MB each time",
+     [one for one in chrome if one.startswith("--disable-features=") or one == "--disable-component-update"],
+     ["--disable-component-update", "--disable-features=CalculateNativeWinOcclusion,Translate,OptimizationHints"])
 same("... on that screen, whole", chrome[-2:], ["--window-position=0,1440", "--window-size=2560,720"])
 same("Edge has words of its own", s.browser_command(r"C:\x\msedge.exe", "a", EDGE, "p")[-2:], ["--edge-kiosk-type=fullscreen", "--kiosk-idle-timeout-minutes=0"])
 

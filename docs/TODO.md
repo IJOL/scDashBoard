@@ -75,6 +75,9 @@ Guty's touch panel inside the app: `superpowers/specs/2026-12-28-web-panel-desig
 - [x] 30. That touch screen is found by itself, a button opens the panel on it, and a link opens the browser, with no code on this PC. Made for
       Guty's Xeneon Edge (2560x720). Left: seeing it on his (`live-session.md`, 9).
 - [x] 31. The mouse locked out of the touch panel says so all the time, and how to undo it (Guty, 2026-12-28). Left: with real windows, on his.
+- [x] 32. Group, squads, groups from the panel, My panel, SIMULATE and Spanish on the page, by gutiforall (#3), accepted as it was on
+      2026-12-29. Left: the game (`live-session.md`, 9 g).
+- [x] 33. GitHub runs the tests on each push to main and on each pull request (`.github/workflows/tests.yml`), 2026-12-29.
 - [x] 29. The overlay tells the helmet, and the hull and the health with their %. Left: seeing it in the game.
 
 ## Ideas on hold

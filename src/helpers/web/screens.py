@@ -98,8 +98,11 @@ def browser_command(exe, address, rect, profile) -> list:
     left, top, right, bottom = rect
     command = [str(exe), "--kiosk", address, f"--user-data-dir={profile}", "--no-first-run", "--no-default-browser-check", "--disable-extensions",
                "--disable-background-networking", "--disable-sync", "--disable-translate", "--disable-pinch", "--overscroll-history-navigation=0",
+               # What it downloads for itself, of no use to our page: Edge's components (24 MB), and with
+               # OptimizationHints, below, Chrome's models (41 MB). Measured on 2026-12-29.
+               "--disable-component-update",
                # our window is over it: it must go on drawing all the same
-               "--disable-backgrounding-occluded-windows", "--disable-features=CalculateNativeWinOcclusion,Translate",
+               "--disable-backgrounding-occluded-windows", "--disable-features=CalculateNativeWinOcclusion,Translate,OptimizationHints",
                f"--window-position={left},{top}", f"--window-size={right - left},{bottom - top}"]
     if str(exe).lower().endswith("msedge.exe"):
         command += ["--edge-kiosk-type=fullscreen", "--kiosk-idle-timeout-minutes=0"]

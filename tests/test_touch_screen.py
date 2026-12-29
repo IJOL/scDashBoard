@@ -8,8 +8,11 @@ real pointer is not touched. Of the real one two things are tried: the reading o
 own window, with fingers that Windows makes. No touch screen is needed for it.
 """
 
+import atexit
 import ctypes
+import shutil
 import sys
+import tempfile
 import threading
 import time
 from ctypes import wintypes as w
@@ -20,9 +23,12 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from helpers.core.game_process import process_paths  # noqa: E402
 from helpers.web import screens as s  # noqa: E402
-from helpers.web.touch_screen import TouchScreen  # noqa: E402
+from helpers.web.touch_screen import TouchScreen, browser_folder, remove_browser_folder  # noqa: E402
 
 failures = []
+HERE = Path(tempfile.mkdtemp(prefix="scdash-touch-test-"))  # never the real one: the app may have it open
+atexit.register(shutil.rmtree, HERE, ignore_errors=True)
+PROFILE = HERE / "browser"
 MAIN, EDGE, FREE = (0, 0, 2560, 1440), (0, 1440, 2560, 2160), (0, 0, 2560, 2160)
 
 
@@ -110,6 +116,9 @@ class MadeUp:
 
     def start(self, command):
         self.did.append(("start", command[2]))
+        folder = Path(next(one for one in command if one.startswith("--user-data-dir=")).partition("=")[2]) / "Default"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "History").write_text("what a browser keeps", encoding="utf-8")
         self.process = Process()
         return self.process, "job"
 
@@ -158,7 +167,7 @@ class MadeUp:
 
 def make(config=None, desktop=None, server=None, on=True):
     server = server or Server()
-    screen = TouchScreen(config or Config(), lambda: server if on else None, desktop=desktop or MadeUp(), sleep=lambda _s: time.sleep(0.001))
+    screen = TouchScreen(config or Config(), lambda: server if on else None, desktop=desktop or MadeUp(), sleep=lambda _s: time.sleep(0.001), folder=PROFILE)
     return screen, screen.desktop, server
 
 
@@ -171,7 +180,9 @@ def from_start_to_end():
     check("open twice is once", [d[0] for d in desk.did].count("start") == 1)
     check("in order: the browser, its place, the game in front again, and then our window",
           desk.did[:4] == [("start", "http://127.0.0.1:8765/screen/token"), ("settle", 5, EDGE), ("front", "the game"), ("cover", 5, EDGE)], desk.did)
+    check("while it is open the browser has its folder", PROFILE.is_dir())
     screen.close()
+    check("closed: the folder goes with it", not PROFILE.exists())
     check("closed: the browser ends and nobody is invited", desk.did[-1] == ("end", True, "job") and server.invited is None and (screen.state, screen.error) == ("", ""), (desk.did[-1], screen.error))
     screen.close()
     desk.covering.clear()
@@ -261,10 +272,11 @@ def when_it_cannot():
     desk.page_there = False
     check("the browser is closed while it is open: said, the mouse free, and it stays closed",
           until(lambda: screen.state == "") and screen.error == "the browser was closed" and desk.clip == FREE and [d[0] for d in desk.did].count("start") == 1, (screen.error, desk.clip))
+    check("... and its folder goes", not PROFILE.exists())
     screen, desk, server = make()
     desk.settle = lambda *_a: 1 / 0
     screen.open()
-    check("something fails: said, and nothing is left behind", until(lambda: screen.state == "") and "ZeroDivisionError" in screen.error and desk.did[-1][0] == "end", (screen.error, desk.did[-1]))
+    check("something fails: said, and nothing is left behind", until(lambda: screen.state == "") and "ZeroDivisionError" in screen.error and desk.did[-1][0] == "end" and not PROFILE.exists(), (screen.error, desk.did[-1]))
 
 
 def with_the_app():
@@ -308,6 +320,21 @@ def the_one_that_is_found():
     screen.close()
 
 
+def the_browsers_folder():
+    held_in = HERE / "held"
+    (held_in / "Default").mkdir(parents=True)
+    held = open(held_in / "Default" / "Cookies", "w", encoding="utf-8")  # as a browser that has just ended does, for a moment
+    remove_browser_folder(held_in)
+    check("a file that is held: left for the next time, and nothing is raised", held_in.exists())
+    threading.Timer(0.2, held.close).start()
+    remove_browser_folder(held_in, 3)
+    check("... and it goes as soon as it is let go", not held_in.exists())
+    began = time.monotonic()
+    remove_browser_folder(held_in, 3)
+    check("with none there is nothing to wait for", time.monotonic() - began < 0.5)
+    check("the real one is in the temporary folder, with a name of its own", browser_folder() == Path(tempfile.gettempdir()) / "scDashBoard-screen")
+
+
 def the_real_screens():
     from helpers.web.desktop import Desktop
     found = Desktop().screens()
@@ -324,20 +351,28 @@ class TouchInfo(ctypes.Structure):
     _fields_ = [("pointer", PointerInfo), ("flags", w.UINT), ("mask", w.UINT), ("contact", w.RECT), ("raw_contact", w.RECT), ("orientation", w.UINT), ("pressure", w.UINT)]
 
 
-PT_TOUCH, DOWN, STAY, UP = 2, 0x10006, 0x20006, 0x40000  # the last three are POINTER_FLAG_DOWN, UPDATE (both in range and in contact) and UP
+class TypeInfo(ctypes.Structure):
+    _fields_ = [("type", w.DWORD), ("touch", TouchInfo)]
+
+
+PT_TOUCH, NOTHING_DRAWN = 2, 3
+DOWN, STAY, UP = 0x10006, 0x20006, 0x40000  # POINTER_FLAG_DOWN, UPDATE (both in range and in contact) and UP
 
 
 def the_real_window():
     """Our window over another, and what a finger and a mouse leave of its arrow. The finger is made by
-    Windows (InjectTouchInput) and comes as that of a touch screen does. WM_POINTERDOWN cannot be posted:
-    Windows refuses it from any program (error 1002, ERROR_INVALID_MESSAGE)."""
+    Windows (InjectSyntheticPointerInput) and comes as that of a touch screen does. WM_POINTERDOWN cannot
+    be posted: Windows refuses it from any program (error 1002, ERROR_INVALID_MESSAGE). Nor is it the older
+    InjectTouchInput: all the programs share its one device, and on 2026-12-29 it took every touch and
+    brought none to any window, while this one did."""
     if process_paths("StarCitizen.exe"):
         print("SKIP the real window: no touches are made while the game is open")
         return
     from helpers.web import desktop as d
     desk, sent, box = d.Desktop(), [], {}
     u, mouse_at = desk._user32, w.POINT()
-    for name, result, args in (("InitializeTouchInjection", w.BOOL, [w.UINT, w.DWORD]), ("InjectTouchInput", w.BOOL, [w.UINT, ctypes.POINTER(TouchInfo)]),
+    for name, result, args in (("CreateSyntheticPointerDevice", w.HANDLE, [w.DWORD, w.ULONG, w.DWORD]), ("InjectSyntheticPointerInput", w.BOOL, [w.HANDLE, ctypes.POINTER(TypeInfo), w.UINT]),
+                               ("DestroySyntheticPointerDevice", None, [w.HANDLE]),
                                ("GetCursorPos", w.BOOL, [ctypes.POINTER(w.POINT)]), ("SetThreadDpiAwarenessContext", ctypes.c_void_p, [ctypes.c_void_p])):
         function = getattr(u, name)
         function.restype, function.argtypes = result, args
@@ -372,7 +407,7 @@ def the_real_window():
     check("no arrow at first", arrows == [False], arrows)
 
     def inject(flags):
-        return u.InjectTouchInput(1, ctypes.byref(TouchInfo(PointerInfo(type=PT_TOUCH, flags=flags, at=middle))))
+        return u.InjectSyntheticPointerInput(fingers, ctypes.byref(TypeInfo(PT_TOUCH, TouchInfo(PointerInfo(type=PT_TOUCH, flags=flags, at=middle)))), 1)
 
     def finger():
         """One touch in the middle of our window; whether it has come whole."""
@@ -389,18 +424,20 @@ def the_real_window():
     def mouse():
         sent.clear()
         return bool(u.PostMessageW(desk._over, s.WM_MOUSEMOVE, 0, 0)) and until(lambda: s.WM_MOUSEMOVE in sent)
-    check("Windows makes touches", u.InitializeTouchInjection(1, 3), ctypes.get_last_error())  # 3: with nothing drawn where they are
+    fingers = u.CreateSyntheticPointerDevice(PT_TOUCH, 1, NOTHING_DRAWN)
+    check("Windows makes touches", fingers, ctypes.get_last_error())
     check("a finger comes to our window", finger(), [hex(one) for one in sent])
     check("... and leaves no arrow, which would stay over the game", arrows == [False], arrows)
     check("a mouse comes, and has it", mouse() and arrows == [False, True], arrows)
     check("a finger again takes it away", finger() and arrows == [False, True, False], arrows)
+    u.DestroySyntheticPointerDevice(fingers)
     desk.uncover()
     thread.join(3)
     check("closed: the count is as it was", not thread.is_alive() and arrows.count(True) == arrows.count(False), arrows)
 
 
 for title, body in (("from start to end", from_start_to_end), ("the touches", the_touches), ("the mouse", the_mouse), ("when it cannot", when_it_cannot),
-                    ("with the app", with_the_app), ("the focus goes back", the_focus_goes_back), ("the one that is found", the_one_that_is_found), ("the real screens", the_real_screens), ("the real window", the_real_window)):
+                    ("with the app", with_the_app), ("the focus goes back", the_focus_goes_back), ("the one that is found", the_one_that_is_found), ("the browser's folder", the_browsers_folder), ("the real screens", the_real_screens), ("the real window", the_real_window)):
     section(title, body)
 
 print()
