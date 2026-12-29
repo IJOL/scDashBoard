@@ -10,7 +10,9 @@ game, no window, no config.json.
 import http.client
 import json
 import logging
+import select
 import shutil
+import socket
 import sys
 import tempfile
 import threading
@@ -32,7 +34,7 @@ from helpers.services.capture import REPLAY_KEY  # noqa: E402
 from helpers.web.buttons import ACTIONS  # noqa: E402
 from helpers.web.door import Door  # noqa: E402
 from helpers.web.panel import WebPanel, address_of_this_pc  # noqa: E402
-from helpers.web.server import WebServer  # noqa: E402
+from helpers.web.server import WebServer, _Handler, _Server  # noqa: E402
 
 failures = []
 SECRET, CODE = "ab" * 32, "4821"
@@ -652,6 +654,25 @@ def the_port():
         bus.stop()
 
 
+def all_at_once():
+    """Several devices open the page together, as when the app starts again: some 25 drawings each, six at a time. Those that
+    the server has not taken yet wait in Windows' queue, and the ones that do not fit are refused: a page without its icons."""
+    server, asked = _Server(("127.0.0.1", 0), _Handler), []  # nobody takes them, as in a PC that is busy with the game
+    try:
+        for _ in range(60):
+            one = socket.socket()
+            one.setblocking(False)
+            one.connect_ex(server.server_address)
+            asked.append(one)
+        until(lambda: len(select.select([], asked, [], 0)[1]) == len(asked))
+        taken = len(select.select([], asked, [], 0)[1])
+        check("ten devices that ask at once all wait their turn", taken == len(asked), f"{taken} of {len(asked)}")
+    finally:
+        for one in asked:
+            one.close()
+        server.server_close()
+
+
 def the_real_door():
     text = (ROOT / "src" / "web" / "enter.html").read_text(encoding="utf-8")
     check("enter.html: its words", all(words in text for words in ("The code is in SETTINGS, on your PC", "Wrong code", "Too many tries")))
@@ -671,7 +692,7 @@ def the_log():
 try:
     for title, body in (("without the code", without_the_code), ("with the code", with_the_code), ("wrong codes", wrong_codes),
                         ("only from our page", only_from_our_page), ("the presses", the_presses), ("the files", the_files), ("the drawings", the_drawings), ("the stream", the_stream),
-                        ("from this very PC", from_this_very_pc), ("the screen of this PC", the_screen_of_this_pc), ("a slow page", a_slow_page), ("the panel", the_panel), ("its pace", its_pace), ("drawings through the panel", drawings_through_the_panel), ("the log through the app", the_log_through_the_app), ("no answer", no_answer), ("the port", the_port),
+                        ("from this very PC", from_this_very_pc), ("the screen of this PC", the_screen_of_this_pc), ("a slow page", a_slow_page), ("the panel", the_panel), ("its pace", its_pace), ("drawings through the panel", drawings_through_the_panel), ("the log through the app", the_log_through_the_app), ("no answer", no_answer), ("the port", the_port), ("all at once", all_at_once),
                         ("the real door", the_real_door), ("the log", the_log)):
         section(title, body)
 finally:

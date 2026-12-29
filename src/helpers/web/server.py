@@ -73,10 +73,13 @@ class _Page:
 class _Server(ThreadingHTTPServer):
     """daemon_threads: a page that went does not keep the app from closing.
     allow_reuse_address stays False: a second server on the port in use must
-    fail, and say so (POWER says why)."""
+    fail, and say so (POWER says why).
+    request_queue_size: Windows refuses whoever does not fit in it, and Python's 5 are fewer than
+    what one page asks for at once."""
 
     daemon_threads = True
     allow_reuse_address = False
+    request_queue_size = 128
     web = None  # the WebServer that owns it
 
     def handle_error(self, request, client_address):
