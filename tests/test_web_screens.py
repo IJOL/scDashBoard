@@ -66,8 +66,9 @@ same("the mouse tells its place on the window", s.touch_of(s.WM_LBUTTONDOWN, 1, 
 same("... a second click is another press", s.touch_of(s.WM_LBUTTONDBLCLK, 1, at(640, 360), EDGE)["t"], "down")
 same("... dragged out of it, at the edge", s.touch_of(s.WM_MOUSEMOVE, 1, at(-50, 900), EDGE), {"t": "move", "id": 0, "x": 0.0, "y": 1.0})
 same("a finger is never taken for the mouse", s.touch_of(s.WM_POINTERDOWN, finger(0), at(0, 1440), EDGE)["id"], 1)
-same("the wheel", s.touch_of(s.WM_MOUSEWHEEL, (120 & 0xFFFF) << 16, 0, EDGE), {"t": "wheel", "by": -120})
-same("the wheel, the other way", s.touch_of(s.WM_MOUSEWHEEL, (-120 & 0xFFFF) << 16, 0, EDGE), {"t": "wheel", "by": 120})
+spot = 1800 << 16 | 1280  # of the desktop: the middle of the bar
+same("the wheel, and where the mouse is", s.touch_of(s.WM_MOUSEWHEEL, (120 & 0xFFFF) << 16, spot, EDGE), {"t": "wheel", "by": -120, "x": 0.5, "y": 0.5})
+same("the wheel, the other way", s.touch_of(s.WM_MOUSEWHEEL, (-120 & 0xFFFF) << 16, spot, EDGE), {"t": "wheel", "by": 120, "x": 0.5, "y": 0.5})
 same("anything else", s.touch_of(0x0F, 0, 0, EDGE), None)
 
 chrome = s.browser_command(r"C:\x\chrome.exe", "http://127.0.0.1:8765/screen/abc", EDGE, r"C:\tmp\profile")

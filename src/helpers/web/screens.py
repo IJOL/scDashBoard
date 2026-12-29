@@ -88,7 +88,8 @@ def touch_of(message, wparam, lparam, rect):
         kind = {WM_LBUTTONUP: "up", WM_MOUSEMOVE: "move"}.get(message, "down")
         return at(kind, MOUSE, *_xy(lparam))
     if message == WM_MOUSEWHEEL:
-        return {"t": "wheel", "by": -ctypes.c_short((wparam >> 16) & 0xFFFF).value}
+        x, y = _xy(lparam)  # of the desktop, as a finger's
+        return {"t": "wheel", "by": -ctypes.c_short((wparam >> 16) & 0xFFFF).value, "x": round((x - rect[0]) / width, 5), "y": round((y - rect[1]) / height, 5)}
     return None
 
 

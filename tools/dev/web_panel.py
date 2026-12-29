@@ -27,8 +27,20 @@ def _ship(**changes):
     return ship
 
 
+MORE = {
+    "flight": {"speed": 212, "heading": 174, "g": 2.3, "boost": 62, "boosting": False, "air": 1.2, "doing": "Combat"}, "shields": {"faces": [100, 86, 41, 0], "level": 57},
+    "systems": [["plant", True], ["engines", True], ["weapons", True], ["shields", True], ["coolers", True], ["sensors", True], ["life", True]],
+    "lights": [["pwr", "ok", False], ["wpn", "ok", False], ["thr", "minor", False], ["shld", "major", False], ["cool", "off", False], ["qdrv", "ok", False], ["radr", "ok", False], ["prox", "minor", False], ["hit", "major", True], ["misl", "ok", False]],
+    "aids": [["coupled", True], ["gsafe", True], ["esp", True], ["gravity", True], ["wind", True], ["stability", True], ["proximity", False], ["landing", False], ["limiter", False]],
+    "guns": [{"name": "Laser Cannon S5", "count": 2, "ready": 2}, {"name": "Ballistic Gatling S4", "count": 2, "ready": 1}],
+    "drive": {"state": "idle", "to": "", "eta": None, "left": None, "spool": 100, "ready": 0},
+    "whereabouts": {"path": ["Stanton System", "Hurston", "Everus Harbor"], "law": "Hurston Dynamics", "armistice": False, "crimes": 0},
+    "body": {"health": 100, "oxygen": 100, "food": 64, "drink": 51, "heart": 88, "heat": 36.5, "pressure": 1.0, "gravity": 1.0, "radiation": 0, "outside": 21, "breathable": True},
+    "server": {"name": "euw1b-230", "fps": 60, "frame": 16.7, "gpu": 8.9, "cpu": 11.9, "vram": [11.6, 14.9], "ping": 113, "server_fps": 30, "down": 191, "up": 100}}
+
+
 def _state(**changes):
-    state = {"link": "live", "replay": False, "buttons": True, "where": "ship", "place": "Everus Harbor", "ship": _ship(), "foot": None,
+    state = {"link": "live", "replay": False, "buttons": True, "where": "ship", "place": "Everus Harbor", "ship": _ship(), "foot": None, "more": MORE,
              "warning": {"name": "", "full": False}, "mission": None, "others": [], "ended": None, "art": None,
              "group": {"state": "off", "name": "", "me": "", "wing": 0, "leads": False, "demo": False, "wings": [], "pilots": []}}
     state.update(changes)
@@ -49,9 +61,11 @@ FOOT = {"eva": False, "seated": False, "health": 41, "ceiling": 95, "oxygen": 72
         "heart": 122, "outside": -38, "helmet": {"on": True, "where": ""}}
 STATES = {
     "ship": _state(),
-    "foot": _state(where="foot", place="New Babbage", ship=None, foot=FOOT),
+    "foot": _state(where="foot", place="New Babbage", ship=None, foot=FOOT, more={**MORE, "flight": None, "shields": None, "systems": [], "lights": [], "aids": [], "guns": [], "drive": None,
+                                                                                  "body": {**MORE["body"], "health": 41, "oxygen": 72, "drink": 12, "heart": 122, "outside": -38, "gravity": 0.42, "breathable": False}}),
     "jump": _state(place="Hurston", ship=_ship(mode="NAV", altitude=None, climb=None, jump={"state": "travelling", "to": "Port Tressler", "eta": 95.0, "left": 1.2e9, "ready": None},
-                                              on={**_ship()["on"], "quantum": True})),
+                                              on={**_ship()["on"], "quantum": True}),
+                   more={**MORE, "drive": {"state": "traveling", "to": "Port Tressler", "eta": 95, "left": 1.2e9, "spool": 100, "ready": 100}}),
     "targeted": _state(warning={"name": "targeted", "full": True}),
     "locked": _state(warning={"name": "locked", "full": True}),
     "missile": _state(warning={"name": "missile", "full": True}),
@@ -60,7 +74,8 @@ STATES = {
         _pilot("Mirlo", "Hornet F7A Mk II", "missile", 62, trouble="missile"), _pilot("Yunque", "Star Runner", "disabled", 7, trouble="critical"),
         _pilot("Marmota", "", "foot", None, health=42, trouble="low", place="Checkmate", mode="", air=False), _pilot("Tuerca", "Corsair", "flying", 100),
         _pilot("Lince", "Polaris", "landed", 100, here=False)]}),
-    "waiting": _state(link="no_game", buttons=False, where="", place="", ship=None),
+    "waiting": _state(link="no_game", buttons=False, where="", place="", ship=None,
+                      more={"flight": None, "shields": None, "systems": [], "lights": [], "aids": [], "guns": [], "drive": None, "whereabouts": None, "body": None, "server": None}),
 }
 
 

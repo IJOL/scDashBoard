@@ -231,7 +231,19 @@ class Demo:
         name, full = next(((name, full) for until, name, full in WARNINGS if at % WARNINGS[-1][0] < until), ("", False))
         ship = {"name": "F7A Hornet Mk II", "class": own.cls, "hull": round(own.hull * 100), "altitude": 40 + 730 * (1 + math.cos(turn)), "climb": -730 * math.sin(turn) * math.tau / 60, "landed": False,
                 "mode": self._mode, "spooling": False, "h2": 71, "quantum": 64, "decoys": own.decoys, "noise": own.noise, "on": dict(self._on), "moving": [], "jump": None}
-        return {"link": "live", "replay": False, "buttons": True, "where": "ship", "place": "Port Tressler", "ship": ship, "foot": None,
+        on, half = self._on, own.hull < .5
+        more = {"flight": {"speed": int(own.speed), "heading": int(at * 3) % 360, "g": round(1 + own.speed / 300, 1), "boost": round(own.boost * 100), "boosting": own.boost < .8, "air": 0.0, "doing": "Combat"},
+                "shields": {"faces": [round(face * 100) for face in own.faces], "level": round(sum(own.faces) * 25)},
+                "systems": [["plant", on["power"]], ["engines", on["engines"]], ["weapons", on["weapons"]], ["shields", on["shields"]], ["coolers", True], ["sensors", True], ["life", True]],
+                "lights": [["pwr", "ok", False], ["wpn", "ok", False], ["thr", "minor" if half else "ok", False], ["shld", "ok" if any(own.faces) else "major", False], ["cool", "off", False], ["qdrv", "ok", False],
+                           ["radr", "major" if name == "targeted" else "ok", False], ["prox", "ok", False], ["hit", "ok", False], ["misl", "major" if name in ("locked", "missile") else "ok", name == "missile"]],
+                "aids": [["coupled", not on["decoupled"]], ["gsafe", on["gsafe"]], ["esp", True], ["gravity", True], ["wind", True], ["stability", True], ["proximity", False], ["landing", False], ["limiter", on["limiter"]]],
+                "guns": [{"name": "Laser Cannon S3", "count": 4, "ready": 4 if on["weapons"] else 0}, {"name": "Ballistic Gatling S4", "count": 2, "ready": 2 if on["weapons"] else 0}],
+                "drive": {"state": "idle", "to": "", "eta": None, "left": None, "spool": 100, "ready": 0},
+                "whereabouts": {"path": ["Stanton System", "MicroTech", "Port Tressler"], "law": "UEE", "armistice": False, "crimes": 0},
+                "body": {"health": 100, "oxygen": 100, "food": 82, "drink": 74, "heart": 88, "heat": 36.6, "pressure": 1.0, "gravity": 1.0, "radiation": 0, "outside": 21, "breathable": True},
+                "server": {"name": "simulated", "fps": 60, "frame": 16.7, "gpu": 9.1, "cpu": 11.2, "vram": [11.6, 14.9], "ping": 48, "server_fps": 30, "down": 190, "up": 98}}
+        return {"link": "live", "replay": False, "buttons": True, "where": "ship", "place": "Port Tressler", "ship": ship, "foot": None, "more": more,
                 "warning": {"name": name, "full": full}, "others": [], "ended": None, "art": None,
                 "mission": {"title": "Simulated contract", "giver": "scDashBoard", "objective": goals[done], "done": done, "total": len(goals), "ends": None,
                             "objectives": [{"text": goal, "state": "done" if index < done else "pending", "optional": False} for index, goal in enumerate(goals)]}}

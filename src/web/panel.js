@@ -14,14 +14,17 @@ function say(el, text, unit = "") {
   el.replaceChildren(text, ...(unit ? [make("small", unit)] : []));
 }
 
-/* ---- the stage: 390 x 750, 844 x 390 or 1280 x 360, scaled to the window ---- */
-const SIZES = { tall: [390, 750], wide: [844, 390], bar: [1280, 360] };
+/* ---- the stage: 390 x 750, 844 x 390 or 1280 x 360, scaled to the window ----
+   And .desk, for a monitor or a large tablet: there the letters stay the size that they have in a hand, and
+   what grows is how much there is. It is .wide too, with everything on one page. */
+const SIZES = { tall: [390, 750], wide: [844, 390], bar: [1280, 360], desk: [1500, 844] };
+const DESK_W = 1180, DESK_H = 680, DESK_SCALES = [.85, 1.45];
 function fit() {
   const sign = body.classList.contains("mouse-out") ? Math.round(innerHeight * .034) : 0;  // the strip that says so
   body.style.setProperty("--sign", sign + "px");
-  const w = innerWidth, h = innerHeight - sign, shape = w / h >= 2.9 && w >= 1000 ? "bar" : w > h ? "wide" : "tall";
-  const scale = Math.min(w / SIZES[shape][0], h / SIZES[shape][1]), stage = $("stage");
-  for (const name in SIZES) toggle(body, name, name === shape);
+  const w = innerWidth, h = innerHeight - sign, shape = w / h >= 2.9 && w >= 1000 ? "bar" : w >= DESK_W && h >= DESK_H && w > h ? "desk" : w > h ? "wide" : "tall";
+  const whole = Math.min(w / SIZES[shape][0], h / SIZES[shape][1]), scale = shape === "desk" ? Math.min(Math.max(whole, DESK_SCALES[0]), DESK_SCALES[1]) : whole, stage = $("stage");
+  for (const name in SIZES) toggle(body, name, name === shape || name === "wide" && shape === "desk");
   stage.style.width = w / scale + "px";
   stage.style.height = h / scale + "px";
   stage.style.transform = `scale(${scale})`;
@@ -29,6 +32,7 @@ function fit() {
 }
 const tabs = [...document.querySelectorAll("#menu [data-page]")];
 function choose(page) {
+  if (body.classList.contains("desk") && page !== "group") page = "own";  // the ship, its buttons and the contract are all there
   body.dataset.page = page;
   const shown = page === "main" && body.classList.contains("bar") ? "actions" : page;  // a touch bar has both at once
   for (const tab of tabs) toggle(tab, "chosen", tab.dataset.page === shown);
@@ -295,8 +299,7 @@ function showShip(ship) {
     if (ship.altitude == null) say(second, NONE);
     else if (far) say(second, (ship.altitude / 1e3).toFixed(1), "km");
     else say(second, thousands(Math.max(0, ship.altitude)), "m");
-    const climb = ship.climb || 0;
-    say($("climb"), ship.landed ? "Landed" : Math.abs(climb) < 1 ? "" : `${climb < 0 ? "Down" : "Up"} ${thousands(Math.abs(climb))} m/s`);
+    say($("climb"), climbing(ship));
   }
   const moving = name => ship.moving.includes(name), state3 = value => value ? "on" : "";
   plate(0, "SCM", "Combat", state3(ship.mode === "SCM"));
@@ -345,6 +348,45 @@ function showFoot(foot) {
     ["Heart", foot.heart == null ? NONE : String(foot.heart)], ["Outside", foot.outside == null ? NONE : foot.outside + " \u00b0C"]]);
 }
 
+/* Under a figure, where a big screen has room: a few words and a bar. `get(next)` gives [words, the bar's part from 0 to 100, or null]. */
+function underneath(box, get) {
+  const under = make("div", "", "bit-under"), words = make("span"), bar = make("u"), full = make("i");
+  bar.append(full);
+  under.append(words, bar);
+  box.append(under);
+  return next => {
+    const [text, part] = get(next);
+    say(words, text);
+    toggle(bar, "none", part == null);
+    full.style.width = (part || 0) + "%";
+  };
+}
+const climbing = ship => { const climb = ship.climb || 0; return ship.landed ? "Landed" : Math.abs(climb) < 1 ? "" : `${climb < 0 ? "Down" : "Up"} ${thousands(Math.abs(climb))} m/s`; };
+
+/* The objectives of the contract that is tracked, and the lines of the others. */
+function objectives(mission) {
+  const list = make("div", "", "list"), now = bare(mission.objective);
+  for (const one of mission.objectives) {
+    const row = make("div", "", one.state + (one.state === "pending" && bare(one.text) === now ? " now" : "")), words = make("span", one.text);
+    if (one.optional) words.append(make("em", " (optional)"));
+    row.append(make("i"), words);
+    list.append(row);
+  }
+  return list;
+}
+function rest(others, ended) {
+  const box = make("div", "", "others");
+  const add = (title, right, under) => {
+    const row = make("div");
+    row.append(make("b", title), make("u", right));
+    if (under) row.append(make("span", under));
+    box.append(row);
+  };
+  if (ended) add(ended.title, ended.how === "completed" ? "Completed" : "Failed");
+  for (const one of others) add(one.title, amount(one.done, one.total), one.objective);
+  return box;
+}
+
 // "Neutralize 0/3" and "Neutralize 1/3" are the same objective.
 const bare = text => text.toLowerCase().replace(/\d+\s*\/\s*\d+/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const amount = (done, total) => total ? `${done} of ${total}` : "";
@@ -371,33 +413,13 @@ function showMission(next) {
       card.append(left);
     }
     parts.push(card, beside);
-    if (mission.objectives.length) {
-      const list = make("div", "", "list"), now = bare(mission.objective);
-      for (const one of mission.objectives) {
-        const row = make("div", "", one.state + (one.state === "pending" && bare(one.text) === now ? " now" : "")), words = make("span", one.text);
-        if (one.optional) words.append(make("em", " (optional)"));
-        row.append(make("i"), words);
-        list.append(row);
-      }
-      beside.append(list);
-    }
+    if (mission.objectives.length) beside.append(objectives(mission));
   } else if (!others.length) {
     const empty = make("div", "", "empty");
     empty.append(make("b", "No mission"), "Track a contract in the mobiGlas and it shows here.");
     parts.push(empty);
   }
-  if (others.length || ended) {
-    const rest = make("div", "", "others");
-    const add = (title, right, under) => {
-      const row = make("div");
-      row.append(make("b", title), make("u", right));
-      if (under) row.append(make("span", under));
-      rest.append(row);
-    };
-    if (ended) add(ended.title, ended.how === "completed" ? "Completed" : "Failed");
-    for (const one of others) add(one.title, amount(one.done, one.total), one.objective);
-    (mission ? beside : { append: el => parts.push(el) }).append(rest);
-  }
+  if (others.length || ended) (mission ? beside : { append: el => parts.push(el) }).append(rest(others, ended));
   box.replaceChildren(...parts);
   beside.scrollTop = from;
 }
@@ -463,7 +485,12 @@ function showMouse(out) {
 }
 function touched(what) {
   if (what.t === "mouse") return showMouse(what.out);
-  if (what.t === "wheel") { const box = body.dataset.page === "group" ? $("pilots") : scroller($("contract").querySelector(".right")) || $("contract"); box.scrollTop += what.by; return; }
+  if (what.t === "wheel") {
+    const under = scroller(document.elementFromPoint(what.x * innerWidth, what.y * innerHeight));  // the list where the mouse is, or the one of the page
+    const box = under || (body.dataset.page === "group" ? $("pilots") : scroller($("contract").querySelector(".right")) || $("contract"));
+    box.scrollTop += what.by;
+    return;
+  }
   const x = what.x * innerWidth, y = what.y * innerHeight;
   if (what.t === "down") {
     const el = document.elementFromPoint(x, y);
@@ -536,6 +563,9 @@ let first = "main";
 try { first = localStorage.getItem("page") || first; } catch { /* a private window keeps nothing */ }
 body.dataset.page = ["main", "actions", "mission", "group", "own"].includes(first) ? first : "main";
 addEventListener("resize", () => { fit(); if (state) show(state); });
+const tellTime = () => say($("clock"), new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }));
+tellTime();
+setInterval(tellTime, 1000);
 fit();
 lay(SHIP_KEYS);
 waiting("Waiting for the game");

@@ -519,3 +519,103 @@ body.has-ship .bit.ship img { display:none }
 #edit-own { display:none!important }
 body[data-page=own] #edit-own { display:grid!important }
 .tall #menu { font-size:18px }
+
+/* A monitor or a large tablet (.desk, which is .wide too): everything at once on MY PANEL, with the pieces of instruments.js. */
+.none { display:none!important }
+#clock { display:none }
+.desk #menu { grid-template-rows:none!important; grid-auto-rows:60px!important; align-content:start; padding:0!important; font-size:18px }
+.desk #menu [data-page=main],.desk #menu [data-page=actions],.desk #menu [data-page=mission] { display:none }
+.desk.screen #menu #mouse { position:static; height:100%; background:none; border:0; font-size:16px }
+.desk.screen #menu #mouse.chosen { background:var(--on) }
+.desk #clock { display:grid; place-items:center; position:absolute; left:0; right:0; bottom:0; height:52px; font-size:27px; font-weight:700 }
+.desk #own-grid { inset:10px; gap:8px }
+.desk.editing #own-grid,.desk .editing #own-grid { bottom:66px }
+.desk .bit:not(:has(>.key)) { background:var(--piece); padding:9px 11px }
+.desk .bit.everybody,.desk .bit.squad,.desk .bit.squadmore { background:none; padding:0 }
+.desk .bit-label { font-size:15px; opacity:.7; padding:0 }
+.desk .bit-label.alarmed { font-size:min(24cqh,26cqw); opacity:1 }
+.desk .bit-figure { margin:9px 0 0; font-size:min(66cqh,calc(196cqw / var(--n,3))) }
+.desk .bit-words { bottom:14cqh; font-size:min(38cqh,19cqw) }
+.desk .bit>.key { inset:0 5px }
+.desk #note { font-size:19px }
+.dials { display:grid; grid-template-columns:repeat(auto-fit,minmax(94px,1fr)); gap:9px 12px; margin-top:7px }
+.dials i { display:block; font-style:normal; font-size:14px; line-height:1.15; opacity:.65; white-space:nowrap }
+.dials b { display:block; font-weight:700; font-size:24px; line-height:1.08; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.tags { position:absolute; inset:31px 14px 10px; display:grid; grid-template-columns:repeat(auto-fill,minmax(66px,1fr)); grid-auto-rows:minmax(0,1fr); gap:6px 9px }
+.bit.signals .tags { grid-template-columns:repeat(5,minmax(0,1fr)) }
+.tags span { position:relative; display:grid; place-items:center; min-width:0 }
+.tags u { position:absolute; inset:0; transform:skewX(-7deg); background:var(--off) }
+.tags b { position:relative; max-width:100%; font-size:16px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#66727a }
+.bit.signals .tags b { font-size:18px }
+.tags .on u { background:var(--on) }
+.tags .on b { color:var(--on-text) }
+.tags .ok b { color:var(--text) }
+.tags .minor u { background:#f5ab1e }
+.tags .minor b { color:#120c00 }
+.tags .major u { background:#d3222a }
+.tags .major b { color:#fff }
+.tags .blinks u { animation:lit .5s steps(2,jump-none) infinite }
+@keyframes lit { from { background:#ff3b30 } to { background:#4a0f13 } }
+.rows { margin-top:8px }
+.rows div { display:flex; justify-content:space-between; gap:10px; font-size:18px; line-height:25px; white-space:nowrap }
+.rows span { overflow:hidden; text-overflow:ellipsis }
+.rows b { font-weight:700 }
+.bit.server .dials { grid-template-columns:repeat(4,minmax(0,1fr)); gap:9px 10px }
+.bit.server .dials b { font-size:21px }
+.bit-under { display:none }
+.desk .bit-under { display:block; position:absolute; left:11px; right:11px; bottom:11px; font-size:17px; line-height:1 }
+.bit-under u { display:block; height:5px; margin-top:7px; background:var(--off) }
+.bit-under i { display:block; height:100%; background:var(--on); max-width:100% }
+.told-over:empty { display:none }
+.told-over { height:18px; margin-top:3px; font-size:15px; line-height:18px; opacity:.65; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.told { font-weight:800; font-size:34px; line-height:1.05; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.told+.dials { margin-top:5px }
+.shout { display:none; position:absolute; inset:0; align-items:center; gap:24px; padding:0 20px }
+.warned .shout { display:flex }
+.warned>.dials,.warned>.bit-label { visibility:hidden }
+.shout b { font-weight:800; font-size:min(88cqh,17cqw); line-height:.8; letter-spacing:-.02em }
+.shout span { font-weight:700; font-size:min(24cqh,5cqw); line-height:1 }
+.shout.calm { flex-direction:column; align-items:flex-start; justify-content:center; gap:12px }
+.shout.calm b { font-size:min(36cqh,7cqw); letter-spacing:0; line-height:.95 }
+.shout.calm span { font-size:min(17cqh,3.4cqw); font-weight:500 }
+.bit.where .dials { grid-template-columns:1.7fr 1fr 1fr }
+.desk .bit-list.detail { display:grid; grid-template-columns:repeat(auto-fill,minmax(236px,1fr)); gap:8px; align-content:start }
+.desk .bit-list.detail .pilot { margin:0 }
+.desk .bit-list.detail .pilot b { font-size:24px }
+.desk .bit-list.detail .pilot strong { font-size:40px }
+.ring { position:absolute; left:50%; top:calc(50% + 2px); height:min(calc(100cqh - 34px),100cqw); aspect-ratio:1; transform:translate(-50%,-50%) }
+.ring svg { position:absolute; inset:0; width:100%; height:100% }
+.ring path { fill:none; stroke:var(--text); stroke-width:3.4 }
+body:not(.alarm) .ring .low { stroke:#f5ab1e }
+body:not(.alarm) .ring .gone { stroke:#ff3b30; stroke-dasharray:3 2.2 }
+.ring .bit-ship,.ring img { position:absolute; inset:19% }
+.ring img { width:62%; height:62%; object-fit:contain; filter:brightness(1.5) contrast(1.15) }
+body.has-ship .ring img { display:none }
+.ring b { position:absolute; font-weight:800; font-size:21px; line-height:1 }
+.ring .front { top:8%; left:50%; transform:translateX(-50%) }
+.ring .rear { bottom:8%; left:50%; transform:translateX(-50%) }
+.ring .left { left:8%; top:50%; transform:translateY(-50%) }
+.ring .right { right:8%; top:50%; transform:translateY(-50%) }
+.bit.shields .bit-name { left:11px; right:auto; bottom:8px; font-size:19px; text-align:left }
+.standing { position:absolute; inset:34px 0 12px }
+#own .pieces.alive { color:#cbd9e2 }
+#own .pieces.alive.low { color:#f5ab1e }
+#own .pieces.alive.critical { color:#ff2f36 }
+.bit-list.contract { display:flex; flex-direction:column; gap:7px; padding:10px 13px }
+.contract .title { display:flex; justify-content:space-between; gap:14px; font-size:18px; line-height:1.1 }
+.contract .title b { font-weight:700; white-space:nowrap }
+.contract .text { font-weight:800; font-size:29px; line-height:1.02; flex:none }
+.contract .left { font-size:18px }
+.contract .left b { font-weight:800; font-size:22px }
+.bit .contract .list { padding:5px 0; font-size:18px; gap:7px }
+.contract .hint { padding:0; font-size:18px }
+.contract .others>div { background:var(--off); padding:6px 11px 7px; font-size:16px }
+.contract .others b,.contract .others u { font-size:18px }
+.desk [data-view=all] #pilots { column-count:auto }
+.cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(262px,1fr)); gap:8px; margin-bottom:14px }
+.cards .pilot b { font-size:24px }
+.cards .pilot strong { font-size:42px }
+.pilot.me { box-shadow:inset 4px 0 0 var(--accent) }
+.desk [data-view=wing] #pilots { grid-template-columns:repeat(4,minmax(0,1fr)) }
+.desk [data-doing=rooms] #pilots { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.desk [data-doing=move] #pilots { grid-template-columns:repeat(6,minmax(0,1fr)) }

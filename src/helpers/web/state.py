@@ -27,6 +27,7 @@ from ..overlay.state import GAME_PHASES, MODES, MissionCache, figure, ship_name
 from ..services.capture import REPLAY_KEY
 
 STALE_S = 3.0  # a figure older than this is gone; the plan allows no figure older than 3 s
+SLOW_S = 1.0   # the game's own figures (frames a second, ping) change at each frame, and nobody reads so fast
 
 ANN = "ANNUNCIATOR_STATE_"
 RADR_MAJOR = (ANN + "MAJOR_ON", ANN + "MAJOR_FLASHING")
@@ -236,6 +237,7 @@ class PageState:
         self._details = None          # the last contract details heard, with their revision
         self._revision = None         # the revision those details belong to
         self._parts = {}              # "vehicle", "actor", "weapons" -> (content, when last heard)
+        self._game, self._game_at = None, None  # the game's own part, once every SLOW_S
         self._frame_at = None         # when the last whole frame was heard
         self._replay = False          # the last frame carries a capture's mark
         self._vehicle_in_frame = False  # the last frame brought a vehicle of its own
@@ -257,6 +259,8 @@ class PageState:
             self._replay = bool(frame.get(REPLAY_KEY))
             self._vehicle_in_frame = "vehicle" in frame
             game = frame.get("game")
+            if isinstance(game, dict) and (self._game_at is None or now - self._game_at >= SLOW_S):
+                self._game, self._game_at = game, now
             phase = GAME_PHASES.get((game or {}).get("state")) if isinstance(game, dict) else None
             if phase is not None:  # a frame without a state keeps the last phase
                 self._phase = phase
@@ -351,6 +355,16 @@ class PageState:
                     "warning": self._warnings.look(ann),
                     **self._from_the_log(foot, self._mission() if shows else None, shows and where),
                     "art": self.art(ship)}
+
+    def parts(self):
+        """The parts of the frame that are fresh, as they came, for whoever shows more of them
+        (helpers.web.instruments): "vehicle", "actor", "weapons" and "game", those that there are."""
+        with self._lock:
+            now = self._clock()
+            if self._frame_at is None or now - self._frame_at > STALE_S or (self._status or {}).get("state") == "error":
+                return {}
+            fresh = {name: part for name, (part, at) in self._parts.items() if now - at <= STALE_S}
+            return {**fresh, "game": self._game} if self._game is not None else fresh
 
     def _from_the_log(self, foot, mission, shows):
         """The mission with all its objectives, the other contracts and the one that has just ended;

@@ -50,11 +50,13 @@ check("a broken setting is none", layouts(config, one)["layouts"] == {"bar-ship"
 
 js = (ROOT / "src" / "web" / "own.js").read_text(encoding="utf-8")
 panel = (ROOT / "src" / "web" / "panel.js").read_text(encoding="utf-8")
-grid = {name: (int(columns), int(rows)) for name, columns, rows in re.findall(r"(bar|wide|tall): \[(\d+), (\d+)\]", js)}
-first = dict(re.findall(r'"((?:bar|wide|tall)-(?:ship|foot))": "([^"]*)"', js))
-known = set(re.findall(r"^  (\w+): \[", js[js.index("const PIECES = {"):], re.M))
+more = (ROOT / "src" / "web" / "instruments.js").read_text(encoding="utf-8")
+grid = {name: (int(columns), int(rows)) for name, columns, rows in re.findall(r"(desk|bar|wide|tall): \[(\d+), (\d+)\]", js)}
+first = dict(re.findall(r'"((?:desk|bar|wide|tall)-(?:ship|foot))": "([^"]*)"', js))
+known = set(re.findall(r"^  (\w+): \[", js[js.index("const PIECES = {"):], re.M)) | set(re.findall(r"^  (\w+): \[", more[more.index("window.instruments = {"):], re.M))
+check("a big screen's pieces have names that a layout takes", all(re.fullmatch(r"[a-z]{1,12}", name) for name in known), known)
 ship_keys = len(re.findall(r'^  \["', panel[panel.index("const SHIP_KEYS"):panel.index("const gesture")], re.M))
-check("one to begin with for each place", len(first) == 6 and all(PLACE.fullmatch(name) and LAYOUT.fullmatch(text) for name, text in first.items()), list(first))
+check("one to begin with for each place", len(first) == 8 and all(PLACE.fullmatch(name) and LAYOUT.fullmatch(text) for name, text in first.items()), list(first))
 for name, text in first.items():
     columns, rows = grid[name.split("-")[0]]
     taken, wrong = set(), []
@@ -67,6 +69,8 @@ for name, text in first.items():
             wrong.append(piece)
         taken |= cells
     check(f"{name}: every piece is one, inside, and over no other", not wrong and len({p.split(',')[0] for p in text.split(';')}) == text.count(";") + 1, wrong)
+    if name.startswith("desk"):
+        check(f"{name}: no hole is left in it", len(taken) == columns * rows, columns * rows - len(taken))
     check(f"{name}: it fits in what the server reads", len(text) + 120 < MAX_BODY, len(text))
 
 print()

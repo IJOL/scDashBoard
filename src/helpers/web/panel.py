@@ -29,6 +29,7 @@ from ..services.capture import REPLAY_KEY
 from .door import Door, new_code, new_secret
 from .demo import Demo
 from .group import Group
+from .instruments import more
 from .layouts import layouts
 from .server import WebServer
 from .state import PageState
@@ -140,6 +141,7 @@ class WebPanel:
         """The JSON of now: the state the page shows, with the buttons as the
         settings say."""
         state, demo = self._state.shown(self._buttons_ok()), self._demo
+        state["more"] = more(self._state.parts(), state["where"])
         if demo is None:
             return json.dumps({**state, "group": self._group.shown(bool(self._config.get("realtime.enabled")), self._shard)})
         if not state["where"]:  # nobody in the game: never over a real ship and its warnings

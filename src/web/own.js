@@ -3,8 +3,10 @@
    each shape of window, and for the ship and on foot. One touches a piece and then where it goes; there
    is no dragging, for a finger on the touch screen of the PC comes through the app. It is loaded after the group. */
 (() => {
-const GRID = { bar: [12, 4], wide: [8, 4], tall: [4, 8] };
+const GRID = { desk: [16, 10], bar: [12, 4], wide: [8, 4], tall: [4, 8] };
 const DEFAULTS = {
+  "desk-ship": "shields,0,0,4,4;hull,4,0,2,2;speed,6,0,3,2;height,9,0,3,2;flight,4,2,8,2;contract,12,0,4,5;signals,0,4,6,2;systems,6,4,3,2;aids,9,4,3,2;everybody,12,5,4,5;key0,0,6,1,1;key2,1,6,1,1;key3,2,6,1,1;key4,3,6,1,1;key5,4,6,1,1;key6,5,6,1,1;key7,6,6,1,1;key8,7,6,1,1;key9,8,6,1,1;key1,0,7,1,1;key10,1,7,1,1;key11,2,7,1,1;key12,3,7,1,1;key13,4,7,1,1;key14,5,7,1,1;key15,6,7,1,1;key16,7,7,1,1;key17,8,7,1,1;guns,9,6,3,2;drive,0,8,4,2;where,4,8,4,2;server,8,8,4,2",
+  "desk-foot": "figure,0,0,4,6;health,4,0,3,2;oxygen,7,0,3,2;heart,10,0,2,2;vitals,4,2,8,2;foot0,4,4,2,1;foot1,6,4,2,1;foot2,8,4,2,1;foot3,10,4,2,1;foot4,4,5,1,1;foot5,5,5,1,1;foot6,6,5,1,1;foot7,7,5,1,1;foot8,8,5,1,1;foot9,9,5,1,1;foot10,10,5,1,1;foot11,11,5,1,1;foot12,4,6,1,1;foot13,5,6,1,1;foot14,6,6,1,1;foot15,7,6,1,1;foot16,8,6,1,1;foot17,9,6,1,1;foot18,10,6,1,1;foot19,11,6,1,1;squadmore,4,7,8,3;where,0,6,4,2;server,0,8,4,2;contract,12,0,4,5;everybody,12,5,4,5",
   "bar-ship": "hull,0,0,2,2;ship,2,0,2,3;height,0,2,2,2;decoys,2,3,1,1;noise,3,3,1,1;key0,4,0,1,1;key1,5,0,1,1;key9,6,0,1,1;key7,7,0,1,1;key2,4,1,1,1;key3,5,1,1,1;key4,6,1,1,1;key5,7,1,1,1;key6,4,2,1,1;key8,5,2,1,1;key12,6,2,1,1;key14,7,2,1,1;key10,4,3,1,1;key11,5,3,1,1;key15,6,3,1,1;key17,7,3,1,1;everybody,8,0,4,4",
   "bar-foot": "health,0,0,2,2;oxygen,0,2,2,2;air,2,0,1,1;zone,3,0,1,1;crimes,2,1,1,1;outside,3,1,1,1;food,2,2,1,1;drink,3,2,1,1;heart,2,3,2,1;foot0,4,0,1,1;foot1,5,0,1,1;foot2,6,0,1,1;foot3,7,0,1,1;foot4,4,1,1,1;foot5,5,1,1,1;foot6,6,1,1,1;foot7,7,1,1,1;foot8,4,2,1,1;foot9,5,2,1,1;foot10,6,2,1,1;foot11,7,2,1,1;foot12,4,3,1,1;foot13,5,3,1,1;foot14,6,3,1,1;foot19,7,3,1,1;everybody,8,0,4,4",
   "wide-ship": "hull,0,0,2,2;height,0,2,2,2;key0,2,0,1,1;key1,3,0,1,1;key7,4,0,1,1;key2,2,1,1,1;key3,3,1,1,1;key4,4,1,1,1;key5,2,2,1,1;key6,3,2,1,1;key9,4,2,1,1;decoys,2,3,1,1;noise,3,3,1,1;key15,4,3,1,1;everybody,5,0,3,4",
@@ -17,11 +19,13 @@ let layouts = {}, asked = false, editing = false, side = "ship", pieces = [], sh
 
 /* ---- the pieces: name, where they are for, their size at first, how they are made ----
    `made(box)` gives what tells them a state. */
-function number(title, value, unit = "", look = () => "") {
+function number(title, value, unit = "", look = () => "", under = null) {
   return box => {
     const label = make("div", "", "bit-label"), figure = make("div", "", "bit-figure");
     box.append(label, figure);
+    const beneath = under && underneath(box, under);
     return next => {
+      if (beneath) beneath(next);
       const now = value(next), text = now == null ? NONE : String(now), mark = now == null ? "" : typeof unit === "function" ? unit(next) : unit, how = now == null ? "" : look(next);
       say(label, typeof title === "function" ? title(next) : title);
       toggle(label, "alarmed", next.warning.full && typeof title === "function" && title(next) === WARNINGS[next.warning.name]?.[0]);
@@ -65,10 +69,10 @@ function list(which, detail) {
   };
 }
 const PIECES = {
-  hull: ["Hull", "ship", 2, 2, number(alarmed("Hull"), ship(one => one.hull), "%", next => under(next.ship.hull, 50, 25))],
+  hull: ["Hull", "ship", 2, 2, number(alarmed("Hull"), ship(one => one.hull), "%", next => under(next.ship.hull, 50, 25), next => ["", next.ship && next.ship.hull])],
   height: ["Altitude", "ship", 2, 2, number(next => next.ship && next.ship.jump ? "Arrives in" : "Altitude",
     ship(one => one.jump ? one.jump.eta == null ? null : clock(Math.max(0, one.jump.eta)) : one.altitude == null ? null : far(one) ? (one.altitude / 1e3).toFixed(1) : thousands(Math.max(0, one.altitude))),
-    next => next.ship.jump ? "" : far(next.ship) ? "km" : "m", next => next.ship.jump ? "" : nearness(next.ship))],
+    next => next.ship.jump ? "" : far(next.ship) ? "km" : "m", next => next.ship.jump ? "" : nearness(next.ship), next => [next.ship && !next.ship.jump && next.ship.altitude != null ? climbing(next.ship) : "", null])],
   ship: ["Drawing of the ship", "ship", 2, 2, box => {
     const drawing = make("div", "", "bit-ship"), image = make("img");
     image.src = $("craft").src;
@@ -83,8 +87,8 @@ const PIECES = {
   noise: ["Noise", "ship", 1, 1, number("Noise", ship(one => one.noise), "", next => under(next.ship.noise, 2, 0))],
   hydrogen: ["Hydrogen", "ship", 1, 1, number("Hydrogen", ship(one => one.h2), "%", next => under(next.ship.h2, 20, 5))],
   quantum: ["Quantum fuel", "ship", 1, 1, number("Quantum", ship(one => one.quantum), "%", next => under(next.ship.quantum, 20, 5))],
-  health: ["Health", "foot", 2, 2, number(alarmed("Health"), foot(one => one.health), "%", next => under(next.foot.health, 50, 25))],
-  oxygen: ["Oxygen", "foot", 2, 2, number("Oxygen", foot(one => one.oxygen), "%", next => under(next.foot.oxygen, 50, 25))],
+  health: ["Health", "foot", 2, 2, number(alarmed("Health"), foot(one => one.health), "%", next => under(next.foot.health, 50, 25), next => [next.foot && next.foot.ceiling != null && next.foot.ceiling < 100 ? `Max ${next.foot.ceiling} %` : "", next.foot && next.foot.health])],
+  oxygen: ["Oxygen", "foot", 2, 2, number("Oxygen", foot(one => one.oxygen), "%", next => under(next.foot.oxygen, 50, 25), next => ["", next.foot && next.foot.oxygen])],
   food: ["Food", "foot", 1, 1, number("Food", foot(one => one.food), "%", next => under(next.foot.food, 16, 6))],
   drink: ["Drink", "foot", 1, 1, number("Drink", foot(one => one.drink), "%", next => under(next.foot.drink, 16, 6))],
   heart: ["Heart", "foot", 1, 1, number("Heart", foot(one => one.heart))],
@@ -107,6 +111,7 @@ const PIECES = {
     };
   }],
 };
+Object.assign(PIECES, window.instruments);
 SHIP_KEYS.forEach((key, index) => { PIECES["key" + index] = [key[1], "ship", 1, 1, button(SHIP_KEYS, index)]; });
 FOOT_KEYS.forEach((key, index) => { PIECES["foot" + index] = [key[1], "foot", 1, 1, button(FOOT_KEYS, index)]; });
 

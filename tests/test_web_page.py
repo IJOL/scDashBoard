@@ -25,8 +25,8 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
-html, css, js, icons, group_js, own_js = ((WEB / name).read_text(encoding="utf-8") for name in ("panel.html", "panel.css", "panel.js", "icons.js", "group.js", "own.js"))
-js += group_js + own_js
+html, css, js, icons, group_js, own_js, instruments_js = ((WEB / name).read_text(encoding="utf-8") for name in ("panel.html", "panel.css", "panel.js", "icons.js", "group.js", "own.js", "instruments.js"))
+js += group_js + own_js + instruments_js
 
 # --- what it presses
 from helpers.web.buttons import ACTIONS  # noqa: E402
@@ -46,6 +46,14 @@ ship, foot, mission = STATES["ship"]["ship"], STATES["foot"]["foot"], STATES["mi
 for name, known in (("ship", ship), ("foot", foot), ("mission", mission), ("next", STATES["ship"]), ("jump", STATES["jump"]["ship"]["jump"]), ("group", STATES["group"]["group"]), ("pilot", STATES["group"]["group"]["pilots"][0])):
     read = set(re.findall(rf"(?<![\w.]){name}\.(\w+)", js))
     check(f"what it reads of {name} exists", read and read <= set(known), read - set(known))
+more = STATES["ship"]["more"]
+for name, known in (("more", more), ("flight", more["flight"]), ("drive", more["drive"]), ("place", more["whereabouts"]), ("body", more["body"]), ("server", more["server"]), ("gun", more["guns"][0])):
+    read = set(re.findall(rf"(?<![\w.]){name}\??\.(\w+)", instruments_js)) | (set(re.findall(r"next\.more\.(\w+)", js)) if name == "more" else set())
+    check(f"what the big screen reads of {name} exists", read and read <= set(known), read - set(known))
+for name, words in (("SYSTEMS", more["systems"]), ("LIGHTS", more["lights"]), ("AIDS", more["aids"])):
+    said = set(re.findall(r"(\w+): \"", re.search(rf"const {name} = {{(.*?)}};", instruments_js)[1]))
+    check(f"the big screen has a word for each of its {name.lower()}", said == {one[0] for one in words}, said ^ {one[0] for one in words})
+check("every state has them all", all(set(one["more"]) == set(more) for one in STATES.values()))
 check("what it reads of ship.on exists", set(re.findall(r"ship\.on\.(\w+)", js)) <= set(ship["on"]))
 keys = set(re.findall(r'^  \["\w*", "[^"]+", "\w*", "(\w+)"', js, re.M)) - {"scm", "nav", "helmet"}
 check("... and each button's own", keys and keys <= set(ship["on"]), keys - set(ship["on"]))
@@ -69,7 +77,7 @@ for words in ("TARGETED", "somebody has selected you", "LOCKED", "a missile is l
 # --- its files
 named = {name.removeprefix("files/") for name in re.findall(r'(?:src|href)="([^"]+)"', html) if not name.startswith("data:")}
 named |= set(re.findall(r'url\("([^"]+)"\)', css))
-check("every file that it names is there", len(named) == 10 and all((WEB / name).is_file() for name in named), sorted(named))
+check("every file that it names is there", len(named) == 11 and all((WEB / name).is_file() for name in named), sorted(named))
 check("the typeface's licence goes with it", (WEB / "fonts" / "OFL.txt").is_file())
 
 print()

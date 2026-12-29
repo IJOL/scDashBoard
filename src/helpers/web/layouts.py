@@ -10,7 +10,7 @@ import re
 
 KEY = "web.layouts"
 DEVICE = re.compile(r"[a-z0-9]{1,24}")
-PLACE = re.compile(r"(?:bar|wide|tall)-(?:ship|foot)")
+PLACE = re.compile(r"(?:desk|bar|wide|tall)-(?:ship|foot)")
 LAYOUT = re.compile(r"(?:[a-z]{1,12}\d{0,2}(?:,\d{1,2}){4}(?:;[a-z]{1,12}\d{0,2}(?:,\d{1,2}){4}){0,63})?")
 PAGES = ("main", "actions", "mission", "group", "own")  # of panel.html
 DEVICES_MAX = 16

@@ -26,8 +26,24 @@ const mine = pilot => pilot.name === last.me;
 const here = pilot => pilot.here !== false;
 const what = pilot => pilot.state === "seated" && pilot.role ? pilot.role : pilot.state === "foot" && pilot.eva ? "EVA" : DOING[pilot.state];
 const everybody = () => [{ name: last.me, wing: last.wing, trouble: "", state: "flying", ship: "", hull: own, health: null }, ...last.pilots];
+/* Oneself with all that is known, as the others are: it is in the same state. */
+function myself(short) {
+  const { ship, foot, more, place } = state, body = more.body, flight = more.flight;
+  return { ...short, state: ship ? ship.landed ? "landed" : ship.jump && ship.jump.state === "travelling" ? "quantum" : "flying" : !foot ? "menu" : foot.seated ? "seated" : "foot", ship: ship ? ship.name : "", place, here: true, mode: ship && ship.mode || "", role: "",
+    eva: !!foot && foot.eva, air: !foot || foot.breathable !== false || !!foot.helmet && foot.helmet.on, hull: ship ? ship.hull : null, health: body ? body.health : null, shields: more.shields ? more.shields.faces : [],
+    speed: flight ? flight.speed : null, boost: flight ? flight.boost : null, decoys: ship ? ship.decoys : null, noise: ship ? ship.noise : null, lights: more.lights.filter(([name, level]) => LIGHTS[name] && (level === "minor" || level === "major")).map(([name, level]) => [name, level === "major"]) };
+}
 function touch(el, act) { el.addEventListener("click", act); return el; }
 function again() { said.delete("group"); $("pilots").scrollTop = 0; showGroup(last, own); }
+
+/* One's own figures change ten times a second, and the others' once: only one's own card is made again. */
+let mineWas = "";
+function renewMine(box) {
+  const old = box.querySelector(".pilot.me"), now = old && state ? myself(everybody()[0]) : null, text = JSON.stringify(now);
+  if (!now || text === mineWas) return;
+  mineWas = text;
+  old.replaceWith(card(now));
+}
 
 /* Everybody: a line each, under the name of their wing. */
 function line(pilot) {
@@ -38,14 +54,19 @@ function line(pilot) {
   row.append(make("strong", figure == null ? "" : String(figure)));
   return row;
 }
-function overview() {
+/* `whole`: a card each in place of a line, for a big screen. */
+function overview(whole = false) {
   const parts = [], all = everybody(), some = all.some(one => one.wing);
   for (const wing of [1, 2, 3, 4, 5, 6, 0]) {
     const those = all.filter(one => one.wing === wing);
     if (!those.length) continue;
     const block = make("div", "", "block");
     if (some) block.append(make("h3", nameOf(wing), given(wing)));
-    block.append(...those.map(line));
+    if (whole) {
+      const cards = make("div", "", "cards");
+      cards.append(...those.map(one => card(mine(one) && state ? myself(one) : one)));
+      block.append(cards);
+    } else block.append(...those.map(line));
     parts.push(block);
   }
   return parts;
@@ -78,6 +99,7 @@ function card(pilot) {
   const box = make("div", "", "pilot " + pilot.trouble), figure = pilot.hull ?? pilot.health, top = make("div", "", "top"), words = make("div", "", "words");
   toggle(box, "away", !here(pilot) || figure == null);
   words.append(make("b", pilot.name));
+  toggle(box, "me", mine(pilot));
   const state = make("span", "", "doing");
   state.append(make("i", what(pilot)));
   if (pilot.state === "flying" && pilot.mode) state.append(make("i", pilot.mode));
@@ -269,10 +291,14 @@ function showGroup(group, figure) {
   if (doing === "rooms" && !entry && body.dataset.page === "group" && !document.hidden && Date.now() - lastLook > 30000) { lastLook = Date.now(); setTimeout(listRooms, 0); }
   toggle(tabs[3], "calls", group.pilots.some(pilot => pilot.trouble === "missile" && here(pilot)));
   const alone = doing === "look" && !group.pilots.length && !group.leads;
-  const seen = entry ? [entry.title] : doing === "look" ? [group, own, chosen] : doing === "move" ? [everybody().map(one => [one.name, one.wing]), group.wings, [...picked]]
+  const big = body.classList.contains("desk");
+  const seen = entry ? [entry.title] : doing === "look" ? [group, own, chosen, big] : doing === "move" ? [everybody().map(one => [one.name, one.wing]), group.wings, [...picked]]
     : doing === "name" ? [group.wings] : doing === "rooms" ? [rooms, asked > 0, sure, group.name] : [fresh.private];
   const key = JSON.stringify([doing, ...seen]), box = $("pilots");
-  if (said.get("group") === key) return;
+  if (said.get("group") === key) {
+    if (big && doing === "look" && chosen === ALL && body.dataset.page === "group") renewMine(box);
+    return;
+  }
   said.set("group", key);
   $("group").dataset.doing = doing;
   $("group").dataset.view = alone ? "alone" : doing !== "look" ? doing : chosen === ALL ? "all" : "wing";
@@ -297,7 +323,7 @@ function showGroup(group, figure) {
   else if (doing === "name") box.replaceChildren(make("div", "Touch the one that you want to name", "hint"));
   else if (doing === "rooms") box.replaceChildren(...roomList());
   else if (doing === "new") box.replaceChildren(newRoom());
-  else if (chosen === ALL) box.replaceChildren(...overview());
+  else if (chosen === ALL) box.replaceChildren(...overview(big));
   else {
     const those = group.pilots.filter(pilot => pilot.wing === chosen);
     box.replaceChildren(...those.length ? those.map(card) : [make("div", "Nobody else here", "hint")]);
