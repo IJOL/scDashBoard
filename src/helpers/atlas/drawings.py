@@ -5,7 +5,7 @@ of a planet, the only one with colours of its own.
 Nothing is copied to the disk. Each one comes out as a mask: only its shape counts, and the page
 gives it its colour. The ships are seen from above in the game's files, with their nose at the
 right, and come out with it up; what goes on the ground is seen from its side, and stays so.
-Whatever cannot be read is None, and the page keeps the drawing that it has of its own.
+Whatever cannot be read is None: the page keeps its own icon, and shows no ship.
 """
 
 import logging
@@ -29,14 +29,23 @@ FROM_THE_SIDE = {"anvl_ballista", "cnou_hoverquad", "drak_dragonfly", "grin_cav"
                  "orig_x1", "rsi_lynx", "rsi_ursa_rover", "tmbl_nova", "tmbl_storm", "xian_nox"}  # LIVE 5.0.205, looked at one by one
 
 
+# The ships whose class begins in another way than the name of their silhouette, and those that share the
+# hull of another. With them 186 of the 250 ships of LIVE 5.0.205 have one; of the others the game has none.
+DRAWN_AS = {"orig_890jump": "orig_890j", "anvl_c8": "anvl_pisces", "anvl_c8r": "anvl_pisces", "anvl_c8x": "anvl_pisces", "espr_prowler": "prowler",
+            "krig_p52": "krig_merlin", "krig_p72": "krig_merlin", "orig_125a": "orig_100i", "orig_135c": "orig_100i", "orig_315p": "orig_300i",
+            "orig_325a": "orig_300i", "orig_350r": "orig_300i", "rsi_ursa": "rsi_ursa_rover"}
+
+
 def ship_of(atlas, class_name) -> str:
     """The silhouette for a ship of the telemetry: the longest name of the atlas that its class
-    begins with, whole words only (drak_cutlass for DRAK_Cutlass_Black); "" when none is."""
+    begins with, whole words only (drak_cutlass for DRAK_Cutlass_Black), or the one of DRAWN_AS;
+    "" when none is."""
     words = str(class_name or "").lower().split("_")
     for many in range(len(words), 0, -1):
         name = "_".join(words[:many])
-        if name in atlas.ships:
-            return name
+        for one in (name, DRAWN_AS.get(name)):
+            if one in atlas.ships:
+                return one
     return ""
 
 

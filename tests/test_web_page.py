@@ -25,7 +25,7 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
-html, css, js, icons, group_js, own_js, instruments_js, board_js = ((WEB / name).read_text(encoding="utf-8") for name in ("panel.html", "panel.css", "panel.js", "icons.js", "group.js", "own.js", "instruments.js", "board.js"))
+html, css, js, icons, group_js, own_js, instruments_js, board_js, es_js = ((WEB / name).read_text(encoding="utf-8") for name in ("panel.html", "panel.css", "panel.js", "icons.js", "group.js", "own.js", "instruments.js", "board.js", "es.js"))
 js += group_js + own_js + instruments_js + board_js
 
 # --- what it presses
@@ -68,6 +68,15 @@ asked = set(re.findall(r'post\("(\w+)"', board_js)) | set(re.findall(r'fetch\("(
 check("what it asks for, the server has", asked >= {"say", "meet", "mode", "locate"} and all(f'path == "/{one}"' in server_py for one in asked), asked)
 check("oneself is never among the others", "myself" not in js and "kit.everybody" not in board_js and "all = group.pilots" in board_js)
 
+# --- the server where one is, by one's name, whatever the size (user, 2026-12-29)
+check("on the first page, under the ship and the place", '<b id="who"></b><span id="place"></span><span id="shard"></span></div>' in html and 'say($("shard"), next.group && next.group.shard || "")' in js)
+check("... it is there with no group too", all(one["group"]["shard"] == "euw1b-230" for one in STATES.values()) and STATES["ship"]["group"]["state"] == "off")
+check("... in one's own line of the group, and on a monitor in one's own block", 'mine(pilot) ? you()' in group_js and 'make("span", last.shard, "given")' in group_js and "say(own.me.lastChild, last.shard)" in board_js)
+check("... and it is not translated", "#shard" in re.search(r'const GAME = "(.*?)"', es_js)[1].split(", "))
+
+# --- the ship is one's own, or none
+check("no other ship stands in for one that has no drawing", "<img" not in html and not re.search(r"make\(\"img\"\)|\bcraft\b", js) and "craft" not in css and not list(WEB.glob("*.webp")))
+
 # --- what it says, and to whom
 everything = html + css + js + icons
 check("nothing from elsewhere", not re.search(r"https?://|//cdn|@import", everything))
@@ -87,7 +96,7 @@ for words in ("TARGETED", "somebody has selected you", "LOCKED", "a missile is l
 # --- its files
 named = {name.removeprefix("files/") for name in re.findall(r'(?:src|href)="([^"]+)"', html) if not name.startswith("data:")}
 named |= set(re.findall(r'url\("([^"]+)"\)', css))
-check("every file that it names is there", len(named) == 12 and all((WEB / name).is_file() for name in named), sorted(named))
+check("every file that it names is there", len(named) == 11 and all((WEB / name).is_file() for name in named), sorted(named))
 check("the typeface's licence goes with it", (WEB / "fonts" / "OFL.txt").is_file())
 
 print()

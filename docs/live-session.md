@@ -70,7 +70,7 @@ Before: stop qwen4 (port 8088; ask if I did not start it) and tell the user that
       creating groups from the panel, My panel, the colours of the height near the ground, and the panel opening over a running game.
    h. The pages of a monitor (2026-12-29), in the browser of the second screen. *Group*, with a friend: is each one's line right in
       PVE, PVP and Technical, with their server and their place? A squad's cards; the talk both ways; to meet where one is; and the
-      hull at the left. *My panel*: do the shields, the lights, the aids and the guns say what the ship does?
+      hull at the left, under your name and your server. Is the ship's drawing yours, in an 890 Jump too? *My panel*: do the shields, the lights, the aids and the guns say what the ship does?
    i. *Locate me*, on the map of that page: does the game come to the front, does its chat open with Enter and take
       `/showlocation`, does it close after, and does the mark go to the exact spot? With the chat hidden (F12) too, in a ship and on foot.
 

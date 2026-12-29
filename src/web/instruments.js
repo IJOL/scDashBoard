@@ -62,10 +62,8 @@ window.ringOf = () => {
   const space = document.querySelector("svg").namespaceURI, el = make("div", "", "ring"), drawing = document.createElementNS(space, "svg");
   drawing.setAttribute("viewBox", "0 0 100 100");
   const arcs = ARCS.map(path => { const one = document.createElementNS(space, "path"); one.setAttribute("d", path); drawing.append(one); return one; });
-  const dim = make("div", "", "hulk"), whole = make("div", "", "hulk full"), image = make("img"), numbers = ["front", "rear", "left", "right"].map(side => make("b", "", side));
-  image.src = $("craft").src;
-  image.alt = "";
-  el.append(drawing, dim, whole, image, ...numbers);
+  const dim = make("div", "", "hulk"), whole = make("div", "", "hulk full"), numbers = ["front", "rear", "left", "right"].map(side => make("b", "", side));
+  el.append(drawing, dim, whole, ...numbers);
   /* `faces`: four, or one for all, or none that is known; `mask` is the ship's drawing, "" when it has none; it is full up to its `hull`; `hit` is the side where it is being hit. */
   return { el, tell(faces, mask, hull, hit) {
     arcs.forEach((arc, side) => {

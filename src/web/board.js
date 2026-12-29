@@ -240,14 +240,17 @@ const modes = [["pve", "PVE"], ["pvp", "PVP"], ["tech", "Technical"]].map(([whic
 });
 
 /* Oneself, apart from the others: what the first page of a phone says, with the hull before all. */
-const own = { ring: ringOf(), person: standing(), title: make("div", "", "mine-title"), figure: make("div", "", "mine-figure"), bar: make("u", "", "card-bar"), full: make("i"), second: make("div", "", "mine-second"), name: make("div", "", "mine-name"), note: make("div", "", "mine-note"), lit: make("div", "", "mine-lit"), dials: make("div", "", "mine-dials") };
+const own = { ring: ringOf(), person: standing(), title: make("div", "", "mine-title"), figure: make("div", "", "mine-figure"), bar: make("u", "", "card-bar"), full: make("i"), second: make("div", "", "mine-second"), name: make("div", "", "mine-name"), note: make("div", "", "mine-note"), me: make("div", "", "mine-me"), lit: make("div", "", "mine-lit"), dials: make("div", "", "mine-dials") };
 own.bar.append(own.full);
 own.second.append(make("small"), make("b"), make("i"));
-mine.append(own.title, own.figure, own.bar, own.ring.el, own.person.el, own.second, own.lit, own.dials, own.name, own.note);
+own.me.append(make("b", "", "given"), make("span", "", "given"));
+mine.append(own.me, own.title, own.figure, own.bar, own.ring.el, own.person.el, own.second, own.lit, own.dials, own.name, own.note);
 const tellLit = several(own.lit, () => { const one = make("span"); one.append(make("u"), make("b")); return one; }, (one, [word, how]) => { say(one.lastChild, word); one.className = how; }), tellDials = figuresIn(own.dials);
 function tellMine(next) {
   const { ship, foot } = next, value = ship ? ship.hull : foot ? foot.health : null, words = next.where ? null : next.link === "live" ? ["Nobody in the game", "A menu, or it is loading"] : LINKS[next.link] || LINKS.no_game, on = value => value ? "on" : "";
   toggle(mine, "nobody", !next.where);
+  say(own.me.firstChild, last.me);
+  say(own.me.lastChild, last.shard);  // the server where one is, by one's name (user, 2026-12-29)
   toggle(mine, "on-foot", !ship);
   say(own.title, words ? words[0] : ship ? "Hull" : "Health");
   say(own.figure, words ? "" : value == null ? NONE : String(value), value == null ? "" : "%");
@@ -278,7 +281,7 @@ function tellMine(next) {
   }
   const server = next.more.server;
   toggle(mine, "tech", mode === "tech");
-  if (mode === "tech") tellDials([["Server", server && server.name || NONE], ["Ping", server && server.ping != null ? `${server.ping} ms` : NONE, server && server.ping > 160 ? "low" : ""], ["Server FPS", server && server.server_fps != null ? String(server.server_fps) : NONE, server ? look(server.server_fps, 20, 10) : ""], ["FPS", server && server.fps != null ? String(server.fps) : NONE, server ? look(server.fps, 40, 25) : ""]]);
+  if (mode === "tech") tellDials([["Ping", server && server.ping != null ? `${server.ping} ms` : NONE, server && server.ping > 160 ? "low" : ""], ["Server FPS", server && server.server_fps != null ? String(server.server_fps) : NONE, server ? look(server.server_fps, 20, 10) : ""], ["FPS", server && server.fps != null ? String(server.fps) : NONE, server ? look(server.fps, 40, 25) : ""], ["Frame", server && server.frame != null ? `${server.frame} ms` : NONE]]);
   own.name.replaceChildren(make("b", ship ? ship.name || "Ship" : foot.eva ? "EVA" : foot.seated ? "Seated" : "On foot"), make("span", next.place || "", "given"));
 }
 

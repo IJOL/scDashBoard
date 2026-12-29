@@ -526,7 +526,8 @@ It has five pages, and on a touch bar the first two show together:
   oxygen; the height goes amber under 300 m or with ten seconds left to the ground at the speed
   you come down, and red under 100 m with the gear up, or with four seconds left; SCM or NAV, lights, gear, fuel and countermeasures. In a jump, the time and the
   distance left. A dash is something that the game does not say. The ship is the one that
-  you fly, and on foot there is the body, filled up to your health.
+  you fly, and on foot there is the body, filled up to your health. In the corner, what you
+  fly, where you are and your server (`euw1b-230`), which is also on your line of the group.
 - **Actions**: 18 buttons in a ship and 20 on foot. A touch does in the game what the button
   says, once. Power, engines, shields and weapons are switched off only by holding them.
   What cannot be undone, such as ejecting, is not there.
@@ -562,7 +563,7 @@ It has five pages, and on a touch bar the first two show together:
   missile now and then. The same button ends it, and so does starting the app again.
 
 **On a monitor or a large tablet** (from 1180 x 680) the first page is the **Group**, with your own hull
-beside it, large, and apart from the others.
+beside it, large, and apart from the others, under your name and your server.
 
 - **Everybody** is a list, a line for each pilot, under their squad. Touch a squad, its title or its button
   at the top, and its pilots have a card each, with all that is known of them. A red figure on a button says
@@ -630,8 +631,8 @@ that screen, and your fingers go on working. While it is locked, a strip along t
 panel says so and how to undo it: the same keys, or a touch on the strip.
 
 The silhouettes, the icons and the body are the game's own, read from your `Data.p4k` when
-they are needed: they are not in the app, and go nowhere but to your own devices. A ship
-with no silhouette shows the one that gutiforall drew.
+they are needed: they are not in the app, and go nowhere but to your own devices. It has the
+silhouette of 186 of its 250 ships. Of the others, the newer ones, nothing is drawn.
 
 `tools/dev/web_panel.py` serves it with invented figures, without the game.
 

@@ -76,10 +76,8 @@ const PIECES = {
     ship(one => one.jump ? one.jump.eta == null ? null : clock(Math.max(0, one.jump.eta)) : one.altitude == null ? null : far(one) ? (one.altitude / 1e3).toFixed(1) : thousands(Math.max(0, one.altitude))),
     next => next.ship.jump ? "" : far(next.ship) ? "km" : "m", next => next.ship.jump ? "" : nearness(next.ship), next => [next.ship && !next.ship.jump && next.ship.altitude != null ? climbing(next.ship) : "", null])],
   ship: ["Drawing of the ship", "ship", 2, 2, box => {
-    const drawing = make("div", "", "bit-ship"), image = make("img");
-    image.src = $("craft").src;
-    image.alt = "";
-    box.append(drawing, image, make("div", "", "bit-name"));
+    const drawing = make("div", "", "bit-ship");
+    box.append(drawing, make("div", "", "bit-name"));
     return next => {
       drawing.style.mask = drawing.style.webkitMask = $("flown").style.mask;
       say(box.querySelector(".bit-name"), next.ship ? next.ship.name || "Ship" : "");

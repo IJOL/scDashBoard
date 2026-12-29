@@ -30,12 +30,19 @@ function touch(el, act) { el.addEventListener("click", act); return el; }
 function choose(which) { chosen = which; try { sessionStorage.setItem("wing", String(which)); } catch { /* a private window */ } again(); }
 function again() { said.delete("group"); $("pilots").scrollTop = 0; showGroup(last, own); }
 
+/* Beside one's own name: that it is oneself, and on which server. */
+function you() {
+  const el = make("i", "", "you");
+  el.append(make("span", "You"), make("span", last.shard, "given"));
+  return el;
+}
+
 /* Everybody: a line each, under the name of their wing. */
 function line(pilot) {
   const figure = pilot.hull ?? pilot.health, row = make("div", "", "line " + pilot.trouble);
   toggle(row, "away", !mine(pilot) && (!here(pilot) || figure == null));
   const quiet = pilot.state === "flying" && pilot.ship;
-  row.append(make("b", pilot.name), mine(pilot) ? make("i", "You") : quiet ? make("i", pilot.ship, "ship") : make("i", what(pilot)));
+  row.append(make("b", pilot.name), mine(pilot) ? you() : quiet ? make("i", pilot.ship, "ship") : make("i", what(pilot)));
   row.append(make("strong", figure == null ? "" : String(figure)));
   return row;
 }

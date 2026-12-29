@@ -95,6 +95,16 @@ def which_ship():
                          ("DRAK", ""), ("", ""), (None, ""), ("XIAN_Scout", "")):
         got = drawings.ship_of(atlas, name)
         check(f"the silhouette of {name!r} is {wanted!r}", got == wanted, got)
+    # the names that the game's classes and drawings have in LIVE 5.0.205
+    game_has = types.SimpleNamespace(ships=dict.fromkeys(("orig_890j", "orig_100i", "orig_300i", "orig_x1", "anvl_pisces", "krig_merlin", "prowler", "rsi_ursa_rover", "ursa"), (0, 0, 0, 0)))
+    for name, wanted in (("ORIG_890Jump", "orig_890j"), ("ORIG_100i", "orig_100i"), ("ORIG_125a", "orig_100i"), ("ORIG_135c", "orig_100i"), ("ORIG_315p", "orig_300i"),
+                         ("ORIG_325a", "orig_300i"), ("ORIG_350r", "orig_300i"), ("ANVL_C8_Pisces", "anvl_pisces"), ("ANVL_C8R_Pisces", "anvl_pisces"),
+                         ("ANVL_C8X_Pisces_Expedition", "anvl_pisces"), ("KRIG_P52_Merlin", "krig_merlin"), ("KRIG_P72_Archimedes_Emerald", "krig_merlin"),
+                         ("ESPR_Prowler_Utility", "prowler"), ("RSI_Ursa_Rover", "rsi_ursa_rover"), ("RSI_Ursa_Medivac_Stealth", "rsi_ursa_rover"),
+                         ("ORIG_m80", ""), ("KRIG_L22_AlphaWolf", ""), ("RSI_Zeus_CL", "")):
+        got = drawings.ship_of(game_has, name)
+        check(f"... whose name begins in another way: {name} is {wanted!r}", got == wanted, got)
+    check("a game without that drawing: none", drawings.ship_of(atlas, "ORIG_890Jump") == "")
 
 
 def a_silhouette():

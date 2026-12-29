@@ -86,6 +86,8 @@ Guty's touch panel inside the app: `superpowers/specs/2026-12-28-web-panel-desig
       2026-12-29). Left: the game (`live-session.md`, 10).
 - [ ] 36. *Locate me*: `/showlocation` with a button (user, 2026-12-29), in the same design. Left: whether the game's chat takes it
       (`live-session.md`, 9 i).
+- [x] 38. In the web panel, one's own server by one's name in every size; the drawings of 16 more ships, the 890 Jump among them, and
+      no other ship in the place of one that the game does not draw (user, 2026-12-29).
 - [x] 29. The overlay tells the helmet, and the hull and the health with their %. Left: seeing it in the game.
 
 ## Ideas on hold

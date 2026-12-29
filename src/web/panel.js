@@ -62,8 +62,8 @@ function level(el, value, low, critical) {
 const svg = (name, size) => `<i class="icon" data-icon="${name}" style="width:${size}px;height:${size}px"><svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square">${ICONS[name]}</svg></i>`;
 
 /* ---- the game's own drawings, from the player's own game (helpers/atlas/drawings.py) ----
-   Each one is a mask that the page fills with its colours, so nothing in it can run. Until it has
-   come, and when there is none, gutiforall's stays. */
+   Each one is a mask that the page fills with its colours, so nothing in it can run. Until an icon has
+   come, and when there is none, gutiforall's stays. A ship that has no drawing shows none (user, 2026-12-29). */
 const PIECES = ["head", "torso", "left_arm", "right_arm", "left_leg", "right_leg"];
 let game = null, come = new Map(), flying = "";
 function fetchDrawing(kind, name, done) {
@@ -106,8 +106,8 @@ function draw(art) {
   body.classList.remove("has-ship");  // the one before never stays under another name
   if (ship) fetchDrawing("ship", ship, mask => { if (flying === ship) { wear($("flown"), mask); body.classList.add("has-ship"); arrived(); } });
 }
-/* MY PANEL copies the ship and the body: at once, or there would be a blank square until the next state. */
-const arrived = () => { if (window.showOwn && state) showOwn(state); };
+/* MY PANEL and the block of oneself on a monitor copy the ship and the body: at once, for a ship that is parked may tell nothing new in a while. */
+const arrived = () => { if (state) show(state); };
 
 /* ---- the buttons ----
    icon, name, class, the key of `ship.on` that tells how it is, its words [on, off], the action [when on, when not], held to switch off */
@@ -454,6 +454,7 @@ function show(next) {
   toggle(body, "nothing", false);
   toggle(body, "foot", next.where === "foot");
   say($("place"), next.place || "");
+  say($("shard"), next.group && next.group.shard || "");  // the server where one is
   lay(next.where === "foot" ? FOOT_KEYS : SHIP_KEYS);
   if (next.ship) showShip(next.ship);
   if (next.foot) showFoot(next.foot);

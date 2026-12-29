@@ -68,7 +68,7 @@
     [/^([^:]{1,14}): (.+)$/, (all, what, why) => SAYS[what] && SAYS[why] ? `${SAYS[what]}: ${SAYS[why]}` : all],
   ];
   const number = text => text.replace(/[.,]/g, mark => mark === "." ? "," : ".");
-  const GAME = "#place, #giver, #contract .title span, #contract .text, #contract .list span, #contract .others b, #contract .others span, .pilot b, .pilot .where, .person span, .line b, .line .ship, .given, .contract .title span, .contract .list span, .contract .others b, .contract .others span";
+  const GAME = "#place, #shard, #giver, #contract .title span, #contract .text, #contract .list span, #contract .others b, #contract .others span, .pilot b, .pilot .where, .person span, .line b, .line .ship, .given, .contract .title span, .contract .list span, .contract .others b, .contract .others span";
   function translate(text, parent) {
     if (parent && parent.closest(GAME) && !(text in { " (optional)": 1, "No objective in sight": 1 }) && !/^\d+ accepted$/.test(text)) return text;
     if (parent && parent.id === "group-name" && !["Group", "Groups", "New group", "Everyone"].includes(text)) return text;
