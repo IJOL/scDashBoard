@@ -1,0 +1,49 @@
+name: Tests
+
+# Every test file of the app and of wxhud, on each push to main and on each
+# pull request. build-on-tag.yml, which publishes, does not wait for it.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          python -m venv .venv
+          .venv/Scripts/python.exe -m pip install --disable-pip-version-check -r requirements.txt
+
+      - name: Run every test
+        shell: bash
+        run: LIMIT_S=60 bash tools/dev/run-suite-parallel.sh "$PWD" suite-output 4
+
+      - name: Keep what the tests said
+        if: ${{ !success() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: suite-output
+          path: suite-output

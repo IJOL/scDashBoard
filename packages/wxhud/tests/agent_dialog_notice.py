@@ -283,7 +283,7 @@ def update_edges():
         # over a window hidden in the tray: the notice goes where the window would be
         ASKED.clear()
         ANSWERS[:] = ["Update", "OK"]
-        main = Window((400, 200, 800, 600))
+        main = Window((200, 60, 500, 400))  # not in the middle of any screen, and the notice fits in the smallest: 1024x768
         gui.fetch_and_stage = broken(OSError(REASON))
         try:
             gui._offer_update(UPDATE, App(), main)
@@ -298,7 +298,7 @@ def update_edges():
         told = ASKED[1]
         x, y, w, h = told["rect"]
         check("... over a window hidden in the tray the notice goes where the window would be",
-              abs(x + w / 2 - 800) <= 2 and abs(y + h / 2 - 500) <= 2, (told["rect"], (800, 500)))
+              abs(x + w / 2 - 450) <= 2 and abs(y + h / 2 - 260) <= 2, (told["rect"], (450, 260)))
     finally:
         dialog_module.ConfirmDialog.ShowModal = real
     check("no native message box was called", NATIVE == [], NATIVE)

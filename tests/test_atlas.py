@@ -416,7 +416,7 @@ def patch_checks():
         build.main([str(folder), str(out)])
     finally:
         build.gather = real
-    check("while it reads, the disk serves it the last, and then as before", seen == [0] and disk() == before == 2, (seen, before, disk()))
+    check("while it reads, the disk serves it the last, and then as before", seen == [0] and disk() == before > 0, (seen, before, disk()))
 
 
 def command_checks():

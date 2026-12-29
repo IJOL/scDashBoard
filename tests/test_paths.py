@@ -53,7 +53,7 @@ check("source: resources and app dir are src",
       resource_dir() == ROOT / "src" and app_dir() == ROOT / "src")
 
 with tempfile.TemporaryDirectory() as tmp:
-    tmp = Path(tmp)
+    tmp = Path(tmp).resolve()  # Windows may give it by its short name: C:\\Users\\RUNNER~1
     with frozen_as(meipass=tmp / "bundle", executable=tmp / "app" / "scDashBoard.exe"):
         check("frozen: detected", is_frozen())
         check("frozen: resources from the bundle", resource_dir() == tmp / "bundle")

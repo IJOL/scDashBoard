@@ -634,7 +634,7 @@ def tray_checks():
 
 def geometry_checks():
     area = wx.Display(0).GetClientArea()
-    saved = [area.x + 40, area.y + 30, 900, 700]
+    saved = [area.x + 40, area.y + 30, min(900, area.width - 80), min(700, area.height - 60)]  # one that is on the screen, whatever it is
     env = make(values={"ui.window": saved})
     frame = env.window.frame
     check("a saved geometry is restored", list(frame.GetRect()) == saved, list(frame.GetRect()))
