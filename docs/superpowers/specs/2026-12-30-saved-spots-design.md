@@ -1,0 +1,88 @@
+# Saved spots, and the way back to them — design
+
+**Why:** the user, 2026-12-30: review how the current position is kept on the map, and make
+something to go back to a marked spot. Asked for what: flying back, in a ship, to a site on a
+planet that the game has no marker for.
+
+**What they decided:** only on planets and moons. Points in space were considered and left out:
+"solo tiene sentido en el planeta".
+
+## What there is today
+
+- `/showlocation`, typed or through *Locate me*, moves the player's own mark. It is one reading:
+  the next replaces it, and a jump or another place in the telemetry drops it. Nothing is saved.
+- `MEET HERE` keeps a spot, but needs a group, is shared with it, and there is one, for twelve hours.
+- The game gives no position by itself. Each one costs a `/showlocation`.
+
+## What it does
+
+**Save.** A key asks the game where one is and saves the answer as a spot. It is named by
+the nearest place ("2.3 km from Nam's Hub") when the turn of the planet is known, else "Spot 1".
+
+**Go back.** With a saved spot chosen, the overlay has one line, in both layouts and both modes:
+
+    ◆ Good cave   HEADING 214°   12 km   40 s ago
+
+The player turns until the compass of their own HUD says that heading. A second key asks again and
+renews the line. Its other states:
+
+| When | The line says |
+| --- | --- |
+| No reading on this planet yet, or a jump since | `Good cave, Nyx I - press <key>` |
+| The last reading is of another planet | `Good cave is on Nyx I` |
+| Less than 100 m away | `Good cave - HERE` |
+| The game did not answer | why not, for some seconds |
+
+**On the map.** Saved spots of the planet are marks of their own, in the list with their distance.
+Picking one with Ctrl+Alt gives `GO BACK` (or `STOP`) and `FORGET`.
+
+**In the app's window,** STATUS has the list of all of them: rename, go back, forget. It is where
+names are typed, and the only list on a planet whose turn is not known, where the map has no marks.
+
+## How
+
+- **What is saved is the reading,** the point and its moment, with the planet and the name. Its km on
+  the ground are worked out when needed (`helpers.atlas.turn.on_body`), so a turn that is learnt
+  later serves the spots saved before it.
+- **The way back needs no `I AM HERE`.** Heading and distance compare two readings with the same
+  turn: an error in its angle moves both alike and cancels. Checked with the two readings of
+  2026-12-27, Nam's Hub to Martucci's: 154.494 km and 133.527 degrees with the measured angle and
+  with two made-up ones. Only the length of the day is needed, which the game's files have for
+  every body but Fuego: there, saving is refused, and it says why.
+- **Heading:** the great circle's, from north, 0 to 360. Distance: `surface_km`.
+- **Kept in** `atlas/spots.json` beside `turns.json`, written whole and then put in place. The
+  player's own: never sent to the group, nor logged.
+- **Keys:** two more in SETTINGS > KEYS, Ctrl+Shift+Insert to save and Ctrl+Shift+Home to ask again.
+  One press writes once (`helpers.services.locate`), and never by itself.
+- With `overlay.point` off nothing is read, and the keys say so. If the game does not take what the
+  app types, `/showlocation` by hand renews the line just the same.
+
+## Approaches
+
+- **A, by readings** (recommended to the user, and the one designed here): what is above.
+- **B, continuous:** A, and between readings it estimates the advance with the telemetry's heading
+  and speed. That heading stays still for minutes in both recordings while the ship flies in space,
+  and there is no recording over a planet. It can be added once one shows that it works there.
+- **C, only marks on the map:** the smallest, but the player works out the heading by eye.
+- **Asking the game every few seconds:** rejected. The SDK's licence wants each action started by
+  the player.
+
+They answered with the scope and not with a letter; A is the author's reading of it.
+
+## Not in this change
+
+Points in space, on foot (it works, but there is no compass to follow), sharing saved spots,
+routes with several spots, and turn-left or turn-right, which needs B's heading.
+
+## To look at with the game open
+
+1. Whether its chat takes what *Locate me* types: never tried.
+2. Whether the HUD's compass has its north where the atlas has it. If not, every heading is off.
+3. A spot saved one day and gone back to on another. The turn has only been checked over minutes.
+4. Whether the game does anything of its own with the two keys.
+
+## Done when
+
+- Tests cover heading and distance with the real readings, over longitude 0 and with any
+  angle; the file, missing and broken; each state of the line; and the marks and buttons.
+- With the user: a spot is saved, they fly some 20 km away and the line brings them back.
