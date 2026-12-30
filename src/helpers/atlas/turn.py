@@ -33,6 +33,7 @@ log = logging.getLogger(__name__)
 POINT = re.compile(r"\s*Coordinates:\s*x:\s*(-?\d+(?:\.\d+)?)\s+y:\s*(-?\d+(?:\.\d+)?)\s+z:\s*(-?\d+(?:\.\d+)?)\s*", re.IGNORECASE)
 LONGEST = 200          # letters: no reading is longer, and the clipboard may hold a book
 NEAR = 1.5             # radii from the centre of a planet: from here on one is in space
+ORBIT_KM = 20.0        # ... or so far over its highest place: the stations in orbit go round with the ground
 NOT_THERE = 10.0       # km to the north or the south of a place, as wide as they are: from here on one is not at it
 
 
@@ -48,6 +49,7 @@ class Turn(NamedTuple):
 # The ones that have been measured, by the atlas's name of each body.
 KNOWN = {
     "Nyx1": Turn(122.70731, 1798385313.959),  # on a ship on a landing pad: within 50 m
+    "Pyro6": Turn(19.588, 1798659558.493),  # Terminus, from two readings at Ruin Station: within 300 m
     "Pyro5e": Turn(274.770066252, 1798654409.486),  # Fuego, that does not turn: as much as its system (atlas.TURNED)
 }
 
@@ -71,9 +73,10 @@ def _from_centre(body, point) -> tuple:
 def body_at(atlas, point):
     """The planet or moon that a reading is on, or near the ground of; None in space, and
     where the atlas does not know a centre or a radius."""
-    near = [(math.hypot(*_from_centre(body, point)) / body.radius, body) for body in atlas.bodies.values() if body.centre and body.radius]
+    near = [(math.hypot(*_from_centre(body, point)) / max(NEAR * body.radius, atlas.highest.get(body.id, 0.0) + ORBIT_KM), body)
+            for body in atlas.bodies.values() if body.centre and body.radius]
     far, body = min(near, key=lambda one: one[0], default=(math.inf, None))
-    return body if far <= NEAR else None
+    return body if far <= 1.0 else None
 
 
 def on_body(body, turn, point, at) -> "tuple | None":

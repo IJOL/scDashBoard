@@ -82,12 +82,13 @@ class Atlas:
         self._whole = "ships" in data and "drawings" in data
         self.ships = {str(name): _entry(entry) for name, entry in data.get("ships", {}).items()}
         self.drawings = {str(name): _entry(entry) for name, entry in data.get("drawings", {}).items()}
-        self.places = []
+        self.places, self.highest = [], {}  # how far from the centre of each body its farthest place is, in km
         for ident, name, kind, area, body, x, y, z, english in data["places"]:
             km = float(x), float(y), float(z)
             if body not in self.bodies or not all(map(math.isfinite, km)):
                 raise ValueError("a place that is nowhere")
             self.places.append(Place(ident, name, kind, area, body, km, english))
+            self.highest[body] = max(self.highest.get(body, 0.0), math.hypot(*km))
 
     @classmethod
     def load(cls, path) -> "Atlas | None":

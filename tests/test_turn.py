@@ -84,6 +84,15 @@ def pyro_checks():
         "places": [["", "Derelict Outpost", "Outpost", "", "Pyro5e", *outpost, ""], *(["", "Derelict Outpost", "Outpost", "", "Nyx1", float(n), 0.0, 900.0, ""] for n in range(40))]})
     near = (outpost[0] + 1.0, outpost[1] + 0.6, outpost[2])
     check("a kilometre from it, it is said so, though other planets have many of that name", name_of(lone, "Pyro5e", near).endswith(" km from Derelict Outpost"), name_of(lone, "Pyro5e", near))
+    # Ruin Station goes round Terminus with its ground: the user was there twice, an hour and three quarters apart
+    ruin = (-315.346452214, 302.409057066, -100.477857041)
+    terminus = Atlas({"version": VERSION, "archive": {"size": 1, "modified": 2, "build": "9", "language": "english"}, "bodies": [
+        ["Pyro6", "Terminus", "pyro", 285.0, 2.86999989, None, "", [-52336519522.54081, -43918227841.00922, 0.0]]], "places": [["", "Ruin Station", "Station", "", "Pyro6", *ruin, ""]]})
+    for at, point in ((1798653261.684, (-48118079644.88438, 48502739535.632355, -99691.892648)), (1798659558.493, (-48118672523.003975, 48503310414.5503, -99790.860507))):
+        body = body_at(terminus, point)
+        km = on_body(body, KNOWN["Pyro6"], point, at) if body else (0, 0, 0)
+        check("a station in orbit is of its planet, and turns with it", body is not None and math.dist(km, ruin) < 1.0 and "Ruin Station" in name_of(terminus, "Pyro6", km), (km, math.dist(km, ruin)))
+    check("... and a little farther out one is in space", body_at(terminus, tuple(c + d for c, d in zip(terminus.bodies["Pyro6"].centre, (0.0, 0.0, 480000.0)))) is None)
     check("Nyx is where its files say", the_atlas().bodies["Nyx1"].centre == NYX and set(TURNED) == {"pyro"})
     check("what is turned can be put back, for a file of the atlas", math.dist(turned(turned((4.0e10, -7.0e9, 5.0), "pyro"), "pyro", back=True), (4.0e10, -7.0e9, 5.0)) < 0.01)
 
