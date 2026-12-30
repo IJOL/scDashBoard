@@ -234,6 +234,32 @@ def button_checks():
     assert math.isfinite(at[0])
 
 
-for title, body in (("the view", view_checks), ("the places", pick_checks), ("what is left", leftover_checks), ("until when", until_checks), ("the buttons", button_checks)):
+def saved_checks():
+    def names(shown, meeting):
+        return {button.name: (button.says, button.works) for button in hand.buttons(S, shown, meeting)}
+
+    class Meeting:
+        meet, allowed = None, True
+
+    cave = Spot("Nyx1", "Good cave", (1000.0, 0.0, 0.0))
+    hand, S = MapHand(), state(goal=None, exact=Here(HUB, NOW, True, True))
+    S.saved, S.back = ((types.SimpleNamespace(ident=7), cave),), None
+    shown = hand.look(S, "")
+    whole = shown._replace(frame=Frame(180.0, 0.0, 1.0))
+    hand.pick(S, whole, *place_in(whole.frame, cave.km), SIZE)
+    check("a saved spot is picked as the others", hand.picked == cave and hand.look(S, "").rows[0].mark.kind == "saved", hand.picked)
+    check("... with a button to go back to it and one to forget it, and none to tell the group or to learn from it",
+          {name: said for name, said in names(hand.look(S, ""), Meeting()).items() if name in ("map_back", "map_forget", "map_meet", "map_here")} == {"map_back": ("GO BACK", True), "map_forget": ("FORGET", True)}, names(hand.look(S, ""), Meeting()))
+    S.back = 7
+    check("... or to stop", names(hand.look(S, ""), None)["map_back"] == ("STOP", True))
+    check("which one it is", hand.saved(S) == 7)
+    kept, S.saved = S.saved, ()
+    check("in a capture, which has none, the one that was picked has no buttons", hand.saved(S) is None and "map_back" not in names(hand.look(S, ""), None))
+    S.saved = kept
+    hand.unpick()
+    check("forgotten, nothing is picked", hand.picked is None and hand.saved(S) is None)
+
+
+for title, body in (("the saved spots", saved_checks), ("the view", view_checks), ("the places", pick_checks), ("what is left", leftover_checks), ("until when", until_checks), ("the buttons", button_checks)):
     section(title, body)
 finish()

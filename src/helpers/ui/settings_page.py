@@ -104,7 +104,8 @@ RESTARTS = {
 
 
 # The keys that cannot be the same one, and whose each is.
-KEYS = {**dict(zip(OTHERS, ("chat", "orders", "map"))), "keys.window": "window's", "keys.overlay": "overlay's", "keys.panel": "web panel's"}
+KEYS = {**dict(zip(OTHERS, ("chat", "orders", "map"))), "keys.window": "window's", "keys.overlay": "overlay's", "keys.panel": "web panel's",
+        "keys.save_spot": "saved spots'", "keys.locate": "locate me"}
 KEYS_HELP = "Click one and press the keys that you want. They work in the game too, and it hears them: choose some that do nothing there."
 PRESS_THEM = "PRESS THE KEYS\u2026 (ESC: AS IT WAS)"
 NO_KEYS = "NONE"

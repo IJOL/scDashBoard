@@ -118,8 +118,9 @@ class Locator:
             self._sleep(0.02)
         return True
 
-    def ask(self) -> str:
-        """The player's press: "" once it is written, or why it was not. It takes a second: never from the window's thread."""
+    def ask(self, released_s=RELEASED_S) -> str:
+        """The player's press: "" once it is written, or why it was not. It takes a second: never from the window's thread.
+        `released_s`: how long to wait for Shift, Ctrl and Alt to be let go."""
         if not self._lock.acquire(blocking=False):
             return WAIT
         try:
@@ -137,7 +138,7 @@ class Locator:
                 if not self._until(lambda: self._desktop.in_front() == window, FRONT_S):
                     return NOT_IN_FRONT
                 self._sleep(SETTLE_S)
-            if not self._until(lambda: not self._keyboard.held(), RELEASED_S):
+            if not self._until(lambda: not self._keyboard.held(), released_s):
                 return HELD
             self._last = self._clock()
             layout = self._keyboard.layout(window)

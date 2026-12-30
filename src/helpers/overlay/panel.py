@@ -32,6 +32,7 @@ LOCATION_H = 18  # own location, combat tags and shard
 MISSION_H = 19   # own mission line
 ROW_H = 21       # one participant row, a single line
 ORDERS_H = 21    # the orders' line, in a group that takes them (orders_line.py)
+WAY_H = 21       # the way back to a saved spot, while there is one (way_line.py)
 EVENT_H = 18     # event line
 NO_EVENT_H = 3   # the panel's end without one
 MAX_PARTICIPANTS = 8
@@ -107,7 +108,7 @@ CHAT_LINE_H = 19
 CHAT_GAP_H = 4
 BOX_H = 30
 CHAT_MAX_H = CHAT_GAP_H + CHAT_LINES * CHAT_LINE_H + BOX_H
-BITMAP_H = HMAX + ORDERS_H + CHAT_MAX_H
+BITMAP_H = HMAX + ORDERS_H + WAY_H + CHAT_MAX_H
 CHAT_NAME = (25, 96)
 CHAT_TEXT_X = 126
 MEET_WORDS_X = CHAT_TEXT_X + 12  # a meeting's words, after the ring with its dot (plan 2026-12-27-meeting)
@@ -255,6 +256,11 @@ def orders_height(S) -> int:
     return ORDERS_H if getattr(getattr(S, "orders", None), "role", "") else 0
 
 
+def way_height(S) -> int:
+    """The line of the way back to a saved spot, under the orders."""
+    return WAY_H if getattr(S, "way", None) is not None else 0
+
+
 def map_height(S, compact: bool = False) -> int:
     """The map's band, under the pilots and the orders and above the messages: only while it
     is open. map_panel.py draws what is in it."""
@@ -322,7 +328,7 @@ def _box_says(S, width):
 
 def map_top(S, compact: bool = False) -> int:
     """Where the map's band begins: under the pilots and the orders."""
-    return own_block_height(S, compact) + LOCATION_H + _above_rows(S) + ROW_H * len(shown_pilots(S)) + orders_height(S)
+    return own_block_height(S, compact) + LOCATION_H + _above_rows(S) + ROW_H * len(shown_pilots(S)) + orders_height(S) + way_height(S)
 
 
 def box_rect(S, compact: bool = False):
@@ -660,7 +666,7 @@ class Changes:
             (event[0], round(min(1.0, event[2] / 0.25) * 4),
              round(max(0.0, event[2] - 7) * 4)) if event else None,
             *self._of_the_mode(S),
-            self._of_the_orders(S),
+            self._of_the_orders(S), getattr(S, "way", None),
             tuple((line, _chat_alpha(S, line[0])) for line in chat_lines(S)), writing(S), getattr(S, "chat_note", ""),
             S.location, S.shard, S.crime_stat, S.armistice, S.missile, getattr(S, "missile_coming", False),
             time_left(S),
@@ -1175,6 +1181,7 @@ class Grab(NamedTuple):
     largest: float = 4
     chat: bool = False  # whether one can write to the group from here
     map: bool = False   # whether there is a map to open
+    locate: bool = False  # whether the game can be asked where one is
 
 
 def mode_button_rect(width, height=HMAX):
@@ -1209,21 +1216,28 @@ def map_button_rect(width, height=HMAX, chat=True):
     return (x - 44 if chat else x + w - 40), y, 40, h
 
 
+def locate_button_rect(width, height=HMAX, chat=True):
+    """(x, y, w, h) of LOCATE, at the left of MAP."""
+    x, y, _w, h = map_button_rect(width, height, chat)
+    return x - 62, y, 58, h
+
+
 def _grab_marks(c, panel_height, width, view, grab, cut=9):
     """While Ctrl+Alt grabs the overlay: a bright edge and its buttons. The zoom's
     two are at the sides of the one there is, dim when there is no further; CHAT opens
-    the line to write in and MAP the map; the others say what they change to: the
+    the line to write in, MAP the map and LOCATE asks where one is; the others say what they change to: the
     other mode, and the other layout."""
     grab = grab if isinstance(grab, Grab) else Grab()
     minus, number, plus = zoom_button_rects(width, panel_height)
     chat, planet = chat_button_rect(width, panel_height), map_button_rect(width, panel_height, grab.chat)
-    left = (planet if grab.map else chat if grab.chat else minus)[0] - 6
+    locate = locate_button_rect(width, panel_height, grab.chat)
+    left = (locate if grab.locate else planet if grab.map else chat if grab.chat else minus)[0] - 6
     c.rect(left, 4, width - 8 - left, 22, A(DARK))  # what is under them does not show around
     c.poly(_outline(panel_height, width, cut), None, A(CYAN, 1.0), 2, True)
     x, y, w, h = number
     c.rect(x, y, w, h, None, A(CYAN, 0.35), 1)
     c.text(x + w / 2, y + h - 5, f"{grab.zoom:g}×", 12, A(TEXT), "c", 700)
-    for (x, y, w, h), text, size, works in (*([(planet, "MAP", 12, True)] if grab.map else []), *([(chat, "CHAT", 12, True)] if grab.chat else []),
+    for (x, y, w, h), text, size, works in (*([(locate, "LOCATE", 12, True)] if grab.locate else []), *([(planet, "MAP", 12, True)] if grab.map else []), *([(chat, "CHAT", 12, True)] if grab.chat else []),
                                             (minus, "−", 15, grab.zoom > 1), (plus, "+", 15, grab.zoom < grab.largest),
                                             (view_button_rect(width, panel_height), PVE.upper() if view == PVP else PVP.upper(), 12, True),
                                             (mode_button_rect(width, panel_height), "FULL" if width < W else "COMPACT", 12, True)):
@@ -1263,6 +1277,10 @@ def _rows(c, S, y, width, compact):
         from . import orders_line  # made of this module's pieces
         orders_line.draw(c, S, y, width)
         y += ORDERS_H
+    if way_height(S):
+        from . import way_line  # made of this module's pieces
+        way_line.draw(c, S, y, width)
+        y += WAY_H
     if getattr(S, "map", None) is not None:
         from . import map_panel  # made of this module's pieces
         y = map_panel.draw(c, S, y, width)

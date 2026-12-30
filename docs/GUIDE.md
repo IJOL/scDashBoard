@@ -216,7 +216,8 @@ until your contract goes elsewhere, somebody calls a meeting or you arrive on an
 
 **Where you are** is what the telemetry says. On the ground of a planet that is often only its
 name, and then the list says "somewhere on Nyx I"; after a jump to a place, "near" it. To say
-exactly where, type `/showlocation` in the game's chat, or press *Locate me* on the web panel of a monitor: the game leaves your spot on the
+exactly where, press Ctrl+Shift+Home (*Locate me*, in SETTINGS › KEYS), or `LOCATE` among the overlay's
+buttons and let go of Ctrl+Alt, or *Locate me* on the web panel of a monitor; or type `/showlocation` in the game's chat: the game leaves your spot on the
 clipboard, the app hears it, and your mark goes there, with how long ago that was. It holds
 until you jump, or the game names another place. SETTINGS › OVERLAY › Find me with
 /showlocation (`overlay.point`) turns it off.
@@ -236,6 +237,24 @@ until you jump, or the game names another place. SETTINGS › OVERLAY › Find m
   turns by itself, but a landing zone is kilometres wide, and what comes after may be as
   much off. The map then says "near Lorville" or "about 40 km from" a place, until you press
   `I AM HERE` at a small one.
+
+**A spot to go back to.** On the ground of a planet or a moon, or over it, Ctrl+Shift+Insert saves
+where you are: the app writes `/showlocation` in the game's chat, once, and keeps the answer. If
+the chat does not take it, type it yourself within half a minute and it is saved all the same.
+Let go of the keys at once, for with Ctrl or Shift down it writes nothing.
+
+- **Going back:** pick the spot on the map and press `GO BACK`, or click it in STATUS, and the
+  overlay has a line with its name, the heading and how far it is. Turn until the compass of
+  the game's own HUD says that heading. The heading changes a little on a long way, and the
+  wind and the hand do the rest: Ctrl+Shift+Home asks the game again and puts the line right,
+  as often as you want. Under
+  100 m it says `HERE`. A jump makes the last reading useless: ask again when you arrive.
+- **It needs no `I AM HERE`:** both ends turn with the planet alike. On a planet whose turn is
+  not known the spot is called "Spot 1" and has no place on the map, and the line is as right.
+  Only Fuego has none, for the game does not say how long its day is.
+- **They are yours:** in `atlas\spots.json`, and never sent to the group. STATUS lists them all, to
+  name them and to forget them; so does `FORGET` on the map.
+- SETTINGS › KEYS changes the two keys. In space, far from a planet, nothing is saved.
 
 **A place to meet.** With a place picked, `MEET HERE` tells your group: it is a line under
 their pilots for fifteen seconds and a green ring on their maps, with the planet and how far
@@ -354,7 +373,7 @@ Windows* makes scDashBoard start with your Windows session and sit in the
 tray next to the clock; only the packaged exe can do this, and switching it
 off in Windows' own Startup page counts here too.
 
-**From the game**, three keys open the three windows, and put them away: Ctrl+Alt+Page Up
+**From the game**, two keys save a spot and find the way back to it (see the map, above), and three open the three windows, and put them away: Ctrl+Alt+Page Up
 this one, over the game and with the keyboard, which goes back to the game when it closes;
 Ctrl+Alt+Insert the overlay; and Ctrl+Shift+Page Up the web panel, on the screen that you
 chose for it, or else in your browser. SETTINGS › KEYS changes them: click one and press the

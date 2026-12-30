@@ -15,7 +15,7 @@ MAP_SIZE = {W: (480, 240), CW: (400, 200)}
 GRID = 30                          # degrees between two lines, when there is no picture
 NAME_SIZE = 10.5
 NAME_X, NAME_H = 6, 14             # the ground of a name: so far from the middle of its mark, and so high
-NAMES_FIRST = {"place": -1, "contract": 0, "meet": 1, "me": 2}
+NAMES_FIRST = {"place": -1, "contract": 0, "meet": 1, "me": 2, "saved": 3}
 SAYS = {"me": "YOU", "meet": "MEET"}  # on the map; the list says which
 LIST_X, LIST_Y, ROW = 508, 39, 35  # the list: its left, the first name's line in the band, and between two
 ROWS = 6                           # of them, or one less when there is a line at the foot
@@ -26,18 +26,20 @@ RING = 9                           # around the place that was picked
 
 
 def _color(mark):
-    return {"contract": AMBER, "meet": GREEN, "me": TEXT, "place": CYAN}.get(mark.kind) or STATUS_COLORS.get(mark.status, DIM)
+    return {"contract": AMBER, "meet": GREEN, "me": TEXT, "place": CYAN, "saved": CYAN}.get(mark.kind) or STATUS_COLORS.get(mark.status, DIM)
 
 
 def _shape(c, mark, x, y):
     """A mark, by what it is: my contract a diamond, a meeting a ring with its dot, me an
-    arrow, a pilot a disc in the colour of their status, and any other place a ring."""
+    arrow, a spot that I saved a square, a pilot a disc in the colour of their status, and any other place a ring."""
     color = A(_color(mark))
     if mark.kind == "contract":
         c.poly([(x, y - 5.5), (x + 5.5, y), (x, y + 5.5), (x - 5.5, y)], color, A(DARK), 1, True)
     elif mark.kind == "meet":
         c.circle(x, y, 5, None, color, 1.6)
         c.circle(x, y, 1.6, color)
+    elif mark.kind == "saved":
+        c.poly([(x - 4, y - 4), (x + 4, y - 4), (x + 4, y + 4), (x - 4, y + 4)], color, A(DARK), 1, True)
     elif mark.kind == "place":
         c.circle(x, y, 4.5, None, color, 1.6)
     elif mark.kind == "me":
@@ -126,6 +128,8 @@ def button_rects(shown, width) -> dict:
              "map_next": (LEFT + BUTTON_IN + SIDE + 2 * BUTTON_GAP + name, top, SIDE),
              "map_minus": (right - 2 * SIDE - BUTTON_GAP, foot, SIDE), "map_plus": (right - SIDE, foot, SIDE),
              "map_meet": (right - widths.get("map_meet", 0), top, widths.get("map_meet", 0)),
+             "map_back": (right - widths.get("map_back", 0), top, widths.get("map_back", 0)),
+             "map_forget": (right - widths.get("map_forget", 0), top + BUTTON_H + BUTTON_GAP, widths.get("map_forget", 0)),
              "map_here": (right - widths.get("map_here", 0), top + (BUTTON_H + BUTTON_GAP if "map_meet" in widths else 0), widths.get("map_here", 0))}
     return {button.name: (*where[button.name], BUTTON_H) for button in shown.buttons}
 

@@ -68,7 +68,9 @@
   "keys": {
     "window": "ctrl+alt+pageup",
     "overlay": "ctrl+alt+insert",
-    "panel": "ctrl+shift+pageup"
+    "panel": "ctrl+shift+pageup",
+    "save_spot": "ctrl+shift+insert",
+    "locate": "ctrl+shift+home"
   },
   "ui": {
     "window": null

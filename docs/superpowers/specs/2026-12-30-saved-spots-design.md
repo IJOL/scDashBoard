@@ -74,6 +74,15 @@ They answered with the scope and not with a letter; A is the author's reading of
 Points in space, on foot (it works, but there is no compass to follow), sharing saved spots,
 routes with several spots, and turn-left or turn-right, which needs B's heading.
 
+## Settled while building it
+
+- The user, that day: *Locate me* from the overlay and with a key. So the key that asks again always asks: it moves
+  the player's mark, says where that is, and puts the way back right when a spot is chosen. `LOCATE` is a button of
+  the overlay too, which waits ten seconds for Ctrl+Alt to be let go.
+- A `/showlocation` typed within 30 seconds of the key that saves is saved, so the chat not taking the words is no obstacle.
+- `MEET HERE` is not offered on a saved spot: they are the player's own.
+- On the map, only the spot one goes back to is framed and at the head of the list: there may be many.
+
 ## To look at with the game open
 
 1. Whether its chat takes what *Locate me* types: never tried.

@@ -240,6 +240,29 @@ def look_checks():
     check("... and one that the atlas does not have is as none asked", look(S, "", body="Pyro99").body == "Nyx1")
 
 
-for title, body in (("the tracker", tracker_checks), ("the group", group_checks), ("the planet", planet_checks), ("the marks", mark_checks), ("the frame", frame_checks), ("all of it", look_checks)):
+def saved_checks():
+    """The spots that the player saved (2026-12-30): none of them pushes the others off the list, nor the map away."""
+    import math
+    import types
+    from helpers.overlay.map_view import frame_of, look, marks_of
+    S = seen(frame(objective="Go to Padre's Storage"))
+    S.here = HUB
+    before = look(S, "")
+    spots = [Spot("Nyx1", f"Spot {n}", (R * math.cos(n), -R * math.sin(n), 0.0)) for n in range(1, 4)]
+    S.saved = tuple((types.SimpleNamespace(ident=n), spot) for n, spot in enumerate(spots, 1)) + ((types.SimpleNamespace(ident=9), Spot("Stanton1", "Other", (R, 0.0, 0.0))),)
+    S.back = None
+    shown = look(S, "")
+    check("the saved spots of the planet are at the end of the list, with how far they are",
+          [row.mark.name for row in shown.rows[:-3]] == [row.mark.name for row in before.rows] and sorted(row.mark.name for row in shown.rows[-3:]) == ["Spot 1", "Spot 2", "Spot 3"]
+          and [row.km for row in shown.rows[-3:]] == sorted(row.km for row in shown.rows[-3:]), shown.rows)
+    check("... and the map is seen from as near as without them", shown.frame == before.frame, (shown.frame, before.frame))
+    S.back = 2
+    shown = look(S, "")
+    kinds = [row.mark.name for row in shown.rows]
+    check("the one to go back to is at the head, after the contract, and in the frame", kinds[:2] == ["Padre's Storage", "Spot 2"] and sorted(kinds[-2:]) == ["Spot 1", "Spot 3"]
+          and shown.frame == frame_of([mark for mark in marks_of(S, "Nyx1") if mark.name not in ("Spot 1", "Spot 3")]) != before.frame, (kinds, shown.frame))
+
+
+for title, body in (("the saved spots", saved_checks), ("the tracker", tracker_checks), ("the group", group_checks), ("the planet", planet_checks), ("the marks", mark_checks), ("the frame", frame_checks), ("all of it", look_checks)):
     section(title, body)
 finish()

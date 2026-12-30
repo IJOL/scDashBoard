@@ -36,12 +36,13 @@ BY_HAND_S = 30.0   # a /showlocation typed so soon after the key is still to be 
 NOTE_S = 5.0       # how long what happened is told
 HERE_KM = 0.1      # nearer than this, one is there
 NAME_MAX = 60
+LET_GO_S = 10.0    # what the overlay's button gives to let go of the keys that hold it
 SOME_TURN = Turn(0.0, 0.0)  # for two readings of a planet whose angle nobody knows
 
 ASKING = "Asking the game\u2026"
 OFF = "Off in SETTINGS: Find me with /showlocation"
 NO_ANSWER = "No answer: type /showlocation"
-NOTHING = "Nothing is saved yet"
+LET_GO = "Let go of Ctrl and Alt"
 NOT_THERE = "Not saved: only on a planet or a moon"
 NO_ATLAS = "Not saved: the game's places are not read yet"
 
@@ -209,18 +210,12 @@ class SavedSpots:
         """The player's key: where one is now is saved, once the game says it."""
         self._ask(saving=True)
 
-    def ask(self):
-        """The player's other key: where one is now, for the way back. With no spot chosen it is
-        to the last one that was saved."""
-        with self._lock:
-            if self.chosen is None:
-                if not self._spots:
-                    self._tell(NOTHING)
-                    return
-                self.go(self._spots[-1].ident)
-        self._ask(saving=False)
+    def ask(self, patient=False):
+        """Locate me, by the player's key or the overlay's button (`patient`: Ctrl and Alt are
+        held then, and have to be let go of): where one is now, for the map and the way back."""
+        self._ask(saving=False, patient=patient)
 
-    def _ask(self, saving):
+    def _ask(self, saving, patient=False):
         with self._lock:
             if self._config.get("overlay.point", True) is False:
                 self._tell(OFF)
@@ -230,17 +225,17 @@ class SavedSpots:
             self.busy = True
             self._until = self._clock() + BY_HAND_S if saving else 0.0
             self._heard.clear()
-            self._tell(ASKING)
-        threading.Thread(target=self._wait, name="saved-spots", daemon=True).start()
+            self._tell(LET_GO if patient else ASKING)
+        threading.Thread(target=self._wait, args=({"released_s": LET_GO_S} if patient else {},), name="saved-spots", daemon=True).start()
 
-    def _wait(self):
+    def _wait(self, how):
         try:
-            why = self._locate() or ("" if self._heard.wait(self.answer_s) else NO_ANSWER)
+            why = self._locate(**how) or ("" if self._heard.wait(self.answer_s) else NO_ANSWER)
         except Exception as exc:  # whatever it was, the key has to work the next time
             log.error("the game could not be asked where one is: %s", type(exc).__name__)
             why = NO_ANSWER
         with self._lock:
-            if self._note == ASKING:  # else the reading came, and has told what became of it
+            if self._note in (ASKING, LET_GO):  # else the reading came, and has told what became of it
                 self._tell(why)
             self.busy = False
 
@@ -254,9 +249,19 @@ class SavedSpots:
             if self._clock() <= self._until:
                 self._until = 0.0
                 self._tell(self._keep(*self._last))
-            elif self._note == ASKING:
-                self._tell("")
+            elif self.busy:
+                self._tell("" if self._chosen is not None else self._where(*self._last))
         self._heard.set()
+
+    def _where(self, at, point) -> str:
+        """Where that reading is, in words."""
+        finder = self._places()
+        body = body_at(finder.atlas, point) if finder is not None else None
+        if body is None:
+            return "You: in space, where there is no map" if finder is not None else ""
+        turn = self._turns.of(body.id)
+        km = on_body(body, turn, point, at)
+        return f"You: {name_of(finder.atlas, body.id, km, turn.rough)}" if km is not None else f"You: on {body.name}"
 
     def _keep(self, at, point) -> str:
         """Save that reading; what to tell of it."""
@@ -284,7 +289,7 @@ class SavedSpots:
         planet that the telemetry says."""
         with self._lock:
             now, spot = self._clock(), self.chosen
-            if self._note and 0 <= now - self._noted < NOTE_S:
+            if self._note and (self.busy or 0 <= now - self._noted < NOTE_S):
                 return Line(self._note, "", "", "note")
             if spot is None:
                 return None
@@ -303,7 +308,7 @@ class SavedSpots:
                     return Line(spot.name, "", "HERE", "here")
                 if km is not None:
                     return Line(spot.name, f"HEADING {round(heading(here, back)) % 360:03d}\u00b0", f"{far(km)} \u00b7 {_since(now - last[0])}", "way")
-        key = words(self._config.get("keys.way_back", ""))
+        key = words(self._config.get("keys.locate", ""))
         return Line(f"{spot.name}, {spot.planet}", "", f"press {key}" if key else "type /showlocation", "wait")
 
     def marks(self, atlas) -> tuple:

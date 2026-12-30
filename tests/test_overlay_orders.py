@@ -60,7 +60,7 @@ from helpers.overlay.state import Tracker  # noqa: E402
 from helpers.services.orders_desk import DeskState  # noqa: E402
 
 try:
-    from helpers.overlay.panel import ORDERS_H  # noqa: E402
+    from helpers.overlay.panel import ORDERS_H, WAY_H  # noqa: E402
 except ImportError as exc:
     check("the overlay has a line for the orders", False, f"{type(exc).__name__}: {exc}")
     finish()
@@ -199,7 +199,7 @@ def long_names():
 
 
 def places():
-    check("the line is as tall as a pilot's, and the bitmap has room for it with all the rest", ORDERS_H == ROW_H == 21 and BITMAP_H == HMAX + ORDERS_H + CHAT_MAX_H, (ORDERS_H, BITMAP_H))
+    check("the line is as tall as a pilot's, and the bitmap has room for it with all the rest", ORDERS_H == ROW_H == 21 and BITMAP_H == HMAX + ORDERS_H + WAY_H + CHAT_MAX_H, (ORDERS_H, BITMAP_H))
     talk = (("Ana", "one"), ("Bea", "two"))
     for name, draw, tall, _width in LAYOUTS:
         compact = name == "compact"

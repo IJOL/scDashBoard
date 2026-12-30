@@ -82,8 +82,9 @@ class Case:
                                 turns=turns or turns_of(), locate=self.locate, file=file, clock=self.clock)
         self.spots.start()
 
-    def locate(self):
+    def locate(self, **how):
         self.asked.append(threading.current_thread() is not threading.main_thread())
+        self.how = how
         if self.answer is not None:
             self.bus.say(self.answer)
         return self.why
@@ -133,7 +134,7 @@ same("with the turn known, the name says where it is", "\u00b0" in named.save(MA
 
 case.spots.go(one.ident)
 same("no reading that holds: it asks for the key", case.line(None), ("Spot 1, Nyx I", "", "type /showlocation", "wait"))
-case.config["keys.way_back"] = "ctrl+shift+home"
+case.config["keys.locate"] = "ctrl+shift+home"
 same("... which it names", case.line(None)[2], "press Ctrl+Shift+Home")
 here = case.here(HUB)
 case.clock.now = HUB["at"] + 43
@@ -152,14 +153,28 @@ same("stopped, there is no line", case.line(None), None)
 case = Case(answer=HUB)
 case.spots.ask()
 case.settle()
-same("with nothing saved it asks nothing, and says so", (case.asked, case.line(None)), ([], ("Nothing is saved yet", "", "", "note")))
+same("Locate me: with nothing saved it asks too, and says where one is", (case.asked, case.line(None)), ([True], ("You: on Nyx I", "", "", "note")))
+case.clock.now += 6
+same("... for some seconds", case.line(None), None)
+placed = Case(answer=HUB, turns=turns_of(122.70731))
+placed.spots.ask()
+same("... by the nearest place where the turn is known", "\u00b0" in placed.settle().line(None).name, True)
+far_off = Case(answer={"at": 1.0, "point": (1.0e9, 1.0e9, 1.0e9)})
+far_off.spots.ask()
+same("... or that it is in space", far_off.settle().line(None).name, "You: in space, where there is no map")
+same("the key writes as soon as it is let go", case.how, {})
+case.spots.ask(patient=True)
+case.settle()
+same("the overlay's button gives time to let go of Ctrl+Alt", case.how, {"released_s": 10.0})
 case.save(MARTUCCI)
 case.save(HUB)
 case.spots.ask()
 case.settle()
-same("with none chosen it takes the last one saved", case.spots.chosen, case.spots.all[0])
-same("... which is the newest", case.spots.all[0].at, HUB["at"])
-same("it saves no more", len(case.spots.all), 2)
+same("it chooses none and saves none", (case.spots.chosen, len(case.spots.all)), (None, 2))
+case.spots.go(1)
+case.spots.ask()
+case.settle()
+same("with one chosen, what it says is the way", case.line(Here(Spot("Nyx1", "", None), HUB["at"], False))[3], "way")
 
 # 4. When the game does not say it
 case = Case(why="the game is not open")

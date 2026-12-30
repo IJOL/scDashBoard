@@ -119,7 +119,8 @@ times larger, to switch to the compact layout, or to go from PVE to PVP.
 **A map of the planet, over the game**<br>
 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Page Down</kbd> opens it: your contract, your
 group and every place the game has, with how far each one is. Type
-`/showlocation` in the game and your exact spot is on it.
+`/showlocation` in the game and your exact spot is on it. Save a spot with a key, and
+the overlay tells you the heading and the distance to go back to it.
 
 </td>
 <td valign="top">

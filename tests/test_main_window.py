@@ -967,7 +967,15 @@ def keys_checks():
     window.toggle_panel()
     check("... off, it is switched on first, and what opens then is not closed", started == [("web", True)] and done[2:] == ["open"], (started, done))
     env.services.set_enabled = real
+    pressed = []
+    env.services.spots = types.SimpleNamespace(save=lambda: pressed.append("save"), ask=lambda: pressed.append("ask"))
+    window.save_spot()
+    window.locate()
+    check("the two of the saved spots ask for them (2026-12-30)", pressed == ["save", "ask"], pressed)
     window.quit()
+    window.save_spot()
+    window.locate()
+    check("... and not once it has quitted", pressed == ["save", "ask"], pressed)
     source = (ROOT / "src" / "gui.py").read_text(encoding="utf-8")
     import re
     wired = dict(re.findall(r'"(keys\.\w+)": window\.(\w+)', source))

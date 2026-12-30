@@ -90,6 +90,8 @@ Guty's touch panel inside the app: `superpowers/specs/2026-12-28-web-panel-desig
       no other ship in the place of one that the game does not draw (user, 2026-12-29).
 - [ ] 39. The captures keep what the Game.log says and each `/showlocation`, and play it back (user, 2026-12-30):
       `superpowers/specs/2026-12-30-capture-log-design.md`. Left: the game (`live-session.md`, 11).
+- [ ] 40. Saved spots and the way back to them (user, 2026-12-30): `superpowers/specs/2026-12-30-saved-spots-design.md`. Left: the game
+      (`live-session.md`, 12); then, if the telemetry's heading works over a planet, to say how much to turn.
 - [x] 29. The overlay tells the helmet, and the hull and the health with their %. Left: seeing it in the game.
 
 ## Ideas on hold

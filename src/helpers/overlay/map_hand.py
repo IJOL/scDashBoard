@@ -16,6 +16,7 @@ from .map_view import Frame, Mark, Row, look, place_in
 STEPS = (1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0)
 PICK_PX = 12           # how near a click has to be to a place
 MEET, CANCEL, NO_GROUP, I_AM_HERE = "MEET HERE", "CANCEL MEET", "MEET: JOIN A GROUP", "I AM HERE"
+GO_BACK, STOP, FORGET = "GO BACK", "STOP", "FORGET"
 
 
 class Button(NamedTuple):
@@ -112,6 +113,14 @@ class MapHand:
     def picked(self) -> "Spot | None":
         return self._picked.spot if self._picked is not None else None
 
+    def saved(self, S) -> "int | None":
+        """The number of the saved spot that is picked, or None."""
+        spot = self.picked if self._picked is not None and self._picked.kind == "saved" else None
+        return next((saved.ident for saved, where in getattr(S, "saved", ()) if spot is not None and where.body == spot.body and where.km == spot.km), None)
+
+    def unpick(self):
+        self._picked = None
+
     def buttons(self, S, shown, meeting) -> tuple:
         """The buttons of the map while it is held. `meeting` (helpers.services.meeting) is
         mine, or None when there is no group part."""
@@ -120,7 +129,10 @@ class MapHand:
         out = [Button("map_prev", "\u2039"), Button("map_auto", S.places.atlas.bodies[shown.body].name.upper()), Button("map_next", "\u203a"),
                Button("map_minus", "\u2212", shown.frame.zoom > STEPS[0]), Button("map_plus", "+", shown.frame.zoom < STEPS[-1])]
         spot = self.picked if self._picked is not None and self._picked.spot.body == shown.body else None
-        if spot is not None and spot.km is not None:
+        if spot is not None and self._picked.kind == "saved":  # the player's own: neither for the group nor to learn from
+            if self.saved(S) is not None:
+                out += [Button("map_back", STOP if self.saved(S) == getattr(S, "back", None) else GO_BACK), Button("map_forget", FORGET)]
+        elif spot is not None and spot.km is not None:
             played = getattr(S, "replay", False) and self._picked.kind == "me"  # where a capture has me: nothing of it goes to the group
             if meeting is not None and not played:
                 mine, allowed = meeting.meet, meeting.allowed  # once: another thread may take it away

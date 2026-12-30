@@ -23,6 +23,7 @@ import logging
 
 import wx
 
+from ..atlas.turn import Turns
 from ..realtime.groups import owned_token
 from ..realtime.wings import Wings
 from ..services.capture import REPLAY_KEY
@@ -30,6 +31,7 @@ from ..services.group_admin import GroupAdmin
 from ..services.locate import Locator
 from ..services.meeting import Meeting
 from ..services.orders_desk import OrdersDesk
+from ..services.saved_spots import SavedSpots
 from .channels import CHAT_CHANNEL, GAMELOG_CHANNEL, PARTICIPANTS_CHANNEL
 from .hotkeys import Hotkeys
 
@@ -61,7 +63,7 @@ class AppServices:
     """
 
     def __init__(self, bus, config, service, captures, factories=None, channel_override=None, places=lambda: None,
-                 maps=None, turns=None, keeper=None):
+                 maps=None, turns=None, keeper=None, spots_file=None):
         self._bus = bus
         self._config = config
         self._service = service
@@ -83,6 +85,8 @@ class AppServices:
         self.orders = OrdersDesk(bus, config, self)
         self.meeting = Meeting()
         self.locator = Locator()
+        # The spots that the player saves (2026-12-30): as the desk, they have no switch.
+        self.spots = SavedSpots(bus, config, places, turns if turns is not None else Turns(), self.locator.ask, file=spots_file)
         self.hotkeys = Hotkeys(config, lambda call: wx.CallAfter(call))  # what each one opens, gui.py says
         self.rooms = GroupAdmin(config, self, lambda call: wx.CallAfter(call))
         self.wings = Wings(config, lambda group: bool(owned_token(config, group)))
@@ -106,7 +110,7 @@ class AppServices:
         def make_overlay(bus, config):
             from ..overlay.overlay import Overlay
             overlay = Overlay(bus, config, say=self.say, orders=lambda: self.orders.state, places=self._places, maps=self._maps,
-                              turns=self._turns, meeting=self.meeting, log=self._log_says)
+                              turns=self._turns, meeting=self.meeting, log=self._log_says, spots=self.spots)
             overlay.show()
             return overlay
 
@@ -258,6 +262,7 @@ class AppServices:
         """Start every part whose switch is on, the overlay first (it then
         hears telemetry's first status); one that cannot start leaves the rest
         running."""
+        self.spots.start()
         for part in START_ORDER:
             if self._config.get(SWITCH_KEYS[part]):
                 self.start(part)
@@ -274,6 +279,7 @@ class AppServices:
             return
         self._closed = True
         self.hotkeys.stop()
+        self.spots.stop()
         try:
             self.orders.close()
         except Exception:

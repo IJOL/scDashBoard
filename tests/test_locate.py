@@ -92,6 +92,10 @@ same("with the game closed nothing is pressed", (asked(Desktop(game=None, front=
 keys = Keys()
 same("nor when it does not come to the front", (asked(Desktop(front=BROWSER, stuck=True), keys).ask(), keys.done), (locate.NOT_IN_FRONT, []))
 keys = Keys(held=3)
+clock = Clock()
+keys = Keys(held=200)  # four seconds, at a look each fiftieth
+same("a button that is pressed with keys held gives more time to let go of them", (asked(Desktop(), keys, clock).ask(released_s=10.0), keys.done), ("", WHOLE))
+keys = Keys(held=1)
 same("a key that would change the letters is waited for", (asked(Desktop(), keys).ask(), keys.done), ("", WHOLE))
 keys = Keys(held=10_000)
 same("... and not for ever", (asked(Desktop(), keys).ask(), keys.done), (locate.HELD, []))

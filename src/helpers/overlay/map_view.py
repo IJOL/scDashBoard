@@ -7,7 +7,7 @@ overlay's state into a `MapShown`, a value, that the overlay puts on the state a
 map_panel.py draws. It runs at every redraw, up to thirty times a second: nothing in it reads
 sentences or files, only the state and the atlas that already sits on it.
 
-The marks: my contract an amber diamond, a pilot a disc in the colour of their status, a
+The marks: my contract an amber diamond, a spot that I saved a cyan square, a pilot a disc in the colour of their status, a
 meeting a green ring, me an arrow. The planet chooses by itself: my contract's, mine, the
 jump's or the last jump's, the last one shown.
 """
@@ -67,6 +67,8 @@ class MapShown(NamedTuple):
     buttons: tuple = ()
     ring: tuple | None = None
 
+
+BACK = "you go back here"  # the note of the saved spot that was chosen
 
 # --- the geometry -------------------------------------------------------------------
 
@@ -191,7 +193,15 @@ def marks_of(S, body) -> tuple:
     here = getattr(S, "here", None)
     if here and here.body == body:
         marks.append(Mark("me", here.name if here.km else _somewhere(atlas, body), "you", here))
+    for saved, spot in getattr(S, "saved", ()):  # the overlay's alone (helpers.services.saved_spots)
+        if spot.body == body:
+            marks.append(Mark("saved", spot.name, BACK if saved.ident == getattr(S, "back", None) else "saved spot", spot))
     return tuple(marks)
+
+
+def _aside(mark) -> bool:
+    """A saved spot that one is not going back to: there may be many, on the whole planet."""
+    return mark.kind == "saved" and mark.note != BACK
 
 
 # Pilots outside the game say nothing of where they are (2026-12-21): they are nowhere.
@@ -213,8 +223,8 @@ def elsewhere_of(S, body) -> tuple:
 
 
 def rows_of(S, marks) -> tuple:
-    """The list: my contract and the meetings first, the pilots by how far they are, and me
-    last; each with how far from me over the ground, or None."""
+    """The list: my contract, the saved spot I go back to and the meetings first, the pilots by
+    how far they are, me, and the other saved spots, the nearest first; each with how far from me over the ground, or None."""
     finder = getattr(S, "places", None)
     atlas = finder.atlas if finder else None
     here = getattr(S, "here", None)
@@ -222,12 +232,13 @@ def rows_of(S, marks) -> tuple:
         Row(mark, None if mark.kind == "me" or not atlas else surface_km(atlas, here, mark.spot))
         for mark in marks
     )
-    head = tuple(sorted((row for row in rows if row.mark.kind in ("contract", "meet")),
-                        key=lambda row: 0 if row.mark.kind == "contract" else 1))
+    head = tuple(sorted((row for row in rows if row.mark.kind in ("contract", "meet", "saved") and not _aside(row.mark)),
+                        key=lambda row: ("contract", "saved", "meet").index(row.mark.kind)))
     pilots = tuple(sorted((row for row in rows if row.mark.kind == "pilot"),
                           key=lambda row: row.km if row.km is not None else math.inf))
     tail = tuple(row for row in rows if row.mark.kind == "me")
-    return head + pilots + tail
+    aside = tuple(sorted((row for row in rows if _aside(row.mark)), key=lambda row: row.km if row.km is not None else math.inf))
+    return head + pilots + tail + aside
 
 
 def nearest(rows, many) -> tuple:
@@ -258,7 +269,7 @@ def look(S, last, body="") -> MapShown:
     return MapShown(
         body=body,
         title=atlas.bodies[body].name,
-        frame=frame_of(marks),
+        frame=frame_of([mark for mark in marks if not _aside(mark)]),
         rows=rows_of(S, marks),
         elsewhere=elsewhere_of(S, body),
     )

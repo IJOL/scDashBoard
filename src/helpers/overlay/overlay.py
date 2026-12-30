@@ -112,6 +112,7 @@ from .panel import (
     HMAX,
     MAP_H,
     ORDERS_H,
+    WAY_H,
     PVE,
     PVP,
     W,
@@ -122,7 +123,9 @@ from .panel import (
     compact_height,
     compact_panel,
     height,
+    locate_button_rect,
     map_button_rect,
+    in_game,
     map_top,
     mode_button_rect,
     orders_height,
@@ -180,7 +183,7 @@ class Overlay:
     (helpers.services.atlas_keeper): both None while there is no atlas."""
 
     def __init__(self, bus, config: ConfigManager | None = None, inputs=None, say=None, orders=lambda: None,
-                 places=lambda: None, maps=None, turns=None, meeting=None, log=lambda: None):
+                 places=lambda: None, maps=None, turns=None, meeting=None, log=lambda: None, spots=None):
         self._bus = bus
         self._config = config or ConfigManager.get_instance()
         self._input = inputs or Win32Input()  # modifier keys, cursor, virtual screen
@@ -196,6 +199,7 @@ class Overlay:
         self._map_key_was = False     # the map's key was down at the last look
         self._hand = MapHand()        # what the player has chosen on the map
         self._map_held = None         # where the mouse holds the map, in screen pixels
+        self._spots = spots           # the spots that the player saved (SavedSpots), or None
         self._meeting = meeting       # my own place to meet, or None: no group part
         self._turns = turns if turns is not None else Turns()
         self._whereabouts = Whereabouts(self._turns)
@@ -390,6 +394,8 @@ class Overlay:
         width, rows = (CW, CHMAX) if self._compact else (W, HMAX)
         if getattr(self._orders(), "role", ""):
             rows += ORDERS_H
+        if self._spots is not None and self._spots.chosen is not None:
+            rows += WAY_H
         if self._map_open():
             rows += MAP_H[width]
         return width * self._dpi, rows * self._dpi
@@ -458,8 +464,9 @@ class Overlay:
         minus, number, plus = zoom_button_rects(width, self._rows)
         chat = {"chat": chat_button_rect(width, self._rows)} if self._chat_marked else {}
         planet = {"map": map_button_rect(width, self._rows, self._chat_marked)} if self._map_marked else {}
+        locate = {"locate": locate_button_rect(width, self._rows, self._chat_marked)} if self._map_marked and self._spots is not None else {}
         return {"minus": minus, "number": number, "plus": plus, "view": view_button_rect(width, self._rows),
-                "layout": mode_button_rect(width, self._rows), **chat, **planet, **self._map_buttons(width)}
+                "layout": mode_button_rect(width, self._rows), **chat, **planet, **locate, **self._map_buttons(width)}
 
     def _map_buttons(self, width) -> dict:
         if self._map is None or not self._map_marked or not self._map.buttons:
@@ -497,7 +504,7 @@ class Overlay:
         """What the buttons say of the zoom, and whether CHAT and MAP are two of them, or
         None when the overlay is not grabbed. Both are of the game's own panel only."""
         self._chat_marked, self._map_marked = live and self._box is not None, live
-        return Grab(self._zoom, self._fitting(STEPS[-1]), self._chat_marked, self._map_marked) if self._grabbing else None
+        return Grab(self._zoom, self._fitting(STEPS[-1]), self._chat_marked, self._map_marked, self._map_marked and self._spots is not None) if self._grabbing else None
 
     def _refit(self):
         """Take the layout, the zoom and the map of the config, where SETTINGS and the
@@ -659,6 +666,7 @@ class Overlay:
         state.wall = None if replaying else unix_time()
         state.show_balance = bool(self._config.get("overlay.balance", True))
         state.disc = self._disc(state)
+        state.way = self._way(state)
         state.map = self._map = self._look_at_the_map(state)
         state.orders = self._orders()
         state.orders_keys = combination(orders_key(self._config)) if orders_height(state) else ""
@@ -700,6 +708,13 @@ class Overlay:
         spot = state.jump.spot if state.jump is not None and not self._compact else None
         return self._globes.of(state.places, spot.body, round(DISC_SIZE * self._scale)) if spot is not None else None
 
+    def _way(self, state):
+        """What there is to say of the way back to a saved spot, or None: a capture is of
+        another moment, and at the menu one is nowhere."""
+        if self._spots is None or state.replay or not in_game(state):
+            return None
+        return self._spots.line(getattr(state, "exact", None), state.here.body if state.here is not None else "")
+
     def _look_at_the_map(self, state):
         """The map as it is drawn, or None while it is closed. Until the picture of what it
         has to show is there, it is drawn in the frame of the last one that is, with the marks
@@ -709,6 +724,9 @@ class Overlay:
             if was is not None:
                 self._maps.close()
             return None
+        if self._spots is not None and state.places is not None and not state.replay:
+            back = self._spots.chosen
+            state.saved, state.back = self._spots.marks(state.places.atlas), back.ident if back is not None else None
         shown = self._hand.look(state, self._planet)
         if self._grabbing:
             shown = shown._replace(buttons=self._hand.buttons(state, shown, self._meeting))
@@ -882,7 +900,7 @@ class Overlay:
                 else:
                     {"view": self._toggle_view, "layout": self._toggle_compact, "minus": lambda: self._step_zoom(False),
                      "plus": lambda: self._step_zoom(True), "number": lambda: None, "chat": self._ask_for_the_box,
-                     "map": self._toggle_map}[name]()
+                     "map": self._toggle_map, "locate": lambda: self._spots.ask(patient=True)}[name]()
             return True
         return False
 
@@ -892,7 +910,20 @@ class Overlay:
         hand, shown, places = self._hand, self._map, self._seen.places
         {"map_prev": lambda: hand.turn(places.atlas, shown, -1), "map_next": lambda: hand.turn(places.atlas, shown, 1), "map_auto": hand.let_go,
          "map_minus": lambda: hand.nearer(shown, False), "map_plus": lambda: hand.nearer(shown, True),
-         "map_meet": lambda: self._meeting.set(hand.picked), "map_here": lambda: hand.say(self._whereabouts.i_am_at(places, hand.picked.km))}[name]()
+         "map_meet": lambda: self._meeting.set(hand.picked), "map_here": lambda: hand.say(self._whereabouts.i_am_at(places, hand.picked.km)),
+         "map_back": self._go_back, "map_forget": self._forget}[name]()
+
+    def _go_back(self):
+        """The saved spot that is picked: back to it, or no more."""
+        ident, back = self._hand.saved(self._seen), self._spots.chosen
+        if back is not None and back.ident == ident:
+            self._spots.halt()
+        else:
+            self._spots.go(ident)
+
+    def _forget(self):
+        self._spots.forget(self._hand.saved(self._seen))
+        self._hand.unpick()
 
     def _hold_the_map(self, x, y) -> bool:
         """A press on the map, in client pixels, holds it: moved, it goes with the mouse, and let

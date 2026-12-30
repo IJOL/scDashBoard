@@ -20,12 +20,13 @@ stops.
 """
 
 import collections
+import datetime
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
 import wx
-from wxhud import Label, Section, StatusDot, Toggle
+from wxhud import Label, Section, StatusDot, Table, TableColumn, Toggle
 from wxhud.layout import Column, Row, Spacer
 from wxhud.scroll import ScrollView
 from wxhud.theme import DEFAULT_THEME as T
@@ -109,7 +110,7 @@ class StatusPage:
         self._gamelog_reads = 0
 
         self.widget = ScrollView(Column(
-            self._build_power(), self._build_mission(),
+            self._build_power(), self._build_spots(), self._build_mission(),
             padding=12, gap=10))
 
         hops = (
@@ -140,6 +141,34 @@ class StatusPage:
             self.power[part] = row
             rows.append(Row(row.dot, row.name, row.line, row.switch, gap=10, align="center"))
         return Section("POWER", *rows)
+
+    def _build_spots(self):
+        """The spots that the player saved on the planets (helpers.services.saved_spots), while there
+        are some: here they are named, and it is the only list of those on a planet whose turn is not known."""
+        self.spots_table = Table(
+            [TableColumn("", width=18), TableColumn("Name", flex=3), TableColumn("Planet", flex=1), TableColumn("Saved", width=130)],
+            on_activate=self._go_back, actions=[("play", self._go_back), ("rename", lambda ident: self.spots_table.start_rename(ident)),
+                                                ("delete", lambda ident: self._services.spots.forget(ident))],
+            on_rename=lambda ident, name: self._services.spots.rename(ident, name), rename_column=1, max_rows=6)
+        self.spots_section = Section("SAVED SPOTS", self.spots_table)
+        self.spots_section.visible = False
+        return self.spots_section
+
+    def _go_back(self, ident):
+        """Back to that one, or no more when it is the one."""
+        spots = self._services.spots
+        if spots.chosen is not None and spots.chosen.ident == ident:
+            spots.halt()
+        else:
+            spots.go(ident)
+
+    def _refresh_spots(self):
+        spots = getattr(self._services, "spots", None)
+        kept, back = (spots.all, spots.chosen) if spots is not None else ([], None)
+        self.spots_table.set_rows([(spot.ident, [("\u25b6", T.cyan) if back is not None and back.ident == spot.ident else "", spot.name, spot.planet,
+                                                 datetime.datetime.fromtimestamp(spot.at).strftime("%Y-%m-%d %H:%M")]) for spot in kept])
+        if bool(kept) != self.spots_section.visible:
+            self.spots_section.set_visible(bool(kept))
 
     def _build_mission(self):
         self.mission_title = Label("No mission tracked", weight=700)
@@ -363,6 +392,7 @@ class StatusPage:
         if self._closed:
             return
         self._refresh_power()
+        self._refresh_spots()
         if self._dirty:
             self._dirty = False
             self._refresh_mission()

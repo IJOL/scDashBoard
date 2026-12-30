@@ -595,10 +595,10 @@ def window_keys_checks():
     env.page = SettingsPage(env.config, env.services, "1.2.3")
     env.surface = Surface(env.page.widget)
     env.surface.resize(900, 3400)
-    rows = {name: env.row(f"keys.{name}") for name in ("window", "overlay", "panel")}
+    rows = {name: env.row(f"keys.{name}") for name in ("window", "overlay", "panel", "save_spot", "locate")}
     said = lambda: {name: row.control.button.text for name, row in rows.items()}  # noqa: E731
-    check("SETTINGS > KEYS says the three", said() == {"window": "CTRL+ALT+PAGE UP", "overlay": "CTRL+ALT+INSERT", "panel": "CTRL+SHIFT+PAGE UP"}, said())
-    check("... with what each one does", {"This window", "Overlay", "Web panel"} <= set(texts(env.page.sections["KEYS"])), texts(env.page.sections["KEYS"]))
+    check("SETTINGS > KEYS says the five", said() == {"window": "CTRL+ALT+PAGE UP", "overlay": "CTRL+ALT+INSERT", "panel": "CTRL+SHIFT+PAGE UP", "save_spot": "CTRL+SHIFT+INSERT", "locate": "CTRL+SHIFT+HOME"}, said())
+    check("... with what each one does", {"This window", "Overlay", "Web panel", "Save this spot", "Locate me"} <= set(texts(env.page.sections["KEYS"])), texts(env.page.sections["KEYS"]))
     window = rows["window"].control
     click(env.surface, *centre(window.button))
     check("a click asks for the keys", keys.waiting is not None and "PRESS THE KEYS" in window.button.text, window.button.text)
@@ -606,7 +606,7 @@ def window_keys_checks():
     check("the combination is saved, and restarts nothing", env.config.sets == [("keys.window", "ctrl+shift+f9")] and env.services.calls == [] and window.button.text == "CTRL+SHIFT+F9", (env.config.sets, window.button.text))
     env.config.sets.clear()
     for combination, why in (("ctrl+alt+insert", "The overlay's key uses it."), ("ctrl+alt+home", "The chat key uses it."), ("ctrl+alt+end", "The orders key uses it."),
-                             ("ctrl+alt+b", "The mouse's key uses it."), ("ctrl+alt+delete", "Windows uses it.")):
+                             ("ctrl+alt+b", "The mouse's key uses it."), ("ctrl+shift+home", "The locate me key uses it."), ("ctrl+alt+delete", "Windows uses it.")):
         click(env.surface, *centre(window.button))
         keys.press(combination)
         check(f"{combination} is refused, and why", env.config.sets == [] and shown_error(rows["window"]) == f"Not saved: {why}" and window.button.text == "CTRL+SHIFT+F9", (env.config.sets, shown_error(rows["window"]), window.button.text))

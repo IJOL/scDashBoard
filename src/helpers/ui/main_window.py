@@ -170,6 +170,16 @@ class MainWindow:
         if not self._quitted:
             self._services.set_enabled("overlay", not self._services.running("overlay"))
 
+    def save_spot(self):
+        """The key that saves where one is on a planet (2026-12-30, user)."""
+        if not self._quitted:
+            self._services.spots.save()
+
+    def locate(self):
+        """The key of Locate me: where one is now, for the map and the way back to a saved spot."""
+        if not self._quitted:
+            self._services.spots.ask()
+
     def toggle_panel(self):
         """The web panel's key: open on the screen that was chosen for it, or closed; with none, in the
         browser. Switched on first when it is off."""

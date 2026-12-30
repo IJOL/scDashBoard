@@ -282,8 +282,8 @@ def build_checks():
     page = env.page
     check("widget is a wxhud ScrollView", isinstance(page.widget, ScrollView), type(page.widget).__name__)
     titles = [node.title.upper() for node in walk(page.widget) if isinstance(node, Section)]
-    check("sections POWER and MISSION + EVENTS (no ME: the overlay shows it; no GROUP: it is in GROUPS)",
-          titles == ["POWER", "MISSION + EVENTS"], titles)
+    check("sections POWER, SAVED SPOTS (hidden while there are none) and MISSION + EVENTS (no ME: the overlay shows it; no GROUP: it is in GROUPS)",
+          titles == ["POWER", "SAVED SPOTS", "MISSION + EVENTS"], titles)
     check("one POWER row per part", tuple(page.power) == tuple(PARTS), tuple(page.power))
     check("every POWER row has a dot, a line and a switch",
           all(isinstance(row.dot, StatusDot) and isinstance(row.switch, Toggle) and hasattr(row.line, "text")
@@ -701,6 +701,41 @@ def review_checks():
     check("the next capture begins with nothing of the last one", not any("layed" in t for t in texts(mixed.page.widget)), texts(mixed.page.widget))
 
 
+def saved_spots_checks():
+    """The spots that the player saved, where they are named (2026-12-30, user)."""
+    from helpers.services.saved_spots import Saved
+
+    class Spots:
+        def __init__(self):
+            self.all, self.chosen, self.done = [], None, []
+
+        def __getattr__(self, name):
+            return lambda *what: self.done.append((name, *what))
+
+    env = Env()
+    env.page.refresh()
+    check("an app with no saved spots shows no section for them", not env.page.spots_section.visible)
+    env.services.spots = spots = Spots()
+    env.page.refresh()
+    check("... nor when there are none", not env.page.spots_section.visible)
+    spots.all = [Saved(2, "Spot 2", "Nyx1", "Nyx I", 1798385897.0, (0.0, 0.0, 0.0)), Saved(1, "Good cave", "Stanton1", "Hurston", 1798385313.0, (0.0, 0.0, 0.0))]
+    spots.chosen = spots.all[1]
+    env.page.refresh()
+    rows = [(key, [cell[0] if isinstance(cell, tuple) else cell for cell in cells]) for key, cells in env.page.spots_table._rows]
+    check("each one with its planet and its day, and which one goes back", env.page.spots_section.visible and [(key, cells[1:3]) for key, cells in rows] == [(2, ["Spot 2", "Nyx I"]), (1, ["Good cave", "Hurston"])]
+          and [bool(cells[0]) for _key, cells in rows] == [False, True] and all(cells[3].startswith("2026-12-27") for _key, cells in rows), rows)
+    actions = dict(env.page.spots_table.actions)
+    actions["play"](2)
+    actions["play"](1)
+    actions["delete"](2)
+    env.page.spots_table.on_rename(1, "Better cave")
+    check("back to one, no more to the one there is, forgotten, and named", spots.done == [("go", 2), ("halt",), ("forget", 2), ("rename", 1, "Better cave")], spots.done)
+    spots.all = []
+    env.page.refresh()
+    check("the last one forgotten, the section goes", not env.page.spots_section.visible)
+
+
+section("the saved spots", saved_spots_checks)
 section("build", build_checks)
 section("power before any message", power_initial_checks)
 section("telemetry", telemetry_checks)

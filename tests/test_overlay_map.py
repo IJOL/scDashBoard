@@ -707,7 +707,69 @@ def spot_checks():
     check("... and one press teaches it for good", unknown.of("Pyro9") is not None and me.name == "Padre's Storage" and made._state.map.hint == "", (me, made._state.map.hint))
 
 
-for title, body in (("the key", key_checks), ("the button", button_checks), ("the room", room_checks), ("the picture", picture_checks), ("without an atlas", without_checks),
+def saved_checks():
+    from helpers.atlas.spots import Spot
+    from helpers.overlay.map_view import place_in
+    from helpers.services.saved_spots import Saved
+    cave, done = Spot("Nyx1", "Good cave", (0.0, 1000.0, 0.0)), []
+
+    class Spots:
+        chosen = None
+
+        def __init__(self):
+            self.kept = [(Saved(4, "Good cave", "Nyx1", "Nyx I", 0.0, (0.0, 0.0, 0.0)), cave)]
+
+        def line(self, _exact, _body):
+            return None
+
+        def marks(self, _atlas):
+            return tuple(self.kept)
+
+        def go(self, ident):
+            done.append(("go", ident))
+            self.chosen = self.kept[0][0]
+
+        def halt(self):
+            done.append("halt")
+            self.chosen = None
+
+        def ask(self, patient=False):
+            done.append(("ask", patient))
+
+        def forget(self, ident):
+            done.append(("forget", ident))
+            self.kept = []
+
+    bare, _config, held = overlay()
+    held.at, held.held = middle(bare, "layout"), True
+    bare._on_tick()
+    bare._on_tick()
+    check("an overlay with no spots has no LOCATE", bare._grabbing and "locate" not in bare._buttons(), bare._buttons())
+    spots = Spots()
+    made, _config, mouse = overlay(spots=spots, overlay_map=True)
+    settled(made)
+    check("a saved spot is on the map", [row.mark.name for row in made._state.map.rows if row.mark.kind == "saved"] == ["Good cave"], made._state.map.rows)
+    mouse.at, mouse.held = middle(made, "map_auto") if made._state.map.buttons else on_the_map(made, 0.5, 0.5), True
+    made._on_tick()
+    made._on_tick()
+    while place_in(made._state.map.frame, cave.km) is None:
+        press_at(made, mouse, middle(made, "map_minus"))
+        settled(made)
+    press_at(made, mouse, on_the_map(made, *place_in(made._state.map.frame, cave.km)))
+    settled(made)
+    check("LOCATE is one of the overlay's buttons, beside MAP", "locate" in made._buttons() and made._buttons()["locate"][0] + made._buttons()["locate"][2] < made._buttons()["map"][0], made._buttons())
+    press_at(made, mouse, middle(made, "locate"))
+    check("... and asks where I am, with time to let go of the keys", done == [("ask", True)], done)
+    done.clear()
+    press_at(made, mouse, middle(made, "map_back"))
+    check("GO BACK goes back to it", done == [("go", 4)], done)
+    press_at(made, mouse, middle(made, "map_back"))
+    check("... and STOP stops", done == [("go", 4), "halt"], done)
+    press_at(made, mouse, middle(made, "map_forget"))
+    check("FORGET forgets it, and nothing is picked any more", done[-1] == ("forget", 4) and made._hand.picked is None and not any(row.mark.kind == "saved" for row in made._state.map.rows), (done, made._hand.picked))
+
+
+for title, body in (("the saved spots", saved_checks), ("the key", key_checks), ("the button", button_checks), ("the room", room_checks), ("the picture", picture_checks), ("without an atlas", without_checks),
                     ("the hand", hand_checks), ("in between", between_checks), ("a capture that stops", stop_checks), ("slow pictures", slow_checks), ("a dim button", dim_checks),
                     ("closing it", closing_checks), ("the game gone", gone_checks), ("my spot", spot_checks)):
     section(title, body)
