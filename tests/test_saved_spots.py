@@ -319,6 +319,7 @@ def over_fuego():
     case = Case(turns=Turns())
     case.clock.now = LEG[0][0]
     case.save({"at": LEG[0][0], "point": LEG[0][1]})
+    case.spots._note = ""  # it is told for five seconds, over the way
     return case
 
 
@@ -353,8 +354,72 @@ for callback in [callback for channel, callback in case.bus.listeners if channel
 same("out of the ship there is no nose: the heading, for the compass", case.line("Pyro5e")[1].startswith("HEADING "), True)
 case = over_fuego()
 case.clock.now += 600
-case.fly(0.0, 100.0, 0.05)
-same("a gap without frames is not flown", case.line("Pyro5e")[2], "HERE")
+case.fly(0.0, 100.0, 0.1)
+same("after ten minutes without a frame nobody knows where one is: how old it is, no arrow and no HERE", case.line("Pyro5e")[1:], ("", "0 m \u00b7 10 min ago", "way"))
+case.bus.say({"at": case.clock.now, "point": LEG[1][1]})
+case.fly(119.0, 0.0, 0.1)
+same("... until it is asked again", (case.line("Pyro5e")[2], case.spots.line("Pyro5e").turn), ("3.9 km", 0))
+case = over_fuego().fly(0.0, 0.0, 1.0)
+for _ in range(1300):
+    case.clock.now += 0.05
+    for channel, callback in list(case.bus.listeners):
+        if channel == FRAME_CHANNEL:
+            callback(types.SimpleNamespace(content={"actor": {}}))
+case.fly(0.0, 0.0, 0.1)
+same("nor after a minute out of one's ship: it may have been in another", case.line("Pyro5e")[1:], ("", "0 m \u00b7 1 min ago", "way"))
+unknown = Case()
+unknown.clock.now = HUB["at"]
+unknown.save(HUB)
+unknown.spots.go(1)
+same("just saved where the turn is not known, one is there", unknown.line()[2], "HERE")
+unknown.fly(68.0, 1000.0, 51.0)
+same("... and not once one has flown away", unknown.line()[1:], ("", "0 m \u00b7 50 s ago", "way"))
+
+# the turn is learnt, or put right, on the way
+for first in (None, 82.70731):
+    turns = turns_of(first)
+    case = Case(turns=turns)
+    case.clock.now = HUB["at"]
+    case.save(MARTUCCI)
+    case.at(HUB).fly(60.0, 0.0, 0.1)
+    turns.of = lambda body: KNOWN["Nyx1"]
+    right = Case(turns=turns_of(122.70731))
+    right.clock.now = HUB["at"]
+    right.save(MARTUCCI)
+    right.at(HUB).fly(60.0, 0.0, 0.1)
+    for one in (case, right):
+        one.spots.go(1)
+    same(f"a turn that is put right after the reading ({first}): the same arrow and the same distance", case.spots.line("Nyx1")[1:], right.spots.line("Nyx1")[1:])
+turns = turns_of(82.70731)
+case, right = Case(turns=turns), Case(turns=turns_of(122.70731))
+for one in (case, right):
+    one.clock.now = HUB["at"]
+    one.save(MARTUCCI)
+    one.at(HUB).fly(60.0, 0.0, 0.1)
+turns.of = lambda body: KNOWN["Nyx1"]
+for one in (case, right):
+    one.spots.go(1)
+    one.fly(100.0, 500.0, 20.0)
+same("... and with what is flown after it", case.spots.line("Nyx1")[1:], right.spots.line("Nyx1")[1:])
+
+for odd in ("NaN", "Infinity", 3.4028235e38, float("nan"), True, [1]):
+    case = over_fuego().fly(119.0, 0.0, 0.1)
+    for dials in ({"heading": odd, "speed": 100.0}, {"heading": 119.0, "speed": odd}, {"heading": 119.0, "speed": 100.0, "vertical_speed_indicator": odd}):
+        case.fly(dials["heading"], dials["speed"], 0.1, climb=dials.get("vertical_speed_indicator", 0.0))
+    same(f"a figure that is none ({odd!r}) neither breaks it nor takes one away", case.line("Pyro5e")[2], "HERE")
+case = over_fuego()
+for _ in range(100):
+    case.clock.now += 0.05
+    for channel, callback in list(case.bus.listeners):
+        if channel == FRAME_CHANNEL:
+            callback(types.SimpleNamespace(content={"vehicle": {"state": {"flight": {"instruments": {"speed": 1000.0}}}}}))
+same("a heading of 0 is not sent by the game, and is one", (round(surface_km(ATLAS, Spot("Pyro5e", "", case.spots._km), Spot("Pyro5e", "", step(begin, 0.0, 4.95))), 1), case.spots.line("Pyro5e").turn is not None), (0.0, True))
+case.fly(0.0, 100.0, 0.1)
+for channel, callback in list(case.bus.listeners):
+    if channel == FRAME_CHANNEL:
+        callback(types.SimpleNamespace(content={"vehicle": {"state": {"quantum_travel": {"state": "QUANTUM_TRAVEL_STATE_TRAVELING"}, "flight": {"instruments": {"speed": 1.0}}}}}))
+same("a jump is seen with the overlay closed too", case.line("Pyro5e")[3], "wait")
+case = over_fuego()
 case.line("Pyro5e", jump=True)
 case.fly(0.0, 100.0, 1.0)
 same("nor is there a way after a jump, until one is located", case.line("Pyro5e")[3], "wait")

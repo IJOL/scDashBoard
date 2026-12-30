@@ -248,9 +248,10 @@ Let go of the keys at once, for with Ctrl or Shift down it writes nothing.
   which goes down as you fly. Under 300 m there is no arrow, and under 100 m it says `HERE`. For another
   spot, pick it on the map and press `GO BACK`, or click it in STATUS; `STOP` takes the line away.
 - **`~` is an estimate:** the game says where you are only when it is asked, and between two times the
-  app goes on with the heading and the speed of your ship. It is some 100 m off after 4 km in a
+  app goes on with the heading and the speed of your ship. It was tried over Fuego, which does not turn,
+  and not yet over a planet that does. It is some 100 m off after 4 km in a
   straight line, and more if you fly sideways. Ctrl+Shift+Home puts it right, and after 30 km the
-  line asks for it. After a jump you have to press it. On foot there is no arrow: the line has the
+  line asks for it. After a jump, or a minute out of your ship, you have to press it. On foot there is no arrow: the line has the
   heading, for the compass, and how old the last reading is.
 - **On a planet whose turn is not known** the spot is called "Spot 1", it has no place on the
   map, and the line says how far it is and no heading, until you press `I AM HERE` once.

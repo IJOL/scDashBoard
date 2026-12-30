@@ -13,8 +13,9 @@ compass counts from a spot of the equator (helpers.atlas.way.compass).
 
 Between two readings it goes on by itself, with the heading and the speed that the telemetry has of
 one's ship: 3.89 km for the 3.88 of a leg that the user flew over Fuego. So there is an arrow with how
-much to turn, and the distance goes down; the wind and a drift add up, and another reading takes them off. Only the length of the day
-is needed, which the game's files have. They are the player's own: nothing of them goes to the group nor to the log.
+much to turn, and the distance goes down; the wind and a drift add up, and another reading takes them off.
+
+They are the player's own: nothing of them goes to the group nor to the log.
 """
 
 import json
@@ -32,6 +33,7 @@ from ..atlas.turn import Turn, body_at, on_body
 from ..atlas.way import compass, step
 from ..core.channels import FRAME_CHANNEL, POINT_CHANNEL
 from ..core.hotkeys import words
+from ..overlay.state import figure
 from ..overlay.whereabouts import name_of
 from .capture import REPLAY_KEY
 from .locate import NOT_IN_FRONT
@@ -46,6 +48,8 @@ NEAR_KM = 0.3      # and nearer than this the arrow would only spin
 STRAIGHT = 3       # degrees off that are straight on
 FLOWN_KM = 30.0    # by itself, from here on it asks for a reading
 GAP_S = 0.5        # longer without a frame is not flown: nobody knows what it was
+AWAY_S = 60.0      # so long without a frame of one's own ship, one may be anywhere
+STILL_KM = 0.05    # flown so little, one is where the reading says
 NAME_MAX = 60
 LET_GO_S = 10.0    # what the overlay's button gives to let go of the keys that hold it
 SOME_TURN = Turn(0.0, 0.0)  # for two readings of a planet whose angle nobody knows
@@ -116,7 +120,9 @@ class SavedSpots:
         self._spots, self._chosen = [], None
         self._last = None                # (unix seconds, point) of the last reading
         self._body, self._km = "", None  # where one is by now: the planet, and the km on it while its turn is known
+        self._turn = None                # the turn of the planet that this was worked out with
         self._flown = 0.0                # how much of it has gone by itself
+        self._heard_at, self._away = 0.0, 0.0  # when the reading came, and how long without a frame of one's ship since
         self._nose, self._framed = None, None  # the ship's heading, and when the last frame came
         self._until = 0.0                # a reading that comes before then is to be saved
         self._note, self._noted = "", 0.0
@@ -291,25 +297,58 @@ class SavedSpots:
         finder = self._places()
         body = body_at(finder.atlas, point) if finder is not None else None
         self._body, self._flown = body.id if body is not None else "", 0.0
-        self._km = on_body(body, self._turns.of(body.id), point, at) if body is not None else None
+        self._turn = self._turns.of(body.id) if body is not None else None
+        self._km = on_body(body, self._turn, point, at) if body is not None else None
+        self._heard_at, self._away = self._clock(), 0.0
+
+    def _same_turn(self):
+        """The turn of the planet may have been learnt, or put right, since the reading: where one is by
+        now goes with it, as the saved spots do."""
+        turn = self._turns.of(self._body) if self._body and self._last is not None else self._turn
+        if turn == self._turn:
+            return
+        finder = self._places()
+        body = finder.atlas.bodies.get(self._body) if finder is not None else None
+        if body is None or not body.centre:
+            return
+        before, now = (on_body(body, one, self._last[1], self._last[0]) for one in (self._turn, turn))
+        if before is not None and now is not None and self._km is not None:
+            angle = math.atan2(now[1], now[0]) - math.atan2(before[1], before[0])
+            x, y, z = self._km
+            self._km = x * math.cos(angle) - y * math.sin(angle), x * math.sin(angle) + y * math.cos(angle), z
+        else:
+            self._km = now if self._flown <= STILL_KM else None  # what was flown before is not known where
+        self._turn = turn
 
     def _on_frame(self, message):
         """The bus's thread, some twenty times a second: the ship has gone on with its nose there."""
         frame = message.content or {}
         if frame.get(REPLAY_KEY):
             return
-        dials = frame
-        for part in ("vehicle", "state", "flight", "instruments"):
-            dials = dials.get(part) if isinstance(dials, dict) else None
-        dials = dials or {}
-        nose, speed, climb = (dials.get(key) for key in ("heading", "speed", "vertical_speed_indicator"))
+        def part(of, *names):
+            for name in names:
+                of = of.get(name) if isinstance(of, dict) else None
+            return of if isinstance(of, dict) else {}
+        ship = part(frame, "vehicle", "state")
+        dials = part(ship, "flight", "instruments")
+        # A 0 is not sent by the game; what is there and is no figure is not known.
+        nose, speed, climb = (figure(dials.get(key, 0.0)) if dials else None for key in ("heading", "speed", "vertical_speed_indicator"))
         with self._lock:
             now, before = self._clock(), self._framed
             self._framed, self._nose = now, nose
-            if self._km is None or nose is None or not speed or before is None or not 0 < now - before <= GAP_S:
+            if str(part(ship, "quantum_travel").get("state", "")).endswith("TRAVELING"):
+                self._last = self._km = None  # a jump: with the overlay closed nobody else would see it
                 return
-            km = math.sqrt(max(0.0, speed * speed - (climb or 0.0) ** 2)) * (now - before) / 1000
-            self._km = step(self._km, nose, km)
+            since = now - max(before or 0.0, self._heard_at)
+            if not dials or since > GAP_S:
+                self._away += max(0.0, since)
+                return
+            if not speed or climb is None or since <= 0:
+                return
+            km = math.sqrt(max(0.0, speed * speed - climb * climb)) * since / 1000
+            self._same_turn()
+            if self._km is not None and nose is not None:
+                self._km = step(self._km, nose, km)
             self._flown += km
 
     def _where(self, at, point) -> str:
@@ -353,7 +392,9 @@ class SavedSpots:
                 return Line(self._note, "", "", "note")
             if spot is None:
                 return None
+            self._same_turn()
             last, by_now, nose, flown = self._last, self._km if self._body == spot.body else None, self._nose, self._flown
+            sure = self._away + now - max(self._framed or 0.0, self._heard_at) < AWAY_S
         if body and body != spot.body:
             return Line(spot.name, "", f"is on {spot.planet}", "wait")
         finder = self._places()
@@ -364,15 +405,16 @@ class SavedSpots:
             here, back = by_now or on_body(planet, turn, last[1], last[0]), on_body(planet, turn, spot.point, spot.at)
             if here is not None and back is not None:
                 km = surface_km(finder.atlas, Spot(spot.body, "", here), Spot(spot.body, "", back))
-                if km is not None and km < HERE_KM:
+                if km is not None and km < HERE_KM and sure and (by_now is not None or flown <= STILL_KM):
                     return Line(spot.name, "", "HERE", "here")
-                if km is not None and by_now is not None and nose is not None:
+                if km is not None and by_now is not None and nose is not None and sure:
                     off = round(((compass(here, back) - nose + 180) % 360 - 180) / 2) * 2  # by two degrees: it is not drawn for less
                     off = None if km < NEAR_KM else 0 if abs(off) < STRAIGHT else off
                     ask = f" \u00b7 {words(self._config.get('keys.locate', '')) or '/showlocation'}" if flown > FLOWN_KM else ""
-                    return Line(spot.name, f"{abs(off)}\u00b0" if off else "", f"{'~' * (flown > 0.05)}{far(km)}{ask}", "way", off)
+                    return Line(spot.name, f"{abs(off)}\u00b0" if off else "", f"{'~' * (flown > STILL_KM)}{far(km)}{ask}", "way", off)
                 if km is not None:
-                    return Line(spot.name, f"HEADING {round(compass(here, back)) % 360:03d}\u00b0" if known is not None else "", f"{far(km)} \u00b7 {_since(now - last[0])}", "way")
+                    by_compass = f"HEADING {round(compass(here, back)) % 360:03d}\u00b0" if known is not None and sure and km >= NEAR_KM else ""
+                    return Line(spot.name, by_compass, f"{'~' * (by_now is not None and flown > STILL_KM)}{far(km)} \u00b7 {_since(now - last[0])}", "way")
         key = words(self._config.get("keys.locate", ""))
         return Line(f"{spot.name}, {spot.planet}", "", f"press {key}" if key else "type /showlocation", "wait")
 

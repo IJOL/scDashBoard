@@ -114,6 +114,18 @@ def archive_checks():
     check("FormatError is a ValueError", issubclass(FormatError, ValueError))
 
 
+def turned_checks():
+    """Pyro is turned when an atlas is loaded (2026-12-30): what goes back to a file must not be turned twice."""
+    from helpers.atlas.atlas import VERSION, Atlas
+    from helpers.atlas.build import _keep
+    was = {"version": VERSION, "archive": {"size": 1, "modified": 2, "build": "9", "language": "english"}, "bodies": [["Pyro1", "Pyro I", "pyro", 411.7, 2.42, None, "", [1.7e9, -8.0e9, 0.0]]],
+           "places": [["", f"Site {n}", "Site", "", "Pyro1", 400.0, float(n), 0.0, ""] for n in range(4)]}
+    now, notes = {**was, "bodies": [], "places": []}, []
+    _keep(now, Atlas(was), notes)
+    kept, before = Atlas(now).bodies["Pyro1"].centre, Atlas(was).bodies["Pyro1"].centre
+    check("a planet that a patch has renamed keeps its places, and is where it was", len(now["places"]) == 4 and all(abs(a - b) < 0.01 for a, b in zip(kept, before)), (kept, before))
+
+
 def drawing_checks():
     """Where the web panel's drawings are (2026-12-28): entries alone, as with the flat maps."""
     from helpers.atlas import build
@@ -438,7 +450,7 @@ def command_checks():
     check("without its two paths: exit 2", run(install).returncode == 2)
 
 
-for title, body in (("the archive", archive_checks), ("the containers", container_checks), ("the tables", tables_checks), ("the atlas", build_checks), ("the drawings", drawing_checks),
+for title, body in (("the archive", archive_checks), ("the containers", container_checks), ("the tables", tables_checks), ("the atlas", build_checks), ("the drawings", drawing_checks), ("what is turned", turned_checks),
                     ("the pictures", picture_checks), ("the patches", patch_checks), ("the command", command_checks)):
     section(title, body)
 finish()
