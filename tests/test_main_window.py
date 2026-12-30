@@ -554,7 +554,7 @@ def tray_checks():
     env = make()
     window = env.window
     items = window.menu_items()
-    check("the tray menu, in its order", labels(items) == ["Show window", "Overlay", "Web panel", "Record", "Check for updates", "About", "Quit"],
+    check("the tray menu, in its order", labels(items) == ["Show window", "Reset window position", "Overlay", "Web panel", "Record", "Check for updates", "About", "Quit"],
           labels(items))
     overlay = item(items, "Overlay")
     check("Overlay is checked while the overlay switch is on", overlay is not None and overlay.checked is True,
@@ -643,6 +643,13 @@ def geometry_checks():
     frame.on_geometry((area.x + 10, area.y + 20, 800, 600))
     check("a move or a resize saves the geometry as four ints",
           env.config.get("ui.window") == [area.x + 10, area.y + 20, 800, 600], env.config.get("ui.window"))
+    frame.SetRect((area.x + 5, area.y + 5, 600, 500))
+    count = len(SHOWN)
+    item(env.window.menu_items(), "Reset window position").callback()
+    first = [round(820 * frame.window.scale), round(640 * frame.window.scale)]
+    check("Reset window position: its first size, shown and saved",
+          list(frame.GetSize()) == first and "HudFrame.Show" in SHOWN[count:] and env.config.get("ui.window") == list(frame.GetRect()),
+          (list(frame.GetRect()), env.config.get("ui.window")))
     rect = list(frame.GetRect())
     env.window.quit()
     check("Quit saves the frame's rect", env.config.get("ui.window") == rect, (env.config.get("ui.window"), rect))

@@ -194,6 +194,9 @@ def long_lines():
             def GetClientArea(self):  # noqa: N802
                 return wx.Rect(0, 0, *area)
 
+            def IsPrimary(self):  # noqa: N802
+                return True
+
         real, dialog_module.wx.Display = wx.Display, Display
         try:
             dlg = ConfirmDialog(None, "T", message)

@@ -138,8 +138,18 @@ class MainWindow:
             self._tab_changed(self.tabs.index)  # read again: the tray's menu may have changed a value
         if frame.IsIconized():
             frame.Iconize(False)
+        frame.bring_into_sight()  # a monitor may have gone since it was hidden
         frame.Show(True)
         frame.Raise()
+
+    def reset_place(self):
+        """From the tray: the window at its first size, in the middle of the primary monitor.
+        On a monitor that is off Windows still counts it as in sight (2026-12-30)."""
+        if self._quitted:
+            return
+        self.Show()
+        self.frame.reset_place()
+        self._save_final_geometry()
 
     def toggle(self):
         """The window's key (helpers.core.hotkeys): over the game and with the keyboard, or away
@@ -271,6 +281,7 @@ class MainWindow:
         playing = bool(self._captures.playing)
         return [
             MenuItem("Show window", self.Show),
+            MenuItem("Reset window position", self.reset_place),
             None,
             MenuItem("Overlay", lambda: self._services.set_enabled("overlay", not overlay_on), checked=overlay_on),
             MenuItem("Web panel", lambda: self._switch_web(not web_on), checked=web_on),

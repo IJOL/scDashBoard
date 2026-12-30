@@ -39,7 +39,7 @@ from . import chrome
 from .painter import measuring_painter
 from .theme import DEFAULT_THEME
 from .widgets import _Themed, Button, Label
-from .window import SurfaceWindow
+from .window import SurfaceWindow, client_areas, fill_with
 
 MARGIN = 8.0     # the body's top and side margins
 BOTTOM = 12.0    # the body's bottom margin
@@ -176,16 +176,18 @@ class ConfirmDialog(wx.Dialog):
         body = _Body(lines, cancel_button, ok_button)
         self._chrome = chrome.Chrome(title, body, buttons=("close",), resizable=False)
         self.window = SurfaceWindow(self, self._chrome)
-        sizer = wx.BoxSizer()
-        sizer.Add(self.window, 1, wx.EXPAND)
-        self.SetSizer(sizer)
+        fill_with(self, self.window)
+        displays = client_areas()
+        target = _display_for(parent, displays) if displays else 0
+        if displays:
+            # on its display before anything is measured: that one has the scale
+            x, y, w, h = displays[target]
+            self.SetPosition((x + w // 2, y + h // 2))
+            self.window.scale = self.window.GetDPIScaleFactor()
         # the dialog sizes itself to show the message whole: the longest
         # line, the button row's width and the title row's own room, the
         # rows and the buttons' heights
         scale = self.window.scale  # the surface paints at this scale
-        displays = [tuple(wx.Display(i).GetClientArea())
-                    for i in range(wx.Display.GetCount())]
-        target = _display_for(parent, displays) if displays else 0
         if displays:
             # 218: the height caps at the display the dialog is placed on —
             # only the lines that fit show, the last of them ending in an
@@ -222,7 +224,6 @@ class ConfirmDialog(wx.Dialog):
             height = min(height, area[3] / scale)
         # logical sizes at the surface's scale are physical pixels
         self.SetSize((int(round(width * scale)), int(round(height * scale))))
-        self.Layout()
         # placed over the parent (or the target display), inside a display
         self._place(parent, displays, target)
         # no native caption either (wx 3.4): the client area is the window

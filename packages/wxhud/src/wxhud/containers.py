@@ -51,6 +51,7 @@ class Tabs(Widget):
         super().__init__()
         self.pages = list(pages)
         self._index = index
+        self._drawn = None  # (the rect, the spans) of the last paint
         self.on_change = on_change
         for i, (_label, page) in enumerate(self.pages):
             self.add(page)
@@ -156,7 +157,11 @@ class Tabs(Widget):
     def on_mouse(self, event):
         if event.kind == "click":
             theme = self._theme_of()
-            spans = self._spans(measuring_painter(theme), theme)
+            # where the labels were drawn: the measuring context gives other widths
+            # than the paint's on a monitor that is not at 100 % (2026-12-30)
+            rect, spans = self._drawn or (None, None)
+            if rect != self.rect:
+                spans = self._spans(measuring_painter(theme), theme)
             for i, (left, right) in enumerate(spans):
                 if left - 4 <= event.x <= right + 4 and event.y <= self.rect[1] + HEADER_H:
                     self.select(i)
@@ -188,9 +193,10 @@ class Tabs(Widget):
         active = self.is_active()
         # the clip keeps the header ink inside the Tabs' rect even where a
         # fitted label's antialiasing would bleed a pixel past its span
+        spans = self._spans(painter, theme)
+        self._drawn = self.rect, spans
         with painter.clip(x, y, w, h):
-            for i, ((left, right), (_label, _page)) in enumerate(zip(self._spans(painter, theme),
-                                                                     self.pages)):
+            for i, ((left, right), (_label, _page)) in enumerate(zip(spans, self.pages)):
                 fitted = painter.fit(_label.upper(), size, right - left, 700)
                 if not fitted:
                     continue
@@ -216,6 +222,7 @@ class Section(Widget):
         self._plain = list(children)
         self._advanced = list(advanced)
         self._expanded = False
+        self._drawn = None  # (the rect, the link's span) of the last paint
         # the base add: the two lists are already filled, and the override
         # below would double them in _plain
         super().add(*self._plain, *self._advanced)
@@ -308,7 +315,8 @@ class Section(Widget):
     def on_mouse(self, event):
         if event.kind == "click" and self._advanced:
             theme = self._theme_of()
-            left, right = self._link_span(measuring_painter(theme), theme)
+            rect, span = self._drawn or (None, None)  # where it was drawn, as in Tabs
+            left, right = span if rect == self.rect else self._link_span(measuring_painter(theme), theme)
             x, y, w, h = self.rect
             if y + 1 <= event.y <= y + 1 + TITLE_H and left - 4 <= event.x <= right + 4:
                 self._toggle()
@@ -329,6 +337,7 @@ class Section(Widget):
         room_right = x + w - PAD
         if self._advanced:
             link_left, link_right = self._link_span(painter, theme)
+            self._drawn = self.rect, (link_left, link_right)
             room_right = link_left - TITLE_LINK_GAP
         fitted = painter.fit(self.title.upper(), size, max(0.0, room_right - (x + PAD)), 700)
         painter.text(x + PAD, baseline, fitted, size, _shade(theme.dim, active), 700, "l")

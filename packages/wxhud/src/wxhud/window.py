@@ -59,6 +59,29 @@ def _mods(event):
     return frozenset(mods)
 
 
+def client_areas():
+    """The displays' client areas, the primary one first: Windows lists them in an
+    order of its own, and the first one is where a window with no place goes."""
+    displays = [wx.Display(i) for i in range(wx.Display.GetCount())]
+    displays.sort(key=lambda display: not display.IsPrimary())
+    return [tuple(display.GetClientArea()) for display in displays]
+
+
+def fill_with(top, window):
+    """Keep `window` as large as the client area of `top`, its frame or dialog. Not with
+    a sizer: wx takes a window with a sizer and no native resize border for one of a
+    fixed size, and on a monitor of another scale it shrinks it to its sizer's
+    smallest, 2 x 2 here, instead of taking the size that Windows gives (2026-12-30)."""
+    def fill(event=None):
+        if not top.IsIconized():  # its client area is none then
+            window.SetSize(top.GetClientSize())
+        if event is not None:
+            event.Skip()
+
+    top.Bind(wx.EVT_SIZE, fill)
+    fill()
+
+
 class SurfaceWindow(wx.Window):
     """A wx.Window child hosting one Surface, painted in the overlay's look."""
 

@@ -587,6 +587,9 @@ class FakeDisplay:
     def GetGeometry(self):
         return wx.Rect(*FakeDisplay.AREAS[self.i])
 
+    def IsPrimary(self):
+        return self.i == 0
+
 
 @contextlib.contextmanager
 def fake_displays(areas, scale=1.0):
