@@ -361,6 +361,7 @@ def main():
     services = AppServices(bus, config, service, captures,
                            channel_override=realtime_channel_override(sys.argv),
                            places=lambda: atlas.finder, maps=atlas.picture, turns=Turns(app_dir() / "atlas" / "turns.json"), keeper=atlas)
+    captures.hears(services.live_log)  # a recording keeps what only the Game.log says (2026-12-30)
     # Exactly where the player is, when they ask the game with /showlocation (2026-12-27).
     points = PointWatcher(bus, config)
     purse = MoneyLog(bus, config, app_dir())

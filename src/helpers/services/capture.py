@@ -9,6 +9,10 @@ recordings. The rules shared with tools/replay_server.py live here.
 
 - CaptureRecorder writes every live frame the bus carries to a timestamped
   file; a replayed frame is never recorded.
+- What the telemetry does not have goes on lines of its own (2026-12-30, user), each
+  with its "t": "seen", what the Game.log says of the helmet, the contracts and the mission
+  (GameLogService.seen), at the start and when it changes; "log", an event of the
+  Game.log, {"kind", "text"}; and "point", the [x, y, z] of a `/showlocation`.
 - CapturePlayer publishes a capture's frames on the frame channel, as the
   game would, with their recorded timing divided by the speed, from the
   first in-game frame; it pauses, seeks and pauses at the end. Every frame
@@ -27,7 +31,7 @@ import threading
 import time
 from pathlib import Path
 
-from ..core.channels import FRAME_CHANNEL, PLAYBACK_CHANNEL
+from ..core.channels import FRAME_CHANNEL, GAMELOG_CHANNEL, PLAYBACK_CHANNEL, POINT_CHANNEL
 from ..core.paths import app_dir, is_frozen
 
 log = logging.getLogger(__name__)
@@ -39,6 +43,7 @@ KEPT_KEY = "_details_kept"
 SPEEDS = (1.0, 2.0, 4.0)
 DEFAULT_GAP_S = 0.05      # between two records with the same timestamp
 STATUS_EVERY_S = 0.25     # how often the position reaches the time bar
+ASK_EVERY_S = 1.0         # how often a recording asks what the Game.log says
 
 
 # --- the format and the rules shared with the replay tool ------------------------
@@ -147,7 +152,8 @@ def as_it_came(frame: dict) -> dict:
 
 
 class CaptureRecorder:
-    """Writes every live frame the bus carries to a capture file."""
+    """Writes every live frame the bus carries to a capture file, and what only the
+    Game.log says. `log` gives that (GameLogService.seen), or None while it is not read."""
 
     def __init__(self, bus, folder=None, clock=time.time, now=datetime.datetime.now):
         self._bus = bus
@@ -156,7 +162,9 @@ class CaptureRecorder:
         self._now = now
         self._lock = threading.Lock()
         self._handle = None
-        self._subscription = None
+        self._subscriptions = []
+        self.log = lambda: None
+        self._asked, self._said = None, None  # when the log was asked last, and what is written of it
         self.path = None
         self.frames = 0
         self.error = None
@@ -183,18 +191,21 @@ class CaptureRecorder:
                 except FileExistsError:
                     path, number = folder / f"{stem}-{number}.jsonl", number + 1
             self.path, self.frames, self.error = path, 0, None
-        # A disk error closes the file but leaves the subscription: reuse it,
+            self._asked, self._said = None, None
+        # A disk error closes the file but leaves the subscriptions: reuse them,
         # or each Record after an error would write every frame once more.
-        if self._subscription is None:
-            self._subscription = self._bus.subscribe(FRAME_CHANNEL, self._on_frame)
+        if not self._subscriptions:
+            self._subscriptions = [self._bus.subscribe(FRAME_CHANNEL, self._on_frame),
+                                   self._bus.subscribe(GAMELOG_CHANNEL, self._on_event),
+                                   self._bus.subscribe(POINT_CHANNEL, self._on_point)]
         log.info("recording to %s", self.path)
         return self.path
 
     def stop(self):
         """Stop recording; returns (path, frames written)."""
-        if self._subscription is not None:
-            self._bus.unsubscribe(self._subscription)
-            self._subscription = None
+        for subscription in self._subscriptions:
+            self._bus.unsubscribe(subscription)
+        self._subscriptions = []
         with self._lock:
             self._close_locked()
             return self.path, self.frames
@@ -206,13 +217,42 @@ class CaptureRecorder:
         if self._handle is None:
             return  # nothing to write (e.g. a disk error stopped the recording):
             # no JSON work at all, twenty times a second (review item 329.4)
-        line = json.dumps({"t": self._clock(), "frame": as_it_came(frame)}, separators=(",", ":"))
+        now = self._clock()
+        self._write({"t": now, "frame": as_it_came(frame)}, frames=1)
+        self._ask(now)
+
+    def _ask(self, now):
+        """What the Game.log says, when it is another thing than what is written."""
+        if self._asked is not None and 0 <= now - self._asked < ASK_EVERY_S:
+            return
+        self._asked = now
+        try:
+            said = self.log()
+        except Exception as exc:  # the reader may be on its way out: the frames go on
+            log.warning("what the Game.log says was not recorded: %s", type(exc).__name__)
+            return
+        if said is not None and said != self._said:
+            self._said = said
+            self._write({"t": now, "seen": said})
+
+    def _on_event(self, message):
+        event = message.content or {}
+        if not event.get(REPLAY_KEY) and self._handle is not None:
+            self._write({"t": self._clock(), "log": {"kind": event.get("kind"), "text": event.get("text")}})
+
+    def _on_point(self, message):
+        reading = message.content or {}
+        if not reading.get(REPLAY_KEY) and self._handle is not None:
+            self._write({"t": reading["at"], "point": list(reading["point"])})
+
+    def _write(self, entry, frames=0):
+        line = json.dumps(entry, separators=(",", ":"))
         with self._lock:
             if self._handle is None:
-                return  # the stop happened between the check above and the lock
+                return  # the stop happened between the caller's check and the lock
             try:
                 self._handle.write(line + "\n")
-                self.frames += 1
+                self.frames += frames
             except OSError as exc:
                 # The close that follows usually fails with the same error;
                 # the first one is the cause worth showing (item 64).
@@ -419,6 +459,10 @@ class CaptureController:
     @property
     def recorder(self) -> CaptureRecorder:
         return self._recorder
+
+    def hears(self, log):
+        """`log` gives what only the Game.log says (GameLogService.seen), or None: a recording keeps it."""
+        self._recorder.log = log
 
     @property
     def playing(self) -> bool:

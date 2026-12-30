@@ -135,10 +135,14 @@ class AppServices:
         """The live overlay, or None."""
         return self._overlay
 
-    def _log_says(self):
+    def live_log(self):
         """What only the Game.log says (GameLogService.seen), or None while it is not read."""
         reader = self._parts.get("gamelog")
         return reader.seen() if reader is not None else None
+
+    def _log_says(self):
+        """The same, for the screens."""
+        return self.live_log()
 
     def _group_said(self):
         """What the group last told of itself (RealtimeBridge.said), for a panel opened later than it."""

@@ -459,6 +459,75 @@ for _before, _wanted in ((True, False), (False, True)):
               (_idle, _controller.resume_live))
         _controller.close()
 
+# What only the Game.log says, and the /showlocations, in the capture (2026-12-30, user: "hay que
+# registrar en log las cosas que sacamos del log, como el casco y demas").
+from helpers.core.channels import GAMELOG_CHANNEL, GAMELOG_MISSION_CHANNEL, POINT_CHANNEL  # noqa: E402
+
+
+def said(on=True, title="A job"):
+    """As GameLogService.seen gives it."""
+    return {"helmet": {"on": on, "where": ""}, "active": [], "ended": None, "mission": {"title": title, "objectives": []}}
+
+
+def lines_of(path):
+    return [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines()]
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    log_bus, now, state, asked = FakeBus(), [100.0], [said()], []
+
+    def ask():
+        asked.append(now[0])
+        if isinstance(state[0], Exception):
+            raise state[0]
+        return state[0]
+
+    keeper = capture.CaptureController(log_bus, types.SimpleNamespace(is_running=False), folder=tmp)
+    keeper.recorder._clock = lambda: now[0]
+    keeper.hears(ask)
+    where = keeper.record()
+
+    def heard(at, sequence):
+        now[0] = at
+        log_bus.publish(FRAME_CHANNEL, frame(sequence))
+
+    heard(100.0, 1)
+    heard(100.5, 2)
+    check("the log is asked at most once a second", asked == [100.0], asked)
+    heard(101.1, 3)
+    state[0] = said(on=False)
+    heard(102.2, 4)
+    log_bus.publish(GAMELOG_CHANNEL, {"kind": "kill", "text": "A"})
+    log_bus.publish(POINT_CHANNEL, {"at": 50.0, "point": (1.0, 2.0, 3.0)})
+    log_bus.publish(GAMELOG_CHANNEL, {"kind": "kill", "text": "B", "_replay": True})
+    log_bus.publish(POINT_CHANNEL, {"at": 51.0, "point": (1.0, 2.0, 3.0), "_replay": True})
+    for at, answer in ((103.3, None), (104.4, RuntimeError("the reader is going")), (105.5, said(on=False))):
+        state[0] = answer
+        heard(at, 5)
+    _path, count = keeper.stop_recording()
+    log_bus.publish(GAMELOG_CHANNEL, {"kind": "kill", "text": "C"})
+    log_bus.publish(POINT_CHANNEL, {"at": 52.0, "point": (1.0, 2.0, 3.0)})
+    lines = lines_of(where)
+    check("the state of the log is written at the start and when it changes, and never twice alike",
+          [(line["t"], line["seen"]["helmet"]["on"]) for line in lines if "seen" in line] == [(100.0, True), (102.2, False)], lines)
+    check("... whole", [line for line in lines if "seen" in line][:1] == [{"t": 100.0, "seen": said()}], lines[:2])
+    check("an event of the log is a line, a played one is not",
+          [line for line in lines if "log" in line] == [{"t": 102.2, "log": {"kind": "kill", "text": "A"}}], lines)
+    check("a showlocation is a line with the moment of its reading",
+          [line for line in lines if "point" in line] == [{"t": 50.0, "point": [1.0, 2.0, 3.0]}], lines)
+    check("the frames go on when the log is not read or fails, and they alone are counted",
+          count == 7 and sum("frame" in line for line in lines) == 7, (count, len(lines)))
+    check("stopping leaves nobody listening", log_bus._subscribers == {}, log_bus._subscribers)
+
+with tempfile.TemporaryDirectory() as tmp:
+    twice = capture.CaptureRecorder(FakeBus(), folder=tmp, clock=lambda: 7.0)
+    twice.log = said
+    for number in (1, 2):
+        where = twice.start()
+        twice._bus.publish(FRAME_CHANNEL, frame(number))
+        twice.stop()
+    check("the next recording has the state at its start too", any("seen" in line for line in lines_of(where)), lines_of(where))
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

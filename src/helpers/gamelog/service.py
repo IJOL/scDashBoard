@@ -71,10 +71,10 @@ class GameLogService:
 
     def seen(self, now=None) -> dict:
         """What only the log says, as it is now: {"helmet", "active", "ended"} (helmet.py and
-        contracts.py)."""
+        contracts.py) and "mission", the last snapshot that was published."""
         now = time.time() if now is None else now
         with self._seeing:
-            return {"helmet": self._helmet.look(now), **self._contracts.look(now)}
+            return {"helmet": self._helmet.look(now), **self._contracts.look(now), "mission": self._last_mission}
 
     # -- internals -----------------------------------------------------------
 

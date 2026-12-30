@@ -268,6 +268,8 @@ with tempfile.TemporaryDirectory() as tmp:
     snapshots = [k for c, k in bus.published if c == "gamelog.mission"]
     check("completion republishes the snapshot",
           len(snapshots) == 1 and snapshots[0]["objectives"][0] == ["Go to Campsite", True])
+    check("whoever asks what the log says gets that snapshot too (2026-12-30)",
+          mission_service.seen().get("mission") == snapshots[0], mission_service.seen())
 
 # 3. the tracker merges external events -------------------------------------------
 
