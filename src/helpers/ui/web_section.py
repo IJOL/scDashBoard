@@ -29,7 +29,7 @@ OPEN_IT, CLOSE_IT = "OPEN ON THE TOUCH SCREEN", "CLOSE IT"
 SCREEN_HELP = "Touching it does not take the keyboard from the game. It fills the screen, with no bars nor borders, and opens by itself with the panel."
 ELSEWHERE = "Windows sends the touches to another screen: Control Panel \u203a Tablet PC Settings \u203a Setup."
 FOCUS_HELP = "Opening it does take it for a moment: click on the game after."
-MOUSE_HELP = "The pointer cannot enter that screen. Ctrl+Alt+B changes it, in the game too."
+MOUSE_HELP = "The pointer cannot enter that screen. Alt+Shift+B changes it, in the game too."
 
 
 class QrCode(Widget):

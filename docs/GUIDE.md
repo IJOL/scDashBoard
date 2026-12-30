@@ -164,10 +164,10 @@ map. How far along is what is left against the most that there has been in this 
 compact layout shows the way alone, after the words of the status line, when they leave
 room for it.
 
-Hold Ctrl+Alt with the cursor over the overlay to grab it: it takes the mouse
+Hold Alt+Shift with the cursor over the overlay to grab it: it takes the mouse
 (it still never takes focus from the game), shows a bright edge and its buttons
 at the top right, and lets clicks through again when you let go. On keyboards
-where AltGr counts as Ctrl+Alt (the Spanish one among them), typing `@` or `#`
+where AltGr counts as Alt+Shift (the Spanish one among them), typing `@` or `#`
 with the cursor over the overlay grabs it for an instant; nothing moves without
 a click. While it is grabbed the overlay reads the mouse button and the cursor
 itself every 15 ms, so neither a drag nor a click on a button depends on the
@@ -192,7 +192,7 @@ overlay: the mission, the pilots and the events stay.
 
 ### The map
 
-Ctrl+Alt+Page Down, or `MAP` on the overlay held with Ctrl+Alt, opens a map of the planet
+Alt+Shift+Page Down, or `MAP` on the overlay held with Alt+Shift, opens a map of the planet
 under the pilots, and closes it; the next time that the app starts it is as you left it.
 SETTINGS › OVERLAY › Map key (`overlay.map_key`) has another key, or none. With the map
 open, a zoom that no longer fits the screen is drawn as large as it does, until it closes.
@@ -207,7 +207,7 @@ open, a zoom that no longer fits the screen is drawn as large as it does, until 
   on another planet, or in space, is at its foot. The compact layout has the three nearest
   under the map.
 
-While you hold the overlay with Ctrl+Alt the map takes the mouse: drag it to move it, `−` and
+While you hold the overlay with Alt+Shift the map takes the mouse: drag it to move it, `−` and
 `+` (or the wheel, when the game lets it through) go farther and nearer, up to 32 times, and
 `‹` and `›` go to the next planet or moon; a click on the planet's name goes back to the one it
 chooses by itself. A click takes your contract, a meeting or yourself, or the nearest place,
@@ -216,8 +216,8 @@ until your contract goes elsewhere, somebody calls a meeting or you arrive on an
 
 **Where you are** is what the telemetry says. On the ground of a planet that is often only its
 name, and then the list says "somewhere on Nyx I"; after a jump to a place, "near" it. To say
-exactly where, press Ctrl+Shift+Home (*Locate me*, in SETTINGS › KEYS), or `LOCATE` among the overlay's
-buttons and let go of Ctrl+Alt, or *Locate me* on the web panel of a monitor; or type `/showlocation` in the game's chat: the game leaves your spot on the
+exactly where, press Alt+Shift+Home (*Locate me*, in SETTINGS › KEYS), or `LOCATE` among the overlay's
+buttons and let go of Alt+Shift, or *Locate me* on the web panel of a monitor; or type `/showlocation` in the game's chat: the game leaves your spot on the
 clipboard, the app hears it, and your mark goes there, with how long ago that was. It holds
 until you jump, or the game names another place. SETTINGS › OVERLAY › Find me with
 /showlocation (`overlay.point`) turns it off.
@@ -229,7 +229,7 @@ until you jump, or the game names another place. SETTINGS › OVERLAY › Find m
   you are recording one: the group sees that spot only if you make it a meeting.
 - **A planet turns**, and `/showlocation` does not turn with it. The app knows how Nyx I turns,
   and puts you there within some tens of metres, as long as this PC's clock is right: each
-  second that it is off is up to 700 metres. On another planet the map asks: hold Ctrl+Alt, click the
+  second that it is off is up to 700 metres. On another planet the map asks: hold Alt+Shift, click the
   place where you are, best a small one, and press `I AM HERE`. Once for each planet, for
   good (`atlas\turns.json`); on those, the button is there again whenever you want to say it
   better. A place too far north or south of where you typed it is refused, and the map says so.
@@ -238,10 +238,10 @@ until you jump, or the game names another place. SETTINGS › OVERLAY › Find m
   much off. The map then says "near Lorville" or "about 40 km from" a place, until you press
   `I AM HERE` at a small one.
 
-**A spot to go back to.** On the ground of a planet or a moon, or over it, Ctrl+Shift+Insert saves
-where you are: the app writes `/showlocation` in the game's chat, once, and keeps the answer. If
+**A spot to go back to.** On the ground of a planet or a moon, or over it, Alt+Shift+End, or `SAVE`
+among the overlay's buttons, saves where you are: the app writes `/showlocation` in the game's chat, once, and keeps the answer. If
 the chat does not take it, type it yourself within half a minute and it is saved all the same.
-Let go of the keys at once, for with Ctrl or Shift down it writes nothing.
+Let go of the keys at once, for with Alt or Shift down it writes nothing.
 
 - **Going back:** the spot that you save is the one to go back to, and the overlay has a line for it:
   an arrow with how many degrees to turn, green when you are pointing at it, and how far it is,
@@ -250,7 +250,7 @@ Let go of the keys at once, for with Ctrl or Shift down it writes nothing.
 - **`~` is an estimate:** the game says where you are only when it is asked, and between two times the
   app goes on with the heading and the speed of your ship. It was tried over Fuego, which does not turn,
   and not yet over a planet that does. It is some 100 m off after 4 km in a
-  straight line, and more if you fly sideways. Ctrl+Shift+Home puts it right, and after 30 km the
+  straight line, and more if you fly sideways. Alt+Shift+Home puts it right, and after 30 km the
   line asks for it. After a jump, or a minute out of your ship, you have to press it. On foot there is no arrow: the line has the
   heading, for the compass, and how old the last reading is.
 - **On a planet whose turn is not known** the spot is called "Spot 1", it has no place on the
@@ -261,7 +261,7 @@ Let go of the keys at once, for with Ctrl or Shift down it writes nothing.
 
 **The map of the system.** In space the map is the system's, seen from above: the star, the planets
 with their orbits, the jump points and the stations, and as you go nearer the moons, the Lagrange points,
-the asteroid bases and the clusters, all from the game's own files. `PLANET` and `SYSTEM`, with Ctrl+Alt
+the asteroid bases and the clusters, all from the game's own files. `PLANET` and `SYSTEM`, with Alt+Shift
 held, go from one map to the other, and `PLANET` opens the one that you have clicked.
 
 - **You** are where the last *Locate me* says; on a planet or at a station, there; and in a jump, along
@@ -388,11 +388,15 @@ Windows* makes scDashBoard start with your Windows session and sit in the
 tray next to the clock; only the packaged exe can do this, and switching it
 off in Windows' own Startup page counts here too.
 
-**From the game**, two keys save a spot and find the way back to it (see the map, above), and three open the three windows, and put them away: Ctrl+Alt+Page Up
+**None of the app's keys has Ctrl:** in the game it takes the ship down, and a person on foot to the
+ground. They go with the left Alt and Shift; the right one, AltGr, is another key, free for your own. If
+you had chosen others, they stay. With several languages in Windows, Alt+Shift alone goes from one to the next.
+
+**From the game**, two keys save a spot and find the way back to it (see the map, above), and three open the three windows, and put them away: Alt+Shift+Page Up
 this one, over the game and with the keyboard, which goes back to the game when it closes;
-Ctrl+Alt+Insert the overlay; and Ctrl+Shift+Page Up the web panel, on the screen that you
+Alt+Shift+Up the overlay; and Alt+Shift+Down the web panel, on the screen that you
 chose for it, or else in your browser. SETTINGS › KEYS changes them: click one and press the
-combination that you want, with Ctrl, Alt or Shift, or a function key alone; NONE takes it away.
+combination that you want, with Alt, AltGr, Shift or Ctrl, or a function key alone; NONE takes it away.
 Two things of the app cannot have the same one. The game hears those keys too: choose some
 that do nothing in it.
 
@@ -463,8 +467,8 @@ ones in a minute the server makes that address wait a minute.
 
 ### Chat
 
-**From the game**, Ctrl+Alt+Home opens a line on the overlay, under the
-messages; so does `CHAT` among the buttons of the overlay held with Ctrl+Alt.
+**From the game**, Alt+Shift+Insert opens a line on the overlay, under the
+messages; so does `CHAT` among the buttons of the overlay held with Alt+Shift.
 It says for whom it is (`Write to Everyone`) until you write something.
 **While it is open the game does not get your keys**: your ship goes on as it
 was. Enter sends it and gives the keyboard back to the game, Esc forgets it and
@@ -472,7 +476,7 @@ does the same; the game gets it when you let that key go. If something else take
 game) the line closes, and keeps what you wrote for the next time in the same
 group. When the group does not take it, the line stays and says why. SETTINGS ›
 OVERLAY › Chat key (`overlay.chat_key`) has HOME, END, INSERT, PAGEUP, PAGEDOWN
-and OFF: the game does nothing with any of them with Ctrl+Alt. It works where
+and OFF: the game does nothing with any of them with Alt+Shift. It works where
 the overlay does, with the game in borderless or windowed mode, and opens only
 while the game's telemetry comes in. If that stops while you write, the line
 stays: closed there, the rest of the sentence would go to the game.
@@ -660,7 +664,7 @@ you had in front. It opens with the app, the game running or not; NONE in *Which
 That browser is not yours and knows nothing of you. It has a folder of its own among the temporary
 files, `scDashBoard-screen`, which is deleted when the panel closes.
 
-**So that the mouse does not leave the game for the panel**, lock it out: Ctrl+Alt+B, in the game
+**So that the mouse does not leave the game for the panel**, lock it out: Alt+Shift+B, in the game
 too, or *Lock mouse* on the panel, or *Lock the mouse out* in SETTINGS. The pointer cannot enter
 that screen, and your fingers go on working. While it is locked, a strip along the bottom of the
 panel says so and how to undo it: the same keys, or a touch on the strip.
@@ -687,7 +691,7 @@ is created and cannot be changed later, and the list marks those groups `ORDERS`
 Everyone never takes them.
 
 **Following.** JOIN asks first in one of those groups. ACCEPT AND JOIN follows from
-then on, and you press nothing more. Ctrl+Alt+End stops at any moment, from the game
+then on, and you press nothing more. Alt+Shift+Delete stops at any moment, from the game
 and with the overlay off too, and follows again; so does the button in GROUPS › YOUR
 GROUP. SETTINGS › OVERLAY › Orders key (`overlay.orders_key`) changes the key. Each
 time the app starts it does not follow until you say so again; switching the group off
@@ -705,7 +709,7 @@ answered.
   goes along the line), with a beat of 0.25, 0.5 or 1 s, for 5, 10 or 30 s. They are
   the lights of the ship, which need its pilot, or on foot the flashlight, which the
   game can only switch: everybody starts with it off. At the end the ships' lights
-  are on and the flashlights off. STOP, or your Ctrl+Alt+End, ends them for everybody.
+  are on and the flashlights off. STOP, or your Alt+Shift+Delete, ends them for everybody.
 - Each one has a number, in the order in which they began to follow; yours is 1.
   Whoever stops or leaves keeps theirs, and their place is a silent beat until they
   are back. RENUMBER closes the gaps.
@@ -922,7 +926,7 @@ and the channels that have a folder.
 
 The overlay shows by default, bottom-right of the primary display.
 SETTINGS > OVERLAY switches it, picks the compact layout and sets its
-position (`auto`, or `x,y` in physical pixels; dropping it after a Ctrl+Alt
+position (`auto`, or `x,y` in physical pixels; dropping it after a Alt+Shift
 drag saves it too), and ADVANCED holds its redraw cap (default 10 Hz). The
 overlay is click-through and never takes focus, but for the line to write to your
 group; it does not appear in the taskbar.

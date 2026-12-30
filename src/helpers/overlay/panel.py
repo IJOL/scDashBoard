@@ -1222,22 +1222,29 @@ def locate_button_rect(width, height=HMAX, chat=True):
     return x - 62, y, 58, h
 
 
+def save_button_rect(width, height=HMAX, chat=True):
+    """(x, y, w, h) of SAVE, at the left of LOCATE."""
+    x, y, _w, h = locate_button_rect(width, height, chat)
+    return x - 48, y, 44, h
+
+
 def _grab_marks(c, panel_height, width, view, grab, cut=9):
-    """While Ctrl+Alt grabs the overlay: a bright edge and its buttons. The zoom's
+    """While Alt+Shift grabs the overlay: a bright edge and its buttons. The zoom's
     two are at the sides of the one there is, dim when there is no further; CHAT opens
-    the line to write in, MAP the map and LOCATE asks where one is; the others say what they change to: the
+    the line to write in, MAP the map, LOCATE asks where one is and SAVE keeps it; the others say what they change to: the
     other mode, and the other layout."""
     grab = grab if isinstance(grab, Grab) else Grab()
     minus, number, plus = zoom_button_rects(width, panel_height)
     chat, planet = chat_button_rect(width, panel_height), map_button_rect(width, panel_height, grab.chat)
     locate = locate_button_rect(width, panel_height, grab.chat)
-    left = (locate if grab.locate else planet if grab.map else chat if grab.chat else minus)[0] - 6
+    save = save_button_rect(width, panel_height, grab.chat)
+    left = (save if grab.locate else planet if grab.map else chat if grab.chat else minus)[0] - 6
     c.rect(left, 4, width - 8 - left, 22, A(DARK))  # what is under them does not show around
     c.poly(_outline(panel_height, width, cut), None, A(CYAN, 1.0), 2, True)
     x, y, w, h = number
     c.rect(x, y, w, h, None, A(CYAN, 0.35), 1)
     c.text(x + w / 2, y + h - 5, f"{grab.zoom:g}×", 12, A(TEXT), "c", 700)
-    for (x, y, w, h), text, size, works in (*([(locate, "LOCATE", 12, True)] if grab.locate else []), *([(planet, "MAP", 12, True)] if grab.map else []), *([(chat, "CHAT", 12, True)] if grab.chat else []),
+    for (x, y, w, h), text, size, works in (*([(save, "SAVE", 12, True), (locate, "LOCATE", 12, True)] if grab.locate else []), *([(planet, "MAP", 12, True)] if grab.map else []), *([(chat, "CHAT", 12, True)] if grab.chat else []),
                                             (minus, "−", 15, grab.zoom > 1), (plus, "+", 15, grab.zoom < grab.largest),
                                             (view_button_rect(width, panel_height), PVE.upper() if view == PVP else PVP.upper(), 12, True),
                                             (mode_button_rect(width, panel_height), "FULL" if width < W else "COMPACT", 12, True)):

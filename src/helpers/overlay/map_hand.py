@@ -1,4 +1,4 @@
-"""What the player's hand does on the map while Ctrl+Alt holds the overlay: nearer and farther,
+"""What the player's hand does on the map while Alt+Shift holds the overlay: nearer and farther,
 moving it, another planet, and a place that is picked.
 
 What it chose stays when the overlay is let go, until something new happens: another place for
@@ -105,7 +105,7 @@ class MapHand:
         if self._told or exact is None or exact.known or exact.spot.body != body or getattr(S, "replay", False):
             return self._told
         name = exact.spot.name
-        return f"How {name} turns is not known yet: with Ctrl+Alt, click the place where you are, best a small one, and {I_AM_HERE}"
+        return f"How {name} turns is not known yet: with Alt+Shift, click the place where you are, best a small one, and {I_AM_HERE}"
 
     @property
     def picked(self) -> "Spot | None":

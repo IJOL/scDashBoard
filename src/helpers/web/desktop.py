@@ -207,8 +207,8 @@ class Desktop:
         self._user32.ClipCursor(ctypes.byref(wintypes.RECT(*rect)) if rect else None)
 
     def lock_keys(self) -> bool:
-        """Ctrl+Alt+B down now. It is looked at, for the game lets no other program's hotkey through."""
-        return all(self._user32.GetAsyncKeyState(key) & 0x8000 for key in (0x11, 0x12, VK_B))
+        """Alt+Shift+B down now. It is looked at, for the game lets no other program's hotkey through."""
+        return all(self._user32.GetAsyncKeyState(key) & 0x8000 for key in (0xA4, 0x10, VK_B))
 
     # -- the page's window and ours over it ---------------------------------------------
 

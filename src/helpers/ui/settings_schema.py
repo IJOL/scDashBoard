@@ -98,26 +98,26 @@ SCHEMA = {
     "overlay.enabled": Field(
         "Show the overlay", "The panel over the game; the tray menu switches it too.", kind="bool"),
     "overlay.compact": Field(
-        "Compact layout", "The half-width panel; holding Ctrl+Alt over the overlay shows a button for it.",
+        "Compact layout", "The half-width panel; holding Alt+Shift over the overlay shows a button for it.",
         kind="bool"),
     "overlay.position": Field(
-        "Position", "auto (bottom right), or the place of the corner that holds it; hold Ctrl+Alt and drag the overlay to move it.",
+        "Position", "auto (bottom right), or the place of the corner that holds it; hold Alt+Shift and drag the overlay to move it.",
         kind="text"),
     "overlay.mode": Field(
         "Mode", "PVE shows everybody's missions; PVP how their ships and people are holding up. "
-                "Ctrl+Alt over the overlay shows a button for it.", kind="choice", choices=("pve", "pvp")),
+                "Alt+Shift over the overlay shows a button for it.", kind="choice", choices=("pve", "pvp")),
     "overlay.zoom": Field(
-        "Zoom", "How large the overlay is drawn. Ctrl+Alt over it shows \u2212 and + for it; what does not fit the "
+        "Zoom", "How large the overlay is drawn. Alt+Shift over it shows \u2212 and + for it; what does not fit the "
                 "screen is drawn as large as it does.", kind="choice", choices=STEPS, unit="\u00d7"),
     "overlay.chat_key": Field(
-        "Chat key", "With Ctrl+Alt it opens a line to write to your group. The game does not get your keys until Enter or Esc.",
-        kind="choice", choices=("home", "end", "insert", "pageup", "pagedown", "off")),
+        "Chat key", "With Alt+Shift it opens a line to write to your group. The game does not get your keys until Enter or Esc.",
+        kind="choice", choices=("home", "end", "insert", "delete", "pageup", "pagedown", "off")),
     "overlay.orders_key": Field(
-        "Orders key", "With Ctrl+Alt it stops or follows the orders of your group.",
-        kind="choice", choices=("home", "end", "insert", "pageup", "pagedown", "off")),
+        "Orders key", "With Alt+Shift it stops or follows the orders of your group.",
+        kind="choice", choices=("home", "end", "insert", "delete", "pageup", "pagedown", "off")),
     "overlay.map_key": Field(
-        "Map key", "With Ctrl+Alt it opens and closes the map of the planet, under the pilots.",
-        kind="choice", choices=("home", "end", "insert", "pageup", "pagedown", "off")),
+        "Map key", "With Alt+Shift it opens and closes the map of the planet, under the pilots.",
+        kind="choice", choices=("home", "end", "insert", "delete", "pageup", "pagedown", "off")),
     "overlay.map": Field("Map", "Whether the map is open.", hidden=True),
     "overlay.point": Field(
         "Find me with /showlocation", "Typed in the game's chat, it leaves your exact spot on the clipboard, and the map shows it. "

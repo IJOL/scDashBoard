@@ -641,7 +641,7 @@ check("no missile warning, no missile lock", Tracker().update(frame(), 2.0).miss
 # 10. the compact layout and the grab drawing -------------------------------------
 # 2026-12-19 (user): a compact view at about half the size, "una disposición
 # nueva sin bajar tamaños ni cambiar escalas", switched by a button that shows
-# while Ctrl+Alt grabs the overlay.
+# while Alt+Shift grabs the overlay.
 from helpers.overlay.panel import CW, COMPACT_OWN_H, compact_height, compact_panel, mode_button_rect  # noqa: E402
 
 four = t3.update(frame(), 40.0)

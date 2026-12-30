@@ -397,7 +397,7 @@ class Words:
 
 
 def held(menu=False, hold=Hold(2500, 1400, "br"), **how):
-    """An overlay held by a corner, with Ctrl+Alt down over it."""
+    """An overlay held by a corner, with Alt+Shift down over it."""
     made, config, mouse = overlay(pilots=0 if menu else 2, **how)
     made._canvas, made._hold, made._drawn = Words(made._canvas), hold, None
     if menu:
@@ -461,7 +461,7 @@ def shown():
     free, _config, mouse = overlay(pilots=2)
     free._canvas, free._drawn = Words(free._canvas), None
     free._on_tick()
-    check("without Ctrl+Alt there are none", not {"\u2212", "+", "1\u00d7", "COMPACT"} & set(free._canvas.said), free._canvas.said)
+    check("without Alt+Shift there are none", not {"\u2212", "+", "1\u00d7", "COMPACT"} & set(free._canvas.said), free._canvas.said)
 
 
 def clicks():
@@ -534,7 +534,7 @@ def again():
             for _ in range(3):
                 made._on_tick()
                 places.append(made._window.rect()[:2])
-            check(f"... and it stays where it is dropped, with Ctrl+Alt still down ({seen})", places == [(to_x, to_y)] * 3, places)
+            check(f"... and it stays where it is dropped, with Alt+Shift still down ({seen})", places == [(to_x, to_y)] * 3, places)
             mouse.at = on(made, "view")
             press(made, mouse, poll)
 
@@ -574,7 +574,7 @@ def before_the_click():
 
 
 def held_still():
-    """Held with Ctrl+Alt it stays where it is, also through a click that moves nothing."""
+    """Held with Alt+Shift it stays where it is, also through a click that moves nothing."""
     for poll in (False, True):
         made, config, mouse = held(overlay_zoom=1.25)
         made.set_participants([pilot(0)])

@@ -1,7 +1,8 @@
 """The keys that open the app's windows from anywhere, the game too (2026-12-29, user).
 
-A combination is written as it is kept in the config: "ctrl+alt+insert", its modifiers in that order
-and then one key; "" is none. The game lets no other program's hotkey through (RegisterHotKey never
+A combination is written as it is kept in the config: "alt+shift+insert", its modifiers in that order
+and then one key; "" is none. "alt" is the left one and "altgr" the right one. None of the app's own has Ctrl
+(the user, 2026-12-30): in the game it takes the ship down, and a person on foot to the ground. The game lets no other program's hotkey through (RegisterHotKey never
 hears it), so the keys are looked at, some thirty times a second, as the overlay does with its own.
 
 `record` waits for the next combination that is pressed, for SETTINGS; meanwhile no window opens.
@@ -16,19 +17,20 @@ import threading
 log = logging.getLogger(__name__)
 
 LOOK_S = 0.03
-MODIFIERS = {"ctrl": 0x11, "alt": 0x12, "shift": 0x10}
+MODIFIERS = {"ctrl": 0x11, "alt": 0xA4, "altgr": 0xA5, "shift": 0x10}
+LEFT_CTRL, RIGHT_CTRL = 0xA2, 0xA3
 VK_ESCAPE = 0x1B
 KEYS = {"insert": 0x2D, "delete": 0x2E, "home": 0x24, "end": 0x23, "pageup": 0x21, "pagedown": 0x22, "up": 0x26, "down": 0x28, "left": 0x25, "right": 0x27,
         "space": 0x20, "tab": 0x09, "enter": 0x0D, "backspace": 0x08, "multiply": 0x6A, "add": 0x6B, "subtract": 0x6D, "decimal": 0x6E, "divide": 0x6F,
         **{f"num{n}": 0x60 + n for n in range(10)}, **{f"f{n}": 0x6F + n for n in range(1, 25)}, **{str(n): 0x30 + n for n in range(10)},
         **{chr(n).lower(): n for n in range(0x41, 0x5B)}, **{f"vk{n}": n for n in (*range(0xBA, 0xC1), *range(0xDB, 0xE0), 0xE2)}}  # the last ones: signs, another in each layout
-WORDS = {"pageup": "Page Up", "pagedown": "Page Down", "multiply": "Num *", "add": "Num +", "subtract": "Num -", "decimal": "Num .", "divide": "Num /"}
+WORDS = {"altgr": "AltGr", "pageup": "Page Up", "pagedown": "Page Down", "multiply": "Num *", "add": "Num +", "subtract": "Num -", "decimal": "Num .", "divide": "Num /"}
 WINDOWS = {"ctrl+alt+delete", "alt+f4", "alt+tab", "alt+shift+tab", "ctrl+alt+tab", "alt+space"}  # they are Windows' own
-# The app's other keys, which go with Ctrl+Alt: the overlay's, by the setting that has each, and what locks the mouse out
+# The app's other keys, which go with Alt+Shift: the overlay's, by the setting that has each, and what locks the mouse out
 # of the web panel. They were there before: one of these that is the same as one of them does nothing.
 OTHERS = ("overlay.chat_key", "overlay.orders_key", "overlay.map_key")
-MOUSE_KEYS = "ctrl+alt+b"
-NEEDS = "Ctrl, Alt or Shift, and another key."
+MOUSE_KEYS = "alt+shift+b"
+NEEDS = "Alt, Shift or Ctrl, and another key."
 TAKEN = "Windows uses it."
 
 
@@ -47,13 +49,13 @@ def parse(text) -> str:
 
 
 def combination_of(key, value) -> str:
-    """The combination that a setting stands for: one of these as it is, one of OTHERS with its Ctrl+Alt; "" for none."""
+    """The combination that a setting stands for: one of these as it is, one of OTHERS with its Alt+Shift; "" for none."""
     value = str(value or "").lower()
-    return value if key not in OTHERS else "" if value in ("", "off") else f"ctrl+alt+{value}"
+    return value if key not in OTHERS else "" if value in ("", "off") else f"alt+shift+{value}"
 
 
 def words(combination) -> str:
-    """How it reads: "Ctrl+Alt+Page Up"; "" for none."""
+    """How it reads: "Alt+Shift+Page Up"; "" for none."""
     out = []
     for part in str(combination or "").split("+") if combination else ():
         if part.startswith("vk"):
@@ -121,7 +123,7 @@ class Hotkeys:
             self._record()
             self._was = {}  # what is pressed now is no press of a window's key
             return
-        held = {name for name, vk in MODIFIERS.items() if self._keys.down(vk)}
+        held = set(self._held())
         taken = {MOUSE_KEYS, *(combination_of(key, self._config.get(key, "")) for key in OTHERS)}
         for name, do in self._actions.items():
             try:
@@ -137,8 +139,15 @@ class Hotkeys:
                 self._hop(do)
             self._was[name] = combination, down or before != combination
 
-    def _record(self):
+    def _held(self) -> list:
+        """The modifiers that are down. On a Spanish keyboard, and on others, Windows adds a left Ctrl to
+        AltGr that nobody has pressed."""
         held = [name for name, vk in MODIFIERS.items() if self._keys.down(vk)]
+        added = "altgr" in held and self._keys.down(LEFT_CTRL) and not self._keys.down(RIGHT_CTRL)
+        return [name for name in held if name != "ctrl" or not added]
+
+    def _record(self):
+        held = self._held()
         pressed = [name for name, vk in KEYS.items() if self._keys.down(vk)]
         escape = self._keys.down(VK_ESCAPE)
         if not self._released:

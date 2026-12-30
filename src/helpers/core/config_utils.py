@@ -44,7 +44,31 @@ def _deep_merge(base: dict, override: dict) -> dict:
 
 # The keys config.json holds at its top that the template never lists: the version
 # stamp renewal writes and the shared (group) cache. Renewal keeps them.
-_RENEW_KEEP = (CONFIG_VERSION_KEY, SHARED_CACHE_KEY)
+KEYS_MOVED_KEY = "keys_without_ctrl"
+_RENEW_KEEP = (CONFIG_VERSION_KEY, SHARED_CACHE_KEY, KEYS_MOVED_KEY)
+# What the app's keys were until 2026-12-30: they had Ctrl, that takes the ship down in the game.
+_OLD_KEYS = {"keys": {"window": "ctrl+alt+pageup", "overlay": "ctrl+alt+insert", "panel": "ctrl+shift+pageup", "save_spot": "ctrl+shift+insert", "locate": "ctrl+shift+home"}}
+_OLD_CHOICES = ("overlay", ("chat_key", "orders_key", "map_key"))
+
+
+def _without_ctrl(local: dict):
+    """Once in each config.json: the keys that are the ones of before go, for the template's to count. What
+    somebody chose by themself, or took away, stays."""
+    if local.get(KEYS_MOVED_KEY):
+        return
+    before = copy.deepcopy(local)
+    for group, old in _OLD_KEYS.items():
+        kept = local.get(group)
+        for name, value in old.items() if isinstance(kept, dict) else ():
+            if kept.get(name) == value:
+                del kept[name]
+    group, names = _OLD_CHOICES
+    kept = local.get(group)
+    for name in names if isinstance(kept, dict) else ():
+        if str(kept.get(name, "off")).lower() != "off":  # they are other keys now, and one of before may be another thing's
+            del kept[name]
+    if local != before:
+        local[KEYS_MOVED_KEY] = True
 
 
 def _renew_prune(node: dict, template, prefix: str) -> tuple[dict, list[str]]:
@@ -106,6 +130,7 @@ class ConfigManager:
         self._lock = threading.Lock()
         self._template = self._load_json(TEMPLATE_PATH)
         self._local = self._load_json(CONFIG_PATH)  # what config.json holds; written back alone
+        _without_ctrl(self._local)
         self._config = _deep_merge(self._template, self._local)
         cached = self._local.get(SHARED_CACHE_KEY)
         self._shared = validate_shared(cached, shared_defaults(self._template)) if isinstance(cached, dict) else {}
@@ -149,6 +174,8 @@ class ConfigManager:
             parts = path.split(".")
             self._set_path(self._config, parts, value)
             self._set_path(self._local, parts, copy.deepcopy(value))
+            if parts[0] == "keys" or path.endswith("_key") and parts[0] == "overlay":
+                self._local[KEYS_MOVED_KEY] = True  # chosen among the ones of now, whichever it is
             if save:
                 self._write_locked()
 

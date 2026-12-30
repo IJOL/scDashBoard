@@ -76,7 +76,7 @@ def overlay(maps=flat, places=lambda: FINDER, frame=FRAME, **more):
 
 
 def press(made, mouse, vk=PAGE_DOWN, held=True):
-    """That key goes down and up, with Ctrl+Alt or without."""
+    """That key goes down and up, with Alt+Shift or without."""
     mouse.held = held
     made._on_tick()
     mouse.down.add(vk)
@@ -106,7 +106,7 @@ def key_checks():
     made, config, mouse = overlay()
     check("at first there is no map", made._state.map is None)
     press(made, mouse)
-    check("Ctrl+Alt+Page Down opens it", made._state.map is not None and made._state.map.body == "Nyx1" and config.get("overlay.map") is True, made._state.map)
+    check("Alt+Shift+Page Down opens it", made._state.map is not None and made._state.map.body == "Nyx1" and config.get("overlay.map") is True, made._state.map)
     press(made, mouse)
     check("... and closes it", made._state.map is None and config.get("overlay.map") is False)
     press(made, mouse, held=False)
@@ -121,10 +121,10 @@ def key_checks():
 
     made, config, mouse = overlay(overlay_map=True)
     check("one that was open is open the next time", made._state.map is not None)
-    made, config, mouse = overlay(overlay_map_key="insert")
+    made, config, mouse = overlay(overlay_map_key="end")
     press(made, mouse)
     check("another key is another key", made._state.map is None)
-    press(made, mouse, CHAT_KEYS["insert"])
+    press(made, mouse, CHAT_KEYS["end"])
     check("... of SETTINGS", made._state.map is not None)
     for what, more in (("off", dict(overlay_map_key="off")), ("the chat's too", dict(overlay_chat_key="pagedown")), ("the orders' too", dict(overlay_orders_key="PageDown"))):
         made, config, mouse = overlay(**more)
@@ -133,7 +133,7 @@ def key_checks():
     both, config, mouse = overlay(overlay_map=True)
     mouse.held = True
     both._on_tick()
-    check("while Ctrl+Alt is down it looks quickly: a key is down for less than a redraw", both._fast)
+    check("while Alt+Shift is down it looks quickly: a key is down for less than a redraw", both._fast)
 
 
 # 2. The button ----------------------------------------------------------------------------------------------------
@@ -211,7 +211,7 @@ def room_checks():
     mouse.down.clear()
     made._on_tick()
     x, y, w, h = made._window.rect()
-    check("held at the bottom of the screen it grows upwards, also with Ctrl+Alt down", made._state.map is not None and y == press_at - 252 and abs(y + settled_height(made._state) - bottom) <= 1 and y + h <= 1440, (y, press_at, y + h))
+    check("held at the bottom of the screen it grows upwards, also with Alt+Shift down", made._state.map is not None and y == press_at - 252 and abs(y + settled_height(made._state) - bottom) <= 1 and y + h <= 1440, (y, press_at, y + h))
 
     refused, config, mouse = overlay()
     refused._window.refuses = True
@@ -739,6 +739,9 @@ def saved_checks():
         def ask(self, patient=False):
             done.append(("ask", patient))
 
+        def save(self, patient=False):
+            done.append(("save", patient))
+
         def forget(self, ident):
             done.append(("forget", ident))
             self.kept = []
@@ -763,6 +766,10 @@ def saved_checks():
     check("LOCATE is one of the overlay's buttons, beside MAP", "locate" in made._buttons() and made._buttons()["locate"][0] + made._buttons()["locate"][2] < made._buttons()["map"][0], made._buttons())
     press_at(made, mouse, middle(made, "locate"))
     check("... and asks where I am, with time to let go of the keys", done == [("ask", True)], done)
+    done.clear()
+    check("... and SAVE beside it", made._buttons()["save"][0] + made._buttons()["save"][2] < made._buttons()["locate"][0], made._buttons())
+    press_at(made, mouse, middle(made, "save"))
+    check("... that saves where I am", done == [("save", True)], done)
     done.clear()
     press_at(made, mouse, middle(made, "map_back"))
     check("GO BACK goes back to it", done == [("go", 4)], done)

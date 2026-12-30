@@ -22,6 +22,7 @@ import json
 import logging
 import math
 import os
+import re
 import shutil
 import threading
 import time
@@ -55,11 +56,12 @@ NAME_MAX = 60
 LET_GO_S = 10.0    # what the overlay's button gives to let go of the keys that hold it
 SOME_TURN = Turn(0.0, 0.0)  # for two readings of a planet whose angle nobody knows
 
+FROM = re.compile(r"(near|about) |\d[\d.,]* k?m from ")  # names that are no place: "2.7 km from Last Landings"
 ASKING = "Asking the game\u2026"
 OFF = "Off in SETTINGS: Find me with /showlocation"
 NO_ANSWER = "No answer: type /showlocation"
-LET_GO = "Let go of Ctrl and Alt"
-SPACE = "You: in space, far from everything"
+LET_GO = "Let go of Alt and Shift"
+SPACE = "You are in space, far from everything"
 NOT_THERE = "Not saved: only on a planet or a moon"
 NO_ATLAS = "Not saved: the game's places are not read yet"
 
@@ -241,12 +243,13 @@ class SavedSpots:
     def _tell(self, words):
         self._note, self._noted = words, self._clock()
 
-    def save(self):
-        """The player's key: where one is now is saved, once the game says it."""
-        self._ask(saving=True)
+    def save(self, patient=False):
+        """The player's key, or the overlay's button (`patient`): where one is now is saved, once the
+        game says it."""
+        self._ask(saving=True, patient=patient)
 
     def ask(self, patient=False):
-        """Locate me, by the player's key or the overlay's button (`patient`: Ctrl and Alt are
+        """Locate me, by the player's key or the overlay's button (`patient`: Alt and Shift are
         held then, and have to be let go of): where one is now, for the map and the way back."""
         self._ask(saving=False, patient=patient)
 
@@ -364,10 +367,13 @@ class SavedSpots:
         body = body_at(finder.atlas, point) if finder is not None else None
         if body is None:
             near = self._near(finder.atlas, point) if finder is not None else ""
-            return f"You: {near}" if near else SPACE if finder is not None else ""
+            return f"You are {near}" if near else SPACE if finder is not None else ""
         turn = self._turns.of(body.id)
         km = on_body(body, turn, point, at)
-        return f"You: {name_of(finder.atlas, body.id, km, turn.rough)}" if km is not None else f"You: on {body.name}"
+        if km is None:
+            return f"You are on {body.name}"
+        name = name_of(finder.atlas, body.id, km, turn.rough)
+        return f"You are {name}" if FROM.match(name) else f"You are at {name}"
 
     def _near(self, atlas, point) -> str:
         """The nearest thing of this system with a name, and how far: "" when nothing is near."""
@@ -396,7 +402,7 @@ class SavedSpots:
         self._spots.append(spot)
         self._chosen = spot.ident  # who saves a spot means to come back to it
         kept = self._changed() or self._never_kept
-        return f"Saved: {spot.name}" if kept else f"Saved until the app closes: {spot.name}"
+        return f"Saved, you go back to it: {spot.name}" if kept else f"Saved until the app closes: {spot.name}"
 
     # -- for the overlay -------------------------------------------------------------------
 

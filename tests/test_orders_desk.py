@@ -69,7 +69,7 @@ except ImportError as exc:
 PRIVATE, PUBLIC = new_keys()
 GROUP = "11111111-2222-3333-4444-555555555555"
 ON, OFF, TORCH, SALUTE = "v_lights_on", "v_lights_off", "toggle_flashlight", "emote_salute"
-END = 0x23
+DELETE = 0x2E
 
 
 class Now:
@@ -138,7 +138,7 @@ class App:
 
     def __init__(self, now, handle, member, private="", ship=True):
         self.now, self.handle, self.bus, self.game, self.keys, self.sent = now, handle, Bus(), Game(now), Keys(), []
-        self.config = Config({"realtime.member_id": member, "realtime.username": handle, "overlay.orders_key": "end"})
+        self.config = Config({"realtime.member_id": member, "realtime.username": handle, "overlay.orders_key": "delete"})
         if private:
             self.config["realtime.orders"] = {GROUP: {"key": private}}
         self.desk = OrdersDesk(self.bus, self.config, self.game, api_factory=lambda _config: None, keys=self.keys, clock=lambda: now, threads=False)
@@ -164,7 +164,7 @@ class App:
             self.now.ms += step
             self.desk.step()
 
-    def press_key(self, vk=END):
+    def press_key(self, vk=DELETE):
         self.keys.held = True
         self.desk.step()
         self.keys.down = {vk}
@@ -267,30 +267,30 @@ def roles():
 def the_key():
     now, group, ana, bea = table("Bea")
     bea.press_key()
-    check("Ctrl+Alt+End stops, from the game", not bea.state.following, bea.state)
+    check("Alt+Shift+Delete stops, from the game", not bea.state.following, bea.state)
     bea.press_key()
     check("... and follows again", bea.state.following)
-    bea.keys.down = {END}
+    bea.keys.down = {DELETE}
     bea.desk.step()
     bea.keys.held = True
     bea.desk.step()
-    check("the key alone is the game's, also when Ctrl+Alt come after it", bea.state.following)
+    check("the key alone is the game's, also when Alt+Shift come after it", bea.state.following)
     bea.keys.down, bea.keys.held = set(), False
     bea.desk.step()
-    bea.config["overlay.orders_key"] = "insert"
+    bea.config["overlay.orders_key"] = "pageup"
     bea.press_key()
     check("another key does nothing", bea.state.following)
-    bea.press_key(0x2D)
+    bea.press_key(0x21)
     check("... until SETTINGS says so", not bea.state.following)
-    bea.press_key(0x2D)
+    bea.press_key(0x21)
     for off in ("off", "nonsense", None):
         bea.config["overlay.orders_key"] = off
         bea.press_key()
         check(f"switched off, no key does ({off})", bea.state.following)
-    bea.config["overlay.orders_key"], bea.config["overlay.chat_key"] = "end", "END"
+    bea.config["overlay.orders_key"], bea.config["overlay.chat_key"] = "delete", "DELETE"
     bea.press_key()
     check("nor does the one that the chat had already: one press is one thing", bea.state.following)
-    bea.config["overlay.chat_key"] = "home"
+    bea.config["overlay.chat_key"] = "insert"
     ana.press_key()
     check("the creator's does not take them out of their own group", ana.state.following and ana.state.role == "creator")
     lone = App(now, "Fay", "f" * 16)
@@ -891,7 +891,7 @@ class Hand:
         return self.held, self.held
 
     def key(self, vk):
-        return self.held and vk == END
+        return self.held and vk == DELETE
 
     def taps(self, seconds=0.2):
         self.held = True
@@ -912,7 +912,7 @@ def live(answers_in, hand=None, private=""):
         return "OK", ""
 
     game.trigger_action = trigger
-    config = Config({"realtime.member_id": "b" * 16, "overlay.orders_key": "end"})
+    config = Config({"realtime.member_id": "b" * 16, "overlay.orders_key": "delete"})
     if private:
         config["realtime.orders"] = {GROUP: {"key": private}}
     desk = OrdersDesk(Bus(), config, game, api_factory=lambda _config: None, keys=hand or Hand(), clock=lambda: now)
@@ -982,7 +982,7 @@ def closing_with_a_slow_game():
 def threads():
     before = {thread.name for thread in threading.enumerate()}
     now = Now()
-    bus, config = Bus(), Config({"realtime.member_id": "a" * 16, "overlay.orders_key": "end"})
+    bus, config = Bus(), Config({"realtime.member_id": "a" * 16, "overlay.orders_key": "delete"})
     desk = OrdersDesk(bus, config, Game(now), api_factory=lambda _config: None, keys=Keys(), clock=lambda: now)
     check("out of these groups it has no thread, and listens to nothing", {thread.name for thread in threading.enumerate()} == before and bus.listeners == [], bus.listeners)
     desk.entered(GROUP, "Parade", PUBLIC)
@@ -1021,7 +1021,7 @@ def over_the_channel():
             now = Real()
             pilot = Pilot(server, handle, channel="grp-g", member=Member(GROUP, "Parade", "grp-g", orders_key=PUBLIC), ship=None)
             pilot.game = RealGame(now)
-            pilot.config.update({"realtime.member_id": member(handle), "overlay.orders_key": "end"})
+            pilot.config.update({"realtime.member_id": member(handle), "overlay.orders_key": "delete"})
             if handle == "Ana":
                 pilot.config["realtime.orders"] = {GROUP: {"key": PRIVATE}}
             pilot.desk = OrdersDesk(pilot.bus, pilot.config, pilot.game, api_factory=lambda _config: None, keys=Keys(), clock=lambda now=now: now)

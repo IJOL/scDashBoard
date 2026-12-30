@@ -66,7 +66,7 @@ class TouchScreen:
         self._thread = None
         self._closing = threading.Event()
         self._pressed = False   # the mouse's button, on our window
-        self._keys = True       # Ctrl+Alt+B at the last look
+        self._keys = True       # Alt+Shift+B at the last look
         self._shut = None       # where the pointer is kept by us now
         self.state, self.error = "", ""
 

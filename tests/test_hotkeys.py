@@ -59,7 +59,7 @@ class Config(dict):
 
 def made(**values):
     done, keyboard = [], Keyboard()
-    config = Config({"keys.overlay": "ctrl+alt+insert", "keys.window": "ctrl+alt+pageup", "keys.panel": "ctrl+shift+pageup", **values})
+    config = Config({"keys.overlay": "alt+shift+insert", "keys.window": "alt+shift+pageup", "keys.panel": "altgr+shift+pageup", **values})
     one = Hotkeys(config, lambda call: call(), keyboard)
     one._actions = {name: lambda name=name: done.append(name) for name in ("keys.overlay", "keys.window", "keys.panel")}
     one.look()
@@ -72,16 +72,16 @@ def pressed(one, keyboard, *names):
 
 
 one, config, keyboard, done = made()
-pressed(one, keyboard, "ctrl", "alt")
+pressed(one, keyboard, "alt", "shift")
 same("the modifiers alone do nothing", done, [])
-pressed(one, keyboard, "ctrl", "alt", "pageup")
+pressed(one, keyboard, "alt", "shift", "pageup")
 for _ in range(20):
     one.look()
 same("one press, however long, is one", done, ["keys.window"])
 pressed(one, keyboard)
-pressed(one, keyboard, "ctrl", "alt", "pageup")
+pressed(one, keyboard, "alt", "shift", "pageup")
 same("let go and pressed again is another", done, ["keys.window"] * 2)
-pressed(one, keyboard, "ctrl", "shift", "pageup")
+pressed(one, keyboard, "altgr", "shift", "pageup")
 same("the same key with other modifiers is another's", done[2:], ["keys.panel"])
 done.clear()
 for names in (("pageup",), ("ctrl", "pageup"), ("ctrl", "alt", "shift", "pageup"), ("ctrl", "alt", "home")):
@@ -91,28 +91,37 @@ same("with fewer or more modifiers it is nobody's", done, [])
 
 config["keys.window"] = ""
 pressed(one, keyboard)
-pressed(one, keyboard, "ctrl", "alt", "pageup")
+pressed(one, keyboard, "alt", "shift", "pageup")
 same("with none it does nothing", done, [])
 config["keys.window"] = "what"
 pressed(one, keyboard)
-pressed(one, keyboard, "ctrl", "alt", "pageup")
+pressed(one, keyboard, "alt", "shift", "pageup")
 same("nor with what is no combination", done, [])
-config.update({"keys.window": "ctrl+alt+pageup", "overlay.map_key": "pageup"})
+config.update({"keys.window": "alt+shift+pageup", "overlay.map_key": "pageup"})
 pressed(one, keyboard)
-pressed(one, keyboard, "ctrl", "alt", "pageup")
+pressed(one, keyboard, "alt", "shift", "pageup")
 same("one that opens the overlay's map already does that alone", done, [])
-config.update({"keys.window": "ctrl+alt+b", "overlay.map_key": "off"})
+config.update({"keys.window": "alt+shift+b", "overlay.map_key": "off"})
 pressed(one, keyboard)
-pressed(one, keyboard, "ctrl", "alt", "b")
+pressed(one, keyboard, "alt", "shift", "b")
 same("... and so does the mouse's", done, [])
-keyboard.press("ctrl", "alt", "pageup")
-config["keys.window"] = "ctrl+alt+pageup"
+keyboard.press("alt", "shift", "pageup")
+config["keys.window"] = "alt+shift+pageup"
 one.look()
 one.look()
 same("one that has just been chosen, and is still held, does not open it", done, [])
 pressed(one, keyboard)
-pressed(one, keyboard, "ctrl", "alt", "pageup")
+pressed(one, keyboard, "alt", "shift", "pageup")
 same("... the next press does", done, ["keys.window"])
+
+one, config, keyboard, done = made()
+pressed(one, keyboard)
+keyboard.press("altgr", "shift", "pageup")
+keyboard.held.add(0xA2)  # Windows adds a left Ctrl to AltGr, on a Spanish keyboard and on others
+keyboard.held.add(0x11)
+one.look()
+same("the Ctrl that Windows adds to AltGr is nobody's", done, ["keys.panel"])
+same("the two Alt are two keys", (parse("Shift+AltGr+F9"), words("altgr+shift+f9"), words("alt+shift+home")), ("altgr+shift+f9", "AltGr+Shift+F9", "Alt+Shift+Home"))
 
 one, config, keyboard, done = made()
 told = []
@@ -123,9 +132,9 @@ same("recording waits for the key that pressed the button to be let go", told, [
 pressed(one, keyboard)
 pressed(one, keyboard, "a")
 same("a letter alone is no combination: it goes on waiting", told, [])
-pressed(one, keyboard, "ctrl", "alt")
-pressed(one, keyboard, "ctrl", "alt", "insert")
-same("a combination is told, and it opens nothing", (told, done), (["ctrl+alt+insert"], []))
+pressed(one, keyboard, "alt", "shift")
+pressed(one, keyboard, "alt", "shift", "insert")
+same("a combination is told, and it opens nothing", (told, done), (["alt+shift+insert"], []))
 one.look()
 one.look()
 same("... nor while it goes on being held", done, [])

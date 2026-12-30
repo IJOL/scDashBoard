@@ -10,11 +10,11 @@ Before: stop qwen4 (port 8088; ask if I did not start it) and tell the user that
    Arena Commander against NPCs (nobody has tried whether it sends telemetry). Read it with
    `tools/flight/review.py <capture> <out dir>`: lights.txt has RADR, HIT and MISL.
 2. **The chat's box.** In this order; the first one needs no game and cannot fire anything.
-   a. Without the game, a capture playing and Notepad in front: Ctrl+Alt+Home, write `@ # € ~ ñ á ¿`, Enter, go on typing at
+   a. Without the game, a capture playing and Notepad in front: Alt+Shift+Insert, write `@ # € ~ ñ á ¿`, Enter, go on typing at
       once: the rest must land in Notepad. Again with Esc.
    b. On foot in the hangar: the same, then WASD with no click. Does a light strip flash when it opens?
    c. Keys that were down: hold W, open the line, let W go while writing, Enter: does the pilot stop? In the ship: does it go
-      on strafing (Ctrl and Alt are down when the game loses the keyboard)?
+      on strafing (Alt and Shift are down when the game loses the keyboard)?
    d. The mouse in flight: with the line open, does the ship go on turning? With the fire button held?
    e. A click on the game: the line closes; the key again: the words are back. Alt+Tab, quick and slow: where does it land?
    f. Win+L and a UAC prompt with the line open: who has the keyboard after it?
@@ -37,7 +37,7 @@ Before: stop qwen4 (port 8088; ask if I did not start it) and tell the user that
    c. ONE BY ONE at 0.5 s, and a HOLD.
    d. Lights in the ship: BLINK at 0.25 s: does the game take a switch each quarter of a second, or does it say "too soon"
       (RATE_LIMITED, 0.2 s for the same action)? The same on foot with the flashlight.
-   e. Ctrl+Alt+End from the game in the middle of a rhythm: does it stop, with the lights on? And again: does it follow?
+   e. Alt+Shift+Delete from the game in the middle of a rhythm: does it stop, with the lights on? And again: does it follow?
    f. A passenger or a gunner: what do the lights answer (MAP_INACTIVE?), and does LAST SENT say it?
 
 8. **The map** (2026-12-27, tried only with made-up pilots and with recordings). Without the game, first: create a private
@@ -46,8 +46,8 @@ Before: stop qwen4 (port 8088; ask if I did not start it) and tell the user that
    (the atlas that the app has made; `src\atlas\LIVE.json` when it runs from the source): four of them are on Nyx I, each with
    a contract, and one calls a meeting every minute (tried so on the real server that day, with an app without its window: the
    marks, the lines, and a meeting of one's own). Inside the game:
-   a. Ctrl+Alt+Page Down: does it open, and does the game do anything with the key?
-   b. Hold Ctrl+Alt over the map: the drag, `−` and `+`, a click on a place, and whether the game lets the wheel through.
+   a. Alt+Shift+Page Down: does it open, and does the game do anything with the key?
+   b. Hold Alt+Shift over the map: the drag, `−` and `+`, a click on a place, and whether the game lets the wheel through.
    c. On the ground of Nyx I, `/showlocation`: is the arrow where you are, and how far off?
    d. On another planet, `/showlocation` at a small place, click it on the map and `I AM HERE`: from then on, is a second
       reading elsewhere on that planet right? Those figures, with the hour, are what the app needs to bring that planet.
@@ -65,7 +65,7 @@ Before: stop qwen4 (port 8088; ask if I did not start it) and tell the user that
    d. The helmet: on, off to the hand, to the belt, stored, and dropped on the ground: nobody has seen what the log says of that.
    e. Two contracts at once, one shared, one abandoned: do they come and go from Mission?
    f. On a touch screen of the PC (Guty's): touch it while you fly, does the game keep the keyboard and the mouse? Two fingers, a slide
-      over Mission, *Lock the mouse out*, and Ctrl+Alt+B with the game in front.
+      over Mission, *Lock the mouse out*, and Alt+Shift+B with the game in front.
    g. What gutiforall added with #3, which nobody has seen in the game but for Group with four pilots on foot: squads, joining and
       creating groups from the panel, My panel, the colours of the height near the ground, and the panel opening over a running game.
    h. The pages of a monitor (2026-12-29), in the browser of the second screen. *Group*, with a friend: is each one's line right in
@@ -74,18 +74,18 @@ Before: stop qwen4 (port 8088; ask if I did not start it) and tell the user that
    i. *Locate me*, on the map of that page: does the game come to the front, does its chat open with Enter and take
       `/showlocation`, does it close after, and does the mark go to the exact spot? With the chat hidden (F12) too, in a ship and on foot.
 
-10. **The keys of the three windows** (2026-12-29), in the game: Ctrl+Alt+Page Up opens the window over it, with the keyboard, and
-    gives it back; Ctrl+Alt+Insert, the overlay; Ctrl+Shift+Page Up, the web panel. Does the game do anything of its own with them?
+10. **The keys of the three windows** (2026-12-29), in the game: Alt+Shift+Page Up opens the window over it, with the keyboard, and
+    gives it back; Alt+Shift+Up, the overlay; Alt+Shift+Down, the web panel. Does the game do anything of its own with them?
     And in GROUPS, with a friend in a group of yours: each one to a squad; do they see it?
 
 11. **What the Game.log says, in a capture** (2026-12-30): CAPTURES > Record, take the helmet off and put it on, `/showlocation`,
     Stop recording, and play it. Does the overlay show the helmet off and on when it was, and your mark on the map? And after
     Stop, is it the helmet that you have now?
 
-12. **The way back to a saved spot** (2026-12-30), over a planet: Ctrl+Shift+Insert on the ground, fly some 20 km, Ctrl+Shift+Home and
+12. **The way back to a saved spot** (2026-12-30), over a planet: Alt+Shift+End on the ground, fly some 20 km, Alt+Shift+Home and
     follow the arrow. Does it end at the spot, on a planet that turns too (Fuego does not)? And one saved the day before?
 
-13. **The map of the system** (2026-12-30): in space, Ctrl+Shift+Home: are you where you should be, in Pyro, Nyx and above all Stanton,
+13. **The map of the system** (2026-12-30): in space, Alt+Shift+Home: are you where you should be, in Pyro, Nyx and above all Stanton,
     whose turn is not known? In a jump, does the mark go along the line? Near a station, the names and the distances?
 
 After it: push main and publish the release (the user's decision of 2026-12-25).

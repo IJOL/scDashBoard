@@ -218,7 +218,7 @@ def the_mouse():
     check("the page is told that the mouse can come in", until(lambda: {"t": "mouse", "out": False} in server.told))
     check("... and the pointer is left alone", not [d for d in desk.did if d[0] == "pointer"])
     desk.keys = True
-    check("Ctrl+Alt+B: out", until(lambda: desk.clip == MAIN) and config.values["web.mouse_out"] is True and until(lambda: server.told[-1] == {"t": "mouse", "out": True}), (desk.clip, server.told[-1]))
+    check("Alt+Shift+B: out", until(lambda: desk.clip == MAIN) and config.values["web.mouse_out"] is True and until(lambda: server.told[-1] == {"t": "mouse", "out": True}), (desk.clip, server.told[-1]))
     time.sleep(0.03)
     check("held down it is one press", config.values["web.mouse_out"] is True)
     desk.clip = FREE  # another window has come in front

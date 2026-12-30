@@ -52,7 +52,7 @@ def state(view="pve", orders=None):
     tracker = Tracker()
     tracker.set_participants([overlay_fakes.pilot(number) for number in range(2)])
     S = tracker.update(overlay_fakes.fresh(), 100.0)
-    S.view, S.orders, S.orders_keys = view, orders, "Ctrl+Alt+End"
+    S.view, S.orders, S.orders_keys = view, orders, "Alt+Shift+Delete"
     return S
 
 
@@ -97,6 +97,11 @@ for name, draw, _tall, width in LAYOUTS:
         xs = [x for x, _y in arrow[0]] if arrow else [0]
         check(f"{name}: an arrow for {turn}, over no words", len(arrow) == 1 and not any(text[0] < max(xs) and min(xs) < text[1] for text in words), (arrow, words))
     check(f"{name}: it points on, to the right, to the left and back", tips[38][0] > 3 and tips[-38][0] < -3 and abs(tips[0][0]) < 0.01 > abs(tips[180][0]) and tips[0][1] < -5 and tips[180][1] > 5, tips)
+
+for name, draw, tall, width in LAYOUTS:
+    from helpers.overlay.panel import save_button_rect
+    x, _y, w, _h = save_button_rect(width, tall(state()), True)
+    check(f"{name}: SAVE is inside, at the left of LOCATE", x > 6 and x + w < locate_button_rect(width, tall(state()), True)[0], (x, w))
 
 changes = Changes(False)
 changes.visible(with_way(WAY))

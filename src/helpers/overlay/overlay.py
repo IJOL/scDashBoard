@@ -24,7 +24,7 @@ Threading and rates, after review items 10-12:
   the last frame as if it were live. 2026-12-19 (user): it used to hide or
   stay empty, so with the game closed the connection error only reached
   the log ("no se ve el error de conexión"; "me refiero al overlay").
-- 2026-12-19 (user): Ctrl+Alt held with the cursor over the overlay grabs
+- 2026-12-19 (user): Alt+Shift held with the cursor over the overlay grabs
   it (polled on the tick, nothing hooked): it takes the mouse without ever
   taking focus, a drag moves it and saves its top-left, and a button on it
   switches between the full panel and the 420 px compact layout.
@@ -37,15 +37,15 @@ Threading and rates, after review items 10-12:
   Each tick reads it too: it multiplies Windows' own scale as far as it fits the
   monitor, and the window changes its bitmap and nothing else. The overlay is held
   by its corner nearest to one of the screen, and grows away from it. A button
-  that was clicked stays under the mouse while Ctrl+Alt is down, so it can be
+  that was clicked stays under the mouse while Alt+Shift is down, so it can be
   clicked again; let go, the overlay is back at its corner.
 - 2026-12-25 (user): the group's chat: its last messages show under the pilots for
-  a while. Only when they do not fit on the screen does the window go up. Ctrl+Alt and
+  a while. Only when they do not fit on the screen does the window go up. Alt+Shift and
   a key (`overlay.chat_key`), or the CHAT button, open a line to answer there, the only
   moment in which the app has the keyboard (helpers.overlay.chat_box). The key is looked
   at in the poll, for the game lets nobody else's hotkey through.
 - 2026-12-27 (user): a map of the planet, "part of the overlay", under the pilots.
-  Ctrl+Alt and a key (`overlay.map_key`), or the MAP button, open and close it, and it
+  Alt+Shift and a key (`overlay.map_key`), or the MAP button, open and close it, and it
   is open the next time if it was. It asks for a larger bitmap, and for a smaller zoom
   where it does not fit; the corner decides at once where it grows, also while the
   overlay is held. What it shows is helpers.overlay.map_view's; its picture is made
@@ -75,11 +75,11 @@ Configuration (src/config.json.template):
     overlay.compact     the compact layout (default false); the button writes it
     overlay.mode        "pve" (default) or "pvp"; the button writes it
     overlay.zoom        1 (default) to 4, by the steps of helpers.overlay.place
-    overlay.orders_key  with Ctrl+Alt, stops the orders of the group: "end" (the desk
+    overlay.orders_key  with Alt+Shift, stops the orders of the group: "delete" (the desk
                         of the orders looks at it, with the overlay off too)
-    overlay.chat_key    with Ctrl+Alt, opens the line to write to the group: "home"
+    overlay.chat_key    with Alt+Shift, opens the line to write to the group: "insert"
                         (default), "end", "insert", "pageup", "pagedown" or "off"
-    overlay.map_key     with Ctrl+Alt, opens and closes the map: "pagedown" (default)
+    overlay.map_key     with Alt+Shift, opens and closes the map: "pagedown" (default)
     overlay.map         whether it is open; the key and the button write it
     overlay.refresh_hz  redraw rate cap, 1..30 (default 10)
 """
@@ -125,6 +125,7 @@ from .panel import (
     compact_panel,
     height,
     locate_button_rect,
+    save_button_rect,
     map_button_rect,
     in_game,
     map_top,
@@ -210,7 +211,7 @@ class Overlay:
         self._whereabouts = Whereabouts(self._turns)
         self._compact = bool(self._config.get("overlay.compact", False))
         self._grabbing = False
-        self._stay = False           # held by Ctrl+Alt and not dropped: it stays where it is
+        self._stay = False           # held by Alt+Shift and not dropped: it stays where it is
         self._dragging = False
         self._drag_offset = (0, 0)    # cursor offset from the window's top-left at the click
         self._drag_from = (0, 0)      # where the mouse was pressed
@@ -220,7 +221,7 @@ class Overlay:
         self._size = (W, HMAX)        # what the corner holds, in real pixels
         self._pressed = False         # the primary mouse button at the last poll
         self._used = False            # the press under way has clicked a button already
-        self._pin = None              # (button, where in it, the mouse) of the last click, till Ctrl+Alt goes up
+        self._pin = None              # (button, where in it, the mouse) of the last click, till Alt+Shift goes up
         self._drawn = None            # what the bitmap holds: ("live"|"status", ...), None = redraw
         self._rows = HMAX             # the height of what is drawn, in logical pixels
         self._tracker = Tracker(places=places, meeting=self._my_meeting, exact=self._whereabouts.place)
@@ -444,7 +445,7 @@ class Overlay:
         self._drawn = None
 
     def _present(self, rows, settled, width):
-        """Show `rows` of the bitmap where the corner says. While Ctrl+Alt holds it
+        """Show `rows` of the bitmap where the corner says. While Alt+Shift holds it
         (`_stay`) it is where it was, whatever its panel, so that no button goes from
         under the mouse before the click; during a drag the cursor says, and after a
         click on a button the button. Dropped, or let go, the corner says again."""
@@ -469,7 +470,7 @@ class Overlay:
         minus, number, plus = zoom_button_rects(width, self._rows)
         chat = {"chat": chat_button_rect(width, self._rows)} if self._chat_marked else {}
         planet = {"map": map_button_rect(width, self._rows, self._chat_marked)} if self._map_marked else {}
-        locate = {"locate": locate_button_rect(width, self._rows, self._chat_marked)} if self._map_marked and self._spots is not None else {}
+        locate = {"locate": locate_button_rect(width, self._rows, self._chat_marked), "save": save_button_rect(width, self._rows, self._chat_marked)} if self._map_marked and self._spots is not None else {}
         return {"minus": minus, "number": number, "plus": plus, "view": view_button_rect(width, self._rows),
                 "layout": mode_button_rect(width, self._rows), **chat, **planet, **locate, **self._map_buttons(width)}
 
@@ -819,7 +820,7 @@ class Overlay:
     # -- grab, drag and the layout switch (wx main thread) ----------------------
 
     def _poll_grab(self):
-        """Ctrl+Alt held over the window grabs it; letting go, or the cursor
+        """Alt+Shift held over the window grabs it; letting go, or the cursor
         leaving, releases it, never in the middle of a drag.
 
         While grabbed the poll runs every FAST_POLL_MS and drives the drag
@@ -835,8 +836,8 @@ class Overlay:
             self._end_drag(release=True)
         elif self._dragging:
             self._follow_cursor()
-        ctrl, alt = self._input.keys()
-        grab = wants_grab(ctrl, alt, self._input.cursor(), self._window.rect(), self._dragging or self._map_held is not None)
+        alt, shift = self._input.keys()
+        grab = wants_grab(alt, shift, self._input.cursor(), self._window.rect(), self._dragging or self._map_held is not None)
         if grab != self._grabbing:
             self._grabbing = grab
             self._stay = grab  # held: it stays where it is until dropped or let go
@@ -849,17 +850,17 @@ class Overlay:
         self._pressed = pressed
         if not pressed:
             self._used = False
-        self._poll_keys(ctrl and alt)
+        self._poll_keys(alt and shift)
 
     def _poll_keys(self, both: bool):
-        """With Ctrl+Alt down (`both`), the chat's key going down asks for the line to
+        """With Alt+Shift down (`both`), the chat's key going down asks for the line to
         write in, and the map's opens or closes it; and look after the line that is open.
         While any of this may happen the poll is a fast one: a key is down for less than
         a redraw."""
         vk = None
         if self._box is not None:
             self._box.tick()
-            vk = CHAT_KEYS.get(str(self._config.get("overlay.chat_key", "home")).lower())
+            vk = CHAT_KEYS.get(str(self._config.get("overlay.chat_key", "insert")).lower())
         down = vk is not None and self._input.key(vk)
         if down and both and not self._key_was:
             self._asked = True
@@ -920,7 +921,7 @@ class Overlay:
                 else:
                     {"view": self._toggle_view, "layout": self._toggle_compact, "minus": lambda: self._step_zoom(False),
                      "plus": lambda: self._step_zoom(True), "number": lambda: None, "chat": self._ask_for_the_box,
-                     "map": self._toggle_map, "locate": lambda: self._spots.ask(patient=True)}[name]()
+                     "map": self._toggle_map, "locate": lambda: self._spots.ask(patient=True), "save": lambda: self._spots.save(patient=True)}[name]()
             return True
         return False
 
@@ -1022,9 +1023,9 @@ class Overlay:
             # This press is the message's: the next poll must not start a drag for
             # it too (a mode-button click, a capture refused below).
             self._pressed = True
-            ctrl, alt = self._input.keys()
-            if not (ctrl and alt):
-                # Ctrl+Alt was let go less than one tick ago and the grab
+            alt, shift = self._input.keys()
+            if not (alt and shift):
+                # Alt+Shift was let go less than one tick ago and the grab
                 # poll has not run yet: the window still takes the mouse.
                 # This late click is dropped and the grab released, so
                 # later clicks reach the game (review items 42 and 50).
@@ -1044,7 +1045,7 @@ class Overlay:
     def _end_drag(self, release: bool):
         """Drop: stop dragging, free the mouse when asked, and hold the overlay by its
         nearest corner from there: the next tick puts it in its place, whole, at the
-        size that fits that screen, also with Ctrl+Alt still down. A click that moved
+        size that fits that screen, also with Alt+Shift still down. A click that moved
         nothing leaves it where it is, and has no place to save (review item 45). Not
         dragging before releasing: ReleaseCapture sends "lost" at once."""
         self._dragging = False

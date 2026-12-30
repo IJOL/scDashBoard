@@ -22,8 +22,8 @@
     "position": "auto",
     "mode": "pve",
     "zoom": 1,
-    "chat_key": "home",
-    "orders_key": "end",
+    "chat_key": "insert",
+    "orders_key": "delete",
     "map_key": "pagedown",
     "map": false,
     "point": true,
@@ -66,11 +66,11 @@
     "hold_ms": null
   },
   "keys": {
-    "window": "ctrl+alt+pageup",
-    "overlay": "ctrl+alt+insert",
-    "panel": "ctrl+shift+pageup",
-    "save_spot": "ctrl+shift+insert",
-    "locate": "ctrl+shift+home"
+    "window": "alt+shift+pageup",
+    "overlay": "alt+shift+up",
+    "panel": "alt+shift+down",
+    "save_spot": "alt+shift+end",
+    "locate": "alt+shift+home"
   },
   "ui": {
     "window": null

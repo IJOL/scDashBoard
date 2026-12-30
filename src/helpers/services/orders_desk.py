@@ -9,7 +9,7 @@ own state.
 Who directs a group is who has the key that signs its orders, and that is the PC that
 created it (helpers.realtime.groups). Anybody else is a member, and follows from when they
 say so: in the question that JOIN asks (accept), with the button of GROUPS (follow), or
-with Ctrl+Alt and `overlay.orders_key`. Each start of the app begins without following;
+with Alt+Shift and `overlay.orders_key`. Each start of the app begins without following;
 in the same run, whoever comes back to the group goes on as they were.
 
 An order says the moment and who has each number; what one does with it is worked out by
@@ -576,7 +576,7 @@ class OrdersDesk:
             self._tell(sent=sent, **({"did": answer} if order_id == self._state.order_id else {}))
 
     def _look_at_the_key(self):
-        """With Ctrl+Alt down, the orders' key going down: a member stops, or follows again;
+        """With Alt+Shift down, the orders' key going down: a member stops, or follows again;
         the creator stops everybody's lights."""
         vk = CHAT_KEYS.get(orders_key(self._config))
         down = vk is not None and self._keys.key(vk)

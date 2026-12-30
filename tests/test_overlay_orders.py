@@ -73,7 +73,7 @@ FRAME = {
 AT_MENU = {"header": {"sequence": "1"}, "game": {"state": "GAME_STATE_FRONT_END"}}
 LAYOUTS = (("full", panel, height, W), ("compact", compact_panel, compact_height, CW))
 NOW = 1_798_000_000_000
-KEYS = "Ctrl+Alt+End"
+KEYS = "Alt+Shift+Delete"
 MEMBER = {"role": "member", "group": "Night Ops", "following": True, "place": 2, "count": 6}
 CREATOR = {"role": "creator", "group": "Night Ops", "following": True, "place": 0, "count": 6, "others": 5,
            "followers": tuple((f"P{n}", f"{n:08x}") for n in range(5))}
@@ -183,7 +183,7 @@ def words():
 def long_names():
     wide = {"group": "W" * 32}
     for name, draw, tall, width in LAYOUTS:
-        for keys in (KEYS, "Ctrl+Alt+Page Down", ""):
+        for keys in (KEYS, "Alt+Shift+Page Down", ""):
             for what, orders in {
                 "a member": desk(**{**MEMBER, **wide, "place": 62, "count": 64}),
                 "stopped": desk(**{**MEMBER, **wide, "following": False}),
@@ -237,7 +237,7 @@ def again():
         check("... and each thing that it says", got == [True, True, True, True, False, True, False], got)
         S.orders = desk(**MEMBER)
         looks.visible(S)
-        S.orders_keys = "Ctrl+Alt+Page Up"
+        S.orders_keys = "Alt+Shift+Page Up"
         check("... another key too", looks.visible(S))
 
 
@@ -249,7 +249,7 @@ def on_the_overlay():
     made._on_frame(fresh())
     made._on_tick()
     check("in a group for orders the overlay has the line at the next look", made._window.presented[-1] == (before[0], before[1] + 21), (before, made._window.presented[-1]))
-    check("... with the key that SETTINGS says", made._state.orders_keys == "Ctrl+Alt+Page Up", made._state.orders_keys)
+    check("... with the key that SETTINGS says", made._state.orders_keys == "Alt+Shift+Page Up", made._state.orders_keys)
     config["overlay.chat_key"] = "pageup"
     made._on_tick()
     check("... or with none, when the chat has it", made._state.orders_keys == "", made._state.orders_keys)

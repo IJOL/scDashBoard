@@ -97,7 +97,7 @@ everything = html + css + js + icons
 check("nothing from elsewhere", not re.search(r"https?://|//cdn|@import", everything))
 check("the browser offers no translation over it", all('translate="no"' in page and 'content="notranslate"' in page for page in (html, (WEB / "enter.html").read_text(encoding="utf-8"))))
 sign = re.search(r'<button id="mouse-sign">(.*?)</button>', html)
-check("the locked mouse says how it is let in, outside the stage that is scaled", sign is not None and "Ctrl+Alt+B" in sign.group(1) and html.index("mouse-sign") > html.index('id="waiting"') and "body.mouse-out #mouse-sign" in css)
+check("the locked mouse says how it is let in, outside the stage that is scaled", sign is not None and "Alt+Shift+B" in sign.group(1) and html.index("mouse-sign") > html.index('id="waiting"') and "body.mouse-out #mouse-sign" in css)
 check("the list of the groups is asked again only with its page open: each time is one of the server's calls of the day",
       re.search(r'if \(doing === "rooms"[^\n]*body\.dataset\.page === "group" && !document\.hidden', group_js) is not None)
 check("no handler inside the HTML", not re.search(r"<[^>]*\son\w+=", html))
@@ -105,7 +105,7 @@ check("no Spanish", not re.search(r"[\u00e1\u00e9\u00ed\u00f3\u00fa\u00f1\u00bf\
 filled = [line.strip() for line in js.splitlines() if "innerHTML" in line]
 check("HTML is only ever made of our own icons", filled and all("svg(" in line for line in filled), filled)
 for words in ("TARGETED", "somebody has selected you", "LOCKED", "a missile is locking on you", "MISSILE", "incoming", "Waiting for the game",
-              "The game asks for its passphrase", "Cannot reach the PC", "Buttons are off in SETTINGS", "Ctrl+Alt+B", "REPLAY", "Altitude", "Oxygen", "Hull", "Health"):
+              "The game asks for its passphrase", "Cannot reach the PC", "Buttons are off in SETTINGS", "Alt+Shift+B", "REPLAY", "Altitude", "Oxygen", "Hull", "Health"):
     check(f"it says: {words}", words in everything)
 
 # --- its files

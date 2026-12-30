@@ -249,7 +249,7 @@ def nearest(rows, many) -> tuple:
 
 
 class SystemHand:
-    """What the player's hand does on it while Ctrl+Alt holds the overlay, as MapHand on a planet's."""
+    """What the player's hand does on it while Alt+Shift holds the overlay, as MapHand on a planet's."""
 
     def __init__(self):
         self._frame = None    # the one that was set by hand

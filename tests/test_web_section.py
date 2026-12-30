@@ -249,7 +249,7 @@ def the_touch_screen():
     check("unplugged: it is still the chosen one, and why it is not open", web.choice.index == 3 and "that screen is not there now" in shown(web), (web.names, shown(web)))
     web._mouse_chosen(True)
     check("the mouse out", config.get("web.mouse_out") is True)
-    config.set("web.mouse_out", False)  # by Ctrl+Alt+B
+    config.set("web.mouse_out", False)  # by Alt+Shift+B
     web.tick()
     check("... and SETTINGS follows the keys", web.mouse.value is False)
     services.web = None

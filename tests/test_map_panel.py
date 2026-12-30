@@ -248,7 +248,7 @@ def hand_checks():
             check(f"the map's buttons are inside it, over none of the others ({name}, {planet[:9]})", all(left <= x and x + bw <= left + w and 6 <= y and y + bh <= 6 + h for x, y, bw, bh in boxes) and
                   not [1 for n, a in enumerate(boxes) for b in boxes[n + 1:] if a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]], rects)
             check(f"... drawn where they are clicked ({name}, {planet[:9]})", all(any(r[:4] == (x, top + y, bw, bh) for r in drawn.rects) for x, y, bw, bh in boxes) and {"MEET: JOIN A GROUP", "I AM HERE", "+"} <= set(drawn.words))
-        S = state(shown(hint="How Daymar turns is not known yet: with Ctrl+Alt, click the place where you are, and I AM HERE"))
+        S = state(shown(hint="How Daymar turns is not known yet: with Alt+Shift, click the place where you are, and I AM HERE"))
         top = band_top(draw, S) + 6
         drawn = Drawn(draw, S)
         lines = [t for t in drawn.texts if t[4] == AMBER and t[5] == 11 and t[2] > top]

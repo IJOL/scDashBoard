@@ -1,4 +1,4 @@
-r"""Tests for writing to the group from the game: Ctrl+Alt and a key open a line on the
+r"""Tests for writing to the group from the game: Alt+Shift and a key open a line on the
 overlay, which takes the keyboard while one writes and gives it back.
 
 Run from the project root:  .venv\Scripts\python.exe tests\test_chat_box.py
@@ -75,7 +75,7 @@ except ImportError as exc:
     check("the overlay has a box to write in", False, f"{type(exc).__name__}: {exc}")
     finish()
 
-ENTER, ESC, HOME, ALT, F4 = 0x0D, 0x1B, 0x24, 0x12, 0x73
+ENTER, ESC, HOME, INSERT, ALT, F4 = 0x0D, 0x1B, 0x24, 0x2D, 0x12, 0x73
 
 
 class Desk:
@@ -145,7 +145,7 @@ def window():
 # 1. the box --------------------------------------------------------------------------------------
 
 def writing():
-    check("the five keys", KEYS == {"home": 0x24, "end": 0x23, "insert": 0x2D, "pageup": 0x21, "pagedown": 0x22}, KEYS)
+    check("the six keys", KEYS == {"home": 0x24, "end": 0x23, "insert": 0x2D, "delete": 0x2E, "pageup": 0x21, "pagedown": 0x22}, KEYS)
     box, desk, said = made()
     check("closed to begin with", box.writing is False and box.note == "")
     check("it opens where it is told and takes the keyboard", box.open(RECT, 1.5, "g1") is True and box.writing and desk.front == window().hwnd
@@ -282,7 +282,7 @@ def the_same_key_again():
     desk.front = "the game"
     box.open(RECT, 1, "g1")
     for name in ("home", "end", "insert", "pageup", "pagedown", "left", "delete", "backspace"):
-        key(window().surface, name, "ctrl", "alt")
+        key(window().surface, name, "alt", "shift")
         key(window().surface, name, "ctrl", "alt", "shift")
     type_text(window().surface, "tence")
     check("the keys that open it, pressed again, do nothing to the words", window().field.text == "half a sentence", window().field.text)
@@ -426,8 +426,8 @@ def ready(hold=Hold(1000, 700, "bl"), live=True, pilots=2, say=True, **how):
     return game, config, mouse, desk, said
 
 
-def chord(game, mouse, vk=HOME):
-    """Ctrl+Alt and the key, and all let go."""
+def chord(game, mouse, vk=INSERT):
+    """Alt+Shift and the key, and all let go."""
     mouse.held = True
     game._on_tick()
     mouse.down = {vk}
@@ -450,7 +450,7 @@ def from_the_game():
             quiet = (compact_height if game._compact else height)(game._state)
             chord(game, mouse)
             name = f"{zoom:g}\u00d7, {'compact' if game._compact else how.get('overlay_mode', 'full')}"
-            check(f"Ctrl+Alt+Home opens the box ({name})", game._box.writing and desk.front == window().hwnd, desk.front)
+            check(f"Alt+Shift+Insert opens the box ({name})", game._box.writing and desk.front == window().hwnd, desk.front)
             check(f"... over its place in the drawing, at the overlay's size ({name})", (window().rect, window().scale) == (words_on_screen(game), zoom), (window().rect, words_on_screen(game)))
             check(f"... which is 30 px taller for it ({name})", (compact_height if game._compact else height)(game._state) == quiet + BOX_H == quiet + 30)
             type_text(window().surface, "on my way")
@@ -468,16 +468,16 @@ def from_the_game():
 
     count = len(BoxWindow.made)
     game, config, mouse, desk, said = ready()
-    mouse.down = {HOME}
+    mouse.down = {INSERT}
     game._on_tick()
     mouse.down = set()
     game._on_tick()
     check("the key alone is the game's", len(BoxWindow.made) == count and not game._box.writing)
-    mouse.down = {HOME}
+    mouse.down = {INSERT}
     game._on_tick()
     mouse.held = True
     game._on_tick()
-    check("... also when Ctrl+Alt come after it", not game._box.writing)
+    check("... also when Alt+Shift come after it", not game._box.writing)
     mouse.down, mouse.held = set(), False
     chord(game, mouse, KEYS["end"])
     check("another key does nothing", not game._box.writing)
@@ -507,9 +507,9 @@ def quick():
     game._timer = Timer()
     mouse.held = True
     game._on_tick()
-    check("with Ctrl+Alt down it looks every 15 ms, wherever the mouse is", started == [15] and not game._grabbing, started)
+    check("with Alt+Shift down it looks every 15 ms, wherever the mouse is", started == [15] and not game._grabbing, started)
     game._on_tick()
-    mouse.down = {HOME}
+    mouse.down = {INSERT}
     game._on_tick()
     mouse.held, mouse.down = False, set()
     game._on_tick()
@@ -610,7 +610,7 @@ def the_button():
             game._on_tick()
             game._last_frame_at -= 10
             game._on_tick()  # the telemetry's panel has no CHAT to keep under the mouse
-            check("... closed and with no data, with Ctrl+Alt still down, the overlay stays where it is", game._drawn[0] == "status" and game._window.rect()[:2] == place, (game._drawn[0], place, game._window.rect()))
+            check("... closed and with no data, with Alt+Shift still down, the overlay stays where it is", game._drawn[0] == "status" and game._window.rect()[:2] == place, (game._drawn[0], place, game._window.rect()))
             game._on_frame(fresh())
             chord(game, mouse)
             check("... and let go it is where the overlay goes", game._box.writing and window().rect == words_on_screen(game), (window().rect, words_on_screen(game)))

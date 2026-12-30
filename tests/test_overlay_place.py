@@ -354,7 +354,7 @@ def screens_change():
 
 
 def grab(made, mouse, x, y):
-    """Ctrl+Alt and the button down at (x, y) inside the window."""
+    """Alt+Shift and the button down at (x, y) inside the window."""
     mouse.held, mouse.at = True, (made._window.x + x, made._window.y + y)
     made._on_tick()
     mouse.pressed = True
@@ -419,7 +419,7 @@ def two_screens():
     mouse.pressed = False
     between._on_mouse("up", 0, 0)
     between._on_tick()
-    check("... at once, also with Ctrl+Alt still held", edges(between)[:2] == (2560, 300), edges(between))
+    check("... at once, also with Alt+Shift still held", edges(between)[:2] == (2560, 300), edges(between))
 
     grown, config, mouse = overlay(pilots=2, at=(3000, 600), overlay_zoom=3)
     small = grown._scale
@@ -430,7 +430,7 @@ def two_screens():
     grown._on_mouse("up", 0, 0)
     for _ in range(3):
         grown._on_tick()
-    check("dropped on the large screen, where a larger size fits, with Ctrl+Alt still held: whole on it", (small, grown._scale) == (2, 3)
+    check("dropped on the large screen, where a larger size fits, with Alt+Shift still held: whole on it", (small, grown._scale) == (2, 3)
           and 0 <= edges(grown)[0] and edges(grown)[2] <= 2560 and 0 <= edges(grown)[1] and edges(grown)[3] <= 1440, (small, grown._scale, edges(grown)))
 
     for position in ("2560,1440,br", "2560,900,br"):

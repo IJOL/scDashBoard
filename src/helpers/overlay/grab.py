@@ -1,4 +1,4 @@
-"""Grabbing the overlay: Ctrl+Alt held with the cursor over it, then drag.
+"""Grabbing the overlay: Alt+Shift held with the cursor over it, then drag.
 
 2026-12-19 (user): move the overlay with the mouse while a key combination
 is held over it. The overlay polls the key state and the cursor on its
@@ -11,8 +11,8 @@ from ctypes import wintypes
 
 VK_LBUTTON = 0x01
 VK_RBUTTON = 0x02
-VK_CONTROL = 0x11
-VK_MENU = 0x12  # Alt
+VK_SHIFT = 0x10
+VK_LMENU = 0xA4  # the left Alt: the right one brings a Ctrl with it on many keyboards
 SM_SWAPBUTTON = 23
 SM_XVIRTUALSCREEN = 76
 SM_YVIRTUALSCREEN = 77
@@ -23,11 +23,11 @@ MONITOR_DEFAULTTONEAREST = 2
 # The hand moves a little in a click: from here on it is a drag, as Windows has it (SM_CXDRAG).
 DRAG_PX = 4
 
-# With Ctrl+Alt, what opens the line to write to the group (`overlay.chat_key`; anything else
+# With Alt+Shift, what opens the line to write to the group (`overlay.chat_key`; anything else
 # is off), what stops the orders of a group (`overlay.orders_key`) and what opens the map
 # (`overlay.map_key`). The game does nothing with any of them (tried with it open, 2026-12-25).
-CHAT_KEYS = {"home": 0x24, "end": 0x23, "insert": 0x2D, "pageup": 0x21, "pagedown": 0x22}
-KEY_WORDS = {"home": "Home", "end": "End", "insert": "Insert", "pageup": "Page Up", "pagedown": "Page Down"}
+CHAT_KEYS = {"home": 0x24, "end": 0x23, "insert": 0x2D, "delete": 0x2E, "pageup": 0x21, "pagedown": 0x22}
+KEY_WORDS = {"home": "Home", "end": "End", "insert": "Insert", "delete": "Delete", "pageup": "Page Up", "pagedown": "Page Down"}
 
 
 class _MONITORINFO(ctypes.Structure):
@@ -37,20 +37,20 @@ class _MONITORINFO(ctypes.Structure):
 def orders_key(config) -> str:
     """The one of CHAT_KEYS that stops the orders, "" when it is off. Nor is there one when it
     is the chat's too: SETTINGS does not let it, but the chat may have had END from before."""
-    key, chat = (str(config.get(name, default)).lower() for name, default in (("overlay.orders_key", "end"), ("overlay.chat_key", "home")))
+    key, chat = (str(config.get(name, default)).lower() for name, default in (("overlay.orders_key", "delete"), ("overlay.chat_key", "insert")))
     return key if key in CHAT_KEYS and key != chat else ""
 
 
 def map_key(config) -> str:
     """The one of CHAT_KEYS that opens the map, "" when it is off, or another thing's too."""
-    key, chat = (str(config.get(name, default)).lower() for name, default in (("overlay.map_key", "pagedown"), ("overlay.chat_key", "home")))
+    key, chat = (str(config.get(name, default)).lower() for name, default in (("overlay.map_key", "pagedown"), ("overlay.chat_key", "insert")))
     return key if key in CHAT_KEYS and key not in (chat, orders_key(config)) else ""
 
 
 def combination(key) -> str:
-    """One of CHAT_KEYS in words, with what goes with it: "Ctrl+Alt+End"; "" when it is off."""
+    """One of CHAT_KEYS in words, with what goes with it: "Alt+Shift+Delete"; "" when it is off."""
     word = KEY_WORDS.get(str(key).lower())
-    return f"Ctrl+Alt+{word}" if word else ""
+    return f"Alt+Shift+{word}" if word else ""
 
 
 def hit(rect, x, y) -> bool:
@@ -59,12 +59,12 @@ def hit(rect, x, y) -> bool:
     return rx <= x < rx + rw and ry <= y < ry + rh
 
 
-def wants_grab(ctrl: bool, alt: bool, cursor, rect, dragging: bool) -> bool:
-    """Grab mode: Ctrl and Alt held with the cursor over the window; a drag in
+def wants_grab(alt: bool, shift: bool, cursor, rect, dragging: bool) -> bool:
+    """Grab mode: Alt and Shift held with the cursor over the window; a drag in
     progress keeps it until the mouse button is released."""
     if dragging:
         return True
-    return bool(ctrl and alt) and hit(rect, *cursor)
+    return bool(alt and shift) and hit(rect, *cursor)
 
 
 def is_drag(pressed_at, cursor) -> bool:
@@ -105,9 +105,9 @@ class Win32Input:
         self._user32 = user32
 
     def keys(self):
-        """(ctrl, alt) held right now."""
+        """(the left Alt, Shift) held right now."""
         state = self._user32.GetAsyncKeyState
-        return bool(state(VK_CONTROL) & 0x8000), bool(state(VK_MENU) & 0x8000)
+        return bool(state(VK_LMENU) & 0x8000), bool(state(VK_SHIFT) & 0x8000)
 
     def button(self) -> bool:
         """Whether the primary mouse button is held. GetAsyncKeyState reads the

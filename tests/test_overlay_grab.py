@@ -1,4 +1,4 @@
-r"""Regression tests for grabbing the overlay (Ctrl+Alt + drag) and its compact switch.
+r"""Regression tests for grabbing the overlay (Alt+Shift + drag) and its compact switch.
 
 Run from the project root:  .venv\Scripts\python.exe tests\test_overlay_grab.py
 """
@@ -21,14 +21,14 @@ def check(name, cond, detail=""):
 
 # 1. the pure grab decisions --------------------------------------------------------
 # 2026-12-19 (user): move the overlay with the mouse while a key combination
-# is held over it (Ctrl+Alt), and switch the compact layout from a button.
+# is held over it (Alt+Shift), and switch the compact layout from a button.
 from helpers.overlay.grab import clamp_position, drag_position, hit, is_drag, wants_grab  # noqa: E402
 
 RECT = (1000, 600, 420, 200)  # the presented window: x, y, w, h
-check("Ctrl+Alt with the cursor over the overlay grabs it", wants_grab(True, True, (1100, 650), RECT, False))
+check("Alt+Shift with the cursor over the overlay grabs it", wants_grab(True, True, (1100, 650), RECT, False))
 check("Ctrl alone does not", not wants_grab(True, False, (1100, 650), RECT, False))
 check("Alt alone does not", not wants_grab(False, True, (1100, 650), RECT, False))
-check("Ctrl+Alt with the cursor elsewhere does not", not wants_grab(True, True, (900, 650), RECT, False))
+check("Alt+Shift with the cursor elsewhere does not", not wants_grab(True, True, (900, 650), RECT, False))
 check("the right and bottom edges are outside",
       not wants_grab(True, True, (1420, 650), RECT, False) and not wants_grab(True, True, (1100, 800), RECT, False))
 check("a drag keeps the grab, keys released and cursor outside", wants_grab(False, False, (50, 50), RECT, True))
@@ -215,7 +215,7 @@ check("not grabbed by default: the mouse passes through", ov._window.click_throu
 keys.ctrl = keys.alt = True
 keys.at = (1100, 610)
 ov._on_tick()
-check("Ctrl+Alt over the overlay grabs it: it takes the mouse and shows the move arrows",
+check("Alt+Shift over the overlay grabs it: it takes the mouse and shows the move arrows",
       ov._window.click_through is False and ov._window.grab_cursor is True and ov._grabbing)
 keys.pressed = True
 ov._on_mouse("down", 50, 30)  # not on the mode button
@@ -276,7 +276,7 @@ UNREACHABLE = {"state": "error", "code": "UNAVAILABLE", "hint": "The game is not
 
 
 def grabbed(values=None):
-    """An overlay showing the status panel, grabbed with Ctrl+Alt over it."""
+    """An overlay showing the status panel, grabbed with Alt+Shift over it."""
     overlay, config, keys = windowed(values)
     overlay._on_status(UNREACHABLE)
     overlay._on_tick()
@@ -350,7 +350,7 @@ stale, _stale_cfg, stale_keys = grabbed()
 stale_keys.ctrl = stale_keys.alt = False
 stale_keys.pressed = True
 stale._on_mouse("down", 50, 10)  # no tick in between: the grab poll is late
-check("a click just after letting go of Ctrl+Alt does not start a drag",
+check("a click just after letting go of Alt+Shift does not start a drag",
       not stale._dragging and not stale._grabbing
       and stale._window.click_through is True,
       (stale._dragging, stale._grabbing, stale._window.click_through))
@@ -382,7 +382,7 @@ check("the live input reads the primary mouse button",
       isinstance(getattr(Win32Input(), "button", lambda: None)(), bool))
 
 
-# 6. the drag polled while grabbed (2026-12-21, user): "si pulso Ctrl+Alt y muevo el
+# 6. the drag polled while grabbed (2026-12-21, user): "si pulso Alt+Shift y muevo el
 # ratón encima del overlay se ve el puntero de movimiento pero no arrastras la
 # ventana; en algún momento lo he visto funcionar". Recorded with a read-only
 # watcher: with VS Code in front the window's mouse messages arrived and the drag
@@ -438,7 +438,7 @@ check("a drag started by a window message follows the cursor on the poll too",
 early, _early_cfg, early_keys = windowed()
 early._on_status(UNREACHABLE)
 early._on_tick()
-early_keys.pressed = True  # held before Ctrl+Alt, e.g. in the game
+early_keys.pressed = True  # held before Alt+Shift, e.g. in the game
 early._on_tick()
 early_keys.ctrl = early_keys.alt = True
 early_keys.at = (early._window.x + 10, early._window.y + 10)

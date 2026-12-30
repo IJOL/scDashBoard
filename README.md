@@ -70,7 +70,7 @@ posts on Discord.
 
 **Talk without leaving the game**<br>
 The last messages show on the overlay, under the pilots,
-<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Home</kbd> opens a line there to answer,
+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Insert</kbd> opens a line there to answer,
 and the whole conversation is in the window.
 
 </td>
@@ -108,7 +108,7 @@ contract notices read from `Game.log`.
 **Out of your way**<br>
 A native layered window: per-pixel alpha, click-through, and it takes the
 keyboard only while you write to your group.
-Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> over it to drag it, to draw it up to four
+Hold <kbd>Alt</kbd>+<kbd>Shift</kbd> over it to drag it, to draw it up to four
 times larger, to switch to the compact layout, or to go from PVE to PVP.
 
 </td>
@@ -117,7 +117,7 @@ times larger, to switch to the compact layout, or to go from PVE to PVP.
 <td valign="top">
 
 **A map of the planet, over the game**<br>
-<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Page Down</kbd> opens it: your contract, your
+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Page Down</kbd> opens it: your contract, your
 group and every place the game has, with how far each one is. Type
 `/showlocation` in the game and your exact spot is on it. Save a spot with a key, and
 the overlay tells you the heading and the distance to go back to it.
@@ -251,18 +251,18 @@ use. Do not share it, nor a `USER.cfg` that has it.
 
 | To | Do |
 | --- | --- |
-| Move the overlay | Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> with the cursor over it and drag; it stays where you drop it, held by the nearest corner of the screen |
-| Make the overlay larger or smaller | Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click `+` or `−`, or SETTINGS › OVERLAY › Zoom |
-| Switch full / compact | Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click `COMPACT` or `FULL`, or SETTINGS › OVERLAY › Compact layout |
-| Switch PVE / PVP | Hold <kbd>Ctrl</kbd>+<kbd>Alt</kbd> and click `PVP` or `PVE`, or SETTINGS › OVERLAY › Mode |
+| Move the overlay | Hold <kbd>Alt</kbd>+<kbd>Shift</kbd> with the cursor over it and drag; it stays where you drop it, held by the nearest corner of the screen |
+| Make the overlay larger or smaller | Hold <kbd>Alt</kbd>+<kbd>Shift</kbd> and click `+` or `−`, or SETTINGS › OVERLAY › Zoom |
+| Switch full / compact | Hold <kbd>Alt</kbd>+<kbd>Shift</kbd> and click `COMPACT` or `FULL`, or SETTINGS › OVERLAY › Compact layout |
+| Switch PVE / PVP | Hold <kbd>Alt</kbd>+<kbd>Shift</kbd> and click `PVP` or `PVE`, or SETTINGS › OVERLAY › Mode |
 | Turn a part on or off | STATUS › POWER: telemetry, group, Game.log, overlay and web panel each have a switch |
 | Open the panel on a phone, a tablet or a touch screen | Tray icon menu › Web panel, or SETTINGS › WEB PANEL; then scan its QR code |
 | Join or create a group | GROUPS: JOIN beside a group (with its password if it is private), or NEW GROUP › CREATE |
-| Write to your group from the game | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Home</kbd>, or `CHAT` on the overlay held with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>: write, Enter sends, Esc closes. SETTINGS › OVERLAY › Chat key changes the key |
+| Write to your group from the game | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Insert</kbd>, or `CHAT` on the overlay held with <kbd>Alt</kbd>+<kbd>Shift</kbd>: write, Enter sends, Esc closes. SETTINGS › OVERLAY › Chat key changes the key |
 | Write to your group from the window | GROUPS › CHAT: write and press Enter |
 | Send a game action | ACTIONS: PRESS sends it once; HOLD holds the ones that can be held |
 | Direct your group | Create it with the ORDERS switch on (GROUPS › NEW GROUP); then ACTIONS has EVERYBODY, ONE BY ONE and the rhythms of the lights |
-| Stop or follow the orders of your group | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>End</kbd>, or the button in GROUPS › YOUR GROUP. SETTINGS › OVERLAY › Orders key changes the key |
+| Stop or follow the orders of your group | <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Delete</kbd>, or the button in GROUPS › YOUR GROUP. SETTINGS › OVERLAY › Orders key changes the key |
 | Start it with Windows | SETTINGS › APPLICATION › Start with Windows (the packaged exe only) |
 | Show the window | Click the tray icon |
 | Bring back a window that is not in sight | Tray icon menu › Reset window position |

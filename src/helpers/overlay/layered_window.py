@@ -10,7 +10,7 @@ straight into the window's memory with no intermediate copy.
 Windows-only. Every method must run on the thread that created the
 window (in this app, the wx main thread).
 
-2026-12-19 (user): the overlay can be grabbed with Ctrl+Alt and dragged.
+2026-12-19 (user): the overlay can be grabbed with Alt+Shift and dragged.
 While grabbed the window drops WS_EX_TRANSPARENT so it receives the mouse
 (set_click_through), still WS_EX_NOACTIVATE so it never takes focus; the
 window procedure hands mouse messages to `on_mouse(kind, x, y)`.

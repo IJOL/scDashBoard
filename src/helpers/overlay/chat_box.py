@@ -2,14 +2,14 @@
 from the overlay"): the overlay draws its frame, and the words go in a small window of its
 own over it, the only one of the app that takes the keyboard from the game.
 
-It takes it only when the player asks, with Ctrl+Alt and a key or the CHAT button, and
+It takes it only when the player asks, with Alt+Shift and a key or the CHAT button, and
 gives it back to the window that had it when Enter or Esc closes the line. **While it is
 open the game does not get the player's keys.** Nothing here presses a key anywhere.
 
 Tried with the game open on 2026-12-25:
 
 - it lets no other program's hotkey through (RegisterHotKey), so the overlay looks at the
-  key itself at each poll, as it does with Ctrl+Alt;
+  key itself at each poll, as it does with Alt+Shift;
 - Windows refuses the keyboard to a program that is not in front. Joined for an instant to
   the input of the window that is, it gives it, in 0.15 s, and the way back takes as long.
 
@@ -85,7 +85,7 @@ class BoxField(ChatField):
     """The field inside the frame that the overlay draws: no ground nor border of its own."""
 
     def on_key(self, event):
-        if event.key != "char" and {"ctrl", "alt"} <= event.mods:
+        if event.key != "char" and {"alt", "shift"} <= event.mods:
             return True  # the key that opened it, pressed again or still down: its Home is not the field's
         return super().on_key(event)
 
