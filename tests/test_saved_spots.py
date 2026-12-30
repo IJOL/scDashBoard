@@ -19,8 +19,8 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from helpers.atlas.atlas import VERSION, Atlas  # noqa: E402
 from helpers.atlas.spots import Finder  # noqa: E402
-from helpers.atlas.turn import Turn, Turns  # noqa: E402
-from helpers.atlas.way import heading  # noqa: E402
+from helpers.atlas.turn import KNOWN, Turn, Turns, on_body  # noqa: E402
+from helpers.atlas.way import compass, heading  # noqa: E402
 from helpers.core.channels import POINT_CHANNEL  # noqa: E402
 from helpers.services import locate  # noqa: E402
 from helpers.services.saved_spots import SavedSpots  # noqa: E402
@@ -114,12 +114,22 @@ same("north, east, south and west", [round(heading((1000, 0, 0), there), 3) for 
 same("over longitude 0 it takes the short way", [round(heading((999, -10, 0), (999, 10, 0))), round(heading((999, 10, 0), (999, -10, 0)))], [90, 270])
 same("at the spot itself there is a heading too, and no error", 0 <= heading((1000, 0, 0), (1000, 0, 0)) < 360, True)
 
+# The game's compass does not count from the pole. The user flew 3.9 km straight over Fuego on 2026-12-30 with 299 on
+# the HUD, and 299.1 in the telemetry, between these two readings: from the north it was 212.
+LEG = [(1798656021.176, (-3780112576.474, -42826920260.277, -378066.214)), (1798656040.368, (-3780110529.12, -42826923053.045, -379855.278))]
+fuego = ATLAS.bodies["Pyro5e"]
+begin, end = (on_body(fuego, KNOWN["Pyro5e"], point, at) for at, point in LEG)
+same("from the north the user flew to 212", round(heading(begin, end)), 212)
+same("... and the game's compass said 299: so does ours, to two degrees", abs(compass(begin, end) - 299.1) < 2, True)
+hub, site = (on_body(ATLAS.bodies["Nyx1"], KNOWN["Nyx1"], one["point"], one["at"]) for one in (HUB, MARTUCCI))
+same("Nam's Hub to Martucci's, from the north", round(heading(hub, site), 1), 133.5)
+
 # 2. Saving, and the way back
-for degrees in (None, 122.70731, 40.0):
+for degrees, says in ((None, ""), (122.70731, f"HEADING {round(compass(hub, site)):03d}\u00b0")):
     case = Case(turns=turns_of(degrees))
     case.save(MARTUCCI)
     case.spots.go(case.spots.all[0].ident)
-    same(f"Nam's Hub to Martucci's, as flown on 2026-12-27, whatever the angle ({degrees})", case.at(HUB).line()[1:], ("HEADING 134\u00b0", "154 km \u00b7 11 min ago", "way"))
+    same(f"Nam's Hub to Martucci's, as flown on 2026-12-27, as the compass has it when the turn is known, and else only how far ({degrees})", case.at(HUB).line()[1:], (says, "154 km \u00b7 11 min ago", "way"))
 case = Case()
 same("nothing is saved at first, and there is no line", (case.spots.all, case.line()), ([], None))
 case.save(MARTUCCI)
@@ -140,7 +150,7 @@ case.config["keys.locate"] = "ctrl+shift+home"
 same("... which it names", case.line()[2], "press Ctrl+Shift+Home")
 case.at(HUB)
 case.clock.now = HUB["at"] + 43
-same("the heading, how far, and how old", case.line(), ("Spot 1", "HEADING 134\u00b0", "154 km \u00b7 40 s ago", "way"))
+same("how far, and how old", case.line(), ("Spot 1", "", "154 km \u00b7 40 s ago", "way"))
 case.clock.now = HUB["at"] + 150
 same("... in minutes when it is older", case.line()[2], "154 km \u00b7 2 min ago")
 same("the reading holds while one flies over that planet, and in orbit where the game names none", (case.line("Nyx1")[3], case.line("")[3]), ("way", "way"))

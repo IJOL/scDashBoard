@@ -83,6 +83,14 @@ routes with several spots, and turn-left or turn-right, which needs B's heading.
 - `MEET HERE` is not offered on a saved spot: they are the player's own.
 - On the map, only the spot one goes back to is framed and at the head of the list: there may be many.
 
+## The game's compass does not count from the north
+
+Measured with the user over Fuego that evening: 3.88 km between two readings, 3.89 by the telemetry's speed, with 299 on the
+HUD and 299.1 in the telemetry, and it went to 212 from the north. Its zero was at 272.5, and the body's own y axis comes
+out at 273.8 from there: so it is taken for the zero (`atlas.way.compass`). One leg, on a body that does not turn; another
+direction, fixed in space, is only 4 degrees from it on Fuego. It has to be tried on a planet that turns. **So the heading
+needs the angle of the planet after all, and the distance does not.** Over a planet the telemetry's heading does move.
+
 ## Pyro is turned
 
 The user typed `/showlocation` at Fuego's only outpost that evening and saw no mark of theirs. The game has the

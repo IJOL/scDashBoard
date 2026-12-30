@@ -12,3 +12,11 @@ def heading(here, there) -> float:
     flat = math.hypot(x, y)
     towards_north = (-z * (x * there[0] + y * there[1]) + flat * flat * there[2]) / (math.hypot(x, y, z) or 1.0)
     return math.degrees(math.atan2(towards_east, towards_north)) % 360.0
+
+
+def compass(here, there) -> float:
+    """The same as the compass of the game's own HUD says it, which does not count from the north
+    but from the way to where the body's own y axis comes out, on its equator. Found on Fuego on
+    2026-12-30: the HUD and the telemetry said 299 on a straight leg that went to 212, and this gives
+    298. So it takes that the turn of the body is known. Not tried on a planet that turns."""
+    return (heading(here, there) - heading(here, (0.0, 1.0, 0.0))) % 360.0

@@ -8,7 +8,8 @@ or that they type. Never this by itself.
 What is kept is the reading, the point and its moment, for the ground turns under it
 (helpers.atlas.turn). Where it is on the ground is worked out when it is asked, together with
 where one is now and with the same turn: so an angle that is wrong, or that nobody knows, moves
-both alike, and the heading and the distance between them are right. Only the length of the day
+both alike, and the distance between them is right. The heading takes a known one, for the game's
+compass counts from a spot of the equator (helpers.atlas.way.compass). Only the length of the day
 is needed, which the game's files have. They are the player's own: nothing of them goes to the group nor to the log.
 """
 
@@ -24,7 +25,7 @@ from typing import NamedTuple
 
 from ..atlas.spots import Spot, far, surface_km
 from ..atlas.turn import Turn, body_at, on_body
-from ..atlas.way import heading
+from ..atlas.way import compass
 from ..core.channels import POINT_CHANNEL
 from ..core.hotkeys import words
 from ..overlay.whereabouts import name_of
@@ -316,14 +317,15 @@ class SavedSpots:
         finder = self._places()
         planet = finder.atlas.bodies.get(spot.body) if finder is not None else None
         if last is not None and planet is not None and planet.centre and body_at(finder.atlas, last[1]) == planet:
-            turn = self._turns.of(spot.body) or SOME_TURN
+            known = self._turns.of(spot.body)
+            turn = known or SOME_TURN
             here, back = on_body(planet, turn, last[1], last[0]), on_body(planet, turn, spot.point, spot.at)
             if here is not None and back is not None:
                 km = surface_km(finder.atlas, Spot(spot.body, "", here), Spot(spot.body, "", back))
                 if km is not None and km < HERE_KM:
                     return Line(spot.name, "", "HERE", "here")
                 if km is not None:
-                    return Line(spot.name, f"HEADING {round(heading(here, back)) % 360:03d}\u00b0", f"{far(km)} \u00b7 {_since(now - last[0])}", "way")
+                    return Line(spot.name, f"HEADING {round(compass(here, back)) % 360:03d}\u00b0" if known is not None else "", f"{far(km)} \u00b7 {_since(now - last[0])}", "way")
         key = words(self._config.get("keys.locate", ""))
         return Line(f"{spot.name}, {spot.planet}", "", f"press {key}" if key else "type /showlocation", "wait")
 
