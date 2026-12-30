@@ -243,12 +243,15 @@ where you are: the app writes `/showlocation` in the game's chat, once, and keep
 the chat does not take it, type it yourself within half a minute and it is saved all the same.
 Let go of the keys at once, for with Ctrl or Shift down it writes nothing.
 
-- **Going back:** pick the spot on the map and press `GO BACK`, or click it in STATUS, and the
-  overlay has a line with its name, the heading and how far it is. Turn until the compass of
-  the game's own HUD says that heading. The heading changes a little on a long way, and the
-  wind and the hand do the rest: Ctrl+Shift+Home asks the game again and puts the line right,
-  as often as you want. Under
-  100 m it says `HERE`. A jump makes the last reading useless: ask again when you arrive.
+- **Going back:** the spot that you save is the one to go back to, and the overlay has a line for it:
+  an arrow with how many degrees to turn, green when you are pointing at it, and how far it is,
+  which goes down as you fly. Under 300 m there is no arrow, and under 100 m it says `HERE`. For another
+  spot, pick it on the map and press `GO BACK`, or click it in STATUS; `STOP` takes the line away.
+- **`~` is an estimate:** the game says where you are only when it is asked, and between two times the
+  app goes on with the heading and the speed of your ship. It is some 100 m off after 4 km in a
+  straight line, and more if you fly sideways. Ctrl+Shift+Home puts it right, and after 30 km the
+  line asks for it. After a jump you have to press it. On foot there is no arrow: the line has the
+  heading, for the compass, and how old the last reading is.
 - **On a planet whose turn is not known** the spot is called "Spot 1", it has no place on the
   map, and the line says how far it is and no heading, until you press `I AM HERE` once.
 - **They are yours:** in `atlas\spots.json`, and never sent to the group. STATUS lists them all, to

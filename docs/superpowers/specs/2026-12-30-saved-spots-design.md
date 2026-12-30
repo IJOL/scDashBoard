@@ -83,6 +83,13 @@ routes with several spots, and turn-left or turn-right, which needs B's heading.
 - `MEET HERE` is not offered on a saved spot: they are the player's own.
 - On the map, only the spot one goes back to is framed and at the head of the list: there may be many.
 
+## The arrow: approach B after all
+
+The user, after trying it: "vaya coñazo de usabilidad". Asked how, they chose that saving a spot chooses it. And since
+the telemetry's heading and speed were right over Fuego, B was built: an arrow with how much to turn, and a distance that
+goes down between readings (`SavedSpots._on_frame`). Their recorded leg of 3.9 km ends 84 m from the game's own reading.
+A drift to the side is not in the telemetry, so it adds up until the next reading.
+
 ## The game's compass does not count from the north
 
 Measured with the user over Fuego that evening: 3.88 km between two readings, 3.89 by the telemetry's speed, with 299 on the

@@ -20,3 +20,13 @@ def compass(here, there) -> float:
     2026-12-30: the HUD and the telemetry said 299 on a straight leg that went to 212, and this gives
     298. So it takes that the turn of the body is known. Not tried on a planet that turns."""
     return (heading(here, there) - heading(here, (0.0, 1.0, 0.0))) % 360.0
+
+
+def step(here, degrees, km) -> tuple:
+    """Where one is after so many km over the ground with the game's compass at `degrees`."""
+    size, angle = math.hypot(*here), math.radians(degrees + heading(here, (0.0, 1.0, 0.0)))
+    up = tuple(one / size for one in here)
+    flat = math.hypot(up[0], up[1]) or 1e-12
+    east, north = (-up[1] / flat, up[0] / flat, 0.0), (-up[2] * up[0] / flat, -up[2] * up[1] / flat, flat)
+    far, east_by, north_by = km / size, math.sin(angle), math.cos(angle)
+    return tuple(size * (math.cos(far) * u + math.sin(far) * (east_by * e + north_by * n)) for u, e, n in zip(up, east, north))

@@ -20,8 +20,8 @@ sys.path.insert(0, str(ROOT / "src"))
 from helpers.atlas.atlas import VERSION, Atlas  # noqa: E402
 from helpers.atlas.spots import Finder  # noqa: E402
 from helpers.atlas.turn import KNOWN, Turn, Turns, on_body  # noqa: E402
-from helpers.atlas.way import compass, heading  # noqa: E402
-from helpers.core.channels import POINT_CHANNEL  # noqa: E402
+from helpers.atlas.way import compass, heading, step  # noqa: E402
+from helpers.core.channels import FRAME_CHANNEL, POINT_CHANNEL  # noqa: E402
 from helpers.services import locate  # noqa: E402
 from helpers.services.saved_spots import SavedSpots  # noqa: E402
 
@@ -89,6 +89,16 @@ class Case:
             self.bus.say(self.answer)
         return self.why
 
+    def fly(self, heading, speed, seconds, climb=0.0, each=0.05, **more):
+        """Frames of a ship, as the game sends them."""
+        for _ in range(round(seconds / each)):
+            self.clock.now += each
+            dials = {"heading": heading, "speed": speed, "vertical_speed_indicator": climb}
+            for channel, callback in list(self.bus.listeners):
+                if channel == FRAME_CHANNEL:
+                    callback(types.SimpleNamespace(content={"vehicle": {"state": {"flight": {"instruments": dials}}}, **more}))
+        return self
+
     def settle(self):
         end = time.monotonic() + 3
         while self.spots.busy and time.monotonic() < end:
@@ -138,7 +148,7 @@ same("the key asks the game, off the window's thread, and keeps the reading", (c
 same("with the turn unknown it has a number", one.name, "Spot 1")
 same("... and the line says that it is saved", case.line(), ("Saved: Spot 1", "", "", "note"))
 case.clock.now += 6
-same("... for some seconds", case.line(), None)
+same("... for some seconds, and then the way to it", case.line()[2:], ("HERE", "here"))
 named = Case(turns=turns_of(122.70731))
 same("with the turn known, the name says where it is", "\u00b0" in named.save(MARTUCCI).all[0].name, True)
 
@@ -184,7 +194,7 @@ case.save(MARTUCCI)
 case.save(HUB)
 case.spots.ask()
 case.settle()
-same("it chooses none and saves none", (case.spots.chosen, len(case.spots.all)), (None, 2))
+same("it saves none, and the one to go back to is the last that was saved", (case.spots.chosen.ident, len(case.spots.all)), (2, 2))
 case.spots.go(1)
 case.spots.ask()
 case.settle()
@@ -300,6 +310,54 @@ case.save(MARTUCCI)
 same("with it known, it has", (saved.ident, spot.body, spot.name == saved.name, round(spot.km[2], 3)), (1, "Nyx1", True, 736.530))
 case.spots.stop()
 same("stopped, it listens to nothing", case.bus.listeners, [])
+
+# 8. The arrow, and the distance that goes by itself (the user, 2026-12-30: "vaya coñazo de usabilidad")
+same("a step by the compass goes where the compass says", [round(compass(begin, step(begin, degrees, 5.0)), 1) for degrees in (0.0, 90.0, 299.1)], [0.0, 90.0, 299.1])
+
+
+def over_fuego():
+    case = Case(turns=Turns())
+    case.clock.now = LEG[0][0]
+    case.save({"at": LEG[0][0], "point": LEG[0][1]})
+    return case
+
+
+case = over_fuego()
+same("saving a spot makes it the one to go back to", case.spots.chosen.ident, 1)
+case.fly(299.1, 3.89 / 19.2 * 1000, 19.2)
+line = case.line("Pyro5e")
+ident, there = case.spots._body, case.spots._km
+from helpers.atlas.spots import Spot, surface_km  # noqa: E402
+off = surface_km(ATLAS, Spot("Pyro5e", "", there), Spot("Pyro5e", "", end))
+same("the leg that the user flew, by the heading and the speed alone, ends less than 100 m from where the game had them", off < 0.1, True)
+same("... with the spot behind, and how far", (abs(case.spots.line("Pyro5e").turn) > 176, line[1:]), (True, ("180\u00b0", "~3.9 km", "way")))
+case.fly(119.0, 0.0, 0.1)
+same("turned to it, straight on", (abs(case.spots.line("Pyro5e").turn) <= 2, case.line("Pyro5e")[1]), (True, ""))
+case.fly(80.0, 0.0, 0.1)
+same("it is at the right", (36 <= case.spots.line("Pyro5e").turn <= 42, case.line("Pyro5e")[1]), (True, f"{case.spots.line('Pyro5e').turn}\u00b0"))
+case.fly(160.0, 0.0, 0.1)
+same("... or at the left", -44 <= case.spots.line("Pyro5e").turn <= -38, True)
+case.fly(119.0, 200.0, 18.0)
+same("near it there is no arrow, that would only spin", (case.spots.line("Pyro5e").turn, case.line("Pyro5e")[1]), (None, ""))
+case.fly(119.0, 200.0, 1.4)
+same("and at it, it says so", case.line("Pyro5e")[2], "HERE")
+
+case = over_fuego().fly(0.0, 200.0, 10.0, climb=200.0)
+same("straight up one goes nowhere over the ground", case.line("Pyro5e")[2], "HERE")
+case = over_fuego().fly(0.0, 500.0, 10.0, _replay=True)
+same("the flight of a capture is not one's own", case.line("Pyro5e")[2], "HERE")
+case = over_fuego().fly(0.0, 1000.0, 41.0)
+same("after a long way by itself it asks for a reading", case.line("Pyro5e")[2].startswith("~41 km \u00b7 "), True)
+for callback in [callback for channel, callback in case.bus.listeners if channel == FRAME_CHANNEL]:
+    callback(types.SimpleNamespace(content={"actor": {}}))
+same("out of the ship there is no nose: the heading, for the compass", case.line("Pyro5e")[1].startswith("HEADING "), True)
+case = over_fuego()
+case.clock.now += 600
+case.fly(0.0, 100.0, 0.05)
+same("a gap without frames is not flown", case.line("Pyro5e")[2], "HERE")
+case.line("Pyro5e", jump=True)
+case.fly(0.0, 100.0, 1.0)
+same("nor is there a way after a jump, until one is located", case.line("Pyro5e")[3], "wait")
 
 print()
 print(f"FAILURES: {len(failures)}: " + ", ".join(failures) if failures else "FAILURES: none")

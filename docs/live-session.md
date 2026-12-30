@@ -83,6 +83,6 @@ Before: stop qwen4 (port 8088; ask if I did not start it) and tell the user that
     Stop, is it the helmet that you have now?
 
 12. **The way back to a saved spot** (2026-12-30), over a planet: Ctrl+Shift+Insert on the ground, fly some 20 km, Ctrl+Shift+Home and
-    follow the heading with the HUD's compass. Is its north the map's? Does it end at the spot? And one saved the day before?
+    follow the arrow. Does it end at the spot, on a planet that turns too (Fuego does not)? And one saved the day before?
 
 After it: push main and publish the release (the user's decision of 2026-12-25).

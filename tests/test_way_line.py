@@ -40,6 +40,7 @@ def check(name, cond, detail=""):
 
 
 WAY = Line("Good cave", "HEADING 214\u00b0", "12 km \u00b7 40 s ago", "way")
+TURN = Line("Good cave", "38\u00b0", "~6.8 km", "way", 38)
 LAYOUTS = (("full", panel, height, W), ("compact", compact_panel, compact_height, CW))
 
 
@@ -84,6 +85,18 @@ for name, draw, tall, width in LAYOUTS:
     drawn = Drawn(lambda c, S: draw(c, S, grab=Grab(chat=True, map=True, locate=True)), state())  # noqa: B023
     x, y, w, h = locate_button_rect(width, tall(state()), True)
     check(f"{name}: LOCATE is inside, at the left of MAP", x > 6 and x + w < map_button_rect(width, tall(state()), True)[0] and any(text[3] == "LOCATE" and x < text[0] and text[1] < x + w for text in drawn.texts), (x, y, w, h))
+
+for name, draw, _tall, width in LAYOUTS:
+    tips = {}
+    for turn in (0, 38, -38, 180):
+        drawn, still = Drawn(draw, with_way(TURN._replace(turn=turn, middle=f"{abs(turn)}\u00b0" if turn else ""))), Drawn(draw, with_way(TURN._replace(turn=None)))
+        arrow = [points for points, _fill, _stroke in drawn.polys if points not in [other[0] for other in still.polys]]
+        centre = [sum(point[n] for point in arrow[0]) / len(arrow[0]) for n in (0, 1)]
+        tips[turn] = arrow[0][0][0] - centre[0], arrow[0][0][1] - centre[1]
+        words = sorted(text for text in drawn.texts if text[3] in ("~6.8 km", f"{abs(turn)}\u00b0", "Good cave"))
+        xs = [x for x, _y in arrow[0]] if arrow else [0]
+        check(f"{name}: an arrow for {turn}, over no words", len(arrow) == 1 and not any(text[0] < max(xs) and min(xs) < text[1] for text in words), (arrow, words))
+    check(f"{name}: it points on, to the right, to the left and back", tips[38][0] > 3 and tips[-38][0] < -3 and abs(tips[0][0]) < 0.01 > abs(tips[180][0]) and tips[0][1] < -5 and tips[180][1] > 5, tips)
 
 changes = Changes(False)
 changes.visible(with_way(WAY))
