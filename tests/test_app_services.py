@@ -987,6 +987,29 @@ def desk_checks():
 
 section("the orders", desk_checks)
 
+
+def log_says_checks():
+    # 2026-12-30 (user): a capture has what the Game.log said, and while it plays the screens have that.
+    env = Env(ALL_ON)
+    s = env.services
+    check("with no Game.log reader there is nothing to say", s.live_log() is None and s._log_says() is None)
+    attempt(s.start_configured)
+    env.parts.last("gamelog").seen = lambda: "live"
+    check("the screens have what the live log says", s._log_says() == "live")
+    env.captures.playing, env.captures.seen = True, "the capture's"
+    check("while a capture plays they have the capture's", s._log_says() == "the capture's", s._log_says())
+    check("... and a recording never asks for that one", s.live_log() == "live")
+    env.captures.seen = None
+    check("... nor is the live one shown in a capture that has none", s._log_says() is None, s._log_says())
+    env.captures.playing = False
+    check("... and the live one is back after it", s._log_says() == "live")
+    attempt(s.close)
+    source = (ROOT / "src" / "gui.py").read_text(encoding="utf-8")
+    check("gui.py gives the recorder the live one", "captures.hears(services.live_log)" in source)
+
+
+section("what the Game.log says", log_says_checks)
+
 for _bus in buses:
     _bus.stop()
 

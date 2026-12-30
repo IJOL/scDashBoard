@@ -17,7 +17,8 @@ recordings. The rules shared with tools/replay_server.py live here.
   game would, with their recorded timing divided by the speed, from the
   first in-game frame; it pauses, seeks and pauses at the end. Every frame
   it publishes carries ``"_replay": true``; its state goes on
-  PLAYBACK_CHANNEL.
+  PLAYBACK_CHANNEL. What else the capture says goes on the channel of each thing,
+  with the same mark, and `seen` is what the Game.log said at that moment.
 - CaptureController stops the live telemetry while a capture plays and
   brings it back on Stop when it ran before; it never records a replay.
 """
@@ -27,11 +28,13 @@ import copy
 import datetime
 import json
 import logging
+import math
 import threading
 import time
 from pathlib import Path
+from typing import NamedTuple
 
-from ..core.channels import FRAME_CHANNEL, GAMELOG_CHANNEL, PLAYBACK_CHANNEL, POINT_CHANNEL
+from ..core.channels import FRAME_CHANNEL, GAMELOG_CHANNEL, GAMELOG_MISSION_CHANNEL, PLAYBACK_CHANNEL, POINT_CHANNEL
 from ..core.paths import app_dir, is_frozen
 
 log = logging.getLogger(__name__)
@@ -57,11 +60,43 @@ def capture_name(now: datetime.datetime) -> str:
     return now.strftime("%Y%m%d-%H%M%S") + ".jsonl"
 
 
+class Capture(NamedTuple):
+    """What a file has: [(t, frame)], and [(t, kind, value)] by t, for each line that is
+    no frame: its kind is one of SAID."""
+
+    records: list
+    says: list
+
+
+def _seen(value):
+    """What the Game.log said, as GameLogService.seen gives it, or None when it is not that."""
+    ok = (isinstance(value, dict) and all(value.get(key) is None or isinstance(value[key], dict) for key in ("helmet", "ended", "mission"))
+          and isinstance(value.get("active"), list) and all(isinstance(one, dict) for one in value["active"]))
+    return {"helmet": None, "ended": None, "mission": None, **value} if ok else None
+
+
+def _event(value):
+    return value if isinstance(value, dict) and all(isinstance(value.get(key), str) for key in ("kind", "text")) else None
+
+
+def _point(value):
+    ok = isinstance(value, list) and len(value) == 3 and all(isinstance(one, (int, float)) and math.isfinite(one) for one in value)
+    return tuple(value) if ok else None
+
+
+SAID = {"seen": _seen, "log": _event, "point": _point}  # the kinds of line that are no frame, and what each has
+
+
 def load_capture(path) -> list:
-    """[(t, frame)] from a capture. Blank lines, broken JSON (a recording cut
-    by a crash ends with a half-written line), lines without a frame and
+    """The frames of a capture: [(t, frame)]."""
+    return read_capture(path).records
+
+
+def read_capture(path) -> Capture:
+    """All that a capture has. Blank lines, broken JSON (a recording cut
+    by a crash ends with a half-written line), lines without a frame or one of SAID, and
     timestamps that are not numbers are skipped."""
-    records = []
+    records, says = [], []
     skipped = 0
     try:
         with open(path, encoding="utf-8") as handle:
@@ -71,7 +106,16 @@ def load_capture(path) -> list:
                     continue
                 try:
                     entry = json.loads(line)
-                    frame, t = entry["frame"], float(entry["t"])
+                    t = float(entry["t"])
+                    kind = next((one for one in SAID if one in entry), None) if "frame" not in entry else None
+                    if kind is not None:
+                        value = SAID[kind](entry[kind]) if math.isfinite(t) else None
+                        if value is None:
+                            skipped += 1
+                        else:
+                            says.append((t, kind, value))
+                        continue
+                    frame = entry["frame"]
                 except (ValueError, TypeError, KeyError, OverflowError):
                     # OverflowError: a "t" of hundreds of digits (item 59).
                     skipped += 1
@@ -84,7 +128,7 @@ def load_capture(path) -> list:
         raise ValueError(f"{Path(path).name} is not a capture (not UTF-8 text)") from exc
     if skipped:
         log.warning("capture %s: skipped %d unreadable line(s)", Path(path).name, skipped)
-    return records
+    return Capture(records, sorted(says, key=lambda one: one[0]))
 
 
 def _tracked(frame: dict):
@@ -277,11 +321,15 @@ class CaptureRecorder:
 # --- playing ------------------------------------------------------------------------
 
 class CapturePlayer:
-    """Publishes a capture's frames on the frame channel, as the game would."""
+    """Publishes a capture's frames on the frame channel, as the game would, and with each
+    what the capture says (Capture.says) from the frame before it to that one."""
 
-    def __init__(self, bus, records, name: str):
+    def __init__(self, bus, records, name: str, says=()):
         self._bus = bus
         self._records = records
+        self._says = list(says)
+        self._says_at = [t for t, _kind, _value in self._says]
+        self._seen = None         # what the Game.log said at this moment, or None
         self._times = [t for t, _frame in records]
         self._name = name
         self._base = records[0][0] if records else 0.0
@@ -311,6 +359,12 @@ class CapturePlayer:
 
     def alive(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
+
+    @property
+    def seen(self) -> "dict | None":
+        """What only the Game.log said (GameLogService.seen) at this moment of the capture; None
+        when it has none, as those from before 2026-12-30."""
+        return self._seen
 
     def next_delay(self) -> float:
         """Seconds until the next frame at the current speed."""
@@ -412,12 +466,40 @@ class CapturePlayer:
     def _publish(self, seed: bool):
         frame = seeded_frame(self._records, self._index) if seed else self._records[self._index][1]
         self._bus.publish(FRAME_CHANNEL, dict(frame, **{REPLAY_KEY: True}))
+        self._say(seed)
         if self._index + 1 >= len(self._records):
             with self._cond:
                 self._ended = self._paused = True
             self._status(force=True)
         else:
             self._status(force=seed)
+
+    def _say(self, seed: bool):
+        """What the capture says with the frame that has just gone out. After a jump (`seed`)
+        only the state of that moment: what was jumped over is not told, and a reading of
+        another moment holds no more."""
+        if not self._says:
+            return
+        index = self._index
+        upto = len(self._says) if index + 1 >= len(self._records) else bisect.bisect_right(self._says_at, self._times[index])
+        if seed:
+            before = self._says[:bisect.bisect_right(self._says_at, self._times[index])]
+            self._seen = next((value for _t, kind, value in reversed(before) if kind == "seen"), None)
+            self._tell(GAMELOG_MISSION_CHANNEL, {"mission": (self._seen or {}).get("mission")})
+            self._tell(POINT_CHANNEL, {"point": None})
+            return
+        for t, kind, value in self._says[bisect.bisect_right(self._says_at, self._times[index - 1]):upto]:
+            if kind == "log":
+                self._tell(GAMELOG_CHANNEL, value)
+            elif kind == "point":
+                self._tell(POINT_CHANNEL, {"at": t, "point": value})
+            else:
+                before, self._seen = (self._seen or {}).get("mission"), value
+                if value["mission"] != before:
+                    self._tell(GAMELOG_MISSION_CHANNEL, {"mission": value["mission"]})
+
+    def _tell(self, channel, content):
+        self._bus.publish(channel, {**content, REPLAY_KEY: True})
 
     def _status(self, force=False, state=None):
         now = time.monotonic()
@@ -484,6 +566,12 @@ class CaptureController:
         if self._player is not None:
             self._resume_live = bool(on)
 
+    @property
+    def seen(self) -> "dict | None":
+        """What only the Game.log said at this moment of the capture that plays, or None."""
+        player = self._player
+        return player.seen if player is not None else None
+
     def record(self) -> Path:
         """Start recording. Refused while a capture plays (RuntimeError): a
         replay is never recorded. Raises OSError when the file cannot be made."""
@@ -500,13 +588,13 @@ class CaptureController:
         first, so one that cannot be read (OSError), is not text or holds no
         frames (ValueError) changes nothing. A recording in progress ends; a
         capture already playing is replaced."""
-        records = load_capture(path)
+        records, says = read_capture(path)
         if not records:
             # e.g. the replay tool's <capture>.sent.jsonl, which sits in captures\ too
             raise ValueError(f"no frames in {Path(path).name}")
-        return self.play_records(records, Path(path).name)
+        return self.play_records(records, Path(path).name, says)
 
-    def play_records(self, records, name: str) -> CapturePlayer:
+    def play_records(self, records, name: str, says=()) -> CapturePlayer:
         """Play already-loaded records: the window loads big captures off the
         main thread (review item 53) and calls this when the load finishes."""
         if not records:
@@ -518,7 +606,7 @@ class CaptureController:
         else:
             self._resume_live = self._service.is_running
             self._service.stop()
-        self._player = CapturePlayer(self._bus, records, name)
+        self._player = CapturePlayer(self._bus, records, name, says)
         self._player.play()
         log.info("playing %s (%d frames)", name, len(records))
         return self._player

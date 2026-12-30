@@ -157,8 +157,9 @@ class FakeCaptures:
         self.recording = False
         return self.recorder.path, self.recorder.frames
 
-    def play_records(self, records, name):
+    def play_records(self, records, name, says=()):
         self.calls.append(("play", name, len(records)))
+        self.says = says
         if self.recording:
             self.stop_recording()
         self.playing = True
@@ -390,7 +391,7 @@ def loading_checks():
     env = Env()
     page = env.page
     gate = []
-    real = captures_page.load_capture
+    real = captures_page.read_capture
 
     def slow(path):
         pump = time.monotonic() + 3
@@ -398,7 +399,7 @@ def loading_checks():
             time.sleep(0.005)
         return real(path)
 
-    captures_page.load_capture = slow
+    captures_page.read_capture = slow
     try:
         page.play(env.folder / "new.jsonl")
         check("while loading, Record and Open are disabled",
@@ -412,7 +413,14 @@ def loading_checks():
               == [("play", "new.jsonl", 3)], env.captures.calls)
         check("after the load Open is enabled again", page.open_button.enabled is True)
     finally:
-        captures_page.load_capture = real
+        captures_page.read_capture = real
+    with open(env.folder / "said.jsonl", "w", encoding="utf-8") as handle:
+        handle.write(json.dumps({"t": 1.0, "frame": {"game": {"state": "GAME_STATE_IN_GAME"}}}) + "\n"
+                     + json.dumps({"t": 1.0, "log": {"kind": "kill", "text": "A"}}) + "\n")
+    env.page.play(env.folder / "said.jsonl")
+    env.wait_loaded()
+    check("what else a capture says goes to the player with its frames (2026-12-30)",
+          pump_until(lambda: list(getattr(env.captures, "says", ())) == [(1.0, "log", {"kind": "kill", "text": "A"})]), getattr(env.captures, "says", None))
     late = Env()
     late.page.play(late.folder / "new.jsonl")
     late.page.close()

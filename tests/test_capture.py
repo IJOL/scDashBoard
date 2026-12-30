@@ -528,6 +528,105 @@ with tempfile.TemporaryDirectory() as tmp:
         twice.stop()
     check("the next recording has the state at its start too", any("seen" in line for line in lines_of(where)), lines_of(where))
 
+# ... and back out of it. The frames come apart from the rest: whoever reads frames sees no change.
+import logging  # noqa: E402
+
+
+class Heard(logging.Handler):
+    def __init__(self):
+        super().__init__()
+        self.said = []
+
+    def emit(self, record):
+        self.said.append(record.getMessage())
+
+
+def write_lines(folder, name, entries, end=""):
+    path = Path(folder) / name
+    path.write_text("".join(json.dumps(entry) + "\n" for entry in entries) + end, encoding="utf-8")
+    return path
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    listener = Heard()
+    capture.log.addHandler(listener)
+    whole = write_lines(tmp, "whole.jsonl", [
+        {"t": 1.0, "frame": frame(1)}, {"t": 1.0, "seen": said()}, {"t": 2.0, "log": {"kind": "kill", "text": "A"}},
+        {"t": 2.0, "frame": frame(2)}, {"t": 1.5, "point": [1.0, 2.0, 3.0]}])
+    read = capture.read_capture(whole)
+    check("a capture gives its frames, and apart what else it says, by its moment",
+          [t for t, _frame in read.records] == [1.0, 2.0]
+          and read.says == [(1.0, "seen", said()), (1.5, "point", (1.0, 2.0, 3.0)), (2.0, "log", {"kind": "kill", "text": "A"})], read.says)
+    check("load_capture gives the frames alone, and calls no line unreadable",
+          capture.load_capture(whole) == read.records and listener.said == [], listener.said)
+    bad = write_lines(tmp, "bad.jsonl", [
+        {"t": 1.0, "frame": frame(1)}, {"t": 1.1, "seen": ["helmet"]}, {"t": 1.1, "seen": {"helmet": True, "active": [], "ended": None, "mission": None}},
+        {"t": 1.1, "seen": {"helmet": None}}, {"t": 1.1, "log": {"kind": "kill"}}, {"t": 1.1, "point": [1.0, 2.0]},
+        {"t": 1.1, "point": [1.0, 2.0, float("nan")]}, {"t": 1.1, "point": "abc"}, {"t": float("nan"), "log": {"kind": "kill", "text": "B"}},
+        {"t": 1.2, "log": {"kind": "kill", "text": "C"}}], end='{"t": 3.0, "seen": {"hel')
+    read = capture.read_capture(bad)
+    check("what is not as it should be is left out, and the rest stays",
+          len(read.records) == 1 and read.says == [(1.2, "log", {"kind": "kill", "text": "C"})], read.says)
+    check("... and is said", len(listener.said) == 1 and "skipped 9" in listener.said[0], listener.said)
+    old = capture.read_capture(write_capture(tmp, "old.jsonl"))
+    check("a capture of before has nothing else to say", old.says == [] and len(old.records) == 5)
+    capture.log.removeHandler(listener)
+
+SAYS = [(0.0, "seen", said(title="One")), (10.0, "log", {"kind": "kill", "text": "early"}), (20.0, "seen", said(on=False, title="Two")),
+        (25.0, "point", (1.0, 2.0, 3.0)), (50.0, "log", {"kind": "kill", "text": "late"}), (55.0, "seen", said(title="Two"))]
+long_tape = [(0.0, frame(1)), (30.0, frame(2)), (60.0, frame(3))]
+bus = FakeBus()
+teller = capture.CapturePlayer(bus, long_tape, "tape.jsonl", SAYS)
+teller.pause()
+teller.play()
+wait_until(lambda: bus.on(GAMELOG_MISSION_CHANNEL))
+check("at the start it has the state of that moment", teller.seen == said(title="One"), teller.seen)
+check("... and says its mission, marked", bus.on(GAMELOG_MISSION_CHANNEL) == [{"mission": said(title="One")["mission"], "_replay": True}], bus.on(GAMELOG_MISSION_CHANNEL))
+check("... and that no reading of before holds", bus.on(POINT_CHANNEL) == [{"point": None, "_replay": True}], bus.on(POINT_CHANNEL))
+bus.published.clear()
+teller.seek(45.0)
+wait_until(lambda: bus.on(GAMELOG_MISSION_CHANNEL))
+check("a jump takes the last state before it", teller.seen == said(on=False, title="Two") and bus.on(GAMELOG_MISSION_CHANNEL)[-1]["mission"]["title"] == "Two", teller.seen)
+check("... and says nothing of what was jumped over", bus.on(GAMELOG_CHANNEL) == [] and bus.on(POINT_CHANNEL) == [{"point": None, "_replay": True}], bus.published)
+teller.seek(1.0)
+check("a jump back takes the earlier one", wait_until(lambda: teller.seen == said(title="One")), teller.seen)
+teller.stop()
+
+bus = FakeBus()
+walker = capture.CapturePlayer(bus, long_tape, "tape.jsonl", SAYS)
+walker._publish(seed=True)
+bus.published.clear()
+walker._advance()
+check("on the way each thing is said once, in its order, after its frame",
+      [(channel, content) for channel, content in bus.published if channel != PLAYBACK_CHANNEL][1:] == [
+          (GAMELOG_CHANNEL, {"kind": "kill", "text": "early", "_replay": True}),
+          (GAMELOG_MISSION_CHANNEL, {"mission": said(title="Two")["mission"], "_replay": True}),
+          (POINT_CHANNEL, {"at": 25.0, "point": (1.0, 2.0, 3.0), "_replay": True})]
+      and bus.published[0][0] == FRAME_CHANNEL and walker.seen == said(on=False, title="Two"), bus.published)
+bus.published.clear()
+walker._advance()
+check("... the mission only when it is another", bus.on(GAMELOG_MISSION_CHANNEL) == []
+      and [event["text"] for event in bus.on(GAMELOG_CHANNEL)] == ["late"] and walker.seen == said(title="Two"), bus.published)
+
+tail_bus = FakeBus()
+tail = capture.CapturePlayer(tail_bus, [(0.0, frame(1)), (1.0, frame(2))], "tail.jsonl", [(1.4, "log", {"kind": "kill", "text": "last"})])
+tail._publish(seed=True)
+tail._advance()
+check("what came after the last frame is said with it", [event["text"] for event in tail_bus.on(GAMELOG_CHANNEL)] == ["last"], tail_bus.on(GAMELOG_CHANNEL))
+silent = capture.CapturePlayer(FakeBus(), long_tape, "old.jsonl")
+silent._publish(seed=True)
+check("a capture of before has no state", silent.seen is None, silent.seen)
+
+with tempfile.TemporaryDirectory() as tmp:
+    whole = write_lines(tmp, "whole.jsonl", [{"t": 1.0, "frame": frame(1)}, {"t": 1.0, "seen": said()}, {"t": 60.0, "frame": frame(2)}])
+    owner = capture.CaptureController(FakeBus(), FakeService(running=False), folder=tmp)
+    check("the controller has no state while nothing plays", owner.seen is None)
+    owner.play(whole)
+    check("... the capture's while one does", wait_until(lambda: owner.seen == said()), owner.seen)
+    owner.stop_playback()
+    check("... and none after Stop", owner.seen is None)
+    owner.close()
+
 print()
 if failures:
     print(f"FAILURES: {len(failures)}: " + ", ".join(failures))

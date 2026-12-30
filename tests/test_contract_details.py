@@ -68,12 +68,14 @@ class Bus:
             for listener in self.listeners:
                 listener(types.SimpleNamespace(content=content))
 
-    def subscribe(self, _channel, callback):
-        self.listeners.append(callback)
+    def subscribe(self, channel, callback):
+        if channel == FRAME_CHANNEL:  # nothing goes out on the others here
+            self.listeners.append(callback)
         return callback
 
     def unsubscribe(self, callback):
-        self.listeners.remove(callback)
+        if callback in self.listeners:
+            self.listeners.remove(callback)
 
 
 def frame(revision=None, title=None, number=1):

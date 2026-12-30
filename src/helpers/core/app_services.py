@@ -141,8 +141,9 @@ class AppServices:
         return reader.seen() if reader is not None else None
 
     def _log_says(self):
-        """The same, for the screens."""
-        return self.live_log()
+        """The same, for the screens: while a capture plays, what the log said then."""
+        captures = self._captures
+        return captures.seen if captures is not None and captures.playing else self.live_log()
 
     def _group_said(self):
         """What the group last told of itself (RealtimeBridge.said), for a panel opened later than it."""

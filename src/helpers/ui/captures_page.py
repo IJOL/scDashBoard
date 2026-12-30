@@ -33,7 +33,7 @@ from wxhud.scroll import ScrollView
 from wxhud.theme import DEFAULT_THEME as T
 
 from ..core.channels import PLAYBACK_CHANNEL
-from ..services.capture import SPEEDS, captures_dir, load_capture
+from ..services.capture import SPEEDS, captures_dir, read_capture
 from .hud_parts import set_caption
 from .view_text import format_clock, fraction_seconds, playback_text, slider_fraction
 
@@ -326,14 +326,14 @@ class CapturesPage:
 
     def _load_worker(self, path):
         try:
-            records = load_capture(path)
+            records, says = read_capture(path)
         except Exception as exc:  # anything unreadable: a dying worker would leave the page loading
             wx.CallAfter(self._load_failed, path, exc)
             return
         if not records:
             wx.CallAfter(self._load_failed, path, ValueError(f"no frames in {path.name}"))
             return
-        wx.CallAfter(self._load_done, path, records)
+        wx.CallAfter(self._load_done, path, records, says)
 
     def _load_failed(self, path, exc):
         if self._closed:
@@ -342,7 +342,7 @@ class CapturesPage:
         self.message.set_text(f"Cannot play {path.name}: {exc}")
         self._sync()
 
-    def _load_done(self, path, records):
+    def _load_done(self, path, records, says=()):
         if self._closed:
             return  # the page went while the capture loaded: nothing is handed over
         self._loading = False
@@ -350,7 +350,7 @@ class CapturesPage:
         # ends here, and its Saved line shows
         was_recording = self._captures.recording or self._was_recording
         try:
-            self._captures.play_records(records, path.name)
+            self._captures.play_records(records, path.name, says)
         except (OSError, ValueError, RuntimeError) as exc:
             self.message.set_text(f"Cannot play {path.name}: {exc}")
             self._sync()
