@@ -148,6 +148,18 @@ same("gone to another program while the keys were held: not even the Enter for i
 desktop, keys = Desktop(front=BROWSER), Keys()
 same("a key of the player's in another program does not bring the game", (asked(desktop, keys).ask(fetch=False), keys.done, desktop.front), (locate.NOT_IN_FRONT, [], BROWSER))
 
+# The user, 2026-12-30: "pone Showlocation, primera en mayus, y no va": on a Spanish keyboard the bar is Shift and 7, and
+# the game had lost the 7 and kept the Shift.
+sent = []
+real = locate.Keyboard()
+real._send = lambda scan, flags: sent.append((scan, flags))
+for layout in (0x040A040A, 0x04090409, 0x04070407):  # Spanish, English, German
+    sent.clear()
+    real.write(locate.WORDS, layout)
+    downs = [scan for scan, flags in sent if not flags & locate.KEYUP]
+    same(f"the words are written with no Shift, Ctrl or Alt ({layout:#x})", (len(downs), set(downs) & {0x2A, 0x36, 0x1D, 0x38}), (len(locate.WORDS), set()))
+    same("... the bar is the one of the number pad, which is alike in all of them", sent[:2], [(0x35, locate.SCANCODE | locate.EXTENDED), (0x35, locate.SCANCODE | locate.EXTENDED | locate.KEYUP)])
+
 print()
 print(f"FAILURES: {len(failures)}: " + ", ".join(failures) if failures else "FAILURES: none")
 sys.exit(1 if failures else 0)

@@ -29,7 +29,8 @@ NOT_IN_FRONT = "the game's window did not come to the front"
 HELD = "let go of the keys, and touch it again"
 WAIT = "wait a moment"
 
-INPUT_KEYBOARD, KEYUP, UNICODE, SCANCODE = 1, 0x2, 0x4, 0x8
+INPUT_KEYBOARD, EXTENDED, KEYUP, UNICODE, SCANCODE = 1, 0x1, 0x2, 0x4, 0x8
+BAR = 0x35  # of the number pad (an extended key): alike in every layout, and it needs no Shift
 VK_RETURN, MODIFIERS = 0x0D, (0x10, 0x11, 0x12, 0x5B, 0x5C)  # Shift, Ctrl, Alt and the two Windows keys
 SHIFTS = ((1, 0x10), (2, 0x11), (4, 0x12))  # of VkKeyScanEx: which bit is which key
 
@@ -77,20 +78,23 @@ class Keyboard:
         if self._user32.SendInput(1, ctypes.byref(one), ctypes.sizeof(one)) != 1:
             raise ctypes.WinError(ctypes.get_last_error())
 
-    def press(self, scans, hold_s=KEY_S):
+    def press(self, scans, hold_s=KEY_S, flags=SCANCODE):
         down = []
         try:
             for scan in scans:
-                self._send(scan, SCANCODE)
+                self._send(scan, flags)
                 down.append(scan)
             time.sleep(hold_s)
         finally:  # whatever happens no key stays down
             for scan in reversed(down):
-                self._send(scan, SCANCODE | KEYUP)
+                self._send(scan, flags | KEYUP)
         time.sleep(KEY_S)
 
     def write(self, text, layout):
         for letter in text:
+            if letter == "/":  # with Shift and 7, as on a Spanish keyboard, the game lost the 7 and kept the Shift for the next letter
+                self.press((BAR,), flags=SCANCODE | EXTENDED)
+                continue
             scans = self.strokes(letter, layout)
             if scans:
                 self.press(scans)
