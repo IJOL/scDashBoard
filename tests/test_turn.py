@@ -38,7 +38,7 @@ def section(name, body):
         check(f"{name}: runs without an exception", False, f"{type(exc).__name__}: {exc}")
 
 
-from helpers.atlas.atlas import TURNED, VERSION, Atlas, turned  # noqa: E402
+from helpers.atlas.atlas import TURNED, VERSION, Atlas, Body, turned  # noqa: E402
 from helpers.atlas.turn import KNOWN, Turn, body_at, measure, on_body, read_point  # noqa: E402
 
 NYX = (6469339219.763, -3794425469.167, 0.0)
@@ -93,6 +93,13 @@ def pyro_checks():
         km = on_body(body, KNOWN["Pyro6"], point, at) if body else (0, 0, 0)
         check("a station in orbit is of its planet, and turns with it", body is not None and math.dist(km, ruin) < 1.0 and "Ruin Station" in name_of(terminus, "Pyro6", km), (km, math.dist(km, ruin)))
     check("... and a little farther out one is in space", body_at(terminus, tuple(c + d for c, d in zip(terminus.bodies["Pyro6"].centre, (0.0, 0.0, 480000.0)))) is None)
+
+    # Pyro IV: twice at Goner's Deal without moving, 79 seconds apart (the user, 2026-12-30)
+    deal = (104.78606505799999, -151.985391511, 265.30541497599995)
+    fourth = Body("Pyro4", "Pyro IV", "pyro", 321.4, 4.09000015, None, "", (-3704137173.5709033, -43071659033.47023, 0.0))
+    for point, at in (((-3704316901.81917, -43071616933.352905, 265326.319173), 1798668137.3518193), ((-3704318225.232144, -43071623047.70871, 265326.319443), 1798668216.7715647)):
+        km = on_body(fourth, KNOWN.get("Pyro4"), point, at)
+        check("Pyro IV turns by its day, from Goner's Deal", km is not None and math.dist(km, deal) < 0.05, km)
     check("Nyx is where its files say", the_atlas().bodies["Nyx1"].centre == NYX and set(TURNED) == {"pyro"})
     check("what is turned can be put back, for a file of the atlas", math.dist(turned(turned((4.0e10, -7.0e9, 5.0), "pyro"), "pyro", back=True), (4.0e10, -7.0e9, 5.0)) < 0.01)
 

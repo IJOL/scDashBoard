@@ -50,6 +50,7 @@ class Turn(NamedTuple):
 KNOWN = {
     "Nyx1": Turn(122.70731, 1798385313.959),  # on a ship on a landing pad: within 50 m
     "Pyro6": Turn(19.588, 1798659558.493),  # Terminus, from two readings at Ruin Station: within 300 m
+    "Pyro4": Turn(224.174164, 1798668216.7715647),  # Pyro IV, landed at Goner's Deal: about as near as its middle, some tens of metres
     "Pyro5e": Turn(274.770066252, 1798654409.486),  # Fuego, that does not turn: as much as its system (atlas.TURNED)
 }
 
