@@ -34,7 +34,7 @@ def name_of(atlas, body, km, rough=False) -> str:
     """How a spot is called, by the nearest place that the atlas has. From afar only the ones
     with a name of their own say anything: there are two hundred campsites on a planet. And a
     `rough` one, which may be some kilometres off, is at no place: near it, or about so far."""
-    here, high, times = Spot(body, "", km), math.hypot(*km), Counter(place.name for place in atlas.places)
+    here, high, times = Spot(body, "", km), math.hypot(*km), Counter(place.name for place in atlas.places if place.body == body)
     near = sorted((surface_km(atlas, here, place), place.name) for place in atlas.places if place.body == body and any(place.km) and abs(math.hypot(*place.km) - high) < GROUND_KM)
     if near and near[0][0] <= AT_KM and not rough:
         return near[0][1]

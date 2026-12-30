@@ -78,6 +78,12 @@ def pyro_checks():
     here, still = (on_body(fuego, KNOWN["Pyro5e"], point, at) for point, at in ((reading, 1798654409.486), (later, 1798654425.560)))
     check("... at the outpost, by the angle that the app has", math.dist(here, outpost) < 0.13, (here, math.dist(here, outpost)))
     check("... and it stays there, for that moon does not turn", math.dist(here, still) < 1e-5 and math.dist(here, on_body(fuego, KNOWN["Pyro5e"], reading, 1.9e9)) < 1e-9, math.dist(here, still))
+    from helpers.overlay.whereabouts import name_of
+    lone = Atlas({"version": VERSION, "archive": {"size": 1, "modified": 2, "build": "9", "language": "english"}, "bodies": [
+        ["Pyro5e", "Fuego", "pyro", 465.67, None, None, "", None], ["Nyx1", "Nyx I", "nyx", 1000.0, 2.48, None, "", None]],
+        "places": [["", "Derelict Outpost", "Outpost", "", "Pyro5e", *outpost, ""], *(["", "Derelict Outpost", "Outpost", "", "Nyx1", float(n), 0.0, 900.0, ""] for n in range(40))]})
+    near = (outpost[0] + 1.0, outpost[1] + 0.6, outpost[2])
+    check("a kilometre from it, it is said so, though other planets have many of that name", name_of(lone, "Pyro5e", near).endswith(" km from Derelict Outpost"), name_of(lone, "Pyro5e", near))
     check("Nyx is where its files say", the_atlas().bodies["Nyx1"].centre == NYX and set(TURNED) == {"pyro"})
     check("what is turned can be put back, for a file of the atlas", math.dist(turned(turned((4.0e10, -7.0e9, 5.0), "pyro"), "pyro", back=True), (4.0e10, -7.0e9, 5.0)) < 0.01)
 
