@@ -367,7 +367,8 @@ GDI+ through `ctypes` ·
 [PyInstaller](https://pyinstaller.org/) and GitHub Actions for the releases
 
 The web panel is the work of [gutiforall](https://github.com/gutiforall), who made it for his own touch
-screen and let us bring it in. Its typeface is Saira Extra Condensed (SIL Open Font License 1.1).
+screen and let us bring it in. The silhouettes of the newer ships come from the views of
+[FleetYards](https://fleetyards.net); the ships are Cloud Imperium's designs. Its typeface is Saira Extra Condensed (SIL Open Font License 1.1).
 
 ## Roadmap
 

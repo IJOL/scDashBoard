@@ -633,9 +633,11 @@ panel says so and how to undo it: the same keys, or a touch on the strip.
 
 The silhouettes, the icons and the body are the game's own, read from your `Data.p4k` when
 they are needed: they are not in the app, and go nowhere but to your own devices. It has the
-silhouette of 186 of its 250 ships. Of the others, the newer ones, there is a plain mark, fainter,
-which looks like none of the game's. The ship is full of its hull, as of a
-liquid that falls with it and goes from steel to amber and to red.
+silhouette of 186 of its 250 ships. Those of the newer ones come with the app, in one picture
+(`src/web/ships.png`), made from the views of [FleetYards](https://fleetyards.net) with
+`tools/dev/ship_shapes.py`. A ship that is in neither has a plain mark, fainter, which looks like
+none of the game's. The ship is full of its hull, as of a liquid that falls with it and goes from
+steel to amber and to red.
 
 `tools/dev/web_panel.py` serves it with invented figures, without the game.
 

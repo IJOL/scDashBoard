@@ -101,10 +101,33 @@ def which_ship():
                          ("ORIG_325a", "orig_300i"), ("ORIG_350r", "orig_300i"), ("ANVL_C8_Pisces", "anvl_pisces"), ("ANVL_C8R_Pisces", "anvl_pisces"),
                          ("ANVL_C8X_Pisces_Expedition", "anvl_pisces"), ("KRIG_P52_Merlin", "krig_merlin"), ("KRIG_P72_Archimedes_Emerald", "krig_merlin"),
                          ("ESPR_Prowler_Utility", "prowler"), ("RSI_Ursa_Rover", "rsi_ursa_rover"), ("RSI_Ursa_Medivac_Stealth", "rsi_ursa_rover"),
-                         ("ORIG_m80", ""), ("KRIG_L22_AlphaWolf", ""), ("RSI_Zeus_CL", "")):
+                         ("DRAK_Command_Module", "")):
         got = drawings.ship_of(game_has, name)
         check(f"... whose name begins in another way: {name} is {wanted!r}", got == wanted, got)
     check("a game without that drawing: none", drawings.ship_of(atlas, "ORIG_890Jump") == "")
+    for name, wanted in (("ORIG_m80", "orig_m80"), ("KRIG_L22_AlphaWolf", "krig_l22_alphawolf"), ("RSI_Zeus_CL", "rsi_zeus_cl"), ("RSI_Zeus_CL_PU_AI_CIV", "rsi_zeus_cl"), ("DRAK_Golem_OX", "drak_golem_ox"),
+                         ("DRAK_Golem_Teach", "drak_golem"), ("KRIG_S65_Stingray_BALLISTIC", "krig_s65_stingray")):
+        got = drawings.ship_of(game_has, name)
+        check(f"one that the game does not draw has ours: {name}", got == wanted, got)
+
+
+def ours():
+    install, atlas = made("ours")
+    check("there are sixty, each with a name that a class can have", len(drawings.OUR_NAMES) == 60 and all(name == name.lower() and len(name) <= 64 for name in drawings.OUR_NAMES), len(drawings.OUR_NAMES))
+    wrong = []
+    for name in sorted(drawings.OUR_NAMES):
+        width, height, rows = pixels(drawings.silhouette(install, atlas, name))
+        full = sum(sum(map(bool, row)) for row in rows) / (width * height)
+        if not 400 < max(width, height) <= drawings.CELL or not .15 < full < .99:
+            wrong.append((name, width, height, full))
+    check("each is cut out of the one picture, with a shape in it", not wrong, wrong)
+    real, drawings.OURS = drawings.OURS, FOLDER / "none.png"
+    said.clear()
+    check("the picture is not there: none, and said", drawings.silhouette(install, atlas, "rsi_zeus_cl") is None and len(said) == 1, said)
+    drawings.OURS.write_bytes(real.read_bytes()[:5000])
+    check("nor when it is broken", drawings.silhouette(install, atlas, "rsi_zeus_cl") is None)
+    drawings.OURS = real
+    check("one that is in neither", drawings.silhouette(install, atlas, "../panel") is None)
 
 
 def a_silhouette():
@@ -192,7 +215,7 @@ def the_keeper():
         drawings._read = real
 
 
-for title, body in (("a planet", a_planet), ("which ship", which_ship), ("a silhouette", a_silhouette), ("an icon", an_icon), ("bad files", bad_files), ("the keeper", the_keeper)):
+for title, body in (("a planet", a_planet), ("which ship", which_ship), ("a silhouette", a_silhouette), ("ours", ours), ("an icon", an_icon), ("bad files", bad_files), ("the keeper", the_keeper)):
     section(title, body)
 
 print()

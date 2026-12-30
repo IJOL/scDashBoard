@@ -63,7 +63,7 @@ const svg = (name, size) => `<i class="icon" data-icon="${name}" style="width:${
 
 /* ---- the game's own drawings, from the player's own game (helpers/atlas/drawings.py) ----
    Each one is a mask that the page fills with its colours, so nothing in it can run. Until an icon has
-   come, and when there is none, gutiforall's stays. A ship that has no drawing shows none (user, 2026-12-29). */
+   come, and when there is none, gutiforall's stays. A ship that has no drawing has a plain mark (instruments.js). */
 const PIECES = ["head", "torso", "left_arm", "right_arm", "left_leg", "right_leg"];
 let game = null, come = new Map(), flying = "";
 function fetchDrawing(kind, name, done) {
