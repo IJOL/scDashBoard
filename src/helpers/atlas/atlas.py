@@ -61,6 +61,18 @@ class Place(NamedTuple):
     english: str
 
 
+class Around(NamedTuple):
+    """What goes round a star and is no body: `kind` is "jump", "point" (of Lagrange), "station",
+    "array", "base" or "cluster"; `at`, metres from the star, as `/showlocation` counts them."""
+
+    id: str
+    name: str
+    kind: str
+    system: str
+    at: tuple
+    english: str
+
+
 def _entry(numbers):
     method, packed, size, offset = numbers
     return int(method), int(packed), int(size), int(offset)
@@ -77,9 +89,10 @@ class Atlas:
         for ident, name, system, radius, day, picture, build, centre in data["bodies"]:
             self.bodies[ident] = Body(ident, name, system, radius, day, tuple(map(_entry, picture)) if picture else None, build or self.build,
                                       turned(centre, system) if centre else None)
-        # Where the web panel's drawings are inside Data.p4k. An atlas made before there were any
+        # Where the web panel's drawings are inside Data.p4k, and what goes round each star. An atlas made before there were any
         # serves as it is, and does not fit: the keeper has it made again meanwhile.
-        self._whole = "ships" in data and "drawings" in data
+        self._whole = all(part in data for part in ("ships", "drawings", "space"))
+        self.space = [Around(str(ident), str(name), str(kind), str(system), turned((x, y, z), system), str(english)) for ident, name, kind, system, x, y, z, english in data.get("space", ())]
         self.ships = {str(name): _entry(entry) for name, entry in data.get("ships", {}).items()}
         self.drawings = {str(name): _entry(entry) for name, entry in data.get("drawings", {}).items()}
         self.places, self.highest = [], {}  # how far from the centre of each body its farthest place is, in km

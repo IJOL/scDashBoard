@@ -126,6 +126,25 @@ def turned_checks():
     check("a planet that a patch has renamed keeps its places, and is where it was", len(now["places"]) == 4 and all(abs(a - b) < 0.01 for a, b in zip(kept, before)), (kept, before))
 
 
+def space_checks():
+    """What goes round the star, for the map of the system (2026-12-30, user: "tenemos que tener mapas estelares")."""
+    from helpers.atlas import build
+    from helpers.atlas.atlas import Atlas
+    files = game.game_files()
+    files["Data\\Game2.dcb"] = (game.tables(game.RECORDS + game.SPACE_RECORDS), game.ZSTD)
+    words = files["Data\\Localization\\english\\global.ini"]
+    files["Data\\Localization\\english\\global.ini"] = (words[0] + b"\nJump_Name=Nyx - Pyro Jump Point\nL1_Name=NYX L1\nHub_Name=The Hub\nMine_Name=RMB-ZARF\n", words[1])
+    data = build.gather(game.install(FOLDER / "space", files), [])
+    atlas = Atlas(json.loads(json.dumps(data)))
+    check("each one with its name, what it is and where", [(one.id, one.name, one.kind, one.system, one.at) for one in sorted(atlas.space, key=lambda one: one.name)] == [
+        ("", "Levski", "station", "nyx", (-2e10, 1e9, 0.0)), ("Nyx1_L1", "NYX L1", "point", "nyx", (5e9, -3e9, 0.0)), ("Nyx_Pyro_Jump", "Nyx - Pyro Jump Point", "jump", "nyx", (1e10, 2e10, -3e6)),
+        ("Nyx_Mine_1", "RMB-ZARF", "base", "nyx", (-1e9, 2e9, 0.0)), ("Nyx_Hub", "The Hub", "station", "nyx", (5e9, -3.1e9, 7.0))], atlas.space)
+    turned = Atlas({**data, "space": [["", "There", "jump", "pyro", 4.0e10, 0.0, 5.0, ""]]}).space[0].at
+    check("... where the game has it: Pyro is turned", abs(turned[0] - 4.0e10) > 1e9 and turned[2] == 5.0, turned)
+    old = {key: value for key, value in data.items() if key != "space"}
+    check("an atlas made before there were any serves, and does not fit", Atlas(old).space == [] and not Atlas(old).fits(data["archive"]) and Atlas(data).fits(data["archive"]))
+
+
 def drawing_checks():
     """Where the web panel's drawings are (2026-12-28): entries alone, as with the flat maps."""
     from helpers.atlas import build
@@ -450,7 +469,7 @@ def command_checks():
     check("without its two paths: exit 2", run(install).returncode == 2)
 
 
-for title, body in (("the archive", archive_checks), ("the containers", container_checks), ("the tables", tables_checks), ("the atlas", build_checks), ("the drawings", drawing_checks), ("what is turned", turned_checks),
+for title, body in (("the archive", archive_checks), ("the containers", container_checks), ("the tables", tables_checks), ("the atlas", build_checks), ("the drawings", drawing_checks), ("what is turned", turned_checks), ("the space", space_checks),
                     ("the pictures", picture_checks), ("the patches", patch_checks), ("the command", command_checks)):
     section(title, body)
 finish()

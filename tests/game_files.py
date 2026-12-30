@@ -158,12 +158,24 @@ def nyx1(kind="MissionLocationTemplate", without=()):
     return zipped({name: (data, DEFLATED) for name, data in sheets.items()}, inner_slash="\\")
 
 
+# What goes round the star besides the bodies: the sheet's name, where, what it holds, and its record.
+JUMP, POINT, HUB, MINE = (f"0000000{n}-0000-0000-0000-0000000000aa" for n in (1, 2, 3, 4))
+SPACE_RECORDS = [(JUMP, "Nyx_Pyro_Jump", "@Jump_Name", "JumpPoint"), (POINT, "Nyx1_L1", "@L1_Name", "Station"), (HUB, "Nyx_Hub", "@Hub_Name", "Station"), (MINE, "Nyx_Mine_1", "@Mine_Name", "Station")]
+AROUND = [("jumppoint_nyx_pyro", "1e10,2e10,-3e6", "ObjectContainers/PU/system/nyx/jumppoints/jumppoint_nyx_pyro.socpak", JUMP),
+          ("nyx1_L1", "5e9,-3e9,0", "Data/ObjectContainers/PU/system/nyx/lagrangepoints/nyx1_l1.socpak", POINT),
+          ("OOC_Hub", "5e9,-3.1e9,7", "objectcontainers/PU/station/hub.socpak", HUB),
+          ("ab_mine_nyx_med_001", "-1e9,2e9,0", "objectcontainers/PU/loc/asteroidbase/ab_mine_001.socpak", MINE),
+          ("SD_Cutlass_001", "9,9,9", "objectcontainers/wreck.socpak", ""),
+          ("glaciemring_segment_levski", "-2e10,1e9,0", "objectcontainers/PU/system/nyx/glaciemRing/glaciemring_segment_levski.socpak", "")]
+
+
 def nyx_system():
     """Where the bodies of a system are, among other things that go round its star."""
     sheets = {"nyxsystem.xml": binary_xml(("ObjectContainer", {"name": "nyxsystem"}, [])),
               "nyxsystem/entdata/1.entxml": entity("OOC_Nyx_1_the_planet", "OrbitingObjectContainer", "6469339219.7629251,-3794425469.1674671,0", "ObjectContainers/PU/system/nyx/Nyx1.socpak"),
               "nyxsystem/entdata/2.entxml": entity("nyx1", "OrbitingObjectContainer", "1,2,3", "objectcontainers/pu/loc/station/nyx1_l1.socpak"),
-              "nyxsystem/entdata/3.entxml": entity("nyx1", "Light", "4,5,6")}
+              "nyxsystem/entdata/3.entxml": entity("nyx1", "Light", "4,5,6"),
+              **{f"nyxsystem/entdata/{number}.entxml": entity(name, "OrbitingObjectContainer", where, holds, starmapRecord=guid) for number, (name, where, holds, guid) in enumerate(AROUND, 10)}}
     return zipped({name: (data, DEFLATED) for name, data in sheets.items()}, inner_slash="\\")
 
 

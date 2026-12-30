@@ -22,7 +22,8 @@ What it reads, with the names of LIVE 5.0.205 (2026-12-27):
     brackets. A MissionLocationTemplate is a place, a BaseLocationTemplate an area.
   - <body>.ale: near its beginning, in plain JSON, the radius and the hours of a day.
 - .../<system>system.socpak, its entdata/*.entxml: what goes round the star, one sheet each;
-  the ones that hold a body's container say where its centre is, in metres from the star.
+  the ones that hold a body's container say where its centre is, in metres from the star, and
+  the others with a name are the map of the system: jump points, stations, bases.
 - Game2.dcb and Localization/<language>/global.ini: the names.
 - UI/Textures/EA/VehicleIcons/VehicleIcon_<ship>.dds, and some of the vector drawings of
   UI/Textures/Vector: what the web panel shows. Only where they are is kept, as with the
@@ -182,24 +183,46 @@ def _size_and_day(container, body) -> tuple:
     return figure(b"fPlanetTerrainRadius", 0.001), figure(b"fRotationSpeed", 1)
 
 
+# What goes round a star, by the name of its sheet and what that holds; the first that is found.
+AROUND = (("jumppoint", "jump"), ("lagrangepoint", "point"), ("commarray", "array"), ("asteroidcluster", "cluster"), ("gascloud", "cluster"),
+          ("asteroidbase", "base"), ("ab_mine", "base"), ("ab_pyro", "base"), ("_segment_", "base"))
+UNNAMED = {"levski": "Levski"}  # its sheet has no name, and everybody goes there
+
+
+def _every(node):
+    yield node[1]
+    for part in node[2]:
+        yield from _every(part)
+
+
 @formats
-def _centres(container, system) -> dict:
-    """{body: where its centre is, in metres from the star} of a system."""
-    held, out = re.compile(rf"(?i).*[/\\]({system}\d+[a-z]?)\.socpak"), {}
+def _around(container, system, records, words) -> tuple:
+    """({body: where its centre is}, [the rest of what goes round the star and has a name: id, name, kind,
+    system, x, y, z, english]) of a system, in metres from the star."""
+    held, out, space = re.compile(rf"(?i).*[/\\]({system}\d+[a-z]?)\.socpak"), {}, []
     for file in container.files:
         if not file.startswith(f"{system}system/entdata/"):
             continue
         data = container.read(file)
         if b"OrbitingObjectContainer" not in data:
             continue
-        _tag, sheet, parts = read_xml(data)
-        while parts and sheet.get("Pos"):
-            _tag, holds, more = parts.pop()
-            found = held.fullmatch(holds.get("objectContainer", ""))
-            if found:
-                out[found[1].lower()] = [1000 * km for km in _km(sheet["Pos"])]
-            parts += more
-    return out
+        sheet = read_xml(data)
+        if not sheet[1].get("Pos"):
+            continue
+        at, parts = [1000 * km for km in _km(sheet[1]["Pos"])], list(_every(sheet))
+        holds = [part["objectContainer"] for part in parts if part.get("objectContainer")]
+        body = next(filter(None, map(held.fullmatch, holds)), None)
+        if body:
+            out[body[1].lower()] = at
+            continue
+        what = " ".join((sheet[1].get("Name", ""), *holds)).lower()
+        ident, key, _icon = next((records[part["starmapRecord"]] for part in parts if part.get("starmapRecord") in records), ("", "", ""))
+        name, english = words.of(key) if key else ("", "")
+        name = name or next((name for word, name in UNNAMED.items() if word in what), "")
+        if name:
+            kind = "station" if name in UNNAMED.values() else next((kind for word, kind in AROUND if word in what), "station")
+            space.append([ident, name, kind, system, *at, english])
+    return out, space
 
 
 def gather(install, notes=None) -> dict:
@@ -218,12 +241,14 @@ def gather(install, notes=None) -> dict:
                 pictures[found[1] + found[2]] = [archive.files[name], archive.files[f"{name}.7"]]
         ships = {found[1]: entry for found, entry in ((SHIP.fullmatch(name), entry) for name, entry in archive.files.items()) if found}
         drawings = {what: archive.files[f"{VECTORS}{file}.svg"] for what, file in DRAWINGS.items() if f"{VECTORS}{file}.svg" in archive.files}
-        centres = {}
+        centres, space = {}, []
         for name in archive.files:
             found = SYSTEM.fullmatch(name)
             if found:
                 try:
-                    centres.update(_centres(Container(archive.read(name)), found[1]))
+                    of_bodies, others = _around(Container(archive.read(name)), found[1], records, words)
+                    centres.update(of_bodies)
+                    space += others
                 except FormatError as exc:
                     notes.append(f"where the planets of {found[1].capitalize()} are could not be read: {exc}")
         bodies, places = [], []
@@ -251,7 +276,7 @@ def gather(install, notes=None) -> dict:
         raise FormatError("no planet could be read")
     if stamp(install) != made_of:
         raise FormatError("Data.p4k changed while it was read")
-    return {"version": VERSION, "archive": made_of, "bodies": bodies, "places": places, "ships": ships, "drawings": drawings}
+    return {"version": VERSION, "archive": made_of, "bodies": bodies, "places": places, "ships": ships, "drawings": drawings, "space": space}
 
 
 def _keep(data, old, notes):
