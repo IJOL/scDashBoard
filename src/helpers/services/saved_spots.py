@@ -35,7 +35,7 @@ from ..atlas.way import compass, step
 from ..core.channels import FRAME_CHANNEL, POINT_CHANNEL
 from ..core.hotkeys import words
 from ..overlay.state import figure, system_of
-from ..overlay.whereabouts import name_of
+from ..overlay.whereabouts import STATION_KM, name_of
 from .capture import REPLAY_KEY
 from .locate import NOT_IN_FRONT
 
@@ -374,7 +374,7 @@ class SavedSpots:
         body = body_at(finder.atlas, point) if finder is not None else None
         if body is None:
             near = self._near(finder.atlas, point) if finder is not None else ""
-            return f"You are {near}" if near else SPACE if finder is not None else ""
+            return f"You are {'' if FROM.match(near) else 'at '}{near}" if near else SPACE if finder is not None else ""
         turn = self._turns.of(body.id)
         km = on_body(body, turn, point, at)
         if km is None:
@@ -384,9 +384,11 @@ class SavedSpots:
 
     def _near(self, atlas, point) -> str:
         """The nearest thing of this system with a name, and how far: "" when nothing is near."""
-        things = [(body.name, body.centre) for body in atlas.bodies.values() if body.system == self._system and body.centre]
-        things += [(one.name, one.at) for one in atlas.space if one.system == self._system]
-        km, name = min(((math.dist(point, at) / 1000, name) for name, at in things), default=(math.inf, ""))
+        things = [(body.name, body.centre, "") for body in atlas.bodies.values() if body.system == self._system and body.centre]
+        things += [(one.name, one.at, one.kind) for one in atlas.space if one.system == self._system]
+        km, name, kind = min(((math.dist(point, at) / 1000, name, kind) for name, at, kind in things), default=(math.inf, "", ""))
+        if kind in ("station", "jump") and km <= STATION_KM:
+            return name
         return f"{far(km)} from {name}" if km <= THERE_KM else ""
 
     def _keep(self, at, point) -> str:

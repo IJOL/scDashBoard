@@ -15,6 +15,7 @@ from ..atlas.spots import ANYWHERE, Spot, far, surface_km
 from ..atlas.turn import body_at, measure, on_body
 
 AT_KM = 0.3         # nearer than this to a place, one is there
+STATION_KM = 5.0    # ... and to a station: Gaslight's hangars are 1.7 km from its middle
 FROM_KM = 100.0     # and nearer than this, one is so far from it
 ROUGH_KM = 10.0     # how far off a spot may be when the turn of its planet is a rough one
 GROUND_KM = 20.0    # higher than this over the ground is in orbit: not where what is under it is, and who knows whether it turns with it
@@ -35,10 +36,10 @@ def name_of(atlas, body, km, rough=False) -> str:
     with a name of their own say anything: there are two hundred campsites on a planet. And a
     `rough` one, which may be some kilometres off, is at no place: near it, or about so far."""
     here, high, times = Spot(body, "", km), math.hypot(*km), Counter(place.name for place in atlas.places if place.body == body)
-    near = sorted((surface_km(atlas, here, place), place.name) for place in atlas.places if place.body == body and any(place.km) and abs(math.hypot(*place.km) - high) < GROUND_KM)
-    if near and near[0][0] <= AT_KM and not rough:
+    near = sorted((surface_km(atlas, here, place), place.name, STATION_KM if place.kind == "Station" else AT_KM) for place in atlas.places if place.body == body and any(place.km) and abs(math.hypot(*place.km) - high) < GROUND_KM)
+    if near and near[0][0] <= near[0][2] and not rough:
         return near[0][1]
-    gap, name = next(((gap, name) for gap, name in near if times[name] < ANYWHERE), (math.inf, ""))
+    gap, name = next(((gap, name) for gap, name, _at in near if times[name] < ANYWHERE), (math.inf, ""))
     if rough and gap <= ROUGH_KM:
         return f"near {name}"
     if gap <= FROM_KM:

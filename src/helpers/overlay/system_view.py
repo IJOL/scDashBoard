@@ -17,6 +17,7 @@ from typing import NamedTuple
 from ..atlas.spots import Spot, far
 from .map_hand import FORGET, GO_BACK, PICK_PX, STOP, Button, ago
 from .map_view import BACK, NO_ATLAS, OUTSIDE, Mark, Row
+from .whereabouts import STATION_KM
 
 ASPECT = 2.0            # the map is twice as wide as it is high
 AIR = 1.12              # around what is framed
@@ -176,8 +177,9 @@ def _me(S, items, jump) -> "tuple | None":
     here = getattr(S, "here", None)
     if point is not None:
         read, at = point
-        gap, name = min(((math.dist(at, item.at) / 1000, item.name) for item in items), default=(math.inf, ""))
-        says = here.name if here is not None else f"{far(gap)} from {name}" if gap <= NEAR_KM else "in space"
+        gap, name, kind = min(((math.dist(at, item.at) / 1000, item.name, item.kind) for item in items), default=(math.inf, "", ""))
+        at_it = kind in ("station", "jump") and gap <= STATION_KM
+        says = here.name if here is not None else name if at_it else f"{far(gap)} from {name}" if gap <= NEAR_KM else "in space"
         return tuple(at), says, f"you, {ago(wall - read)}" if wall is not None else "you"
     at = _of_spot(S, items, here)
     if at is not None:

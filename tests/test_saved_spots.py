@@ -462,6 +462,9 @@ def in_system(case, name="NyxSolarSystem"):
     return case
 
 
+hangar = in_system(Case(places=SPACE, answer={"at": 1000.0, "point": (3.0e10 - 740.0, 1.0e10 - 1070.0, 4.0e6 - 1090.0)}))
+hangar.spots.ask()
+same("in the hangar of a station one is at it, though its middle is 1.7 km away", hangar.settle().line("").name, "You are at The Hub")
 case = in_system(Case(places=SPACE))
 case.clock.now = 1000.0
 same("in space a spot is saved with its system, by the nearest thing with a name", [(spot.name, spot.body, spot.planet) for spot in case.save(STATION).all], [("4,000 km from The Hub", "nyx", "Nyx system")])

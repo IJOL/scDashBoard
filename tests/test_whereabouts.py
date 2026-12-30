@@ -145,6 +145,8 @@ def orbit_checks():
     atlas = the_atlas()
     check("on the ground under a station one is not at it, nor near it", name_of(atlas, "Stanton2b", (294.0, 24.0, 0.0)) == "24 km from Shubin SCD-1" and name_of(atlas, "Stanton2b", (295.0, 0.1, 0.0)) == "Shubin SCD-1",
           (name_of(atlas, "Stanton2b", (294.0, 24.0, 0.0)), name_of(atlas, "Stanton2b", (295.0, 0.1, 0.0))))
+    check("in the hangar of a station one is at it, and so far from an outpost one is not", (name_of(atlas, "Stanton2b", (380.0, 1.7, 0.0)), name_of(atlas, "Stanton2b", (295.0, 1.7, 0.0))) == ("Daymar Station", "1.7 km from Shubin SCD-1"),
+          (name_of(atlas, "Stanton2b", (380.0, 1.7, 0.0)), name_of(atlas, "Stanton2b", (295.0, 1.7, 0.0))))
     check("... and on the station one is not at what is under it", name_of(atlas, "Stanton2b", (380.0, 0.1, 0.0)) == "Daymar Station", name_of(atlas, "Stanton2b", (380.0, 0.1, 0.0)))
 
 
