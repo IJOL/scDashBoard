@@ -6,9 +6,9 @@ hand. MATURITY is a mineral per MINOR version; PATCH is the commit hash.
 
 MAJOR = 0
 MINOR = 2
-RELEASE = 8
+RELEASE = 9
 MATURITY = "hephaestanite"
-PATCH = "11fa022"
+PATCH = "40c56ad"
 VERSION = f"v{MAJOR}.{MINOR}.{RELEASE}-{PATCH}-{MATURITY}"
 __version__ = VERSION
 
@@ -20,8 +20,12 @@ def get_version():
 
 # Recent commit subjects, newest first (written by tools/build.py).
 COMMIT_MESSAGES = [
-    "11fa022: The newer ships have a silhouette too, all in one picture that comes with the app",
-    "43b02a6: The ship is full of its hull, as of a liquid, and those that the game does not draw have a plain mark",
-    "5267b61: Who is on foot in the group: their oxygen, and whether they are hurt",
-    "2c8c894: One's own shields round the ship on a phone and on a touch bar too",
+    "40c56ad: Mend what the review of the captures found",
+    "f5a29e0: Say what a capture keeps",
+    "3a7d4de: Show the helmet, the events and the spot of a capture while it plays",
+    "2b03fc0: Play back what the Game.log said and the showlocations of a capture",
+    "f53cd99: Record what the Game.log says, and the showlocations, in the captures",
+    "d03522a: Plan of the Game.log in the captures",
+    "d5919cc: Design of what the Game.log says, in the captures",
+    "4fc96d1: The window keeps its size on a monitor of another scale, and its tabs answer where they are drawn",
 ]
