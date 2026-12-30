@@ -43,6 +43,7 @@ log = logging.getLogger(__name__)
 
 ANSWER_S = 4.0     # what the game is given to say where one is
 BY_HAND_S = 30.0   # a /showlocation typed so soon after the key is still to be saved
+FRESH_S = 5.0      # an answer of Locate me so recent is the one to save: the game is not asked again
 NOTE_S = 5.0       # how long what happened is told
 THERE_KM = 1e6     # in space, nearer than this to something with a name, one is so far from it
 HERE_KM = 0.1      # nearer than this, one is there
@@ -128,6 +129,7 @@ class SavedSpots:
         self._heard_at, self._away = 0.0, 0.0  # when the reading came, and how long without a frame of one's ship since
         self._system = ""                # the one that the telemetry said last: in each the same figures are another place
         self._nose, self._framed = None, None  # the ship's heading, and when the last frame came
+        self._fresh = False              # the last reading was asked to know where one is, and has not been saved
         self._until = 0.0                # a reading that comes before then is to be saved
         self._note, self._noted = "", 0.0
         self._heard = threading.Event()
@@ -262,6 +264,10 @@ class SavedSpots:
                 if saving:  # the answer that is on its way is to be saved
                     self._until = self._clock() + BY_HAND_S
                 return
+            if saving and self._fresh and self._last is not None and self._flown <= STILL_KM and 0 <= self._clock() - self._heard_at < FRESH_S:
+                self._fresh = False
+                self._tell(self._keep(*self._last))
+                return
             self.busy = True
             self._until = self._clock() + BY_HAND_S if saving else 0.0
             self._heard.clear()
@@ -289,6 +295,7 @@ class SavedSpots:
         with self._lock:
             self._last = reading["at"], tuple(reading["point"])
             self._place(*self._last)
+            self._fresh = self._clock() > self._until
             if self._clock() <= self._until:
                 self._until = 0.0
                 self._tell(self._keep(*self._last))

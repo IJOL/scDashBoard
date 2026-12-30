@@ -174,6 +174,14 @@ AROUND = [("jumppoint_nyx_pyro", "1e10,2e10,-3e6", "ObjectContainers/PU/system/n
           ("glaciemring_segment_levski", "-2e10,1e9,0", "objectcontainers/PU/system/nyx/glaciemRing/glaciemring_segment_levski.socpak", "")]
 
 
+def nyx_point():
+    """What is at a Lagrange point: rocks, and the station, thousands of kilometres from its middle."""
+    sheets = {"nyx1_l1.xml": binary_xml(("ObjectContainer", {"name": "nyx1_l1"}, [])),
+              "nyx1_l1/entdata/1.entxml": entity("Asteroid_Cluster_001", "LocationObjectContainer", "5000000,0,0", "objectcontainers/pu/asteroidcluster/one.socpak"),
+              "nyx1_l1/entdata/2.entxml": entity("rs_ext_nyx1_l1", "LocationObjectContainer", "-19125581.19675,10432690.747529,17665446.105198", "objectcontainers/pu/loc/mod/reststop_ext/rs_ext_nyx1_l1.socpak")}
+    return zipped({name: (data, DEFLATED) for name, data in sheets.items()}, inner_slash="\\")
+
+
 def nyx_system():
     """Where the bodies of a system are, among other things that go round its star."""
     sheets = {"nyxsystem.xml": binary_xml(("ObjectContainer", {"name": "nyxsystem"}, [])),

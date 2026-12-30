@@ -159,6 +159,8 @@ for layout in (0x040A040A, 0x04090409, 0x04070407):  # Spanish, English, German
     downs = [scan for scan, flags in sent if not flags & locate.KEYUP]
     same(f"the words are written with no Shift, Ctrl or Alt ({layout:#x})", (len(downs), set(downs) & {0x2A, 0x36, 0x1D, 0x38}), (len(locate.WORDS), set()))
     same("... the bar is the one of the number pad, which is alike in all of them", sent[:2], [(0x35, locate.SCANCODE | locate.EXTENDED), (0x35, locate.SCANCODE | locate.EXTENDED | locate.KEYUP)])
+real._user32 = type("Down", (), {"GetAsyncKeyState": staticmethod(lambda vk: -32768 if vk == 0x24 else 0)})()
+same("the key that was pressed is waited for too: Home would move the place where the game writes", real.held(), True)
 
 print()
 print(f"FAILURES: {len(failures)}: " + ", ".join(failures) if failures else "FAILURES: none")

@@ -134,16 +134,19 @@ def space_checks():
     files["Data\\Game2.dcb"] = (game.tables(game.RECORDS + game.SPACE_RECORDS), game.ZSTD)
     words = files["Data\\Localization\\english\\global.ini"]
     files["Data\\Localization\\english\\global.ini"] = (words[0] + b"\nJump_Name=Nyx - Pyro Jump Point\nL1_Name=NYX L1\nHub_Name=The Hub\nMine_Name=RMB-ZARF\nGate_Name=Pyro Gateway\nStop_Name=Checkmate\nPss_Name=Service Station Alpha\nLevski_Name=Levski\n", words[1])
+    files["Data\\ObjectContainers\\PU\\system\\nyx\\lagrangepoints\\nyx1_l1.socpak"] = (game.nyx_point(), 0)
+    files["Data\\ObjectContainers\\PU\\system\\nyx\\jumppoints\\jumppoint_nyx_pyro.socpak"] = (b"nonsense", 0)  # one that cannot be read is nobody's trouble
     data = build.gather(game.install(FOLDER / "space", files), [])
     atlas = Atlas(json.loads(json.dumps(data)))
     check("each one with its name, what it is and where", [(one.id, one.name, one.kind, one.system, one.at) for one in sorted(atlas.space, key=lambda one: one.name)] == [
-        ("RR_P2_L4", "Checkmate", "station", "nyx", (5e9, -3e9, 0.0)), ("Nyx_Levski", "Levski", "station", "nyx", (-2e10, 1e9, 0.0)), ("RR_JP_NyxPyro", "Pyro Gateway", "jump", "nyx", (1e10, 2e10, -3e6)),
+        ("RR_P2_L4", "Checkmate", "station", "nyx", (5e9 - 19125581.19675, -3e9 + 10432690.747529, 17665446.105198)), ("Nyx_Levski", "Levski", "station", "nyx", (-2e10, 1e9, 0.0)), ("Pyro2_L4", "NYX L1", "point", "nyx", (5e9, -3e9, 0.0)), ("RR_JP_NyxPyro", "Pyro Gateway", "jump", "nyx", (1e10, 2e10, -3e6)),
         ("Nyx_Mine_1", "RMB-ZARF", "base", "nyx", (-1e9, 2e9, 0.0)), ("Nyx_Mine_1", "RMB-ZARF", "station", "nyx", (8e9, 8e9, 0.0)),
         ("AsteroidClusterBase_Nyx_Social_Keeger_001", "Service Station Alpha", "station", "nyx", (7e9, 7e9, 0.0)), ("Nyx_Hub", "The Hub", "station", "nyx", (5e9, -3.1e9, 7.0))], atlas.space)
     check("a wreck with figures that are none takes nobody else with it", atlas.bodies["Nyx1"].centre is not None)
     turned = Atlas({**data, "space": [["", "There", "jump", "pyro", 4.0e10, 0.0, 5.0, ""]]}).space[0].at
     check("... where the game has it: Pyro is turned", abs(turned[0] - 4.0e10) > 1e9 and turned[2] == 5.0, turned)
     old = {key: value for key, value in data.items() if key != "space"}
+    check("... and one made before the stations were where they are", not Atlas({**data, "around": 1}).fits(data["archive"]))
     check("an atlas made before there were any serves, and does not fit", Atlas(old).space == [] and not Atlas(old).fits(data["archive"]) and Atlas(data).fits(data["archive"]))
 
 

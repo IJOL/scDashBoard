@@ -28,6 +28,8 @@ A list more in the atlas, `space`: `[id, name, kind, system, x, y, z, english]` 
 
 The stations at the jump points and at the Lagrange points come by the game's own ids (`RR_JP_NyxPyro`, `RR_P2_L4`): what the
 map says is Pyro Gateway and Checkmate, as the telemetry does. The ones that nobody keeps (`PYAM-...`) are left as their point.
+A station may be far from its point, and the quantum drive leaves one at the point: Gaslight is 28,050 km from PYR5 L2, by the
+file of the point and by the HUD of the user, who was there on 2026-12-30. So both are on the map.
 The telemetry's places are found by id, and else by a name that only one has: there are seventy stations of two names in Nyx.
 
 Planets and moons stay in `bodies`. What has no name is left out, but for Levski, whose sheet has none. An atlas without

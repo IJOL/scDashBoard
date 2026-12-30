@@ -25,7 +25,8 @@ DRAG_PX = 4
 
 # With Alt+Shift, what opens the line to write to the group (`overlay.chat_key`; anything else
 # is off), what stops the orders of a group (`overlay.orders_key`) and what opens the map
-# (`overlay.map_key`). The game does nothing with any of them (tried with it open, 2026-12-25).
+# (`overlay.map_key`). With the keys of before the game did nothing
+# with them (2026-12-25); what it does with Alt+Shift is to be seen.
 CHAT_KEYS = {"home": 0x24, "end": 0x23, "insert": 0x2D, "delete": 0x2E, "pageup": 0x21, "pagedown": 0x22}
 KEY_WORDS = {"home": "Home", "end": "End", "insert": "Insert", "delete": "Delete", "pageup": "Page Up", "pagedown": "Page Down"}
 

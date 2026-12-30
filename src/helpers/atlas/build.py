@@ -41,7 +41,7 @@ from pathlib import Path
 
 from ..core.game_cfg import language
 from .archive import Archive, Container, FormatError, formats, read_xml
-from .atlas import LANDING_ZONE, VERSION, Atlas, turned
+from .atlas import AROUND_MADE, LANDING_ZONE, VERSION, Atlas, turned
 from .tables import read_names, star_map
 
 DONE, UNREADABLE, NOT_NOW = 0, 1, 3  # how it ends; 2 is a command that it does not understand
@@ -62,11 +62,13 @@ DRAWINGS = {
 VECTORS = "data/ui/textures/vector/"
 WANTED = re.compile(
     rb"(?i)Data\\(?:ObjectContainers\\PU\\system\\(\w+)\\(?:\w+\\)?\1(?:\d+[a-z]?|system)\.socpak"
+    rb"|ObjectContainers\\PU\\system\\\w+\\(?:lagrangepoints|jumppoints)\\\w+\.socpak"
     rb"|UI\\starmap\\textures\\\w+\\ui_sm_\w+\.dds(?:\.7)?|UI\\Textures\\EA\\VehicleIcons\\VehicleIcon_\w+\.dds"
     rb"|UI\\Textures\\Vector\\(?:" + b"|".join(re.escape(file.replace("/", "\\")).encode() for file in DRAWINGS.values()) + rb")\.svg|Localization\\[^\\]+\\global\.ini|Game2\.dcb)")
 BODY = re.compile(r"data/objectcontainers/pu/system/(\w+)/(?:\w+/)?(\1\d+[a-z]?)\.socpak")
 SHIP = re.compile(r"data/ui/textures/ea/vehicleicons/vehicleicon_(\w+)\.dds")
 SYSTEM = re.compile(r"data/objectcontainers/pu/system/(\w+)/\1system\.socpak")
+STOP = re.compile(r"data/objectcontainers/pu/system/\w+/(?:lagrangepoints|jumppoints)/(\w+)\.socpak")
 PICTURE = re.compile(r"data/ui/starmap/textures/\w+/ui_sm_([a-z]+)_(\d+[a-z]?)(?:_\w+)?\.dds")
 
 IN_BRACKETS = re.compile(r"\((.+)\)\s*(?:-\d+)?$")
@@ -210,7 +212,34 @@ def _every(node):
 
 
 @formats
-def _around(container, system, records, words) -> tuple:
+def _stop_at(container) -> "list | None":
+    """Where the station is from the middle of its Lagrange point or gate, in metres; None when it has none.
+    Gaslight is 28,050 km from its own: the user, there on 2026-12-30, had it at 28 Mm on the HUD."""
+    for file in container.files:
+        if "/entdata/" not in file:
+            continue
+        data = container.read(file)
+        if b"LocationObjectContainer" not in data:
+            continue
+        sheet = read_xml(data)
+        if sheet[1].get("Pos") and re.search(r"rs_ext|LOC_RR", sheet[1].get("Name", "")):
+            return [1000 * km for km in _km(sheet[1]["Pos"])]
+    return None
+
+
+def _turned_by(at, rotate) -> list:
+    """That, turned as the sheet of what holds it says: "w,x,y,z"."""
+    try:
+        w, x, y, z = map(float, rotate.split(","))
+    except (AttributeError, ValueError):
+        return at
+    a, b, c = at
+    tx, ty, tz = 2 * (y * c - z * b), 2 * (z * a - x * c), 2 * (x * b - y * a)
+    return [a + w * tx + y * tz - z * ty, b + w * ty + z * tx - x * tz, c + w * tz + x * ty - y * tx]
+
+
+@formats
+def _around(container, system, records, words, stops) -> tuple:
     """({body: where its centre is}, [the rest of what goes round the star and has a name: id, name, kind,
     system, x, y, z, english]) of a system, in metres from the star."""
     held, out, space = re.compile(rf"(?i).*[/\\]({system}\d+[a-z]?)\.socpak"), {}, []
@@ -243,6 +272,11 @@ def _around(container, system, records, words) -> tuple:
         name, english = words.of(key) if key else ("", "")
         stop = _rest_stop(ident, known, words)
         if stop[0]:
+            if name and kind == "point":  # where the quantum drive goes; the station may be far from it
+                space.append([ident, name, kind, system, *at, english])
+            held_by = next((stops[key] for key in (one.replace("\\", "/").rsplit("/", 1)[-1].lower().removesuffix(".socpak") for one in holds) if key in stops), None)
+            if held_by:
+                at = [one + off for one, off in zip(at, _turned_by(held_by, sheet[1].get("Rotate")))]
             (ident, name, english), kind = stop, "jump" if kind == "jump" else "station"
         if name:
             space.append([ident, name, kind, system, *at, english])
@@ -265,12 +299,18 @@ def gather(install, notes=None) -> dict:
                 pictures[found[1] + found[2]] = [archive.files[name], archive.files[f"{name}.7"]]
         ships = {found[1]: entry for found, entry in ((SHIP.fullmatch(name), entry) for name, entry in archive.files.items()) if found}
         drawings = {what: archive.files[f"{VECTORS}{file}.svg"] for what, file in DRAWINGS.items() if f"{VECTORS}{file}.svg" in archive.files}
-        centres, space = {}, []
+        centres, space, stops = {}, [], {}
+        for name in archive.files:
+            found = STOP.fullmatch(name)
+            with contextlib.suppress(FormatError):  # then the station is taken to be in the middle
+                at = _stop_at(Container(archive.read(name))) if found else None
+                if at:
+                    stops[found[1]] = at
         for name in archive.files:
             found = SYSTEM.fullmatch(name)
             if found:
                 try:
-                    of_bodies, others = _around(Container(archive.read(name)), found[1], records, words)
+                    of_bodies, others = _around(Container(archive.read(name)), found[1], records, words, stops)
                     centres.update(of_bodies)
                     space += others
                 except FormatError as exc:
@@ -300,7 +340,7 @@ def gather(install, notes=None) -> dict:
         raise FormatError("no planet could be read")
     if stamp(install) != made_of:
         raise FormatError("Data.p4k changed while it was read")
-    return {"version": VERSION, "archive": made_of, "bodies": bodies, "places": places, "ships": ships, "drawings": drawings, "space": space}
+    return {"version": VERSION, "archive": made_of, "bodies": bodies, "places": places, "ships": ships, "drawings": drawings, "space": space, "around": AROUND_MADE}
 
 
 def _keep(data, old, notes):

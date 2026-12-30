@@ -51,9 +51,10 @@ _OLD_KEYS = {"keys": {"window": "ctrl+alt+pageup", "overlay": "ctrl+alt+insert",
 _OLD_CHOICES = ("overlay", ("chat_key", "orders_key", "map_key"))
 
 
-def _without_ctrl(local: dict):
+def _without_ctrl(local: dict, template: dict):
     """Once in each config.json: the keys that are the ones of before go, for the template's to count. What
-    somebody chose by themself, or took away, stays."""
+    somebody chose by themself for the windows, or took away, stays, and a new one that is the same gives way.
+    The chat's, the orders' and the map's begin anew, unless they were off."""
     if local.get(KEYS_MOVED_KEY):
         return
     before = copy.deepcopy(local)
@@ -67,6 +68,14 @@ def _without_ctrl(local: dict):
     for name in names if isinstance(kept, dict) else ():
         if str(kept.get(name, "off")).lower() != "off":  # they are other keys now, and one of before may be another thing's
             del kept[name]
+    from .hotkeys import combination_of  # local import: it needs Windows, and the tools read this file without it
+    chosen = {str(value).lower() for value in (local.get("keys") or {}).values() if value} if isinstance(local.get("keys"), dict) else set()
+    for group, off in (("keys", ""), ("overlay", "off")):
+        for name, value in (template.get(group) or {}).items():
+            path = f"{group}.{name}"
+            if (group == "keys" or name in names) and name not in (local.get(group) or {}) and combination_of(path, value) in chosen:
+                local.setdefault(group, {})[name] = off
+                log.info("%s has no key: the player had chosen that one for something else", path)
     if local != before:
         local[KEYS_MOVED_KEY] = True
 
@@ -130,7 +139,7 @@ class ConfigManager:
         self._lock = threading.Lock()
         self._template = self._load_json(TEMPLATE_PATH)
         self._local = self._load_json(CONFIG_PATH)  # what config.json holds; written back alone
-        _without_ctrl(self._local)
+        _without_ctrl(self._local, self._template)
         self._config = _deep_merge(self._template, self._local)
         cached = self._local.get(SHARED_CACHE_KEY)
         self._shared = validate_shared(cached, shared_defaults(self._template)) if isinstance(cached, dict) else {}

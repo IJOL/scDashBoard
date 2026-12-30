@@ -123,6 +123,11 @@ one.look()
 same("the Ctrl that Windows adds to AltGr is nobody's", done, ["keys.panel"])
 same("the two Alt are two keys", (parse("Shift+AltGr+F9"), words("altgr+shift+f9"), words("alt+shift+home")), ("altgr+shift+f9", "AltGr+Shift+F9", "Alt+Shift+Home"))
 
+one, config, keyboard, done = made(**{"keys.panel": "alt+shift+pageup"})
+pressed(one, keyboard)
+pressed(one, keyboard, "alt", "shift", "pageup")
+same("two things with one key: a press is one thing", len(done), 1)
+
 one, config, keyboard, done = made()
 told = []
 keyboard.press("space")

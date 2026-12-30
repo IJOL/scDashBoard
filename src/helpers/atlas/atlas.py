@@ -17,6 +17,8 @@ LANDING_ZONE = "Landing zone"  # the kind of a place that is a city, kilometres 
 MADE_OF = ("size", "modified", "language")  # what tells the game that it was made of
 
 
+AROUND_MADE = 2  # how what goes round each star is made: an atlas with another one is made again
+
 # How far the game has each system turned, in degrees, from where its own files put things. Pyro's,
 # with the user at Fuego's only outpost on 2026-12-30: the reading fell 120 m from the middle of it, and
 # one near Terminus, 25 thousand million metres farther out, gave the same angle. Nyx is as its files say
@@ -91,7 +93,7 @@ class Atlas:
                                       turned(centre, system) if centre else None)
         # Where the web panel's drawings are inside Data.p4k, and what goes round each star. An atlas made before there were any
         # serves as it is, and does not fit: the keeper has it made again meanwhile.
-        self._whole = all(part in data for part in ("ships", "drawings", "space"))
+        self._whole = all(part in data for part in ("ships", "drawings", "space")) and data.get("around") == AROUND_MADE
         self.space = [Around(str(ident), str(name), str(kind), str(system), turned((x, y, z), system), str(english)) for ident, name, kind, system, x, y, z, english in data.get("space", ())]
         self.ships = {str(name): _entry(entry) for name, entry in data.get("ships", {}).items()}
         self.drawings = {str(name): _entry(entry) for name, entry in data.get("drawings", {}).items()}

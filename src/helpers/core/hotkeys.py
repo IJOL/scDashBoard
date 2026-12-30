@@ -123,7 +123,7 @@ class Hotkeys:
             self._record()
             self._was = {}  # what is pressed now is no press of a window's key
             return
-        held = set(self._held())
+        held, pressed = set(self._held()), False
         taken = {MOUSE_KEYS, *(combination_of(key, self._config.get(key, "")) for key in OTHERS)}
         for name, do in self._actions.items():
             try:
@@ -135,8 +135,9 @@ class Hotkeys:
             before, was = self._was.get(name, (None, True))
             *with_, key = combination.split("+")
             down = bool(combination) and set(with_) == held and self._keys.down(KEYS[key])
-            if down and not was and before == combination:  # one that has just been chosen may still be held
+            if down and not was and before == combination and not pressed:  # one that has just been chosen may still be held
                 self._hop(do)
+                pressed = True  # a press is one thing, though two may have the same key in a config.json written by hand
             self._was[name] = combination, down or before != combination
 
     def _held(self) -> list:

@@ -32,6 +32,7 @@ WAIT = "wait a moment"
 INPUT_KEYBOARD, EXTENDED, KEYUP, UNICODE, SCANCODE = 1, 0x1, 0x2, 0x4, 0x8
 BAR = 0x35  # of the number pad (an extended key): alike in every layout, and it needs no Shift
 VK_RETURN, MODIFIERS = 0x0D, (0x10, 0x11, 0x12, 0x5B, 0x5C)  # Shift, Ctrl, Alt and the two Windows keys
+MOVE = (0x24, 0x23)     # Home and End, that the app's own keys have: down, they would move the place where it writes
 SHIFTS = ((1, 0x10), (2, 0x11), (4, 0x12))  # of VkKeyScanEx: which bit is which key
 
 
@@ -63,7 +64,7 @@ class Keyboard:
         return self._user32.GetKeyboardLayout(self._user32.GetWindowThreadProcessId(window, None))
 
     def held(self) -> bool:
-        return any(self._user32.GetAsyncKeyState(vk) < 0 for vk in MODIFIERS)
+        return any(self._user32.GetAsyncKeyState(vk) < 0 for vk in (*MODIFIERS, *MOVE))
 
     def strokes(self, letter, layout) -> tuple:
         """The keys of a letter, those that are held first: their scan codes; () when the layout has it not."""

@@ -5,7 +5,7 @@ One list for all of it. The steps of the session with the game are in `live-sess
 ## With the user and the game
 
 - [ ] 1. A recorded fight: being targeted and hit, two or three decoys. Confirms LOCK, the sides of the shield, the countermeasures.
-- [ ] 2. The chat's line over the game (Ctrl+Alt+Home): write, send, the keyboard back in the game.
+- [ ] 2. The chat's line over the game (Alt+Shift+Insert): write, send, the keyboard back in the game.
 - [ ] 3. HOLD in ACTIONS (`Invoke ping`, 2 s).
 - [ ] 4. Regenerate in the game's options: the app connects again by itself.
 - [ ] 5. The taskbar icon, the balloon of the first close.

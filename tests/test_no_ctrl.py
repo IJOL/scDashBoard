@@ -53,6 +53,10 @@ again = config_utils.ConfigManager()
 same("it is done once: whoever wants one of those can have it", (again.get("overlay.chat_key"), again.get("keys.window")), ("home", "ctrl+alt+pageup"))
 again.renew("v9")
 same("... also after a new version", (config_utils.ConfigManager().get("overlay.chat_key"), config_utils.ConfigManager().get("keys.window")), ("home", "ctrl+alt+pageup"))
+mine = config({"keys": {"window": "alt+shift+home", "panel": "alt+shift+insert"}, "overlay": {"zoom": 2}})
+same("a key that the player had already is theirs, and the new one that is the same gives way", [mine.get(key) for key in ("keys.window", "keys.panel", "keys.locate", "overlay.chat_key", "keys.save_spot")],
+     ["alt+shift+home", "alt+shift+insert", "", "off", TEMPLATE["keys"]["save_spot"]])
+same("... also the next time", (config_utils.ConfigManager().get("keys.locate"), config_utils.ConfigManager().get("keys.window")), ("", "alt+shift+home"))
 fresh = config({})
 same("a new player has the new ones", fresh.get("keys.locate"), TEMPLATE["keys"]["locate"])
 

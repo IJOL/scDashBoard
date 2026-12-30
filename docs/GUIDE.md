@@ -166,10 +166,7 @@ room for it.
 
 Hold Alt+Shift with the cursor over the overlay to grab it: it takes the mouse
 (it still never takes focus from the game), shows a bright edge and its buttons
-at the top right, and lets clicks through again when you let go. On keyboards
-where AltGr counts as Alt+Shift (the Spanish one among them), typing `@` or `#`
-with the cursor over the overlay grabs it for an instant; nothing moves without
-a click. While it is grabbed the overlay reads the mouse button and the cursor
+at the top right, and lets clicks through again when you let go. While it is grabbed the overlay reads the mouse button and the cursor
 itself every 15 ms, so neither a drag nor a click on a button depends on the
 window receiving the mouse messages (the game in front may keep them).
 
@@ -390,7 +387,9 @@ off in Windows' own Startup page counts here too.
 
 **None of the app's keys has Ctrl:** in the game it takes the ship down, and a person on foot to the
 ground. They go with the left Alt and Shift; the right one, AltGr, is another key, free for your own. If
-you had chosen others, they stay. With several languages in Windows, Alt+Shift alone goes from one to the next.
+you had chosen others for the windows, they stay; the chat's, the orders' and the map's begin anew, unless they were
+off. With several languages in Windows, Alt+Shift alone goes from one to the next: if holding the overlay changes
+yours, take that shortcut away in Windows (Settings › Time & language › Typing › Advanced keyboard settings).
 
 **From the game**, two keys save a spot and find the way back to it (see the map, above), and three open the three windows, and put them away: Alt+Shift+Page Up
 this one, over the game and with the keyboard, which goes back to the game when it closes;
@@ -475,8 +474,8 @@ was. Enter sends it and gives the keyboard back to the game, Esc forgets it and
 does the same; the game gets it when you let that key go. If something else takes the keyboard (Alt+Tab, a click on the
 game) the line closes, and keeps what you wrote for the next time in the same
 group. When the group does not take it, the line stays and says why. SETTINGS ›
-OVERLAY › Chat key (`overlay.chat_key`) has HOME, END, INSERT, PAGEUP, PAGEDOWN
-and OFF: the game does nothing with any of them with Alt+Shift. It works where
+OVERLAY › Chat key (`overlay.chat_key`) has HOME, END, INSERT, DELETE, PAGEUP,
+PAGEDOWN and OFF, all with Alt+Shift. It works where
 the overlay does, with the game in borderless or windowed mode, and opens only
 while the game's telemetry comes in. If that stops while you write, the line
 stays: closed there, the rest of the sentence would go to the game.
