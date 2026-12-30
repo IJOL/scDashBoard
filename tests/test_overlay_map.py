@@ -620,8 +620,38 @@ def spot_checks():
     alone = [button.name for button in hand.buttons(played, played.map, None)]
     played.replay = True
     check("I AM HERE is not offered in a capture: it is of another moment", "map_here" in alone and "map_here" not in names, (alone, names))
+    mine = types.SimpleNamespace(meet=None, allowed=True)
+    offers = []
+    for kind, playing_now in (("me", True), ("place", True), ("me", False)):
+        hand._picked = Mark(kind, "x", "", played.here)
+        played.replay = playing_now
+        offers.append("map_meet" in [button.name for button in hand.buttons(played, played.map, mine)])
+    played.replay = True
+    check("the group is not told to meet where a capture has me", offers == [False, True, True], offers)
     point({"point": None, REPLAY_KEY: True})
     check("a jump along the capture takes the reading away", replayed().exact is None, made._state.exact)
+    point({"at": now - 60, "point": (centre[0] + 1.0e6, centre[1], 0.0), REPLAY_KEY: True})
+    from helpers.services.capture import CapturePlayer
+
+    class Straight:
+        """A bus that hands each thing to the overlay there and then."""
+
+        def publish(self, channel, content):
+            message = types.SimpleNamespace(channel=channel, content=content)
+            if channel == POINT_CHANNEL:
+                made._on_point_message(message)
+            elif channel == "telemetry.frame":
+                made._on_frame(content)
+
+    tape = [(t, overlay_fakes.fresh(FRAME)) for t in (now - 100, now - 50, now - 10)]
+    player = CapturePlayer(Straight(), tape, "tape.jsonl", [(now - 60, "point", (centre[0] + 1.0e6, centre[1], 0.0))])
+    player._publish(seed=True)
+    player._advance()
+    player._advance()
+    after = made._state.exact
+    player._index = 0
+    player._publish(seed=True)
+    check("a jump back while it is paused, with one frame alone, takes a later reading off", after is not None and made._state.exact is None, (after, made._state.exact))
     point({"at": now - 60, "point": (centre[0] + 1.0e6, centre[1], 0.0), REPLAY_KEY: True})
     made.add_event("kill", "Played", replay=True)
     made.add_event("kill", "Live")

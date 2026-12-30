@@ -547,8 +547,13 @@ def write_lines(folder, name, entries, end=""):
     return path
 
 
+JOB = {"id": "m", "contract": "", "title": "A job", "objectives": [{"text": "Go", "state": "pending", "optional": False}]}
+WRONG = [{"helmet": {}}, {"helmet": {"on": True}}, {"active": [{}]}, {"active": [{**JOB, "title": 3}]}, {"active": [{**JOB, "objectives": [{"text": "Go"}]}]},
+         {"ended": {"title": "A job"}}, {"mission": {"title": "A job"}}, {"mission": {"title": "A job", "objectives": [["Go"]]}}]  # each would break a screen
 with tempfile.TemporaryDirectory() as tmp:
     listener = Heard()
+    good = {**said(), "active": [JOB], "ended": {"title": "Old", "how": "failed"}, "mission": {"title": "A job", "objectives": [["Go", True]]}}
+    check("a whole state of the log is taken as it is", capture.read_capture(write_lines(tmp, "good.jsonl", [{"t": 1.0, "seen": good}])).says == [(1.0, "seen", good)])
     capture.log.addHandler(listener)
     whole = write_lines(tmp, "whole.jsonl", [
         {"t": 1.0, "frame": frame(1)}, {"t": 1.0, "seen": said()}, {"t": 2.0, "log": {"kind": "kill", "text": "A"}},
@@ -561,13 +566,13 @@ with tempfile.TemporaryDirectory() as tmp:
           capture.load_capture(whole) == read.records and listener.said == [], listener.said)
     bad = write_lines(tmp, "bad.jsonl", [
         {"t": 1.0, "frame": frame(1)}, {"t": 1.1, "seen": ["helmet"]}, {"t": 1.1, "seen": {"helmet": True, "active": [], "ended": None, "mission": None}},
-        {"t": 1.1, "seen": {"helmet": None}}, {"t": 1.1, "log": {"kind": "kill"}}, {"t": 1.1, "point": [1.0, 2.0]},
+        {"t": 1.1, "seen": {"helmet": None}}, *({"t": 1.1, "seen": {**said(), **wrong}} for wrong in WRONG), {"t": 1.1, "log": {"kind": "kill"}}, {"t": 1.1, "point": [1.0, 2.0]},
         {"t": 1.1, "point": [1.0, 2.0, float("nan")]}, {"t": 1.1, "point": "abc"}, {"t": float("nan"), "log": {"kind": "kill", "text": "B"}},
         {"t": 1.2, "log": {"kind": "kill", "text": "C"}}], end='{"t": 3.0, "seen": {"hel')
     read = capture.read_capture(bad)
     check("what is not as it should be is left out, and the rest stays",
           len(read.records) == 1 and read.says == [(1.2, "log", {"kind": "kill", "text": "C"})], read.says)
-    check("... and is said", len(listener.said) == 1 and "skipped 9" in listener.said[0], listener.said)
+    check("... and is said", len(listener.said) == 1 and f"skipped {9 + len(WRONG)}" in listener.said[0], listener.said)
     old = capture.read_capture(write_capture(tmp, "old.jsonl"))
     check("a capture of before has nothing else to say", old.says == [] and len(old.records) == 5)
     capture.log.removeHandler(listener)
@@ -582,6 +587,8 @@ teller.play()
 wait_until(lambda: bus.on(GAMELOG_MISSION_CHANNEL))
 check("at the start it has the state of that moment", teller.seen == said(title="One"), teller.seen)
 check("... and says its mission, marked", bus.on(GAMELOG_MISSION_CHANNEL) == [{"mission": said(title="One")["mission"], "_replay": True}], bus.on(GAMELOG_MISSION_CHANNEL))
+order = [channel for channel, _content in bus.published]
+check("... which is said before the frame: paused, no other comes to put it right", order.index(POINT_CHANNEL) < order.index(FRAME_CHANNEL), order)
 check("... and that no reading of before holds", bus.on(POINT_CHANNEL) == [{"point": None, "_replay": True}], bus.on(POINT_CHANNEL))
 bus.published.clear()
 teller.seek(45.0)

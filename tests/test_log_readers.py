@@ -229,7 +229,7 @@ def through_the_service():
         return GameLogService(types.SimpleNamespace(publish=lambda channel, content: said.append(channel)), config=types.SimpleNamespace(get=lambda key, default=None: default),
                               env=types.SimpleNamespace(game_log_path=lambda: log))
     one = service()
-    same("before anything is read", one.seen(T0), {"helmet": None, "active": [], "ended": None})
+    same("before anything is read", one.seen(T0), {"helmet": None, "active": [], "ended": None, "mission": None})
     log.write_bytes(("\r\n".join(story) + "\r\n").encode("utf-8"))
     one.poll()
     whole = one.seen(T0 + 5)
@@ -247,7 +247,7 @@ def through_the_service():
     two._helmet.hear = real
     log.write_bytes((at(500, "Another log") + "\r\n").encode("utf-8"))
     two.poll()
-    same("the game starts again: nothing of the last one", two.seen(T0 + 500), {"helmet": None, "active": [], "ended": None})
+    same("the game starts again: nothing of the last one", two.seen(T0 + 500), {"helmet": None, "active": [], "ended": None, "mission": None})
 
 
 for title, body in (("the events", the_events), ("the helmet", the_helmet), ("the contracts", the_contracts), ("through the service", through_the_service)):

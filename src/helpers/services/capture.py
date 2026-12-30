@@ -68,10 +68,23 @@ class Capture(NamedTuple):
     says: list
 
 
+def _has(value, **kinds) -> bool:
+    """A dict with each of those keys, of its kind."""
+    return isinstance(value, dict) and all(isinstance(value.get(key), kind) for key, kind in kinds.items())
+
+
 def _seen(value):
-    """What the Game.log said, as GameLogService.seen gives it, or None when it is not that."""
-    ok = (isinstance(value, dict) and all(value.get(key) is None or isinstance(value[key], dict) for key in ("helmet", "ended", "mission"))
-          and isinstance(value.get("active"), list) and all(isinstance(one, dict) for one in value["active"]))
+    """What the Game.log said, as GameLogService.seen gives it, or None when it is not that: the
+    screens read all of it without looking."""
+    if not _has(value, active=list):
+        return None
+    helmet, ended, mission = (value.get(key) for key in ("helmet", "ended", "mission"))
+    ok = ((helmet is None or _has(helmet, on=bool, where=str))
+          and (ended is None or _has(ended, title=str, how=str))
+          and (mission is None or _has(mission, title=str, objectives=list)
+               and all(isinstance(one, list) and len(one) == 2 and isinstance(one[0], str) for one in mission["objectives"]))
+          and all(_has(one, id=str, contract=str, title=str, objectives=list)
+                  and all(_has(step, text=str, state=str, optional=bool) for step in one["objectives"]) for one in value["active"]))
     return {"helmet": None, "ended": None, "mission": None, **value} if ok else None
 
 
@@ -465,6 +478,8 @@ class CapturePlayer:
 
     def _publish(self, seed: bool):
         frame = seeded_frame(self._records, self._index) if seed else self._records[self._index][1]
+        if seed:  # before the frame: paused, no other comes to put right what is drawn with it
+            self._tell(POINT_CHANNEL, {"point": None})
         self._bus.publish(FRAME_CHANNEL, dict(frame, **{REPLAY_KEY: True}))
         self._say(seed)
         if self._index + 1 >= len(self._records):
@@ -476,15 +491,13 @@ class CapturePlayer:
 
     def _say(self, seed: bool):
         """What the capture says with the frame that has just gone out. After a jump (`seed`)
-        only the state of that moment: what was jumped over is not told, and a reading of
-        another moment holds no more."""
+        only the state of that moment: what was jumped over is not told."""
         index = self._index
         upto = len(self._says) if index + 1 >= len(self._records) else bisect.bisect_right(self._says_at, self._times[index])
         if seed:
             before = self._says[:bisect.bisect_right(self._says_at, self._times[index])]
             self._seen = next((value for _t, kind, value in reversed(before) if kind == "seen"), None)
             self._tell(GAMELOG_MISSION_CHANNEL, {"mission": (self._seen or {}).get("mission")})
-            self._tell(POINT_CHANNEL, {"point": None})
             return
         for t, kind, value in self._says[bisect.bisect_right(self._says_at, self._times[index - 1]):upto]:
             if kind == "log":

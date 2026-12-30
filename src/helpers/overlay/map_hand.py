@@ -121,7 +121,8 @@ class MapHand:
                Button("map_minus", "\u2212", shown.frame.zoom > STEPS[0]), Button("map_plus", "+", shown.frame.zoom < STEPS[-1])]
         spot = self.picked if self._picked is not None and self._picked.spot.body == shown.body else None
         if spot is not None and spot.km is not None:
-            if meeting is not None:
+            played = getattr(S, "replay", False) and self._picked.kind == "me"  # where a capture has me: nothing of it goes to the group
+            if meeting is not None and not played:
                 mine, allowed = meeting.meet, meeting.allowed  # once: another thread may take it away
                 out.append(Button("map_meet", CANCEL if mine is not None and mine.spot == spot else MEET if allowed else NO_GROUP, allowed))
             exact = getattr(S, "exact", None)

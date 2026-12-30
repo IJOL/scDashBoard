@@ -97,10 +97,10 @@ class StatusPage:
         self._telemetry_status = None
         self._realtime_status = None
         self._participants = []
-        # The Game.log's mission, whether the telemetry had a contract, and the events, newest first:
-        # the live ones [False] and those of a capture that plays [True].
+        self._saw_contract = False     # live telemetry has shown a tracked contract
+        # The Game.log's mission, and the events, newest first: the live ones [False] and
+        # those of a capture that plays [True].
         self._log_mission = {False: None, True: None}
-        self._saw_contract = {False: False, True: False}
         self._events = {replay: collections.deque(maxlen=MAX_EVENTS) for replay in (False, True)}
         self._playing = bool(getattr(captures, "playing", False))
         self._environment = GameEnvironment(config)
@@ -177,13 +177,13 @@ class StatusPage:
             self._state = self._replay_tracker.update(frame, now - self._started)
         else:
             self._state = self._tracker.update(frame, now - self._started)
-        if self._state.mission is not None:
-            self._saw_contract[replay] = True
-        elif (frame.get("game") or {}).get("state") == "GAME_STATE_IN_GAME" and self._saw_contract[replay]:
-            # positive evidence the tracked contract ended (review item 28):
-            # the Game.log's list goes with it; without frames nothing is wiped
-            self._log_mission[replay] = None
-            self._saw_contract[replay] = False
+            if self._state.mission is not None:
+                self._saw_contract = True
+            elif (frame.get("game") or {}).get("state") == "GAME_STATE_IN_GAME" and self._saw_contract:
+                # positive evidence the tracked contract ended (review item 28):
+                # the Game.log's list goes with it; without frames nothing is wiped
+                self._log_mission[False] = None
+                self._saw_contract = False
         stamp = time.strftime("%H:%M:%S")
         for event in (frame.get("events") or {}).get("events") or []:
             kind = EVENT_KINDS.get((event or {}).get("type"))
@@ -236,7 +236,7 @@ class StatusPage:
                 self._state = None
         else:
             self._replay_tracker = None
-            self._log_mission[True], self._saw_contract[True] = None, False
+            self._log_mission[True] = None
             self._events[True].clear()
             if self._state is not None and self._state.replay:
                 self._state = None
@@ -391,7 +391,10 @@ class StatusPage:
         S = self._state
         # A capture's mission and events alone while it plays: the live ones come back on Stop.
         replay = self._playing or (S is not None and S.replay)
-        mission, detailed = select_mission(self._log_mission[replay], S.mission if S is not None and S.replay == replay else None)
+        tracked = S.mission if S is not None and S.replay == replay else None
+        # The Game.log never says that a contract ended, and a capture always has its telemetry:
+        # there the log only adds the objectives of the one that is tracked.
+        mission, detailed = select_mission(None if replay and tracked is None else self._log_mission[replay], tracked)
         if mission:
             title = mission.get("title") or ""
             progress = mission_progress(mission, detailed)
