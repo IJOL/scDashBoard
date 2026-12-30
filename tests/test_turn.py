@@ -71,12 +71,12 @@ def body_checks():
 def pyro_checks():
     """The user, 2026-12-30: "estoy en fuego en la unica marca del planeta", with no mark of them on the map. The game
     has the whole of Pyro turned from where its files put it, and Fuego does not turn at all."""
-    outpost = (-279.7, 20.7, -376.469)  # to a kilometre, for the length of it is what counts below
+    outpost = (-275.511, 20.378, -376.469)
     reading, later = (-3780114613.035898, -42826919628.018745, -376545.407766), (-3780114613.035389, -42826919628.01808, -376545.407294)
     fuego = the_atlas().bodies["Pyro5e"]
     check("a reading at Fuego's outpost is on Fuego", getattr(body_at(the_atlas(), reading), "id", None) == "Pyro5e")
     here, still = (on_body(fuego, KNOWN["Pyro5e"], point, at) for point, at in ((reading, 1798654409.486), (later, 1798654425.560)))
-    check("... at the outpost, by the angle that the app has", 465.0 < math.hypot(*here) < 468.0 and abs(here[2] - outpost[2]) < 0.1, here)
+    check("... at the outpost, by the angle that the app has", math.dist(here, outpost) < 0.13, (here, math.dist(here, outpost)))
     check("... and it stays there, for that moon does not turn", math.dist(here, still) < 1e-5 and math.dist(here, on_body(fuego, KNOWN["Pyro5e"], reading, 1.9e9)) < 1e-9, math.dist(here, still))
     check("Nyx is where its files say", the_atlas().bodies["Nyx1"].centre == NYX and set(TURNED) == {"pyro"})
     check("what is turned can be put back, for a file of the atlas", math.dist(turned(turned((4.0e10, -7.0e9, 5.0), "pyro"), "pyro", back=True), (4.0e10, -7.0e9, 5.0)) < 0.01)

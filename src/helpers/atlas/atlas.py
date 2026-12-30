@@ -21,7 +21,7 @@ MADE_OF = ("size", "modified", "language")  # what tells the game that it was ma
 # with the user at Fuego's only outpost on 2026-12-30: the reading fell 120 m from the middle of it, and
 # one near Terminus, 25 thousand million metres farther out, gave the same angle. Nyx is as its files say
 # (2026-12-27). Stanton has not been measured.
-TURNED = {"pyro": 274.770066}
+TURNED = {"pyro": 274.770066252}  # a millionth of a degree is 750 m at Fuego
 
 
 def turned(centre, system, back=False) -> tuple:

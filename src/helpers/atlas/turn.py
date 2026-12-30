@@ -48,7 +48,7 @@ class Turn(NamedTuple):
 # The ones that have been measured, by the atlas's name of each body.
 KNOWN = {
     "Nyx1": Turn(122.70731, 1798385313.959),  # on a ship on a landing pad: within 50 m
-    "Pyro5e": Turn(274.770066, 1798654409.486),  # Fuego, that does not turn: as much as its system (atlas.TURNED)
+    "Pyro5e": Turn(274.770066252, 1798654409.486),  # Fuego, that does not turn: as much as its system (atlas.TURNED)
 }
 
 
