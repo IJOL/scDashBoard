@@ -570,6 +570,10 @@ def from_the_board():
         site.bus.publish(FRAME_CHANNEL, ship())
         until(lambda: json.loads(site.panel.look())["where"])
         check("... in it, once the game has said it", (post("/locate", {}), asked) == ("", [1]))
+        import helpers.web.panel as web_panel
+        site.panel._locate, before, web_panel.ANSWER_S = lambda: (site.bus.publish(POINT_CHANNEL, {"at": 1.0, "point": (1.0, 2.0, 3.0), "_replay": True}), "")[1], web_panel.ANSWER_S, 0.3
+        check("a reading of a capture is no answer to that", post("/locate", {}) == web_panel.NO_ANSWER)
+        web_panel.ANSWER_S = before
         site.config.values["overlay.point"] = False
         check("... and not with it off in SETTINGS", (post("/locate", {}) != "", asked) == (True, [1]))
     finally:

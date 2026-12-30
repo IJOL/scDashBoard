@@ -11,19 +11,10 @@ import time
 from ..atlas.spots import far, surface_km
 from ..overlay.map_view import look, place_in
 from ..overlay.state import Tracker
-from ..overlay.whereabouts import Whereabouts
+from ..overlay.whereabouts import Known, Whereabouts
+from ..services.capture import REPLAY_KEY
 
 EVERY_S = 1.0  # nobody goes so fast that a map has to be looked at more often
-
-
-class _Known:
-    """How the planets turn, only to be asked: the overlay learns it, and two would write one file."""
-
-    def __init__(self, turns):
-        self.of, self.ours = turns.of, turns.ours
-
-    def learn(self, *_turn):
-        pass
 
 
 class PlanetMap:
@@ -32,9 +23,10 @@ class PlanetMap:
 
     def __init__(self, places=lambda: None, meeting=None, turns=None, clock=time.monotonic):
         self._clock = clock
-        self._whereabouts = Whereabouts(_Known(turns)) if turns is not None else None
+        self._whereabouts = [Whereabouts(Known(turns)) for _ in range(2)] if turns is not None else None  # my own, and that of a capture that plays
+        self._replay = False  # the last frame is of a capture
         self._tracker = Tracker(places=places, meeting=lambda: meeting.meet if meeting is not None else None,
-                                exact=self._whereabouts.place if self._whereabouts is not None else None)
+                                exact=(lambda S: self._whereabouts[self._replay].place(S)) if self._whereabouts is not None else None)
         self._looked, self._planet = None, ""
         self._places, self._here = places, None
         self.shown = None
@@ -44,11 +36,12 @@ class PlanetMap:
 
     def point(self, reading):
         if self._whereabouts is not None:
-            self._whereabouts.heard(reading)
+            self._whereabouts[bool(reading.get(REPLAY_KEY))].heard(reading)
 
     def heard(self, frame):
         """Each frame, for a jump's end is one of them; and the map once every EVERY_S."""
         now = self._clock()
+        self._replay = bool(frame.get(REPLAY_KEY))
         state = self._tracker.update(frame, now)
         self._here = state.here
         if self._looked is None or now - self._looked >= EVERY_S:

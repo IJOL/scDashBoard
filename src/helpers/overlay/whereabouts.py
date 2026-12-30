@@ -47,6 +47,17 @@ def name_of(atlas, body, km, rough=False) -> str:
     return f"{abs(latitude):.1f}\u00b0 {'N' if latitude >= 0 else 'S'}, {longitude:.1f}\u00b0 E"
 
 
+class Known:
+    """How the planets turn, only to be asked: for the web panel's map, for two would write one
+    file, and for a capture that plays, which is of another moment and teaches nothing."""
+
+    def __init__(self, turns):
+        self.of, self.ours = turns.of, turns.ours
+
+    def learn(self, *_turn):
+        pass
+
+
 class Whereabouts:
     """`turns` (helpers.atlas.turn.Turns) knows how the planets turn, and learns it."""
 
@@ -58,8 +69,10 @@ class Whereabouts:
         self._here = None
 
     def heard(self, reading):
-        """A `/showlocation`: {"at", "point"}. The next frame says where that is."""
-        self._reading, self._told, self._here = (reading["at"], tuple(reading["point"])), None, None
+        """A `/showlocation`: {"at", "point"}. The next frame says where that is. With no
+        point (a jump along a capture) the one there was holds no more."""
+        point = reading["point"]
+        self._reading, self._told, self._here = None if point is None else (reading["at"], tuple(point)), None, None
 
     def place(self, S):
         """Put on a state just made of a frame where the player is, when it is known better

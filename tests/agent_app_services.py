@@ -209,7 +209,7 @@ class FakeOverlay:
     def set_participants(self, participants):
         self.participants.append(participants)
 
-    def add_event(self, kind, text):
+    def add_event(self, kind, text, replay=False):
         self.events.append((kind, text))
 
     def stop(self):

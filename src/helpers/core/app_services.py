@@ -25,6 +25,7 @@ import wx
 
 from ..realtime.groups import owned_token
 from ..realtime.wings import Wings
+from ..services.capture import REPLAY_KEY
 from ..services.group_admin import GroupAdmin
 from ..services.locate import Locator
 from ..services.meeting import Meeting
@@ -323,7 +324,7 @@ class AppServices:
 
         def on_gamelog_event(message):
             content = message.content or {}
-            wx.CallAfter(overlay.add_event, content.get("kind"), content.get("text"))
+            wx.CallAfter(overlay.add_event, content.get("kind"), content.get("text"), bool(content.get(REPLAY_KEY)))
 
         def on_chat(message):
             wx.CallAfter(overlay.add_chat, message.content)

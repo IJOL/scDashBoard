@@ -265,7 +265,8 @@ class WebPanel:
 
     def _on_point(self, message):
         self._planet.point(message.content)
-        self._pointed.set()
+        if not message.content.get(REPLAY_KEY):
+            self._pointed.set()
 
     def _on_status(self, message):
         self._state.status(message.content)

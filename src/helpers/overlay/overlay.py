@@ -136,7 +136,7 @@ from .panel import (
 )
 from .place import STEPS, Hold, fitting, nearest, parse, step, top_left, zoom_of
 from .state import PanelState, Tracker
-from .whereabouts import Whereabouts
+from .whereabouts import Known, Whereabouts
 
 log = logging.getLogger(__name__)
 
@@ -197,7 +197,8 @@ class Overlay:
         self._hand = MapHand()        # what the player has chosen on the map
         self._map_held = None         # where the mouse holds the map, in screen pixels
         self._meeting = meeting       # my own place to meet, or None: no group part
-        self._whereabouts = Whereabouts(turns if turns is not None else Turns())
+        self._turns = turns if turns is not None else Turns()
+        self._whereabouts = Whereabouts(self._turns)
         self._compact = bool(self._config.get("overlay.compact", False))
         self._grabbing = False
         self._stay = False           # held by Ctrl+Alt and not dropped: it stays where it is
@@ -217,6 +218,7 @@ class Overlay:
         # A capture played in the app gets its own tracker, so a replay never
         # leaves its mission, shard or location in the live caches.
         self._replay_tracker = None
+        self._replay_whereabouts = None  # ... and its own readings, with it
         self._participants = []
         self._changes = Changes(self._compact)
         self._state = None            # latest PanelState, main thread only
@@ -309,10 +311,13 @@ class Overlay:
             if tracker is not None:
                 tracker.set_participants(self._participants)
 
-    def add_event(self, kind: str, text: str):
-        """Append a Game.log event (helpers.gamelog) to the event line."""
+    def add_event(self, kind: str, text: str, replay: bool = False):
+        """Append a Game.log event (helpers.gamelog) to the event line; one of a capture
+        (`replay`) to its own, while it plays."""
         t = time.perf_counter() - self._started_at if self._started_at is not None else 0.0
-        self._tracker.add_event(kind, text, t)
+        tracker = self._replay_tracker if replay else self._tracker
+        if tracker is not None:
+            tracker.add_event(kind, text, t)
 
     def add_chat(self, message: dict):
         """A message of the group, or one of mine: {"handle", "text", "own", "lost"}.
@@ -550,7 +555,10 @@ class Overlay:
 
     def _on_point(self, reading: dict):
         """A `/showlocation`: what the map said of the one before is over."""
-        self._whereabouts.heard(reading)
+        whereabouts = self._replay_whereabouts if reading.get(REPLAY_KEY) else self._whereabouts
+        if whereabouts is None:
+            return  # one of a capture that has stopped
+        whereabouts.heard(reading)
         self._hand.say("")
 
     def _on_atlas(self, says: dict):
@@ -562,7 +570,7 @@ class Overlay:
         screen at once; the live telemetry, or its status, follows."""
         if (status or {}).get("state") == "stopped":
             self._playback = None
-            self._replay_tracker = None  # the live tracker was never touched
+            self._replay_tracker = self._replay_whereabouts = None  # the live ones were never touched
             if self._state is not None and self._state.replay:
                 self._state = None
                 self._last_sequence = None
@@ -590,7 +598,8 @@ class Overlay:
         tracker = self._tracker
         if frame.get(REPLAY_KEY):
             if self._replay_tracker is None:
-                self._replay_tracker = Tracker(places=self._places, meeting=self._my_meeting)
+                self._replay_whereabouts = Whereabouts(Known(self._turns))
+                self._replay_tracker = Tracker(places=self._places, meeting=self._my_meeting, exact=self._replay_whereabouts.place)
                 self._replay_tracker.set_participants(self._participants)
                 # Play makes a new tracker, which knows nothing of what was said a
                 # second before: give it the messages there are, so the talk goes on
@@ -641,7 +650,7 @@ class Overlay:
         # shows once after Stop: the state is the one tracker's, never both.
         state.chat = (self._replay_tracker if state.replay else self._tracker).chat()
         state.install = self._install_name(now)  # LIVE in `LIVE · MENU`
-        said = None if state.replay else self._log()  # a capture is of another moment
+        said = self._log()  # while a capture plays, what it said then (AppServices)
         state.helmet = said["helmet"] if said else None
         state.view = self._view()
         # The time of day, for the contract's time left (none in a capture

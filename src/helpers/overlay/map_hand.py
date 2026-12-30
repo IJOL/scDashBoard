@@ -101,7 +101,7 @@ class MapHand:
 
     def _hint(self, S, body) -> str:
         exact = getattr(S, "exact", None)
-        if self._told or exact is None or exact.known or exact.spot.body != body:
+        if self._told or exact is None or exact.known or exact.spot.body != body or getattr(S, "replay", False):
             return self._told
         name = exact.spot.name
         if not S.places.atlas.bodies[body].day:
@@ -125,7 +125,7 @@ class MapHand:
                 mine, allowed = meeting.meet, meeting.allowed  # once: another thread may take it away
                 out.append(Button("map_meet", CANCEL if mine is not None and mine.spot == spot else MEET if allowed else NO_GROUP, allowed))
             exact = getattr(S, "exact", None)
-            if exact is not None and exact.spot.body == shown.body and (exact.ours or not exact.known) and self._picked.kind != "me" and S.places.atlas.bodies[shown.body].day:
+            if exact is not None and not getattr(S, "replay", False) and exact.spot.body == shown.body and (exact.ours or not exact.known) and self._picked.kind != "me" and S.places.atlas.bodies[shown.body].day:
                 out.append(Button("map_here", I_AM_HERE))
         return tuple(out)
 

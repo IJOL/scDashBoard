@@ -368,8 +368,8 @@ class PageState:
 
     def _from_the_log(self, foot, mission, shows):
         """The mission with all its objectives, the other contracts and the one that has just ended;
-        and the helmet, on `foot`. A capture that is played has none of it: it is of another moment."""
-        log = self._log() if shows and not self._replay else None
+        and the helmet, on `foot`. Of a capture that is played, what the log said then (AppServices)."""
+        log = self._log() if shows else None
         contracts = list(log["active"]) if log else []
         if foot is not None:
             foot["helmet"] = log["helmet"] if log else None

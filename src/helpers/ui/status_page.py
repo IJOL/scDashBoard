@@ -91,15 +91,17 @@ class StatusPage:
         self._tracker = Tracker()      # the live frames
         self._replay_tracker = None    # a capture's frames while one plays (the overlay's split)
         self._state = None             # the last PanelState, live or replayed
-        self._saw_contract = False     # live telemetry has shown a tracked contract
         self._last_sequence = None     # the last frame's header.sequence
         self._frame_times = collections.deque()
         self._dirty = False            # the mission or the events changed
         self._telemetry_status = None
         self._realtime_status = None
         self._participants = []
-        self._log_mission = None
-        self._events = collections.deque(maxlen=MAX_EVENTS)  # newest first
+        # The Game.log's mission, whether the telemetry had a contract, and the events, newest first:
+        # the live ones [False] and those of a capture that plays [True].
+        self._log_mission = {False: None, True: None}
+        self._saw_contract = {False: False, True: False}
+        self._events = {replay: collections.deque(maxlen=MAX_EVENTS) for replay in (False, True)}
         self._playing = bool(getattr(captures, "playing", False))
         self._environment = GameEnvironment(config)
         self._gamelog_key = None
@@ -175,18 +177,18 @@ class StatusPage:
             self._state = self._replay_tracker.update(frame, now - self._started)
         else:
             self._state = self._tracker.update(frame, now - self._started)
-            if self._state.mission is not None:
-                self._saw_contract = True
-            elif (frame.get("game") or {}).get("state") == "GAME_STATE_IN_GAME" and self._saw_contract:
-                # positive evidence the tracked contract ended (review item 28):
-                # the Game.log's list goes with it; without frames nothing is wiped
-                self._log_mission = None
-                self._saw_contract = False
+        if self._state.mission is not None:
+            self._saw_contract[replay] = True
+        elif (frame.get("game") or {}).get("state") == "GAME_STATE_IN_GAME" and self._saw_contract[replay]:
+            # positive evidence the tracked contract ended (review item 28):
+            # the Game.log's list goes with it; without frames nothing is wiped
+            self._log_mission[replay] = None
+            self._saw_contract[replay] = False
         stamp = time.strftime("%H:%M:%S")
         for event in (frame.get("events") or {}).get("events") or []:
             kind = EVENT_KINDS.get((event or {}).get("type"))
             if kind:
-                self._events.appendleft(f"{stamp}  {EVENT_TEXT.get(kind, kind.upper())}")
+                self._events[replay].appendleft(f"{stamp}  {EVENT_TEXT.get(kind, kind.upper())}")
         self._dirty = True
 
     def _on_status(self, status):
@@ -211,11 +213,13 @@ class StatusPage:
         event = event or {}
         text = event.get("text") or str(event.get("kind") or "").upper()
         if text:
-            self._events.appendleft(f"{time.strftime('%H:%M:%S')}  {text}")
+            self._events[bool(event.get(REPLAY_KEY))].appendleft(f"{time.strftime('%H:%M:%S')}  {text}")
             self._dirty = True
 
     def _on_gamelog_mission(self, mission):
-        self._log_mission = mission
+        """The live one as it is, or a capture's: {"mission": ..., REPLAY_KEY: True}."""
+        replay = bool((mission or {}).get(REPLAY_KEY))
+        self._log_mission[replay] = mission["mission"] if replay else mission
         self._dirty = True
 
     def _on_playback(self, status):
@@ -232,6 +236,8 @@ class StatusPage:
                 self._state = None
         else:
             self._replay_tracker = None
+            self._log_mission[True], self._saw_contract[True] = None, False
+            self._events[True].clear()
             if self._state is not None and self._state.replay:
                 self._state = None
         self._last_sequence = None
@@ -383,11 +389,9 @@ class StatusPage:
 
     def _refresh_mission(self):
         S = self._state
-        if self._playing or (S is not None and S.replay):
-            # a capture's mission alone: the live Game.log list comes back on Stop
-            mission, detailed = (S.mission if S is not None and S.replay else None), False
-        else:
-            mission, detailed = select_mission(self._log_mission, S.mission if S is not None else None)
+        # A capture's mission and events alone while it plays: the live ones come back on Stop.
+        replay = self._playing or (S is not None and S.replay)
+        mission, detailed = select_mission(self._log_mission[replay], S.mission if S is not None and S.replay == replay else None)
         if mission:
             title = mission.get("title") or ""
             progress = mission_progress(mission, detailed)
@@ -397,7 +401,7 @@ class StatusPage:
             self.mission_title.set_text("No mission tracked")
             lines = []
         _fill(self.objectives, lines)
-        _fill(self.event_lines, list(self._events))
+        _fill(self.event_lines, list(self._events[replay]))
 
     # -- closing -----------------------------------------------------------------------------
 

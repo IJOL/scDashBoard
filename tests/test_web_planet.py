@@ -82,6 +82,33 @@ chart.point({"at": 1.0, "point": (1.0, 2.0, 3.0)})
 chart.heard(LORVILLE)
 same("a /showlocation teaches it nothing: that is the overlay's, and two would write one file", (learnt, chart.shown["title"]), ([], "Hurston"))
 
+# 2026-12-30: a reading of a capture that plays, and one's own back after it
+from helpers.atlas.turn import Turn  # noqa: E402
+placed = Finder(the_atlas())
+nyx = placed.atlas.bodies["Nyx1"]
+placed.atlas.bodies["Nyx1"] = nyx._replace(centre=(1.0e9, 2.0e9, 0.0), radius=1000.0, day=2.48)
+turns = types.SimpleNamespace(of=lambda body: Turn(0.0, 0.0), ours=lambda body: False, learn=lambda *turn: learnt.append(turn))
+chart = PlanetMap(lambda: placed, turns=turns, clock=clock)
+NYX = frame(("Nyx1", "Nyx I"))
+
+
+def me(replay=False):
+    clock.now += 2
+    chart.heard({**NYX, "_replay": True} if replay else NYX)
+    return next((row["at"] is not None for row in chart.shown["rows"] if row["kind"] == "me"), None)
+
+
+same("at first one is only somewhere on it", me(), False)
+chart.point({"at": 0.0, "point": (1.0e9 + 1.0e6, 2.0e9, 0.0), "_replay": True})
+same("a reading of a capture is not one's own", me(), False)
+same("... and is there while it plays", me(replay=True), True)
+chart.point({"point": None, "_replay": True})
+same("... until a jump along it", me(replay=True), False)
+chart.point({"at": 0.0, "point": (1.0e9, 2.0e9 + 1.0e6, 0.0)})
+same("one's own is not in the capture", me(replay=True), False)
+same("... and is there after Stop", me(), True)
+same("nothing was learnt of it", learnt, [])
+
 print()
 print(f"FAILURES: {len(failures)}: " + ", ".join(failures) if failures else "FAILURES: none")
 sys.exit(1 if failures else 0)

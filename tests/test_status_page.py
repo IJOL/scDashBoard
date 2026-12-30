@@ -671,11 +671,31 @@ def review_checks():
           "No mission tracked" in texts(mixed.page.widget)
           and not any(t.startswith("Live mission") for t in texts(mixed.page.widget)),
           [t for t in texts(mixed.page.widget) if "ission" in t])
+    # 2026-12-30: the capture's own, which come with its mark
+    mixed.send(GAMELOG_MISSION_CHANNEL, {"mission": {"title": "Played mission", "objectives": [["Fly", False]]}, "_replay": True})
+    mixed.send(GAMELOG_CHANNEL, {"kind": "kill", "text": "played kill", "_replay": True})
+    mixed.send(GAMELOG_CHANNEL, {"kind": "kill", "text": "live kill"})
+    mixed.send(GAMELOG_MISSION_CHANNEL, {"title": "Live mission two", "objectives": [["Go", False]]})
+    mixed.page.refresh()
+    shown = texts(mixed.page.widget)
+    check("a capture shows the mission its Game.log said", any(t.startswith("Played mission") for t in shown), shown)
+    check("... and its events, without the live ones", any("played kill" in t for t in shown) and not any("live kill" in t for t in shown), shown)
+    mixed.send(FRAME_CHANNEL, frame(contract=("Played mission", "Fly"), replay=True))
+    mixed.send(FRAME_CHANNEL, frame(replay=True))
+    mixed.page.refresh()
+    check("... until the telemetry of the capture says that it ended", "No mission tracked" in texts(mixed.page.widget), texts(mixed.page.widget))
     mixed.send(PLAYBACK_CHANNEL, dict(PLAYING, state="stopped"))
     mixed.page.refresh()
-    check("after the replay the live Game.log mission is back",
-          any(t.startswith("Live mission") for t in texts(mixed.page.widget)),
+    check("after the replay the live Game.log mission is back, as it is now",
+          any(t.startswith("Live mission two") for t in texts(mixed.page.widget)),
           [t for t in texts(mixed.page.widget) if "ission" in t])
+    shown = texts(mixed.page.widget)
+    check("... and the live events, also those of meanwhile, without the capture's",
+          any("live kill" in t for t in shown) and not any("played kill" in t for t in shown), shown)
+    mixed.send(PLAYBACK_CHANNEL, PLAYING)
+    mixed.send(FRAME_CHANNEL, frame(replay=True))
+    mixed.page.refresh()
+    check("the next capture begins with nothing of the last one", not any("layed" in t for t in texts(mixed.page.widget)), texts(mixed.page.widget))
 
 
 section("build", build_checks)

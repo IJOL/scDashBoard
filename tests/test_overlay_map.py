@@ -591,6 +591,49 @@ def spot_checks():
     made._on_frame(playing)
     check("in a capture that plays it is not me", getattr(made._state, "exact", None) is None)
 
+    # 2026-12-30: what a capture says of the log and of a showlocation is in its replay, and nowhere else
+    from helpers.core.channels import POINT_CHANNEL
+    import wx
+    later, wx.CallAfter = wx.CallAfter, lambda what, *args: what(*args)
+    learn, taught = turns.learn, []
+    turns.learn = lambda *turn: taught.append(turn)
+
+    def replayed():
+        made._on_frame({**overlay_fakes.fresh(FRAME), REPLAY_KEY: True})
+        made._on_tick()
+        return made._state
+
+    def point(content):
+        made._on_point_message(types.SimpleNamespace(channel=POINT_CHANNEL, content=content))
+
+    made._log = lambda: {"helmet": {"on": False, "where": "belt"}, "active": [], "ended": None, "mission": None}
+    point({"at": now - 60, "point": (centre[0] + 1.0e6, centre[1], 0.0), REPLAY_KEY: True})
+    played = replayed()
+    check("a reading of a capture puts me there while it plays", played.exact is not None and played.exact.at == now - 60, played.exact)
+    check("the helmet of a capture is shown with it", played.helmet == {"on": False, "where": "belt"}, played.helmet)
+    from helpers.overlay.map_hand import MapHand
+    from helpers.overlay.map_view import Mark
+    hand = MapHand()
+    hand._picked = Mark("place", "Padre's Storage", "", Spot("Nyx1", "Padre's Storage", PADRE))
+    names = [button.name for button in hand.buttons(played, played.map, None)]
+    played.replay = False
+    alone = [button.name for button in hand.buttons(played, played.map, None)]
+    played.replay = True
+    check("I AM HERE is not offered in a capture: it is of another moment", "map_here" in alone and "map_here" not in names, (alone, names))
+    point({"point": None, REPLAY_KEY: True})
+    check("a jump along the capture takes the reading away", replayed().exact is None, made._state.exact)
+    point({"at": now - 60, "point": (centre[0] + 1.0e6, centre[1], 0.0), REPLAY_KEY: True})
+    made.add_event("kill", "Played", replay=True)
+    made.add_event("kill", "Live")
+    check("an event of a capture is in its replay, and a live one is not", [event[2] for event in replayed().events] == ["Played"], made._state.events)
+    made._on_playback({"state": "stopped"})
+    made._on_frame(overlay_fakes.fresh(FRAME))
+    made._on_tick()
+    check("after Stop my own reading is back", made._state.exact is not None and made._state.exact.at == now, made._state.exact)
+    check("... and the live event, without the played one", [event[2] for event in made._state.events] == ["Live"], made._state.events)
+    check("a capture teaches no planet's turn", taught == [], taught)
+    turns.learn, wx.CallAfter = learn, later
+
     # a planet whose turn nobody knows
     unknown = Turns()
     unknown._learnt, known = {}, None
@@ -621,8 +664,6 @@ def spot_checks():
     made._on_tick()
     press_at(made, mouse, middle(made, "map_here"))
     check("... that on a wrong place teaches nothing, and the map says why", unknown.of("Pyro9") is None and made._state.map.hint.startswith("Not there"), made._state.map.hint)
-    from helpers.core.channels import POINT_CHANNEL
-    import wx
     later, wx.CallAfter = wx.CallAfter, lambda what, *args: what(*args)
     made._on_point_message(types.SimpleNamespace(channel=POINT_CHANNEL, content={"at": now, "point": (centre[0] - 6.0e5, centre[1], -8.0e5)}))
     wx.CallAfter = later

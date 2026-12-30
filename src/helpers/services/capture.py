@@ -478,8 +478,6 @@ class CapturePlayer:
         """What the capture says with the frame that has just gone out. After a jump (`seed`)
         only the state of that moment: what was jumped over is not told, and a reading of
         another moment holds no more."""
-        if not self._says:
-            return
         index = self._index
         upto = len(self._says) if index + 1 >= len(self._records) else bisect.bisect_right(self._says_at, self._times[index])
         if seed:

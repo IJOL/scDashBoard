@@ -358,7 +358,7 @@ class FakeOverlay:
         self._note_thread()
         self.participants.append(participants)
 
-    def add_event(self, kind, text):
+    def add_event(self, kind, text, replay=False):
         self._note_thread()
         self.events.append((kind, text))
 
@@ -723,6 +723,12 @@ def overlay_wiring_checks():
           first.participants == [rows], first.participants)
     check("Game.log events reach overlay.add_event(kind, text)",
           first.events == [("kill", "Ally destroyed a Buccaneer")], first.events)
+    played = []
+    first.add_event = lambda kind, text, replay=False: played.append((text, replay))
+    env.bus.publish(GAMELOG_CHANNEL, {"kind": "kill", "text": "played", "_replay": True})
+    settle(env.bus)
+    check("... and one of a capture says so (2026-12-30)", played == [("played", True)], played)
+    del first.add_event
     check("the overlay is fed on the wx main thread (wx.CallAfter)", first.off_main_thread == 0,
           first.off_main_thread)
 

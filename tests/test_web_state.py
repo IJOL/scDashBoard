@@ -389,7 +389,10 @@ def from_the_log():
     replay[REPLAY_KEY] = {"speed": 1.0}
     state.heard(replay)
     out = state.shown(True)
-    same("a capture that is played shows nothing of the log: it is of another moment", (out["foot"]["helmet"], out["others"], out["ended"]), (None, [], None))
+    same("a capture that is played shows what the log said then, which is what it is given (AppServices)",
+         (out["foot"]["helmet"], len(out["others"]), out["ended"]), ({"on": True, "where": ""}, 3, {"title": "Old one", "how": "failed"}))
+    given[0] = None
+    same("... and one of before 2026-12-30 has none", (state.shown(True)["foot"]["helmet"], state.shown(True)["others"]), (None, []))
     given[0] = None
     state.heard(foot_frame())
     same("the log switched off", (state.shown(True)["foot"]["helmet"], state.shown(True)["others"]), (None, []))
