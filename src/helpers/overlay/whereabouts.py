@@ -80,7 +80,8 @@ class Whereabouts:
         S.exact = S.point = None
         if self._reading is None:
             return
-        told = (S.here.body, S.here.name) if S.here is not None else None
+        # In space what the game says of the place: a gate, a menu or waking up elsewhere end it too.
+        told = (S.here.body, S.here.name) if S.here is not None else (getattr(S, "system", ""), getattr(S, "place_ids", ())[-1:], getattr(S, "phase", ""))
         if S.jump is not None or (S.places is not None and self._told is not None and self._told != (told,)):
             self._reading = self._here = None
             return

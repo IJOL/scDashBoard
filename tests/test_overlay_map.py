@@ -792,6 +792,16 @@ def system_checks():
         made._on_tick()
         me = [row.mark.name for row in made._state.map.rows if row.mark.kind == "me"]
         check("... with me on it after a showlocation, and nobody taken for being on a planet", me == ["5,000 km from The Hub"] and made._state.exact is None, me)
+    for what, frame in (("at a station that the game names", there({"id": "The_Hub", "display_name": "Elsewhere"})), ("in another system", None)):
+        made, _config, mouse = overlay(places=lambda: atlas, frame=there(), overlay_map=True)
+        made._whereabouts.heard({"at": time.time(), "point": (9.0e9, 4.0e9 - 5.0e6, 0.0)})
+        made._on_frame(overlay_fakes.fresh(there()))
+        held = made._state.point is not None
+        if frame is None:
+            frame = there()
+            frame["actor"]["state"]["location"]["hierarchy"][0] = {"id": "PyroSolarSystem", "display_name": "Pyro System"}
+        made._on_frame(overlay_fakes.fresh(frame))
+        check(f"a reading in space holds no more {what}", held and made._state.point is None, made._state.point)
     made, _config, mouse = overlay(places=lambda: atlas, frame=there(), overlay_map=True)
     mouse.at, mouse.held = on_the_map(made, 0.5, 0.5), True
     made._on_tick()

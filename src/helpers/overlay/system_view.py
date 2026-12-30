@@ -25,6 +25,8 @@ STEP = 1.6              # between two steps of nearer and farther
 NEAR_KM = 1e6           # nearer than this to something with a name, one is so far from it
 NO_SYSTEM = "The game has not said yet which system this is."
 MINOR = ("point", "base", "cluster", "array")   # what is in the list only when it is near
+# From how near (metres from top to bottom) each of these is drawn; the rest, always.
+DRAWN = {"moon": 1.2e10, "point": 2e11, "base": 2e11, "cluster": 2e11, "array": 6e9}
 MINOR_ROWS, MINOR_KM = 2, 1e6
 KINDS = {"planet": "planet", "moon": "moon", "jump": "jump point", "station": "station", "point": "Lagrange point", "base": "asteroid base",
          "cluster": "asteroid cluster", "array": "comm array"}
@@ -46,6 +48,8 @@ class Item(NamedTuple):
     at: tuple
     body: str = ""
     status: str = ""
+    id: str = ""        # the telemetry's
+    english: str = ""   # its name in English, when the game is in another language
 
 
 class SystemShown(NamedTuple):
@@ -126,7 +130,7 @@ def _still(atlas, system) -> tuple:
         planet = planets.get(body.id[:-1])
         if body.id not in planets and planet is not None:
             orbits.append((*planet.centre[:2], math.dist(body.centre[:2], planet.centre[:2])))
-    items += [Item(one.kind, one.name, one.at) for one in atlas.space if one.system == system]
+    items += [Item(one.kind, one.name, one.at, id=one.id, english=one.english) for one in atlas.space if one.system == system]
     return tuple(items), tuple(orbits), frame_of([(0.0, 0.0), *(item.at for item in items)])
 
 
@@ -135,10 +139,13 @@ def has(atlas, system) -> bool:
     return bool(system) and bool(_still(atlas, system)[0])
 
 
-def _called(items, name):
-    """What the telemetry calls so, or None."""
+def _called(items, name, ident=""):
+    """What the telemetry calls so, by its id or else by its name; None when there is none, or
+    several: there are seventy stations of two names in Nyx."""
+    found = [item for item in items if ident and item.id == ident]
     name = str(name or "").rsplit(" \u203a ", 1)[-1].strip().casefold()
-    return next((item for item in items if name and item.name.casefold() == name), None)
+    found = found or [item for item in items if name and name in (item.name.casefold(), item.english.casefold())]
+    return found[0] if len(found) == 1 else None
 
 
 def _of_spot(S, items, spot):
@@ -175,7 +182,7 @@ def _me(S, items, jump) -> "tuple | None":
     at = _of_spot(S, items, here)
     if at is not None:
         return at, here.name, "you"
-    item = _called(items, getattr(S, "location", ""))
+    item = _called(items, getattr(S, "location", ""), next(iter(getattr(S, "place_ids", ())[-1:]), ""))
     return (item.at, item.name, "you") if item is not None else None
 
 
@@ -198,6 +205,10 @@ def look(S, frame) -> SystemShown:
     goal = getattr(S, "goal", None)
     if _of_spot(S, items, goal) is not None:
         mark("contract", goal.name, _of_spot(S, items, goal), "your contract", spot=goal)
+    for called in getattr(S, "meets", ()) or ():
+        spot = called.meet.spot
+        if _of_spot(S, items, spot) is not None:
+            mark("meet", spot.name, _of_spot(S, items, spot), "Your meeting" if called.own else f"Meet, says {called.handle}", spot=spot)
     for saved, at in getattr(S, "space_saved", ()):
         mark("saved", saved.name, at, BACK if saved.ident == getattr(S, "back", None) else "saved spot")
     for pilot in getattr(S, "participants", ()) or ():
@@ -215,16 +226,17 @@ def look(S, frame) -> SystemShown:
     def row(item):
         note = notes.get(item) or KINDS.get(item.kind, "")
         km = math.dist(me[0], item.at) / 1000 if me is not None and item.kind != "me" else None
-        return Row(Mark(item.kind, item.name, note, Spot(system, item.name, None), item.status), km)
+        return Row(Mark(item.kind, item.name, note, Spot(system, item.name, item.at), item.status), km)  # the metres, to tell two of one name
     distance = (lambda one: one.km if one.km is not None else math.inf)
-    first = [row(item) for item in marks if item.kind in ("contract", "saved")]
-    first.sort(key=lambda one: (one.mark.kind != "contract", one.mark.note != BACK))
+    first = [row(item) for item in marks if item.kind in ("contract", "meet", "saved")]
+    others_saved = sorted((one for one in first if one.mark.kind == "saved" and one.mark.note != BACK), key=distance)  # there may be many
+    first = sorted((one for one in first if one not in others_saved), key=lambda one: ("contract", "saved", "meet").index(one.mark.kind))
     pilots = sorted((row(item) for item in marks if item.kind == "pilot"), key=distance)
     others = [item for item in items if me is None or item.at != me[0]]  # where I am is said by my own row
     large = sorted((row(item) for item in others if item.kind not in MINOR and item.kind != "moon" or item.kind == "moon" and me is not None), key=distance)
     small = [one for one in sorted((row(item) for item in others if item.kind in MINOR), key=distance) if one.km is not None and one.km < MINOR_KM][:MINOR_ROWS]
     mine = [row(item) for item in marks if item.kind == "me"]
-    rows = (*first, *pilots, *mine, *sorted((*large, *small), key=distance))
+    rows = (*first, *pilots, *mine, *sorted((*large, *small), key=distance), *others_saved)
     if frame is None:
         frame = whole if jump is None else frame_of([jump[0], jump[1]])
     return SystemShown(system, f"{system.upper()} SYSTEM", frame, items, tuple(marks), orbits,
@@ -233,7 +245,7 @@ def look(S, frame) -> SystemShown:
 
 def nearest(rows, many) -> tuple:
     """The first of the list for the compact layout, and not me: the small things after all the rest."""
-    return tuple(sorted((row for row in rows if row.mark.kind != "me"), key=lambda row: row.mark.kind in MINOR)[:many])
+    return tuple(sorted((row for row in rows if row.mark.kind != "me"), key=lambda row: row.mark.kind in MINOR or row.mark.kind == "saved" and row.mark.note != BACK)[:many])
 
 
 class SystemHand:
@@ -270,10 +282,10 @@ class SystemHand:
             self._picked = None
             return shown
         self._picked = picked
-        head = next((row for row in shown.rows if (row.mark.kind, row.mark.name) == (picked.kind, picked.name)), None)
+        head = next((row for row in shown.rows if (row.mark.kind, row.mark.name, row.mark.spot.km) == (picked.kind, picked.name, picked.at)), None)
         if head is None:
             me = next((item.at for item in shown.marks if item.kind == "me"), None)
-            head = Row(Mark(picked.kind, picked.name, KINDS.get(picked.kind, ""), Spot(shown.body, picked.name, None)), math.dist(me, picked.at) / 1000 if me is not None else None)
+            head = Row(Mark(picked.kind, picked.name, KINDS.get(picked.kind, ""), Spot(shown.body, picked.name, picked.at)), math.dist(me, picked.at) / 1000 if me is not None else None)
         return shown._replace(rows=(head, *(row for row in shown.rows if row is not head)), ring=picked.at)
 
     @staticmethod
@@ -290,8 +302,9 @@ class SystemHand:
         self._picked = None
 
     def buttons(self, S, shown) -> tuple:
-        out = [Button("map_auto", shown.title), Button("map_space", "PLANET")]
+        out = [Button("map_space", "PLANET")]
         if shown.body:
+            out.insert(0, Button("map_auto", shown.title))
             whole = _still(S.places.atlas, shown.body)[2].span
             out += [Button("map_minus", "\u2212", shown.frame.span < whole * 0.99), Button("map_plus", "+", shown.frame.span > SMALLEST * 1.01)]
         if self.saved(S) is not None:
@@ -329,7 +342,8 @@ class SystemHand:
             at = place_in(shown.frame, item.at)
             return math.hypot((at[0] - x) * size[0], (at[1] - y) * size[1]) if at is not None else math.inf
         before, self._picked = self._picked, None
-        near = [item for item in (*shown.marks, *shown.items) if gap(item) <= PICK_PX]
+        seen = [item for item in shown.items if shown.frame.span <= DRAWN.get(item.kind, math.inf)]
+        near = [item for item in (*shown.marks, *seen) if gap(item) <= PICK_PX]
         if near:
             order = {item: number for number, item in enumerate(near)}
             self._picked = min(near, key=lambda item: (item == before, item.kind in MINOR, round(gap(item)), order[item]))

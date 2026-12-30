@@ -184,9 +184,23 @@ def _size_and_day(container, body) -> tuple:
 
 
 # What goes round a star, by the name of its sheet and what that holds; the first that is found.
-AROUND = (("jumppoint", "jump"), ("lagrangepoint", "point"), ("commarray", "array"), ("asteroidcluster", "cluster"), ("gascloud", "cluster"),
+AROUND = (("ab_collector", "station"), ("jumppoint", "jump"), ("lagrangepoint", "point"), ("commarray", "array"), ("asteroidcluster", "cluster"), ("gascloud", "cluster"),
           ("asteroidbase", "base"), ("ab_mine", "base"), ("ab_pyro", "base"), ("_segment_", "base"))
-UNNAMED = {"levski": "Levski"}  # its sheet has no name, and everybody goes there
+# Sheets that have no record of their own, and whose it is.
+SHEETS = ((re.compile(r"glaciemring_segment_levski()"), "nyx_levski"), (re.compile(r"keeger_segment_social_(\d+)"), "asteroidclusterbase_nyx_social_keeger_{}"))
+GATE, LAGRANGE = re.compile(r"JumpPoint_(\w+?)_(\w+)"), re.compile(r"(Pyro|Stanton)(\d)_L(\d)")
+STANTON = {"1": "hur", "2": "cru", "3": "arc", "4": "mic"}  # its planets, in the ids of the rest stops
+RUINED = "PYAM-"  # how the names of the stations begin that nobody keeps: they are left as the point they are at
+
+
+def _rest_stop(ident, known, words) -> tuple:
+    """(id, name, english) of the station at a jump point or at a Lagrange point, which is what the game
+    calls the place, and everybody else too; ("", "", "") when there is none."""
+    gate, point = GATE.fullmatch(ident), LAGRANGE.fullmatch(ident)
+    stop = f"rr_jp_{gate[1]}{gate[2]}" if gate else f"rr_{f'p{point[2]}' if point[1] == 'Pyro' else STANTON.get(point[2], '')}_l{point[3]}" if point else ""
+    ident, key = known.get(stop.lower(), ("", ""))
+    name, english = words.of(key) if key else ("", "")
+    return (ident, name, english) if name and not name.startswith(RUINED) else ("", "", "")
 
 
 def _every(node):
@@ -200,6 +214,7 @@ def _around(container, system, records, words) -> tuple:
     """({body: where its centre is}, [the rest of what goes round the star and has a name: id, name, kind,
     system, x, y, z, english]) of a system, in metres from the star."""
     held, out, space = re.compile(rf"(?i).*[/\\]({system}\d+[a-z]?)\.socpak"), {}, []
+    known = {ident.lower(): (ident, key) for ident, key, _icon in records.values()}
     for file in container.files:
         if not file.startswith(f"{system}system/entdata/"):
             continue
@@ -209,7 +224,10 @@ def _around(container, system, records, words) -> tuple:
         sheet = read_xml(data)
         if not sheet[1].get("Pos"):
             continue
-        at, parts = [1000 * km for km in _km(sheet[1]["Pos"])], list(_every(sheet))
+        try:
+            at, parts = [1000 * km for km in _km(sheet[1]["Pos"])], list(_every(sheet))
+        except ValueError:  # one with odd figures takes nobody else with it
+            continue
         holds = [part["objectContainer"] for part in parts if part.get("objectContainer")]
         body = next(filter(None, map(held.fullmatch, holds)), None)
         if body:
@@ -217,10 +235,16 @@ def _around(container, system, records, words) -> tuple:
             continue
         what = " ".join((sheet[1].get("Name", ""), *holds)).lower()
         ident, key, _icon = next((records[part["starmapRecord"]] for part in parts if part.get("starmapRecord") in records), ("", "", ""))
+        kind = next((kind for word, kind in AROUND if word in what), "station")
+        if not key:
+            found = next(((sheet_of.search(what), whose) for sheet_of, whose in SHEETS if sheet_of.search(what)), None)
+            if found:
+                (ident, key), kind = known.get(found[1].format(found[0][1]), ("", "")), "station"
         name, english = words.of(key) if key else ("", "")
-        name = name or next((name for word, name in UNNAMED.items() if word in what), "")
+        stop = _rest_stop(ident, known, words)
+        if stop[0]:
+            (ident, name, english), kind = stop, "jump" if kind == "jump" else "station"
         if name:
-            kind = "station" if name in UNNAMED.values() else next((kind for word, kind in AROUND if word in what), "station")
             space.append([ident, name, kind, system, *at, english])
     return out, space
 

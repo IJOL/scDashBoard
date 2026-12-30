@@ -26,6 +26,10 @@ A list more in the atlas, `space`: `[id, name, kind, system, x, y, z, english]` 
 | `base` | the mining and asteroid bases (RMB, RAB, QV...) |
 | `cluster` | the asteroid clusters and the gas clouds |
 
+The stations at the jump points and at the Lagrange points come by the game's own ids (`RR_JP_NyxPyro`, `RR_P2_L4`): what the
+map says is Pyro Gateway and Checkmate, as the telemetry does. The ones that nobody keeps (`PYAM-...`) are left as their point.
+The telemetry's places are found by id, and else by a name that only one has: there are seventy stations of two names in Nyx.
+
 Planets and moons stay in `bodies`. What has no name is left out, but for Levski, whose sheet has none. An atlas without
 the list serves as it is and is made again, as with the drawings.
 

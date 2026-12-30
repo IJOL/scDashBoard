@@ -5,17 +5,25 @@ Names go by steps, so that it is no wall of words: planets, jump points, station
 group's, always; the moons, the Lagrange points and the small ones as one goes nearer.
 """
 
+import re
+
 from .map_panel import DOWN, LEFT, MAP_SIZE, NAME_H, NAME_SIZE, NAME_X, RING, SAYS, shape
 from .panel import A, AMBER, CYAN, DARK, DIM, GREEN, STATUS_COLORS, TEXT
-from .system_view import orbit, place_in
+from .system_view import DRAWN, orbit, place_in
 
 STAR = (255, 190, 90)
+CODE = re.compile(r"([A-Z]{3}-L\d) ")  # "HUR-L4 Melodic Fields Station"
 WORLD = (90, 140, 170)
-ALWAYS = ("contract", "saved", "me", "pilot", "planet", "jump", "station")
-# From how near (metres from top to bottom) each of the others is drawn, and has its name.
-DRAWN = {"moon": 1.2e10, "point": 2e11, "base": 2e11, "cluster": 2e11, "array": 6e9}
+ALWAYS = ("contract", "saved", "me", "meet", "pilot", "planet", "jump", "station")
+# From how near (metres from top to bottom) each of the others has its name.
 NAMED = {"moon": 4e9, "point": 1.5e10, "base": 1.2e9, "cluster": 1.2e9, "array": 6e8}
-COLOURS = {"planet": CYAN, "moon": CYAN, "jump": GREEN, "station": GREEN, "contract": AMBER, "me": TEXT, "saved": CYAN}
+COLOURS = {"planet": CYAN, "moon": CYAN, "jump": GREEN, "station": GREEN, "contract": AMBER, "me": TEXT, "saved": CYAN, "meet": GREEN}
+
+
+def short(name) -> str:
+    """How it is called on the map, where there is little room: the list has it whole."""
+    code = CODE.match(name)
+    return code[1] if code else name.removesuffix(" Jump Point")
 
 
 def _dot(c, item, x, y, near):
@@ -79,7 +87,7 @@ def _names(c, named, top, wide, tall):
     """As on a planet's map: at a side, above or below, the first that is free; with none, the list has it."""
     order, taken = {kind: number for number, kind in enumerate(ALWAYS)}, []
     for item, x, y in sorted(named, key=lambda one: order.get(one[0].kind, 9)):
-        word = SAYS.get(item.kind, item.name).removesuffix(" Jump Point")
+        word = SAYS.get(item.kind) or short(item.name)
         small = item.kind not in ALWAYS and item.kind != "moon"
         size = NAME_SIZE - small
         width = c.text_width(word, size, 700) + 6

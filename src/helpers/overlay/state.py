@@ -443,6 +443,7 @@ class Tracker:
         self._contract = ContractSpot()  # where the contract takes place, while it lasts
         self._here = None           # where the player is, from the telemetry's place
         self._place = ""            # ... and its name, when it is one
+        self._place_ids = ()        # the telemetry's ids of the place, the innermost last
         self._system = ""           # the system, for as long as the game says no other
         self._arrived = None        # where the last jump that went to its end left them, on the atlas
         self._near = False          # ... and whether "near" it still holds, until the game names else
@@ -563,13 +564,14 @@ class Tracker:
             self._here = finder.of_location(location.get("hierarchy")) if finder else None
             self._place = place_name(location.get("hierarchy"))
             self._system = system_of(location.get("hierarchy")) or self._system
+            self._place_ids = tuple(str(level.get("id") or "") for level in location.get("hierarchy") or () if isinstance(level, dict))
             self._armistice = bool(location.get("armistice_zone"))
             try:
                 self._crime_stat = max(0, int(actor_state.get("crime_stat") or 0))
             except (TypeError, ValueError):
                 self._crime_stat = 0
         S.location = self._location
-        S.here, S.system = self._here, self._system
+        S.here, S.system, S.place_ids = self._here, self._system, self._place_ids
         S.crime_stat = self._crime_stat
         S.breathable = self._breathable
         S.armistice = self._armistice

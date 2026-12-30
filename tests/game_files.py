@@ -160,11 +160,16 @@ def nyx1(kind="MissionLocationTemplate", without=()):
 
 # What goes round the star besides the bodies: the sheet's name, where, what it holds, and its record.
 JUMP, POINT, HUB, MINE = (f"0000000{n}-0000-0000-0000-0000000000aa" for n in (1, 2, 3, 4))
-SPACE_RECORDS = [(JUMP, "Nyx_Pyro_Jump", "@Jump_Name", "JumpPoint"), (POINT, "Nyx1_L1", "@L1_Name", "Station"), (HUB, "Nyx_Hub", "@Hub_Name", "Station"), (MINE, "Nyx_Mine_1", "@Mine_Name", "Station")]
+GATE, STOP, PSS, LEVSKI = (f"0000000{n}-0000-0000-0000-0000000000aa" for n in (5, 6, 7, 8))
+SPACE_RECORDS = [(JUMP, "JumpPoint_Nyx_Pyro", "@Jump_Name", "JumpPoint"), (POINT, "Pyro2_L4", "@L1_Name", "Station"), (GATE, "RR_JP_NyxPyro", "@Gate_Name", "Station"), (STOP, "RR_P2_L4", "@Stop_Name", "Station"),
+                 (PSS, "AsteroidClusterBase_Nyx_Social_Keeger_001", "@Pss_Name", "Station"), (LEVSKI, "Nyx_Levski", "@Levski_Name", "LandingZone"), (HUB, "Nyx_Hub", "@Hub_Name", "Station"), (MINE, "Nyx_Mine_1", "@Mine_Name", "Station")]
 AROUND = [("jumppoint_nyx_pyro", "1e10,2e10,-3e6", "ObjectContainers/PU/system/nyx/jumppoints/jumppoint_nyx_pyro.socpak", JUMP),
           ("nyx1_L1", "5e9,-3e9,0", "Data/ObjectContainers/PU/system/nyx/lagrangepoints/nyx1_l1.socpak", POINT),
           ("OOC_Hub", "5e9,-3.1e9,7", "objectcontainers/PU/station/hub.socpak", HUB),
           ("ab_mine_nyx_med_001", "-1e9,2e9,0", "objectcontainers/PU/loc/asteroidbase/ab_mine_001.socpak", MINE),
+          ("keeger_segment_social_001", "7e9,7e9,0", "objectcontainers/PU/system/nyx/keegerbelt/keeger_segment_social_001.socpak", ""),
+          ("ab_collector_gas_1", "8e9,8e9,0", "objectcontainers/PU/system/nyx/asteroidbase/ab_collector_gas_001.socpak", MINE),
+          ("SD_Broken_001", "9,9", "objectcontainers/wreck.socpak", ""), ("SD_Broken_002", "nan,1,2", "objectcontainers/wreck.socpak", ""),
           ("SD_Cutlass_001", "9,9,9", "objectcontainers/wreck.socpak", ""),
           ("glaciemring_segment_levski", "-2e10,1e9,0", "objectcontainers/PU/system/nyx/glaciemRing/glaciemring_segment_levski.socpak", "")]
 

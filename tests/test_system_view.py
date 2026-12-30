@@ -30,14 +30,15 @@ BODIES = [["Nyx1", "Nyx I", "nyx", 1000.0, 2.48, None, "", [6 * G, 0.0, 0.0]], [
           ["Stanton1a", "Arial", "stanton", 344.0, 5.5, None, "", [12.03 * G, 0.0, 0.0]], ["Stanton4", "microTech", "stanton", 1000.0, 4.1, None, "", [0.0, 40 * G, 0.0]],
           ["Pyro1", "Pyro I", "pyro", 411.0, 2.4, None, "", [2 * G, 0.0, 0.0]], ["Stanton9", "Lost", "stanton", 1.0, 1.0, None, "", None]]
 SPACE = [["StantonPyro", "Stanton-Pyro Jump Point", "jump", "stanton", 3 * G, -28 * G, 0.0, ""], ["Kareah", "Security Post Kareah", "station", "stanton", 13 * G, 1 * G, 0.0, ""],
-         ["", "HUR L1", "point", "stanton", 11.5 * G, 0.0, 0.0, ""], ["", "Mining Base #1", "base", "stanton", 12.1 * G, 0.1 * G, 0.0, ""], ["", "Nyx - Pyro Jump Point", "jump", "nyx", 0.0, 9 * G, 0.0, ""]]
+         ["", "HUR L1", "point", "stanton", 11.5 * G, 0.0, 0.0, ""], ["", "Mining Base #1", "base", "stanton", 12.1 * G, 0.1 * G, 0.0, ""], ["RR_JP_NyxPyro", "Pyro Gateway", "jump", "nyx", 0.0, 9 * G, 0.0, "Pyro Gateway"],
+         ["QV_1", "QV Station", "base", "nyx", 20 * G, 0.0, 0.0, ""], ["QV_2", "QV Station", "base", "nyx", -20 * G, 0.0, 0.0, ""], ["", "Estaci\u00f3n Uno", "station", "nyx", 0.0, -9 * G, 0.0, "Station One"]]
 ATLAS = Atlas({"version": VERSION, "archive": {"size": 1, "modified": 2, "build": "9", "language": "english"}, "bodies": BODIES, "places": [], "space": SPACE, "ships": {}, "drawings": {}})
 FINDER = Finder(ATLAS)
 
 
-def state(system="stanton", here=None, point=None, jump=None, location="", pilots=(), saved=(), back=None, goal=None, places=FINDER, replay=False):
+def state(system="stanton", here=None, point=None, jump=None, location="", pilots=(), saved=(), back=None, goal=None, places=FINDER, replay=False, ids=(), meets=()):
     return types.SimpleNamespace(places=places, system=system, here=here, point=point, jump=jump, location=location, participants=list(pilots), space_saved=tuple(saved), back=back, goal=goal,
-                                 wall=1000.0, replay=replay)
+                                 wall=1000.0, replay=replay, place_ids=tuple(ids), meets=tuple(meets))
 
 
 def names(shown, kind=None):
@@ -68,6 +69,14 @@ same("on a planet, the planet", (next(row.mark.name for row in on.rows if row.ma
 at = look(state(location="Stanton \u203a Security Post Kareah"), None)
 same("... which is not told again with no distance to it", names(on, "planet"), ["microTech"])
 same("at a station that the telemetry names, there", next(row.mark.name for row in at.rows if row.mark.kind == "me"), "Security Post Kareah")
+gate = look(state("nyx", location="Nyx \u203a Pyro Gateway", ids=("NyxSolarSystem", "NyxStar", "RR_JP_NyxPyro")), None)
+same("at a gate, as the game calls it", next(row.mark.name for row in gate.rows if row.mark.kind == "me"), "Pyro Gateway")
+same("of two with one name, the one of its id", [one.at[0] for one in look(state("nyx", location="Nyx \u203a QV Station", ids=("NyxStar", "QV_2")), None).marks], [-20 * G])
+same("... and with the name alone nobody knows which", look(state("nyx", location="Nyx \u203a QV Station"), None).marks, ())
+same("nor of a pilot, who is elsewhere", look(state("nyx", pilots=[{"handle": "Ann", "status": "FLYING", "location": "Nyx \u203a QV Station", "spot": None}]), None).elsewhere, ("Ann (QV Station)",))
+same("a pilot whose game is in English is found in one that is not", names(look(state("nyx", pilots=[{"handle": "Ann", "status": "FLYING", "location": "Nyx \u203a Station One", "spot": None}]), None), "pilot"), ["Ann"])
+leaves = look(state("nyx", location="Nyx \u203a Pyro Gateway", jump=types.SimpleNamespace(origin="Pyro Gateway", to="Nyx I", gone=0.5, spot=Spot("Nyx1", "Nyx I", None))), None)
+same("the jump from the gate to the planet, as recorded on 2026-12-25", leaves.jump is not None, True)
 same("where nobody knows there is no mark of oneself", [row for row in shown.rows if row.mark.kind == "me"], [])
 same("... and no distance", {row.km for row in shown.rows}, {None})
 
@@ -90,6 +99,25 @@ from helpers.overlay.system_view import nearest  # noqa: E402
 same("the three of the compact layout: those first, and no bases nor arrays before a planet", ([row.mark.name for row in nearest(full.rows, 3)], [row.mark.kind for row in nearest(look(state(point=(970.0, (12.1 * G, 0.1 * G - 1e6, 0.0))), None).rows, 3)]),
      (["New Babbage", "Good asteroid", "Vexa"], ["moon", "planet", "station"]))
 same("bases, arrays, clusters and points only when they are near", "Mining Base #1" in names(full), False)
+
+many = [(types.SimpleNamespace(ident=n, name="Spot", at=1.0), (n * G, 5 * G, 0.0)) for n in range(1, 9)]
+crowd = look(state(point=(970.0, near), pilots=group[:1], saved=many, back=4), None)
+same("many saved spots: the one to go back to, the group and oneself first", [(row.mark.kind) for row in crowd.rows[:3]], ["saved", "pilot", "me"])
+same("... and the others the last", [row.mark.kind for row in crowd.rows[-7:]], ["saved"] * 7)
+called = types.SimpleNamespace(handle="Vexa", own=False, meet=types.SimpleNamespace(spot=Spot("Stanton4", "New Babbage", None), at=5.0))
+meets = look(state(meets=[called]), None)
+same("a meeting on a planet of the system is there", [(row.mark.name, row.mark.note) for row in meets.rows if row.mark.kind == "meet"], [("New Babbage", "Meet, says Vexa")])
+hand = SystemHand()
+S = state(point=(970.0, near), saved=many, back=4)
+hand.pick(S, hand.look(S), *place_in(hand.look(S).frame, (7 * G, 5 * G, 0.0)), (48000, 24000))
+top = hand.look(S).rows[0]
+same("of two with one name, the row is the one that was clicked", (hand.saved(S), round(top.km / 1e6, 2), top.mark.note), (7, round(math.dist(near, (7 * G, 5 * G, 0.0)) / 1e9, 2), "saved spot"))
+hand.let_go()
+S = state()
+for step in range(-4, 5):
+    hand.pick(S, hand.look(S), *(a + step / 480 for a in place_in(hand.look(S).frame, (12 * G, 0.0, 0.0))), (480, 240))
+    same(f"a click beside a planet does not take a moon that is not drawn ({step})", hand.picked is not None and hand.picked.kind != "moon", True)
+same("with no system there is no button without words", all(button.says for button in SystemHand().buttons(state(""), look(state(""), None))), True)
 
 # 5. The hand
 hand = SystemHand()
@@ -123,6 +151,10 @@ same("a saved spot has its two buttons", {button.name: button.says for button in
 same("... and says which it is", hand.saved(full), 3)
 hand.look(state("nyx"))
 same("another system, and what was chosen is let go", hand.picked, None)
+
+from helpers.overlay.system_panel import short  # noqa: E402
+same("on the map a rest stop of Stanton is said by its code, and the rest whole", [short(name) for name in ("HUR-L4 Melodic Fields Station", "Checkmate", "Pyro Gateway", "MIC L3", "Stanton-Pyro Jump Point")],
+     ["HUR-L4", "Checkmate", "Pyro Gateway", "MIC L3", "Stanton-Pyro"])
 
 # 6. The orbits' lines stay in the map
 frame = look(state(), None).frame._replace(x=12 * G, y=0.0, span=1 * G)

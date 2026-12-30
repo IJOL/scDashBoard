@@ -147,7 +147,7 @@ class MapHand:
     def show(self, body):
         """That planet, as if it had been looked for with the arrows."""
         self.let_go()
-        self._body = body
+        self._body, self._news = body, None  # what has changed meanwhile is no news
 
     def turn(self, atlas, shown, way):
         """The next planet or moon of the atlas, or the one before."""

@@ -260,6 +260,14 @@ def saved_checks():
     check("forgotten, nothing is picked", hand.picked is None and hand.saved(S) is None)
 
 
-for title, body in (("the saved spots", saved_checks), ("the view", view_checks), ("the places", pick_checks), ("what is left", leftover_checks), ("until when", until_checks), ("the buttons", button_checks)):
+def show_checks():
+    hand, S = MapHand(), state(goal=PADRE)
+    hand.look(S, "")
+    S.goal = Spot("Stanton1", "Lorville", (600.0, -800.0, 0.0))  # it changed while the map was the system's
+    hand.show("Stanton2b")
+    check("the planet that was opened from the system's map is the one that shows", hand.look(S, "").body == "Stanton2b", hand.look(S, "").body)
+
+
+for title, body in (("from the system", show_checks), ("the saved spots", saved_checks), ("the view", view_checks), ("the places", pick_checks), ("what is left", leftover_checks), ("until when", until_checks), ("the buttons", button_checks)):
     section(title, body)
 finish()
