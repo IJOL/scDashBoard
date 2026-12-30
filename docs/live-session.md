@@ -78,4 +78,8 @@ Before: stop qwen4 (port 8088; ask if I did not start it) and tell the user that
     gives it back; Ctrl+Alt+Insert, the overlay; Ctrl+Shift+Page Up, the web panel. Does the game do anything of its own with them?
     And in GROUPS, with a friend in a group of yours: each one to a squad; do they see it?
 
+11. **What the Game.log says, in a capture** (2026-12-30): CAPTURES > Record, take the helmet off and put it on, `/showlocation`,
+    Stop recording, and play it. Does the overlay show the helmet off and on when it was, and your mark on the map? And after
+    Stop, is it the helmet that you have now?
+
 After it: push main and publish the release (the user's decision of 2026-12-25).

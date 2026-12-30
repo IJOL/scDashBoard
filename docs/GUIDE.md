@@ -224,8 +224,8 @@ until you jump, or the game names another place. SETTINGS › OVERLAY › Find m
 - **The clipboard is yours.** The app looks at it only while the game's telemetry comes, only
   when it has changed, and only if the game is the window in front: what you copy in another
   program is not opened. Then it reads its first letters, and the rest only when they are
-  those of a `/showlocation`. Nothing of it is kept, logged or sent: the group sees that spot
-  only if you make it a meeting.
+  those of a `/showlocation`. Nothing of it is logged or sent, and it is kept only in a capture, if
+  you are recording one: the group sees that spot only if you make it a meeting.
 - **A planet turns**, and `/showlocation` does not turn with it. The app knows how Nyx I turns,
   and puts you there within some tens of metres, as long as this PC's clock is right: each
   second that it is off is up to 700 metres. On another planet the map asks: hold Ctrl+Alt, click the
@@ -589,7 +589,7 @@ lines, the helmet says nothing and Mission has the tracked contract alone. An ob
 dimmed with no tick is one that was left behind and that the game never said was done.
 
 A capture that you play in CAPTURES shows on the panel too, with a REPLAY mark: its buttons do
-nothing, and there is no helmet nor list, which a capture does not have.
+nothing, and the helmet and the lists are those of the capture. One recorded before 2026-12-30 has none.
 
 A warning takes the whole window, whichever page is open:
 
@@ -731,6 +731,13 @@ The **CAPTURES** tab does the same without the tools:
   tools' format, so `tools\replay_server.py` plays app recordings and the
   app plays tool recordings. **Stop recording** closes the file; the line
   beside it shows the frame count, or why the disk stopped the recording.
+- It also keeps what the telemetry does not have, on lines of their own: the helmet, the
+  contracts, the mission and the events that the Game.log says, and each `/showlocation` with its
+  moment. With *Read the Game.log* or *Find me with /showlocation* off, those are not there.
+  They play back at their moment; meanwhile the live ones are not shown, and **Stop** brings
+  them back. Nothing that is played goes to the group, nor teaches how a planet turns.
+- **A capture is private.** It has your name, your money and where you were, and the log's
+  lines may name other players. It never leaves this PC by itself: think of it before you share one.
 - The list is the captures folder, newest first (the replay tool's
   `*.sent.jsonl` left out), with each capture's date, length and size. Play,
   rename or delete one from its row (delete asks, then sends the file to the

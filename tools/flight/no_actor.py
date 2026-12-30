@@ -11,6 +11,8 @@ for name in sys.argv[1:]:
             entry = json.loads(line)
         except ValueError:
             continue
+        if "frame" not in entry:
+            continue  # what the Game.log said, or a /showlocation
         t, frame = float(entry["t"]), entry["frame"]
         first_t = t if first_t is None else first_t
         now = (frame.get("game") or {}).get("state")

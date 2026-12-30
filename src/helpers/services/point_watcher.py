@@ -4,7 +4,8 @@ The clipboard is the player's own. It is looked at only while the game's telemet
 and `overlay.point` is on, and then only for whether it has changed. What is copied with
 another program in front is not opened. With the game in front its first letters are read,
 and the rest only if they are those of a `/showlocation`; anything else is neither read
-further, nor kept, nor said to anybody.
+further, nor kept, nor said to anybody. A recording that is under way keeps the readings
+(helpers.services.capture).
 
 What counts is the moment: the ground of a planet goes at hundreds of metres a second
 (helpers.atlas.turn). So it looks every ten milliseconds, and the time is this PC's clock,
