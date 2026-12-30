@@ -11,20 +11,20 @@ While a recording runs, in the same file, each with its moment:
 
 | Line | When |
 | --- | --- |
-| `{"t": ..., "seen": {"helmet", "active", "ended"}}` | at the start, and whenever it changes |
+| `{"t": ..., "seen": {"helmet", "active", "ended", "mission"}}` | at the start, and whenever it changes |
 | `{"t": ..., "log": {"kind", "text"}}` | each event: kills, ships destroyed, hangar, markers |
-| `{"t": ..., "mission": {...}}` | at the start, and whenever it changes |
 | `{"t": ..., "point": [x, y, z]}` | each `/showlocation`, at the moment of its reading |
 
-`seen` and `mission` are states and not events: without the one of the start, nobody would know of
-the helmet until it is taken off. The frames stay exactly as they are.
+`seen` is a state and not an event: without the one of the start, nobody would know of the helmet
+until it is taken off. The frames stay exactly as they are.
 
 ## How it is played
 
 - The lines go out at their moment, at the capture's speed. After a jump along the time bar the last
-  `seen` and `mission` before that moment count, and events that were jumped over are not said.
+  `seen` before that moment counts; events and readings that were jumped over are not said.
 - While a capture plays, the live Game.log and clipboard say nothing to the screens, and
-  come back with Stop. Today the live log goes on behind a capture.
+  come back with Stop. Today the live events go on being listed in STATUS behind a capture;
+  the helmet and the contracts are already left out.
 - **What is played is only looked at.** It carries the replay mark, as its frames do: nothing of it
   goes to the group, and a played `/showlocation` teaches no planet's turn.
 
