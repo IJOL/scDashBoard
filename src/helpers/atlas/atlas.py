@@ -17,11 +17,25 @@ LANDING_ZONE = "Landing zone"  # the kind of a place that is a city, kilometres 
 MADE_OF = ("size", "modified", "language")  # what tells the game that it was made of
 
 
+# How far the game has each system turned, in degrees, from where its own files put things. Pyro's,
+# with the user at Fuego's only outpost on 2026-12-30: the reading fell 120 m from the middle of it, and
+# one near Terminus, 25 thousand million metres farther out, gave the same angle. Nyx is as its files say
+# (2026-12-27). Stanton has not been measured.
+TURNED = {"pyro": 274.770066}
+
+
+def turned(centre, system, back=False) -> tuple:
+    """Where the game has what its files put there; `back`: the other way round."""
+    x, y, z = map(float, centre)
+    angle = math.radians(TURNED.get(system, 0.0)) * (-1 if back else 1)
+    return (x * math.cos(angle) - y * math.sin(angle), x * math.sin(angle) + y * math.cos(angle), z) if angle else (x, y, z)
+
+
 class Body(NamedTuple):
-    """A planet or a moon. The radius in km and the day in hours, None when the game says
-    none; `picture` is where its flat map is inside Data.p4k: (header, pixels), or None;
+    """A planet or a moon. The radius in km and the day in hours, None when it does not
+    turn, as Fuego; `picture` is where its flat map is inside Data.p4k: (header, pixels), or None;
     `build` is the game's that its places were read in, which may be an older one; `centre` is
-    where it is, in metres from its star, or None."""
+    where it is, in metres from its star as `/showlocation` counts them (TURNED), or None."""
 
     id: str
     name: str
@@ -62,7 +76,7 @@ class Atlas:
         self.bodies = {}
         for ident, name, system, radius, day, picture, build, centre in data["bodies"]:
             self.bodies[ident] = Body(ident, name, system, radius, day, tuple(map(_entry, picture)) if picture else None, build or self.build,
-                                      tuple(map(float, centre)) if centre else None)
+                                      turned(centre, system) if centre else None)
         # Where the web panel's drawings are inside Data.p4k. An atlas made before there were any
         # serves as it is, and does not fit: the keeper has it made again meanwhile.
         self._whole = "ships" in data and "drawings" in data

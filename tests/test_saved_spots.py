@@ -18,11 +18,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from helpers.atlas.atlas import VERSION, Atlas  # noqa: E402
-from helpers.atlas.spots import Finder, Spot  # noqa: E402
+from helpers.atlas.spots import Finder  # noqa: E402
 from helpers.atlas.turn import Turn, Turns  # noqa: E402
 from helpers.atlas.way import heading  # noqa: E402
 from helpers.core.channels import POINT_CHANNEL  # noqa: E402
-from helpers.overlay.whereabouts import Here  # noqa: E402
+from helpers.services import locate  # noqa: E402
 from helpers.services.saved_spots import SavedSpots  # noqa: E402
 
 failures = []
@@ -37,7 +37,7 @@ def same(name, got, wanted):
 
 NYX = (6469339219.762925, -3794425469.167467, 0.0)
 ATLAS = Atlas({"version": VERSION, "archive": {"size": 1, "modified": 2, "build": "9", "language": "english"},
-               "bodies": [["Nyx1", "Nyx I", "nyx", 1000.0, 2.48000002, None, "", list(NYX)], ["Pyro5e", "Fuego", "pyro", 465.67, None, None, "", [4.2e10, -7.3e9, 0.0]],
+               "bodies": [["Nyx1", "Nyx I", "nyx", 1000.0, 2.48000002, None, "", list(NYX)], ["Pyro5e", "Fuego", "pyro", 465.67, None, None, "", [42364517620.414696, -7328409974.584119, 0.0]],
                           ["Pyro1", "Pyro I", "pyro", 411.7, 2.42000008, None, "", [1.7e9, -8.0e9, 0.0]]],
                "places": []})
 HUB = {"at": 1798385313.959, "point": (6469915591.204, -3794306578.906, 808551.425)}
@@ -100,12 +100,12 @@ class Case:
         self.spots.save()
         return self.settle()
 
-    def here(self, reading, known=False, body="Nyx1"):
+    def at(self, reading):
         self.bus.say(reading)
-        return Here(Spot(body, "", None), reading["at"], known)
+        return self
 
-    def line(self, here, body="Nyx1"):
-        found = self.spots.line(here, body)
+    def line(self, body="Nyx1", jump=False):
+        found = self.spots.line(body, jump)
         return None if found is None else (found.name, found.middle, found.right, found.tone)
 
 
@@ -119,50 +119,54 @@ for degrees in (None, 122.70731, 40.0):
     case = Case(turns=turns_of(degrees))
     case.save(MARTUCCI)
     case.spots.go(case.spots.all[0].ident)
-    same(f"Nam's Hub to Martucci's, as flown on 2026-12-27, whatever the angle ({degrees})", case.line(case.here(HUB, degrees is not None))[1:], ("HEADING 134\u00b0", "154 km \u00b7 11 min ago", "way"))
+    same(f"Nam's Hub to Martucci's, as flown on 2026-12-27, whatever the angle ({degrees})", case.at(HUB).line()[1:], ("HEADING 134\u00b0", "154 km \u00b7 11 min ago", "way"))
 case = Case()
-same("nothing is saved at first, and there is no line", (case.spots.all, case.line(None)), ([], None))
+same("nothing is saved at first, and there is no line", (case.spots.all, case.line()), ([], None))
 case.save(MARTUCCI)
 one = case.spots.all[0]
 same("the key asks the game, off the window's thread, and keeps the reading", (case.asked, one.point, one.at, one.body, one.planet), ([True], MARTUCCI["point"], MARTUCCI["at"], "Nyx1", "Nyx I"))
 same("with the turn unknown it has a number", one.name, "Spot 1")
-same("... and the line says that it is saved", case.line(None), ("Saved: Spot 1", "", "", "note"))
+same("... and the line says that it is saved", case.line(), ("Saved: Spot 1", "", "", "note"))
 case.clock.now += 6
-same("... for some seconds", case.line(None), None)
+same("... for some seconds", case.line(), None)
 named = Case(turns=turns_of(122.70731))
 same("with the turn known, the name says where it is", "\u00b0" in named.save(MARTUCCI).all[0].name, True)
 
 case.spots.go(one.ident)
-same("no reading that holds: it asks for the key", case.line(None), ("Spot 1, Nyx I", "", "type /showlocation", "wait"))
+same("the reading that saved it holds", case.line()[2], "HERE")
+case.line(jump=True)
+same("no reading that holds: it asks for the key", case.line(), ("Spot 1, Nyx I", "", "type /showlocation", "wait"))
 case.config["keys.locate"] = "ctrl+shift+home"
-same("... which it names", case.line(None)[2], "press Ctrl+Shift+Home")
-here = case.here(HUB)
+same("... which it names", case.line()[2], "press Ctrl+Shift+Home")
+case.at(HUB)
 case.clock.now = HUB["at"] + 43
-same("the heading, how far, and how old", case.line(here), ("Spot 1", "HEADING 134\u00b0", "154 km \u00b7 40 s ago", "way"))
+same("the heading, how far, and how old", case.line(), ("Spot 1", "HEADING 134\u00b0", "154 km \u00b7 40 s ago", "way"))
 case.clock.now = HUB["at"] + 150
-same("... in minutes when it is older", case.line(here)[2], "154 km \u00b7 2 min ago")
-same("a jump took that reading away", case.line(None)[3], "wait")
-same("on another planet", case.line(None, "Pyro1"), ("Spot 1", "", "is on Nyx I", "wait"))
+same("... in minutes when it is older", case.line()[2], "154 km \u00b7 2 min ago")
+same("the reading holds while one flies over that planet, and in orbit where the game names none", (case.line("Nyx1")[3], case.line("")[3]), ("way", "way"))
+case.line(jump=True)
+same("a jump takes that reading away", case.line()[3], "wait")
+same("on another planet", case.line("Pyro1"), ("Spot 1", "", "is on Nyx I", "wait"))
 near = {"at": MARTUCCI["at"], "point": (MARTUCCI["point"][0] + 50, *MARTUCCI["point"][1:])}
 case.clock.now = near["at"]
-same("less than 100 m away", case.line(case.here(near))[1:], ("", "HERE", "here"))
+same("less than 100 m away", case.at(near).line()[1:], ("", "HERE", "here"))
 case.spots.halt()
-same("stopped, there is no line", case.line(None), None)
+same("stopped, there is no line", case.line(), None)
 
 # 3. The key that asks again
 case = Case(answer=HUB)
 case.spots.ask()
 case.settle()
-same("Locate me: with nothing saved it asks too, and says where one is", (case.asked, case.line(None)), ([True], ("You: on Nyx I", "", "", "note")))
+same("Locate me: with nothing saved it asks too, and says where one is", (case.asked, case.line()), ([True], ("You: on Nyx I", "", "", "note")))
 case.clock.now += 6
-same("... for some seconds", case.line(None), None)
+same("... for some seconds", case.line(), None)
 placed = Case(answer=HUB, turns=turns_of(122.70731))
 placed.spots.ask()
-same("... by the nearest place where the turn is known", "\u00b0" in placed.settle().line(None).name, True)
+same("... by the nearest place where the turn is known", "\u00b0" in placed.settle().line("Nyx1").name, True)
 far_off = Case(answer={"at": 1.0, "point": (1.0e9, 1.0e9, 1.0e9)})
 far_off.spots.ask()
-same("... or that it is in space", far_off.settle().line(None).name, "You: in space, where there is no map")
-same("the key writes as soon as it is let go", case.how, {})
+same("... or that it is in space", far_off.settle().line("").name, "You: in space, where there is no map")
+same("the key is for the game alone: pressed in another program it is that program's", case.how, {"fetch": False})
 case.spots.ask(patient=True)
 case.settle()
 same("the overlay's button gives time to let go of Ctrl+Alt", case.how, {"released_s": 10.0})
@@ -174,12 +178,12 @@ same("it chooses none and saves none", (case.spots.chosen, len(case.spots.all)),
 case.spots.go(1)
 case.spots.ask()
 case.settle()
-same("with one chosen, what it says is the way", case.line(Here(Spot("Nyx1", "", None), HUB["at"], False))[3], "way")
+same("with one chosen, what it says is the way", case.line()[3], "way")
 
 # 4. When the game does not say it
 case = Case(why="the game is not open")
 case.save()
-same("why it was not written", (case.spots.all, case.line(None)), ([], ("the game is not open", "", "", "note")))
+same("why it was not written", (case.spots.all, case.line()), ([], ("the game is not open", "", "", "note")))
 case.bus.say(MARTUCCI)
 same("typed by hand, it is saved all the same", len(case.spots.all), 1)
 case.bus.say(HUB)
@@ -190,27 +194,47 @@ case.clock.now += 31
 case.bus.say(MARTUCCI)
 same("... and not half a minute later", case.spots.all, [])
 case = Case(config={"overlay.point": False}, answer=MARTUCCI)
-same("switched off in SETTINGS it asks nothing", (case.save().all, case.asked, case.line(None)[0]), ([], [], "Off in SETTINGS: Find me with /showlocation"))
+same("switched off in SETTINGS it asks nothing", (case.save().all, case.asked, case.line()[0]), ([], [], "Off in SETTINGS: Find me with /showlocation"))
 case = Case()
 case.spots.answer_s = 0.05
-same("no answer from the chat", (case.save().all, case.line(None)[0]), ([], "No answer: type /showlocation"))
+same("no answer from the chat", (case.save().all, case.line()[0]), ([], "No answer: type /showlocation"))
+
+case = Case(why=locate.NOT_IN_FRONT)
+case.save()
+same("pressed in another program it says nothing", case.line(), None)
+case.bus.say(MARTUCCI)
+same("... and saves nothing later", case.spots.all, [])
+case = Case(answer={"at": 5.0, "point": (1.0e9, 1.0e9, 1.0e9)})
+case.spots._spots = Case().save(MARTUCCI).all
+case.spots.go(1)
+case.spots.ask()
+same("from space, with a spot chosen, it says that it is in space", case.settle().line("").name, "You: in space, where there is no map")
+case = Case()
+gate = threading.Event()
+case.spots._locate = lambda **how: (gate.wait(2), case.bus.say(MARTUCCI), "")[2]
+case.spots.ask()
+case.spots.save()
+gate.set()
+same("the key that saves, pressed while the game is being asked, saves that answer", len(case.settle().all), 1)
 
 # 5. Where it cannot be
 space = {"at": 1.0, "point": (1.0e9, 1.0e9, 1.0e9)}
-same("in space", (Case().save(space).all, Case(answer=space).save().line(None, "").name), ([], "Not saved: only on a planet or a moon"))
-fuego = {"at": 1.0, "point": (4.2e10 + 465670.0, -7.3e9, 0.0)}
-case = Case(answer=fuego)
-same("on Fuego", (case.save().all, case.line(None, "")[0]), ([], "Not saved: the game's files do not say how long a day of Fuego is"))
+same("in space", (Case().save(space).all, Case(answer=space).save().line("").name), ([], "Not saved: only on a planet or a moon"))
+case = Case(answer={"at": 1798654409.486, "point": (-3780114613.035898, -42826919628.018745, -376545.407766)})
+same("on Fuego, which does not turn", [spot.planet for spot in case.save().all], ["Fuego"])
+case.spots.go(1)
+case.at({"at": 1798654409.486 + 5000, "point": (-3780114613.035898, -42826919628.018745, -376545.407766)})
+same("... an hour later it is where it was", case.line("Pyro5e")[2], "HERE")
 case = Case(answer=MARTUCCI, places=None)
-same("with no atlas", (case.save().all, case.line(None, "")[0]), ([], "Not saved: the game's places are not read yet"))
+same("with no atlas", (case.save().all, case.line("")[0]), ([], "Not saved: the game's places are not read yet"))
 case = Case()
 case.save(MARTUCCI)
 case.spots.go(1)
-before = case.here(HUB)
+case.at(HUB)
 case.bus.say({**MARTUCCI, "_replay": True})
 case.bus.say({"point": None, "_replay": True})
 case.clock.now += 6
-same("a reading of a capture does not move the way back", case.line(before)[2].split(" \u00b7")[0], "154 km")
+same("a reading of a capture does not move the way back", case.line()[2].split(" \u00b7")[0], "154 km")
 case.answer, case.spots.answer_s = {**HUB, "_replay": True}, 0.05
 case.save()
 same("... nor is it saved", len(case.spots.all), 1)
@@ -247,6 +271,14 @@ with tempfile.TemporaryDirectory() as folder:
     data["spots"] += [{"name": 3}, "x", {**data["spots"][0], "ident": 9, "point": [1, 2]}]
     file.write_text(json.dumps(data), encoding="utf-8")
     same("one that is wrong in it does not take the rest with it", len(Case(file=file).spots.all), 1)
+    same("... and the file as it was is kept aside", "Spot" in file.with_name("spots.json.broken").read_text(encoding="utf-8"), True)
+    for odd in ([1], {}, "x", True, 77):
+        file.write_text(json.dumps({"chosen": odd, "spots": data["spots"][:1]}), encoding="utf-8")
+        same(f"a choice that is none ({odd!r}) stops nothing", (len(Case(file=file).spots.all), Case(file=file).spots.chosen), (1, None))
+    file.unlink()
+    file.mkdir()
+    lost = Case(file=file, answer=MARTUCCI)
+    same("when it cannot be written, it says so", lost.save().line().name, "Saved until the app closes: Spot 1")
 
 # 7. For the map
 case = Case()

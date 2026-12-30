@@ -7,7 +7,7 @@ while there is an `S.map`, which map_view.py makes.
 """
 
 from ..atlas.spots import far
-from .map_view import nearest, place_in
+from .map_view import aside, nearest, place_in
 from .panel import A, AMBER, CW, CYAN, DARK, DIM, GREEN, MAP_H, STATUS_COLORS, TEXT, W, _measure, fit, hint_lines
 
 LEFT, DOWN = 10, 6                 # the map in its band
@@ -65,7 +65,7 @@ def _names(c, marks, top, wide, tall):
     or below, the first that stays in the map and touches no other. With none there is no
     name: the list has it."""
     taken = []
-    for mark, x, y in sorted(marks, key=lambda one: NAMES_FIRST.get(one[0].kind, 9)):
+    for mark, x, y in sorted(marks, key=lambda one: 10 if aside(one[0]) else NAMES_FIRST.get(one[0].kind, 9)):
         word = SAYS.get(mark.kind, mark.name)
         width = c.text_width(word, NAME_SIZE, 700) + 6
         middle = min(max(x - width / 2, LEFT), LEFT + wide - width)
@@ -83,7 +83,7 @@ def _list(c, shown, y):
     """The planet, and what each mark is, with how far from me; at the foot, how many more
     there are and who is on none of this."""
     right = W - 12
-    foot = bool(shown.elsewhere) or len(shown.rows) > ROWS
+    foot = bool(shown.elsewhere) or sum(not aside(row.mark) for row in shown.rows) > ROWS  # the other saved spots take the room there is
     rows = shown.rows[:ROWS - foot]
     measured = any(row.km is not None for row in rows)
     title_room = right - LIST_X - (c.text_width("from you", 10.5, 600) + 10 if measured else 0)

@@ -48,6 +48,7 @@ class Turn(NamedTuple):
 # The ones that have been measured, by the atlas's name of each body.
 KNOWN = {
     "Nyx1": Turn(122.70731, 1798385313.959),  # on a ship on a landing pad: within 50 m
+    "Pyro5e": Turn(274.770066, 1798654409.486),  # Fuego, that does not turn: as much as its system (atlas.TURNED)
 }
 
 
@@ -78,9 +79,10 @@ def body_at(atlas, point):
 def on_body(body, turn, point, at) -> "tuple | None":
     """The km of a reading on the axes that turn with the body, as the atlas has its places;
     None when nobody knows how the body turns."""
-    if turn is None or not body.day:
+    if turn is None:
         return None
-    angle = math.radians(turn.degrees + 360 * (at - turn.at) / (_hours(body) * 3600))
+    # A body with no day stays still: two readings on Fuego, 16 seconds apart, were the same to the millimetre.
+    angle = math.radians(turn.degrees + (360 * (at - turn.at) / (_hours(body) * 3600) if body.day else 0.0))
     x, y, z = _from_centre(body, point)
     return x * math.cos(angle) + y * math.sin(angle), y * math.cos(angle) - x * math.sin(angle), z
 
@@ -92,11 +94,9 @@ def _north(km) -> float:
 
 def measure(body, point, at, km) -> Turn:
     """The turn of a body, from a reading made at a place whose km are known. ValueError says
-    why not: the game does not say how long its day is; the reading was made elsewhere, for how
+    why not: the reading was made elsewhere, for how
     far north one is does not turn with the ground; or near a pole, where a step is many
     degrees."""
-    if not body.day:
-        raise ValueError(f"The game's files do not say how long a day of {body.name} is")
     x, y, z = _from_centre(body, point)
     over = body.radius * (_north((x, y, z)) - _north(km))
     if abs(over) > NOT_THERE:

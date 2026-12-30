@@ -199,7 +199,7 @@ def marks_of(S, body) -> tuple:
     return tuple(marks)
 
 
-def _aside(mark) -> bool:
+def aside(mark) -> bool:
     """A saved spot that one is not going back to: there may be many, on the whole planet."""
     return mark.kind == "saved" and mark.note != BACK
 
@@ -232,19 +232,20 @@ def rows_of(S, marks) -> tuple:
         Row(mark, None if mark.kind == "me" or not atlas else surface_km(atlas, here, mark.spot))
         for mark in marks
     )
-    head = tuple(sorted((row for row in rows if row.mark.kind in ("contract", "meet", "saved") and not _aside(row.mark)),
+    head = tuple(sorted((row for row in rows if row.mark.kind in ("contract", "meet", "saved") and not aside(row.mark)),
                         key=lambda row: ("contract", "saved", "meet").index(row.mark.kind)))
     pilots = tuple(sorted((row for row in rows if row.mark.kind == "pilot"),
                           key=lambda row: row.km if row.km is not None else math.inf))
     tail = tuple(row for row in rows if row.mark.kind == "me")
-    aside = tuple(sorted((row for row in rows if _aside(row.mark)), key=lambda row: row.km if row.km is not None else math.inf))
-    return head + pilots + tail + aside
+    others = tuple(sorted((row for row in rows if aside(row.mark)), key=lambda row: row.km if row.km is not None else math.inf))
+    return head + pilots + tail + others
 
 
 def nearest(rows, many) -> tuple:
-    """The `many` nearest, whatever they are, and not me; in their order when nothing is known."""
+    """The `many` nearest, whatever they are, and not me; in their order when nothing is known.
+    The saved spots one does not go back to come after all the rest."""
     held = [row for row in rows if row.mark.kind != "me"]
-    return tuple(sorted(held, key=lambda row: row.km if row.km is not None else math.inf)[:many])
+    return tuple(sorted(held, key=lambda row: (aside(row.mark), row.km if row.km is not None else math.inf))[:many])
 
 
 # --- all of it ----------------------------------------------------------------------
@@ -269,7 +270,7 @@ def look(S, last, body="") -> MapShown:
     return MapShown(
         body=body,
         title=atlas.bodies[body].name,
-        frame=frame_of([mark for mark in marks if not _aside(mark)]),
+        frame=frame_of([mark for mark in marks if not aside(mark)]),
         rows=rows_of(S, marks),
         elsewhere=elsewhere_of(S, body),
     )

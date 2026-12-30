@@ -219,14 +219,6 @@ def button_checks():
     check("when that is not so, the map says why", hand.look(S, "").hint == "Not there: you typed /showlocation 412 km further north", hand.look(S, "").hint)
     hand.pick(S, shown, *at, SIZE)
     check("... until another place is picked", "I AM HERE" in hand.look(S, "").hint, hand.look(S, "").hint)
-    fuego = Spot("Pyro5e", "Fuego", None)
-    still = MapHand()
-    other = state(goal=None, here=fuego, exact=Here(fuego, NOW, False))
-    still.look(other, "")
-    still._picked = still._picked or types.SimpleNamespace(kind="place", spot=Spot("Pyro5e", "A Place", (1.0, 2.0, 3.0)), name="A Place", note="", status="", _replace=None)
-    said = still.look(other, "")
-    check("a moon of which the game does not say how long its day is asks for nothing: it could not be used", said.body == "Pyro5e" and "Fuego" in said.hint and "day" in said.hint and "I AM HERE" not in said.hint and
-          "map_here" not in {button.name for button in still.buttons(other, said, None)}, said.hint)
     S.exact = Here(Spot("Stanton1", "Hurston", None), NOW, False)
     check("... of that planet only", hand.look(S, "").hint == "" and "map_here" not in names(hand.look(S, ""), None))
     S.places = None
@@ -256,6 +248,14 @@ def saved_checks():
     kept, S.saved = S.saved, ()
     check("in a capture, which has none, the one that was picked has no buttons", hand.saved(S) is None and "map_back" not in names(hand.look(S, ""), None))
     S.saved = kept
+    S.here = Spot("Nyx1", "Good cave", cave.km)
+    hand.pick(S, whole, *place_in(whole.frame, cave.km), SIZE)
+    hand.unpick()
+    shown = hand.look(S, "")._replace(frame=whole.frame)
+    hand.pick(S, shown, *place_in(whole.frame, cave.km), SIZE)
+    first = hand._picked.kind
+    hand.pick(S, shown, *place_in(whole.frame, cave.km), SIZE)
+    check("one just saved is under my own mark: a click takes it, and another one takes me", (first, hand._picked.kind) == ("saved", "me"), (first, hand._picked.kind))
     hand.unpick()
     check("forgotten, nothing is picked", hand.picked is None and hand.saved(S) is None)
 

@@ -132,6 +132,21 @@ for letter in locate.WORDS:
     written += buffer.value[:1]
 same("the keys of the words write the words, with this PC's layout", written, locate.WORDS)
 same("a letter that no key has goes as a letter", real.strokes("\u4e2d", layout), ())
+desktop = Desktop()
+
+
+class Leaves(Keys):
+    """Alt+Tab: another window is in front when the keys are let go."""
+
+    def held(self):
+        desktop.front = BROWSER
+        return super().held()
+
+
+keys = Leaves(held=3)
+same("gone to another program while the keys were held: not even the Enter for it", (asked(desktop, keys).ask(released_s=10.0), keys.done), (locate.NOT_IN_FRONT, []))
+desktop, keys = Desktop(front=BROWSER), Keys()
+same("a key of the player's in another program does not bring the game", (asked(desktop, keys).ask(fetch=False), keys.done, desktop.front), (locate.NOT_IN_FRONT, [], BROWSER))
 
 print()
 print(f"FAILURES: {len(failures)}: " + ", ".join(failures) if failures else "FAILURES: none")

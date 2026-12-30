@@ -136,7 +136,7 @@ def self_test(out_path) -> int:
             "helpers.overlay.foot", "helpers.overlay.jump", "helpers.overlay.globe", "helpers.atlas.spots",
             "helpers.overlay.map_view", "helpers.overlay.map_panel", "helpers.overlay.map_hand", "helpers.overlay.flat_map", "helpers.overlay.whereabouts",
             "helpers.atlas.turn", "helpers.services.point_watcher", "helpers.services.meeting",
-            "helpers.overlay.orders_line", "helpers.overlay.chat_box", "helpers.ui.chat_field",
+            "helpers.overlay.orders_line", "helpers.overlay.way_line", "helpers.overlay.chat_box", "helpers.ui.chat_field",
             "helpers.realtime.bridge", "helpers.realtime.orders", "helpers.realtime.clock",
             "helpers.realtime.pace",
             "helpers.atlas.build", "helpers.atlas.picture", "helpers.services.atlas_keeper",

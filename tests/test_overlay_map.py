@@ -668,7 +668,7 @@ def spot_checks():
     unknown = Turns()
     unknown._learnt, known = {}, None
     data = Finder(Atlas({"version": VERSION, "archive": {"size": 1, "modified": 2, "build": "9", "language": "english"},
-                         "bodies": [["Pyro9", "Pyro IX", "pyro", 1000.0, 2.48, None, "", list(centre)]], "places": [["", "Padre's Storage", "Site", "", "Pyro9", -600.0, 0.0, -800.0, ""]]}))
+                         "bodies": [["Pyro9", "Pyro IX", "elsewhere", 1000.0, 2.48, None, "", list(centre)]], "places": [["", "Padre's Storage", "Site", "", "Pyro9", -600.0, 0.0, -800.0, ""]]}))
     there = copy.deepcopy(FRAME)
     there["actor"]["state"]["location"] = {"hierarchy": [{"id": "Pyro9", "display_name": "Pyro IX"}]}
     made, _config, mouse = overlay_fakes.overlay(places=lambda: data, maps=flat, turns=unknown, overlay_map=True)
@@ -719,7 +719,7 @@ def saved_checks():
         def __init__(self):
             self.kept = [(Saved(4, "Good cave", "Nyx1", "Nyx I", 0.0, (0.0, 0.0, 0.0)), cave)]
 
-        def line(self, _exact, _body):
+        def line(self, _body, _jump):
             return None
 
         def marks(self, _atlas):

@@ -38,7 +38,7 @@ def section(name, body):
         check(f"{name}: runs without an exception", False, f"{type(exc).__name__}: {exc}")
 
 
-from helpers.atlas.atlas import VERSION, Atlas  # noqa: E402
+from helpers.atlas.atlas import TURNED, VERSION, Atlas, turned  # noqa: E402
 from helpers.atlas.turn import KNOWN, Turn, body_at, measure, on_body, read_point  # noqa: E402
 
 NYX = (6469339219.763, -3794425469.167, 0.0)
@@ -49,7 +49,7 @@ OTHER = (1798385897.585, (6469820168.500, -3793949821.840, 736529.665))
 
 def the_atlas():
     return Atlas({"version": VERSION, "archive": {"size": 1, "modified": 2, "build": "9", "language": "english"}, "places": [], "bodies": [
-        ["Nyx1", "Nyx I", "nyx", 1000.0, 2.48000002, None, "", list(NYX)], ["Pyro5e", "Fuego", "pyro", 60.0, None, None, "", [1.0e9, 0.0, 0.0]],
+        ["Nyx1", "Nyx I", "nyx", 1000.0, 2.48000002, None, "", list(NYX)], ["Pyro5e", "Fuego", "pyro", 465.67, None, None, "", [42364517620.414696, -7328409974.584119, 0.0]],
         ["Pyro1", "Pyro I", "pyro", 300.0, 3.0, None, "", None]]})
 
 
@@ -64,7 +64,22 @@ def body_checks():
     atlas = the_atlas()
     check("a reading on the ground is of its planet", body_at(atlas, PAD[1]).id == "Nyx1")
     check("one in space is of none", body_at(atlas, (6448258183.1, -3813503950.4, 5890.1)) is None and body_at(atlas, (0.0, 0.0, 0.0)) is None)
-    check("a moon by its own size", body_at(atlas, (1.0e9 + 61000.0, 0.0, 0.0)).id == "Pyro5e" and body_at(atlas, (1.0e9 + 95000.0, 0.0, 0.0)) is None)
+    x, y, z = atlas.bodies["Pyro5e"].centre
+    check("a moon by its own size", body_at(atlas, (x + 466000.0, y, z)).id == "Pyro5e" and body_at(atlas, (x + 700000.0, y, z)) is None)
+
+
+def pyro_checks():
+    """The user, 2026-12-30: "estoy en fuego en la unica marca del planeta", with no mark of them on the map. The game
+    has the whole of Pyro turned from where its files put it, and Fuego does not turn at all."""
+    outpost = (-279.7, 20.7, -376.469)  # to a kilometre, for the length of it is what counts below
+    reading, later = (-3780114613.035898, -42826919628.018745, -376545.407766), (-3780114613.035389, -42826919628.01808, -376545.407294)
+    fuego = the_atlas().bodies["Pyro5e"]
+    check("a reading at Fuego's outpost is on Fuego", getattr(body_at(the_atlas(), reading), "id", None) == "Pyro5e")
+    here, still = (on_body(fuego, KNOWN["Pyro5e"], point, at) for point, at in ((reading, 1798654409.486), (later, 1798654425.560)))
+    check("... at the outpost, by the angle that the app has", 465.0 < math.hypot(*here) < 468.0 and abs(here[2] - outpost[2]) < 0.1, here)
+    check("... and it stays there, for that moon does not turn", math.dist(here, still) < 1e-5 and math.dist(here, on_body(fuego, KNOWN["Pyro5e"], reading, 1.9e9)) < 1e-9, math.dist(here, still))
+    check("Nyx is where its files say", the_atlas().bodies["Nyx1"].centre == NYX and set(TURNED) == {"pyro"})
+    check("what is turned can be put back, for a file of the atlas", math.dist(turned(turned((4.0e10, -7.0e9, 5.0), "pyro"), "pyro", back=True), (4.0e10, -7.0e9, 5.0)) < 0.01)
 
 
 def turn_checks():
@@ -75,7 +90,7 @@ def turn_checks():
     check("... at its height over the centre", abs(math.hypot(*three) - 1000) < 1.0 and three[2] == OTHER[1][2] / 1000, three)
     check("a day later it is there still", math.dist(one, on_body(nyx, turn, PAD[1], PAD[0] + 3600 * nyx.day)) * 1000 < 1.5)
     check("half a day later it is at the other side", math.dist(one[:2], [-v for v in on_body(nyx, turn, PAD[1], PAD[0] + 1800 * nyx.day)[:2]]) < 0.01)
-    check("without a turn, or without a day, nobody knows", on_body(nyx, None, *PAD[::-1]) is None and on_body(the_atlas().bodies["Pyro5e"], Turn(0.0, 0.0), (1.0e9, 1.0, 1.0), 5.0) is None)
+    check("without a turn nobody knows", on_body(nyx, None, *PAD[::-1]) is None)
 
     # measuring it
     again = measure(nyx, OTHER[1], OTHER[0], three)
@@ -91,7 +106,8 @@ def turn_checks():
             return str(said)
         return ""
     check("near a pole it is not measured, and it is said: a step there is many degrees", "pole" in why(nyx, (NYX[0] + 10.0, NYX[1], 1.0e6), 5.0, (0.01, 0.0, 1000.0)))
-    check("nor on a body whose day nobody knows", "day" in why(the_atlas().bodies["Pyro5e"], (1.0e9 + 60000.0, 0.0, 0.0), 5.0, (60.0, 0.0, 0.0)))
+    x, y, z = the_atlas().bodies["Pyro5e"].centre
+    check("on a body that does not turn it is", why(the_atlas().bodies["Pyro5e"], (x + 465000.0, y, z), 5.0, (465.0, 0.0, 0.0)) == "")
     # how far north one is does not turn: a place that is not there cannot be where the reading was made
     x, y, z = three
     check("nor at a place that is on the other side of the equator", why(nyx, OTHER[1], OTHER[0], (x, y, -z)) == "Not there: you typed /showlocation 1,656 km further north", why(nyx, OTHER[1], OTHER[0], (x, y, -z)))
@@ -106,6 +122,6 @@ def turn_checks():
           [why(nyx, OTHER[1], OTHER[0], north(km)) for km in (0, 8, -8, 30, -30)])
 
 
-for title, body in (("the text", text_checks), ("the planet", body_checks), ("the turn", turn_checks)):
+for title, body in (("the text", text_checks), ("the planet", body_checks), ("Pyro", pyro_checks), ("the turn", turn_checks)):
     section(title, body)
 finish()

@@ -105,8 +105,6 @@ class MapHand:
         if self._told or exact is None or exact.known or exact.spot.body != body or getattr(S, "replay", False):
             return self._told
         name = exact.spot.name
-        if not S.places.atlas.bodies[body].day:
-            return f"The game's files do not say how long a day of {name} is: nobody knows where /showlocation is on it"
         return f"How {name} turns is not known yet: with Ctrl+Alt, click the place where you are, best a small one, and {I_AM_HERE}"
 
     @property
@@ -138,7 +136,7 @@ class MapHand:
                 mine, allowed = meeting.meet, meeting.allowed  # once: another thread may take it away
                 out.append(Button("map_meet", CANCEL if mine is not None and mine.spot == spot else MEET if allowed else NO_GROUP, allowed))
             exact = getattr(S, "exact", None)
-            if exact is not None and not getattr(S, "replay", False) and exact.spot.body == shown.body and (exact.ours or not exact.known) and self._picked.kind != "me" and S.places.atlas.bodies[shown.body].day:
+            if exact is not None and not getattr(S, "replay", False) and exact.spot.body == shown.body and (exact.ours or not exact.known) and self._picked.kind != "me":
                 out.append(Button("map_here", I_AM_HERE))
         return tuple(out)
 
@@ -188,7 +186,9 @@ class MapHand:
         marks = [(gap(row.mark.spot.km), row.mark) for row in shown.rows if row.mark.kind != "pilot"]
         places = [(gap(place.km), Mark("place", place.name, ", ".join(word for word in (place.kind, place.area) if word), Spot(place.body, place.name, place.km)))
                   for place in S.places.atlas.places if place.body == shown.body]
-        self._picked, self._told = None, ""
+        before, (self._picked, self._told) = self._picked, (None, "")
+        # A spot that has just been saved is under my own mark: a click takes it, and the next one takes me.
+        marks.sort(key=lambda one: (round(one[0], 3), one[1] == before, one[1].kind != "saved"))
         for found in (marks, places):
             near, mark = min(found, key=lambda one: one[0], default=(math.inf, None))
             if near <= PICK_PX:

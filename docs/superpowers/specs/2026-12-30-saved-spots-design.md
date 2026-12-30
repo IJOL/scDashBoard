@@ -47,8 +47,8 @@ names are typed, and the only list on a planet whose turn is not known, where th
 - **The way back needs no `I AM HERE`.** Heading and distance compare two readings with the same
   turn: an error in its angle moves both alike and cancels. Checked with the two readings of
   2026-12-27, Nam's Hub to Martucci's: 154.494 km and 133.527 degrees with the measured angle and
-  with two made-up ones. Only the length of the day is needed, which the game's files have for
-  every body but Fuego: there, saving is refused, and it says why.
+  with two made-up ones. Only the length of the day is needed. Fuego's
+  is 0 in the game's files because it does not turn (below).
 - **Heading:** the great circle's, from north, 0 to 360. Distance: `surface_km`.
 - **Kept in** `atlas/spots.json` beside `turns.json`, written whole and then put in place. The
   player's own: never sent to the group, nor logged.
@@ -82,6 +82,15 @@ routes with several spots, and turn-left or turn-right, which needs B's heading.
 - A `/showlocation` typed within 30 seconds of the key that saves is saved, so the chat not taking the words is no obstacle.
 - `MEET HERE` is not offered on a saved spot: they are the player's own.
 - On the map, only the spot one goes back to is framed and at the head of the list: there may be many.
+
+## Pyro is turned
+
+The user typed `/showlocation` at Fuego's only outpost that evening and saw no mark of theirs. The game has the
+whole system 274.770066 degrees round its star from where its own files put it: with that, the reading falls 120 m
+from the middle of the outpost, and another one near Terminus gives the same angle. Two readings 16 seconds apart
+were the same to the millimetre: Fuego does not turn. `atlas.TURNED` has it, and is applied when the atlas is loaded.
+Nyx is as its files say. Not known: whether Stanton is turned, and whether Pyro's angle is the same on another day or
+server; if it is not, a reading there is taken for one in space, as before.
 
 ## To look at with the game open
 

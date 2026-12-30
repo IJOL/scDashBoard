@@ -256,7 +256,11 @@ def saved_checks():
           [row.mark.name for row in shown.rows[:-3]] == [row.mark.name for row in before.rows] and sorted(row.mark.name for row in shown.rows[-3:]) == ["Spot 1", "Spot 2", "Spot 3"]
           and [row.km for row in shown.rows[-3:]] == sorted(row.km for row in shown.rows[-3:]), shown.rows)
     check("... and the map is seen from as near as without them", shown.frame == before.frame, (shown.frame, before.frame))
-    S.back = 2
+    from helpers.overlay.map_view import nearest
+    S.saved = tuple((types.SimpleNamespace(ident=n), Spot("Nyx1", f"Spot {n}", (n, R, 0.0))) for n in range(1, 9))
+    crowd = look(S, "")
+    check("many of them beside me do not take the place of the contract among the nearest", nearest(crowd.rows, 3)[0].mark.kind == "contract", nearest(crowd.rows, 3))
+    S.saved, S.back = tuple((types.SimpleNamespace(ident=n), spot) for n, spot in enumerate(spots, 1)), 2
     shown = look(S, "")
     kinds = [row.mark.name for row in shown.rows]
     check("the one to go back to is at the head, after the contract, and in the frame", kinds[:2] == ["Padre's Storage", "Spot 2"] and sorted(kinds[-2:]) == ["Spot 1", "Spot 3"]

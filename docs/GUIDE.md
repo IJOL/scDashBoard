@@ -251,7 +251,6 @@ Let go of the keys at once, for with Ctrl or Shift down it writes nothing.
   100 m it says `HERE`. A jump makes the last reading useless: ask again when you arrive.
 - **It needs no `I AM HERE`:** both ends turn with the planet alike. On a planet whose turn is
   not known the spot is called "Spot 1" and has no place on the map, and the line is as right.
-  Only Fuego has none, for the game does not say how long its day is.
 - **They are yours:** in `atlas\spots.json`, and never sent to the group. STATUS lists them all, to
   name them and to forget them; so does `FORGET` on the map.
 - SETTINGS › KEYS changes the two keys. In space, far from a planet, nothing is saved.

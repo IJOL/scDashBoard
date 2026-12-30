@@ -113,6 +113,7 @@ from .panel import (
     MAP_H,
     ORDERS_H,
     WAY_H,
+    way_height,
     PVE,
     PVP,
     W,
@@ -394,7 +395,7 @@ class Overlay:
         width, rows = (CW, CHMAX) if self._compact else (W, HMAX)
         if getattr(self._orders(), "role", ""):
             rows += ORDERS_H
-        if self._spots is not None and self._spots.chosen is not None:
+        if self._spots is not None and (self._spots.chosen is not None or (self._seen is not None and way_height(self._seen))):
             rows += WAY_H
         if self._map_open():
             rows += MAP_H[width]
@@ -713,7 +714,7 @@ class Overlay:
         another moment, and at the menu one is nowhere."""
         if self._spots is None or state.replay or not in_game(state):
             return None
-        return self._spots.line(getattr(state, "exact", None), state.here.body if state.here is not None else "")
+        return self._spots.line(state.here.body if state.here is not None else "", state.jump is not None)
 
     def _look_at_the_map(self, state):
         """The map as it is drawn, or None while it is closed. Until the picture of what it

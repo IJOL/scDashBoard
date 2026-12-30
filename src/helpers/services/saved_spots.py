@@ -9,13 +9,14 @@ What is kept is the reading, the point and its moment, for the ground turns unde
 (helpers.atlas.turn). Where it is on the ground is worked out when it is asked, together with
 where one is now and with the same turn: so an angle that is wrong, or that nobody knows, moves
 both alike, and the heading and the distance between them are right. Only the length of the day
-is needed. They are the player's own: nothing of them goes to the group nor to the log.
+is needed, which the game's files have. They are the player's own: nothing of them goes to the group nor to the log.
 """
 
 import json
 import logging
 import math
 import os
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -28,6 +29,7 @@ from ..core.channels import POINT_CHANNEL
 from ..core.hotkeys import words
 from ..overlay.whereabouts import name_of
 from .capture import REPLAY_KEY
+from .locate import NOT_IN_FRONT
 
 log = logging.getLogger(__name__)
 
@@ -43,6 +45,7 @@ ASKING = "Asking the game\u2026"
 OFF = "Off in SETTINGS: Find me with /showlocation"
 NO_ANSWER = "No answer: type /showlocation"
 LET_GO = "Let go of Ctrl and Alt"
+SPACE = "You: in space, where there is no map"
 NOT_THERE = "Not saved: only on a planet or a moon"
 NO_ATLAS = "Not saved: the game's places are not read yet"
 
@@ -97,6 +100,7 @@ class SavedSpots:
     def __init__(self, bus, config, places, turns, locate, file=None, clock=time.time):
         self._bus, self._config, self._places, self._turns, self._locate, self._clock = bus, config, places, turns, locate, clock
         self._file = Path(file) if file is not None else None
+        self._never_kept = file is None  # nobody asked for a file: the tests
         self._lock = threading.RLock()
         self._spots, self._chosen = [], None
         self._last = None                # (unix seconds, point) of the last reading
@@ -106,7 +110,6 @@ class SavedSpots:
         self._subscription = None
         self.busy = False                # the game is being asked
         self.answer_s = ANSWER_S
-        self.version = 0                 # goes up with each change of the spots
         self._load()
 
     def start(self):
@@ -140,12 +143,19 @@ class SavedSpots:
                 self._file = None
             return
         self._spots = sorted(spots.values(), key=lambda spot: spot.ident)
-        self._chosen = data.get("chosen") if data.get("chosen") in spots else None
+        chosen = data.get("chosen")
+        self._chosen = chosen if type(chosen) is int and chosen in spots else None
+        if len(spots) < len(data["spots"]):
+            log.warning("some of the saved spots could not be read: the file as it was is kept aside")
+            try:
+                shutil.copyfile(self._file, self._file.with_name(f"{self._file.name}.broken"))
+            except OSError:
+                pass
 
-    def _changed(self):
-        self.version += 1
+    def _changed(self) -> bool:
+        """Write them; whether they are on the disk."""
         if self._file is None:
-            return
+            return False
         try:
             self._file.parent.mkdir(parents=True, exist_ok=True)
             new = self._file.with_name(f"{self._file.name}.new")
@@ -153,6 +163,8 @@ class SavedSpots:
             os.replace(new, self._file)
         except OSError as exc:
             log.warning("the saved spots could not be written: %s", exc.strerror)
+            return False
+        return True
 
     # -- what there is ---------------------------------------------------------------------
 
@@ -221,12 +233,14 @@ class SavedSpots:
                 self._tell(OFF)
                 return
             if self.busy:
+                if saving:  # the answer that is on its way is to be saved
+                    self._until = self._clock() + BY_HAND_S
                 return
             self.busy = True
             self._until = self._clock() + BY_HAND_S if saving else 0.0
             self._heard.clear()
             self._tell(LET_GO if patient else ASKING)
-        threading.Thread(target=self._wait, args=({"released_s": LET_GO_S} if patient else {},), name="saved-spots", daemon=True).start()
+        threading.Thread(target=self._wait, args=({"released_s": LET_GO_S} if patient else {"fetch": False},), name="saved-spots", daemon=True).start()
 
     def _wait(self, how):
         try:
@@ -236,7 +250,9 @@ class SavedSpots:
             why = NO_ANSWER
         with self._lock:
             if self._note in (ASKING, LET_GO):  # else the reading came, and has told what became of it
-                self._tell(why)
+                self._tell("" if why == NOT_IN_FRONT and not how.get("fetch", True) else why)
+            if why == NOT_IN_FRONT:
+                self._until = 0.0  # the key was for another program: no later reading is to be saved for it
             self.busy = False
 
     def _on_point(self, message):
@@ -250,7 +266,8 @@ class SavedSpots:
                 self._until = 0.0
                 self._tell(self._keep(*self._last))
             elif self.busy:
-                self._tell("" if self._chosen is not None else self._where(*self._last))
+                where = self._where(*self._last)
+                self._tell("" if self._chosen is not None and where != SPACE else where)
         self._heard.set()
 
     def _where(self, at, point) -> str:
@@ -258,7 +275,7 @@ class SavedSpots:
         finder = self._places()
         body = body_at(finder.atlas, point) if finder is not None else None
         if body is None:
-            return "You: in space, where there is no map" if finder is not None else ""
+            return SPACE if finder is not None else ""
         turn = self._turns.of(body.id)
         km = on_body(body, turn, point, at)
         return f"You: {name_of(finder.atlas, body.id, km, turn.rough)}" if km is not None else f"You: on {body.name}"
@@ -271,35 +288,34 @@ class SavedSpots:
         body = body_at(finder.atlas, point)
         if body is None:
             return NOT_THERE
-        if not body.day:
-            return f"Not saved: the game's files do not say how long a day of {body.name} is"
         ident = max((spot.ident for spot in self._spots), default=0) + 1
         turn = self._turns.of(body.id)
         km = on_body(body, turn, point, at)
         name = f"Spot {ident}" if km is None else name_of(finder.atlas, body.id, km, turn.rough)[:NAME_MAX]
         self._spots.append(Saved(ident, name, body.id, body.name, at, point))
-        self._changed()
-        return f"Saved: {name}"
+        kept = self._changed() or self._never_kept
+        return f"Saved: {name}" if kept else f"Saved until the app closes: {name}"
 
     # -- for the overlay -------------------------------------------------------------------
 
-    def line(self, exact, body="") -> "Line | None":
-        """What there is to say now, or None. `exact` is where the player is after a
-        `/showlocation`, while it holds (helpers.overlay.whereabouts.Here), or None; `body`, the
-        planet that the telemetry says."""
+    def line(self, body="", jump=False) -> "Line | None":
+        """What there is to say now, or None. `body` is the planet that the telemetry says, ""
+        for none, and `jump` whether one is under way: the last reading holds until then, for
+        the line says how old it is."""
         with self._lock:
+            if jump:
+                self._last = None
             now, spot = self._clock(), self.chosen
             if self._note and (self.busy or 0 <= now - self._noted < NOTE_S):
                 return Line(self._note, "", "", "note")
             if spot is None:
                 return None
             last = self._last
-        there = exact.spot.body if exact is not None else body
-        if there and there != spot.body:
+        if body and body != spot.body:
             return Line(spot.name, "", f"is on {spot.planet}", "wait")
         finder = self._places()
         planet = finder.atlas.bodies.get(spot.body) if finder is not None else None
-        if exact is not None and last is not None and exact.at == last[0] and planet is not None and planet.centre:
+        if last is not None and planet is not None and planet.centre and body_at(finder.atlas, last[1]) == planet:
             turn = self._turns.of(spot.body) or SOME_TURN
             here, back = on_body(planet, turn, last[1], last[0]), on_body(planet, turn, spot.point, spot.at)
             if here is not None and back is not None:

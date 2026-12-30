@@ -40,7 +40,7 @@ from pathlib import Path
 
 from ..core.game_cfg import language
 from .archive import Archive, Container, FormatError, formats, read_xml
-from .atlas import LANDING_ZONE, VERSION, Atlas
+from .atlas import LANDING_ZONE, VERSION, Atlas, turned
 from .tables import read_names, star_map
 
 DONE, UNREADABLE, NOT_NOW = 0, 1, 3  # how it ends; 2 is a command that it does not understand
@@ -269,7 +269,7 @@ def _keep(data, old, notes):
         if row is None:
             row = [body.id, body.name, body.system, None, None, None, "", None]
             data["bodies"].append(row)
-        row[3], row[4], row[6], row[7] = row[3] or body.radius, row[4] or body.day, body.build, row[7] or body.centre
+        row[3], row[4], row[6], row[7] = row[3] or body.radius, row[4] or body.day, body.build, row[7] or (list(turned(body.centre, body.system, back=True)) if body.centre else None)
 
 
 @contextlib.contextmanager

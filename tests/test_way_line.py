@@ -91,9 +91,9 @@ check("the same words are not drawn again", not changes.visible(with_way(WAY)))
 check("others are", changes.visible(with_way(WAY._replace(right="12 km \u00b7 45 s ago"))))
 
 asked = []
-spots = types.SimpleNamespace(line=lambda exact, body: (asked.append((exact, body)), WAY)[1], marks=lambda atlas: (), chosen=None)
+spots = types.SimpleNamespace(line=lambda body, jump: (asked.append((body, jump)), WAY)[1], marks=lambda atlas: (), chosen=None)
 made, _config, _mouse = overlay_fakes.overlay(spots=spots)
-check("the overlay asks for it, with what is known of where one is", made._state.way == WAY and asked[-1] == (None, ""), (made._state.way, asked[-1:]))
+check("the overlay asks for it, with what is known of where one is", made._state.way == WAY and asked[-1] == ("", False), (made._state.way, asked[-1:]))
 made._on_frame({**overlay_fakes.fresh(), REPLAY_KEY: True})
 made._on_tick()
 check("there is none in a capture: it is of another moment", made._state.way is None, made._state.way)

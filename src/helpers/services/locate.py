@@ -118,9 +118,9 @@ class Locator:
             self._sleep(0.02)
         return True
 
-    def ask(self, released_s=RELEASED_S) -> str:
+    def ask(self, released_s=RELEASED_S, fetch=True) -> str:
         """The player's press: "" once it is written, or why it was not. It takes a second: never from the window's thread.
-        `released_s`: how long to wait for Shift, Ctrl and Alt to be let go."""
+        `released_s`: how long to wait for Shift, Ctrl and Alt to be let go; `fetch`: whether to bring the game to the front."""
         if not self._lock.acquire(blocking=False):
             return WAIT
         try:
@@ -134,12 +134,16 @@ class Locator:
             if not window:
                 return NO_GAME
             if self._desktop.in_front() != window:  # the press was on a browser: the keyboard goes back to the game, and stays there
+                if not fetch:
+                    return NOT_IN_FRONT
                 self._desktop.give_front(window)
                 if not self._until(lambda: self._desktop.in_front() == window, FRONT_S):
                     return NOT_IN_FRONT
                 self._sleep(SETTLE_S)
             if not self._until(lambda: not self._keyboard.held(), released_s):
                 return HELD
+            if self._desktop.in_front() != window:  # Alt was held to go to another program: not even the Enter for it
+                return NOT_IN_FRONT
             self._last = self._clock()
             layout = self._keyboard.layout(window)
             self._keyboard.enter(layout)
