@@ -1,0 +1,317 @@
+"""The spots of a planet that the player saves, and the way back to one of them.
+
+The user, 2026-12-30: "la funcionalidad de guardar posición actual en el mapa, y hacer una
+utilidad para poder volver al punto marcado". The game gives no position by itself: each one is a
+`/showlocation`, that a press of the player's key writes in its chat (helpers.services.locate),
+or that they type. Never this by itself.
+
+What is kept is the reading, the point and its moment, for the ground turns under it
+(helpers.atlas.turn). Where it is on the ground is worked out when it is asked, together with
+where one is now and with the same turn: so an angle that is wrong, or that nobody knows, moves
+both alike, and the heading and the distance between them are right. Only the length of the day
+is needed. They are the player's own: nothing of them goes to the group nor to the log.
+"""
+
+import json
+import logging
+import math
+import os
+import threading
+import time
+from pathlib import Path
+from typing import NamedTuple
+
+from ..atlas.spots import Spot, far, surface_km
+from ..atlas.turn import Turn, body_at, on_body
+from ..atlas.way import heading
+from ..core.channels import POINT_CHANNEL
+from ..core.hotkeys import words
+from ..overlay.whereabouts import name_of
+from .capture import REPLAY_KEY
+
+log = logging.getLogger(__name__)
+
+ANSWER_S = 4.0     # what the game is given to say where one is
+BY_HAND_S = 30.0   # a /showlocation typed so soon after the key is still to be saved
+NOTE_S = 5.0       # how long what happened is told
+HERE_KM = 0.1      # nearer than this, one is there
+NAME_MAX = 60
+SOME_TURN = Turn(0.0, 0.0)  # for two readings of a planet whose angle nobody knows
+
+ASKING = "Asking the game\u2026"
+OFF = "Off in SETTINGS: Find me with /showlocation"
+NO_ANSWER = "No answer: type /showlocation"
+NOTHING = "Nothing is saved yet"
+NOT_THERE = "Not saved: only on a planet or a moon"
+NO_ATLAS = "Not saved: the game's places are not read yet"
+
+
+class Saved(NamedTuple):
+    """A spot: its number and name, the planet by the atlas's id and as it is called, and the
+    reading: unix seconds, and metres from the star."""
+
+    ident: int
+    name: str
+    body: str
+    planet: str
+    at: float
+    point: tuple
+
+
+class Line(NamedTuple):
+    """What the overlay says of the way back: a name, the heading, and how far; `tone` is
+    "way", "here", "wait" (there is no reading that serves) or "note" (what a key did)."""
+
+    name: str
+    middle: str
+    right: str
+    tone: str
+
+
+def _since(seconds) -> str:
+    if seconds < 5:
+        return "now"
+    if seconds < 60:
+        return f"{int(seconds // 5) * 5} s ago"
+    return f"{int(seconds // 60)} min ago" if seconds < 3600 else f"{int(seconds // 3600)} h ago"
+
+
+def _read(one) -> "Saved | None":
+    """One of the file, or None when it is not whole."""
+    try:
+        at, point = float(one["at"]), tuple(float(metres) for metres in one["point"])
+        if len(point) != 3 or not all(map(math.isfinite, (at, *point))) or not all(isinstance(one[key], str) and one[key] for key in ("name", "body", "planet")):
+            return None
+        return Saved(int(one["ident"]), one["name"][:NAME_MAX], one["body"], one["planet"], at, point)
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None
+
+
+class SavedSpots:
+    """`places` gives the finder of the game's places, or None; `turns` are the planets'
+    (helpers.atlas.turn.Turns); `locate` writes the words in the game's chat and says "" or
+    why not. The window's thread calls it, the bus's brings the readings and one of its own waits
+    for the game."""
+
+    def __init__(self, bus, config, places, turns, locate, file=None, clock=time.time):
+        self._bus, self._config, self._places, self._turns, self._locate, self._clock = bus, config, places, turns, locate, clock
+        self._file = Path(file) if file is not None else None
+        self._lock = threading.RLock()
+        self._spots, self._chosen = [], None
+        self._last = None                # (unix seconds, point) of the last reading
+        self._until = 0.0                # a reading that comes before then is to be saved
+        self._note, self._noted = "", 0.0
+        self._heard = threading.Event()
+        self._subscription = None
+        self.busy = False                # the game is being asked
+        self.answer_s = ANSWER_S
+        self.version = 0                 # goes up with each change of the spots
+        self._load()
+
+    def start(self):
+        if self._subscription is None:
+            self._subscription = self._bus.subscribe(POINT_CHANNEL, self._on_point)
+
+    def stop(self):
+        if self._subscription is not None:
+            self._bus.unsubscribe(self._subscription)
+            self._subscription = None
+
+    # -- the file --------------------------------------------------------------------------
+
+    def _load(self):
+        if self._file is None:
+            return
+        try:
+            data = json.loads(self._file.read_text(encoding="utf-8"))
+            spots = {spot.ident: spot for spot in map(_read, data["spots"]) if spot is not None}
+        except FileNotFoundError:
+            return
+        except OSError as exc:
+            log.warning("the saved spots could not be read, and are not written over: %s", exc.strerror)
+            self._file = None
+            return
+        except (ValueError, TypeError, KeyError):
+            log.warning("the saved spots could not be read: the file is put aside")
+            try:
+                os.replace(self._file, self._file.with_name(f"{self._file.name}.broken"))
+            except OSError:
+                self._file = None
+            return
+        self._spots = sorted(spots.values(), key=lambda spot: spot.ident)
+        self._chosen = data.get("chosen") if data.get("chosen") in spots else None
+
+    def _changed(self):
+        self.version += 1
+        if self._file is None:
+            return
+        try:
+            self._file.parent.mkdir(parents=True, exist_ok=True)
+            new = self._file.with_name(f"{self._file.name}.new")
+            new.write_text(json.dumps({"chosen": self._chosen, "spots": [spot._asdict() for spot in self._spots]}), encoding="utf-8")
+            os.replace(new, self._file)
+        except OSError as exc:
+            log.warning("the saved spots could not be written: %s", exc.strerror)
+
+    # -- what there is ---------------------------------------------------------------------
+
+    @property
+    def all(self) -> list:
+        """The spots, the newest first."""
+        with self._lock:
+            return self._spots[::-1]
+
+    @property
+    def chosen(self) -> "Saved | None":
+        """The one to go back to, or None."""
+        with self._lock:
+            return next((spot for spot in self._spots if spot.ident == self._chosen), None)
+
+    def go(self, ident):
+        """Back to that one."""
+        with self._lock:
+            if ident != self._chosen and any(spot.ident == ident for spot in self._spots):
+                self._chosen = ident
+                self._tell("")  # the way, at once
+                self._changed()
+
+    def halt(self):
+        """To none."""
+        with self._lock:
+            if self._chosen is not None:
+                self._chosen = None
+                self._changed()
+
+    def rename(self, ident, name):
+        name = " ".join(str(name).split())[:NAME_MAX]
+        with self._lock:
+            for number, spot in enumerate(self._spots):
+                if name and spot.ident == ident and spot.name != name:
+                    self._spots[number] = spot._replace(name=name)
+                    self._changed()
+
+    def forget(self, ident):
+        with self._lock:
+            left = [spot for spot in self._spots if spot.ident != ident]
+            if len(left) == len(self._spots):
+                return
+            self._spots = left
+            if self._chosen == ident:
+                self._chosen = None
+            self._changed()
+
+    # -- the keys --------------------------------------------------------------------------
+
+    def _tell(self, words):
+        self._note, self._noted = words, self._clock()
+
+    def save(self):
+        """The player's key: where one is now is saved, once the game says it."""
+        self._ask(saving=True)
+
+    def ask(self):
+        """The player's other key: where one is now, for the way back. With no spot chosen it is
+        to the last one that was saved."""
+        with self._lock:
+            if self.chosen is None:
+                if not self._spots:
+                    self._tell(NOTHING)
+                    return
+                self.go(self._spots[-1].ident)
+        self._ask(saving=False)
+
+    def _ask(self, saving):
+        with self._lock:
+            if self._config.get("overlay.point", True) is False:
+                self._tell(OFF)
+                return
+            if self.busy:
+                return
+            self.busy = True
+            self._until = self._clock() + BY_HAND_S if saving else 0.0
+            self._heard.clear()
+            self._tell(ASKING)
+        threading.Thread(target=self._wait, name="saved-spots", daemon=True).start()
+
+    def _wait(self):
+        try:
+            why = self._locate() or ("" if self._heard.wait(self.answer_s) else NO_ANSWER)
+        except Exception as exc:  # whatever it was, the key has to work the next time
+            log.error("the game could not be asked where one is: %s", type(exc).__name__)
+            why = NO_ANSWER
+        with self._lock:
+            if self._note == ASKING:  # else the reading came, and has told what became of it
+                self._tell(why)
+            self.busy = False
+
+    def _on_point(self, message):
+        """The bus's thread: a `/showlocation`, by the key or typed."""
+        reading = message.content or {}
+        if reading.get(REPLAY_KEY) or reading.get("point") is None:
+            return
+        with self._lock:
+            self._last = reading["at"], tuple(reading["point"])
+            if self._clock() <= self._until:
+                self._until = 0.0
+                self._tell(self._keep(*self._last))
+            elif self._note == ASKING:
+                self._tell("")
+        self._heard.set()
+
+    def _keep(self, at, point) -> str:
+        """Save that reading; what to tell of it."""
+        finder = self._places()
+        if finder is None:
+            return NO_ATLAS
+        body = body_at(finder.atlas, point)
+        if body is None:
+            return NOT_THERE
+        if not body.day:
+            return f"Not saved: the game's files do not say how long a day of {body.name} is"
+        ident = max((spot.ident for spot in self._spots), default=0) + 1
+        turn = self._turns.of(body.id)
+        km = on_body(body, turn, point, at)
+        name = f"Spot {ident}" if km is None else name_of(finder.atlas, body.id, km, turn.rough)[:NAME_MAX]
+        self._spots.append(Saved(ident, name, body.id, body.name, at, point))
+        self._changed()
+        return f"Saved: {name}"
+
+    # -- for the overlay -------------------------------------------------------------------
+
+    def line(self, exact, body="") -> "Line | None":
+        """What there is to say now, or None. `exact` is where the player is after a
+        `/showlocation`, while it holds (helpers.overlay.whereabouts.Here), or None; `body`, the
+        planet that the telemetry says."""
+        with self._lock:
+            now, spot = self._clock(), self.chosen
+            if self._note and 0 <= now - self._noted < NOTE_S:
+                return Line(self._note, "", "", "note")
+            if spot is None:
+                return None
+            last = self._last
+        there = exact.spot.body if exact is not None else body
+        if there and there != spot.body:
+            return Line(spot.name, "", f"is on {spot.planet}", "wait")
+        finder = self._places()
+        planet = finder.atlas.bodies.get(spot.body) if finder is not None else None
+        if exact is not None and last is not None and exact.at == last[0] and planet is not None and planet.centre:
+            turn = self._turns.of(spot.body) or SOME_TURN
+            here, back = on_body(planet, turn, last[1], last[0]), on_body(planet, turn, spot.point, spot.at)
+            if here is not None and back is not None:
+                km = surface_km(finder.atlas, Spot(spot.body, "", here), Spot(spot.body, "", back))
+                if km is not None and km < HERE_KM:
+                    return Line(spot.name, "", "HERE", "here")
+                if km is not None:
+                    return Line(spot.name, f"HEADING {round(heading(here, back)) % 360:03d}\u00b0", f"{far(km)} \u00b7 {_since(now - last[0])}", "way")
+        key = words(self._config.get("keys.way_back", ""))
+        return Line(f"{spot.name}, {spot.planet}", "", f"press {key}" if key else "type /showlocation", "wait")
+
+    def marks(self, atlas) -> tuple:
+        """((spot, where it is), ...), the newest first: of the planets whose turn is known."""
+        out = []
+        for spot in self.all:
+            body = atlas.bodies.get(spot.body)
+            km = on_body(body, self._turns.of(spot.body), spot.point, spot.at) if body is not None and body.centre else None
+            if km is not None:
+                out.append((spot, Spot(spot.body, spot.name, km)))
+        return tuple(out)
