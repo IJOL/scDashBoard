@@ -77,7 +77,7 @@ class Whereabouts:
     def place(self, S):
         """Put on a state just made of a frame where the player is, when it is known better
         than the telemetry says: `S.here`, and `S.exact`, a Here or None."""
-        S.exact = None
+        S.exact = S.point = None
         if self._reading is None:
             return
         told = (S.here.body, S.here.name) if S.here is not None else None
@@ -89,6 +89,7 @@ class Whereabouts:
         self._told = (told,)
         if self._here is None or S.places is not self._places:
             self._places, self._here = S.places, self._work_out(S)
+        S.point = self._reading  # as it came, for the map of the system
         S.exact = self._here
         if self._here is not None and self._here.known:
             S.here = self._here.spot

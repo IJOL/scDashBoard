@@ -33,7 +33,7 @@ from ..atlas.turn import Turn, body_at, on_body
 from ..atlas.way import compass, step
 from ..core.channels import FRAME_CHANNEL, POINT_CHANNEL
 from ..core.hotkeys import words
-from ..overlay.state import figure
+from ..overlay.state import figure, system_of
 from ..overlay.whereabouts import name_of
 from .capture import REPLAY_KEY
 from .locate import NOT_IN_FRONT
@@ -43,6 +43,7 @@ log = logging.getLogger(__name__)
 ANSWER_S = 4.0     # what the game is given to say where one is
 BY_HAND_S = 30.0   # a /showlocation typed so soon after the key is still to be saved
 NOTE_S = 5.0       # how long what happened is told
+THERE_KM = 1e6     # in space, nearer than this to something with a name, one is so far from it
 HERE_KM = 0.1      # nearer than this, one is there
 NEAR_KM = 0.3      # and nearer than this the arrow would only spin
 STRAIGHT = 3       # degrees off that are straight on
@@ -58,14 +59,14 @@ ASKING = "Asking the game\u2026"
 OFF = "Off in SETTINGS: Find me with /showlocation"
 NO_ANSWER = "No answer: type /showlocation"
 LET_GO = "Let go of Ctrl and Alt"
-SPACE = "You: in space, where there is no map"
+SPACE = "You: in space, far from everything"
 NOT_THERE = "Not saved: only on a planet or a moon"
 NO_ATLAS = "Not saved: the game's places are not read yet"
 
 
 class Saved(NamedTuple):
-    """A spot: its number and name, the planet by the atlas's id and as it is called, and the
-    reading: unix seconds, and metres from the star."""
+    """A spot: its number and name, the planet by the atlas's id and as it is called (in space, the
+    system, "nyx" and "Nyx system"), and the reading: unix seconds, and metres from the star."""
 
     ident: int
     name: str
@@ -123,6 +124,7 @@ class SavedSpots:
         self._turn = None                # the turn of the planet that this was worked out with
         self._flown = 0.0                # how much of it has gone by itself
         self._heard_at, self._away = 0.0, 0.0  # when the reading came, and how long without a frame of one's ship since
+        self._system = ""                # the one that the telemetry said last: in each the same figures are another place
         self._nose, self._framed = None, None  # the ship's heading, and when the last frame came
         self._until = 0.0                # a reading that comes before then is to be saved
         self._note, self._noted = "", 0.0
@@ -289,7 +291,7 @@ class SavedSpots:
                 self._tell(self._keep(*self._last))
             elif self.busy:
                 where = self._where(*self._last)
-                self._tell("" if self._chosen is not None and where != SPACE else where)
+                self._tell("" if self._chosen is not None and self._body else where)
         self._heard.set()
 
     def _place(self, at, point):
@@ -329,6 +331,7 @@ class SavedSpots:
             for name in names:
                 of = of.get(name) if isinstance(of, dict) else None
             return of if isinstance(of, dict) else {}
+        system = system_of(part(frame, "actor", "state", "location").get("hierarchy"))
         ship = part(frame, "vehicle", "state")
         dials = part(ship, "flight", "instruments")
         # A 0 is not sent by the game; what is there and is no figure is not known.
@@ -336,6 +339,10 @@ class SavedSpots:
         with self._lock:
             now, before = self._clock(), self._framed
             self._framed, self._nose = now, nose
+            if system and system != self._system:
+                if self._system:
+                    self._last = self._km = None  # through a gate
+                self._system = system
             if str(part(ship, "quantum_travel").get("state", "")).endswith("TRAVELING"):
                 self._last = self._km = None  # a jump: with the overlay closed nobody else would see it
                 return
@@ -356,10 +363,18 @@ class SavedSpots:
         finder = self._places()
         body = body_at(finder.atlas, point) if finder is not None else None
         if body is None:
-            return SPACE if finder is not None else ""
+            near = self._near(finder.atlas, point) if finder is not None else ""
+            return f"You: {near}" if near else SPACE if finder is not None else ""
         turn = self._turns.of(body.id)
         km = on_body(body, turn, point, at)
         return f"You: {name_of(finder.atlas, body.id, km, turn.rough)}" if km is not None else f"You: on {body.name}"
+
+    def _near(self, atlas, point) -> str:
+        """The nearest thing of this system with a name, and how far: "" when nothing is near."""
+        things = [(body.name, body.centre) for body in atlas.bodies.values() if body.system == self._system and body.centre]
+        things += [(one.name, one.at) for one in atlas.space if one.system == self._system]
+        km, name = min(((math.dist(point, at) / 1000, name) for name, at in things), default=(math.inf, ""))
+        return f"{far(km)} from {name}" if km <= THERE_KM else ""
 
     def _keep(self, at, point) -> str:
         """Save that reading; what to tell of it."""
@@ -367,16 +382,21 @@ class SavedSpots:
         if finder is None:
             return NO_ATLAS
         body = body_at(finder.atlas, point)
-        if body is None:
-            return NOT_THERE
         ident = max((spot.ident for spot in self._spots), default=0) + 1
+        if body is None:
+            if not self._system:
+                return NOT_THERE
+            return self._add(Saved(ident, (self._near(finder.atlas, point) or f"Spot {ident}")[:NAME_MAX], self._system, f"{self._system.capitalize()} system", at, point))
         turn = self._turns.of(body.id)
         km = on_body(body, turn, point, at)
         name = f"Spot {ident}" if km is None else name_of(finder.atlas, body.id, km, turn.rough)[:NAME_MAX]
-        self._spots.append(Saved(ident, name, body.id, body.name, at, point))
-        self._chosen = ident  # who saves a spot means to come back to it
+        return self._add(Saved(ident, name, body.id, body.name, at, point))
+
+    def _add(self, spot) -> str:
+        self._spots.append(spot)
+        self._chosen = spot.ident  # who saves a spot means to come back to it
         kept = self._changed() or self._never_kept
-        return f"Saved: {name}" if kept else f"Saved until the app closes: {name}"
+        return f"Saved: {spot.name}" if kept else f"Saved until the app closes: {spot.name}"
 
     # -- for the overlay -------------------------------------------------------------------
 
@@ -395,6 +415,8 @@ class SavedSpots:
             self._same_turn()
             last, by_now, nose, flown = self._last, self._km if self._body == spot.body else None, self._nose, self._flown
             sure = self._away + now - max(self._framed or 0.0, self._heard_at) < AWAY_S
+        if spot.planet.endswith(" system") and spot.body == spot.planet.removesuffix(" system").lower():
+            return self._through_space(spot, last, now, sure)
         if body and body != spot.body:
             return Line(spot.name, "", f"is on {spot.planet}", "wait")
         finder = self._places()
@@ -417,6 +439,22 @@ class SavedSpots:
                     return Line(spot.name, by_compass, f"{'~' * (by_now is not None and flown > STILL_KM)}{far(km)} \u00b7 {_since(now - last[0])}", "way")
         key = words(self._config.get("keys.locate", ""))
         return Line(f"{spot.name}, {spot.planet}", "", f"press {key}" if key else "type /showlocation", "wait")
+
+    def _through_space(self, spot, last, now, sure) -> Line:
+        """The way to a spot in space: how far, and no arrow, for there the telemetry's heading stays still."""
+        if self._system and self._system != spot.body:
+            return Line(spot.name, "", f"is in the {spot.planet}", "wait")
+        if last is None:
+            key = words(self._config.get("keys.locate", ""))
+            return Line(f"{spot.name}, {spot.planet}", "", f"press {key}" if key else "type /showlocation", "wait")
+        km = math.dist(last[1], spot.point) / 1000
+        if km < HERE_KM and sure and self._flown <= STILL_KM:
+            return Line(spot.name, "", "HERE", "here")
+        return Line(spot.name, "", f"{far(km)} \u00b7 {_since(now - last[0])}", "way")
+
+    def in_space(self, system) -> tuple:
+        """((spot, metres from the star), ...) of a system, the newest first."""
+        return tuple((spot, spot.point) for spot in self.all if system and spot.body == system)
 
     def marks(self, atlas) -> tuple:
         """((spot, where it is), ...), the newest first: of the planets whose turn is known."""

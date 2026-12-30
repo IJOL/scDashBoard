@@ -257,7 +257,19 @@ Let go of the keys at once, for with Ctrl or Shift down it writes nothing.
   map, and the line says how far it is and no heading, until you press `I AM HERE` once.
 - **They are yours:** in `atlas\spots.json`, and never sent to the group. STATUS lists them all, to
   name them and to forget them; so does `FORGET` on the map.
-- SETTINGS › KEYS changes the two keys. In space, far from a planet, nothing is saved.
+- SETTINGS › KEYS changes the two keys.
+
+**The map of the system.** In space the map is the system's, seen from above: the star, the planets
+with their orbits, the jump points and the stations, and as you go nearer the moons, the Lagrange points,
+the asteroid bases and the clusters, all from the game's own files. `PLANET` and `SYSTEM`, with Ctrl+Alt
+held, go from one map to the other, and `PLANET` opens the one that you have clicked.
+
+- **You** are where the last *Locate me* says; on a planet or at a station, there; and in a jump, along
+  its line. The list has how far everything is from you, in a straight line.
+- **Your group's pilots** are at their planet or station. In the middle of space their app does not know
+  where they are: they are under "Not here".
+- **Spots are saved in space too.** The line says how far the spot was at the last reading, and there is no
+  arrow: in space the telemetry does not say where the ship points.
 
 **A place to meet.** With a place picked, `MEET HERE` tells your group: it is a line under
 their pilots for fifteen seconds and a green ring on their maps, with the planet and how far

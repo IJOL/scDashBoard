@@ -140,6 +140,7 @@ from .panel import (
 )
 from .place import STEPS, Hold, fitting, nearest, parse, step, top_left, zoom_of
 from .state import PanelState, Tracker
+from .system_view import SystemHand, SystemShown, has
 from .whereabouts import Known, Whereabouts
 
 log = logging.getLogger(__name__)
@@ -199,6 +200,9 @@ class Overlay:
         self._bitmap_rows = BITMAP_H  # the height of the window's bitmap, in logical pixels
         self._map_key_was = False     # the map's key was down at the last look
         self._hand = MapHand()        # what the player has chosen on the map
+        self._space = SystemHand()    # ... and on the one of the system
+        self._in_space = None         # which of the two was asked for; None: by where one is
+        self._was_on = None           # the planet, or the system, that the telemetry said last
         self._map_held = None         # where the mouse holds the map, in screen pixels
         self._spots = spots           # the spots that the player saved (SavedSpots), or None
         self._meeting = meeting       # my own place to meet, or None: no group part
@@ -716,6 +720,14 @@ class Overlay:
             return None
         return self._spots.line(state.here.body if state.here is not None else "", state.jump is not None)
 
+    def _space_map(self, state) -> bool:
+        """Whether the map is the system's: in space, unless the player asked for the other. Arriving
+        somewhere else, it is by where one is again."""
+        on = state.here.body if state.here is not None else state.system
+        if on != self._was_on:
+            self._was_on, self._in_space = on, None
+        return self._in_space if self._in_space is not None else state.here is None and state.places is not None and has(state.places.atlas, state.system)
+
     def _look_at_the_map(self, state):
         """The map as it is drawn, or None while it is closed. Until the picture of what it
         has to show is there, it is drawn in the frame of the last one that is, with the marks
@@ -728,6 +740,13 @@ class Overlay:
         if self._spots is not None and state.places is not None and not state.replay:
             back = self._spots.chosen
             state.saved, state.back = self._spots.marks(state.places.atlas), back.ident if back is not None else None
+            state.space_saved = self._spots.in_space(state.system)
+        if self._space_map(state):
+            if not isinstance(was, SystemShown):
+                self._maps.close()
+            shown = self._space.look(state)
+            return shown._replace(buttons=self._space.buttons(state, shown)) if self._grabbing else shown
+        was = None if isinstance(was, SystemShown) else was
         shown = self._hand.look(state, self._planet)
         if self._grabbing:
             shown = shown._replace(buttons=self._hand.buttons(state, shown, self._meeting))
@@ -909,22 +928,37 @@ class Overlay:
         """Do what that button of the map says. One that is dim does nothing: there is no step
         beyond the last, and the meeting refuses out of a group."""
         hand, shown, places = self._hand, self._map, self._seen.places
+        if isinstance(shown, SystemShown):
+            space = self._space
+            {"map_auto": space.let_go, "map_minus": lambda: space.nearer(self._seen, shown, False), "map_plus": lambda: space.nearer(self._seen, shown, True),
+             "map_space": self._to_the_planet, "map_back": self._go_back, "map_forget": self._forget}[name]()
+            return
         {"map_prev": lambda: hand.turn(places.atlas, shown, -1), "map_next": lambda: hand.turn(places.atlas, shown, 1), "map_auto": hand.let_go,
          "map_minus": lambda: hand.nearer(shown, False), "map_plus": lambda: hand.nearer(shown, True),
          "map_meet": lambda: self._meeting.set(hand.picked), "map_here": lambda: hand.say(self._whereabouts.i_am_at(places, hand.picked.km)),
-         "map_back": self._go_back, "map_forget": self._forget}[name]()
+         "map_back": self._go_back, "map_forget": self._forget, "map_space": lambda: setattr(self, "_in_space", True)}[name]()
+
+    def _to_the_planet(self):
+        """From the system's map to the planet's: the one that is picked, else the one it chooses."""
+        if self._space.body:
+            self._hand.show(self._space.body)
+        self._in_space = False
+
+    def _hand_of_the_map(self):
+        return self._space if isinstance(self._map, SystemShown) else self._hand
 
     def _go_back(self):
         """The saved spot that is picked: back to it, or no more."""
-        ident, back = self._hand.saved(self._seen), self._spots.chosen
+        ident, back = self._hand_of_the_map().saved(self._seen), self._spots.chosen
         if back is not None and back.ident == ident:
             self._spots.halt()
         else:
             self._spots.go(ident)
 
     def _forget(self):
-        self._spots.forget(self._hand.saved(self._seen))
-        self._hand.unpick()
+        hand = self._hand_of_the_map()
+        self._spots.forget(hand.saved(self._seen))
+        hand.unpick()
 
     def _hold_the_map(self, x, y) -> bool:
         """A press on the map, in client pixels, holds it: moved, it goes with the mouse, and let
@@ -933,7 +967,7 @@ class Overlay:
             return False
         left, top = self._window.rect()[:2]
         self._map_held = left + x, top + y
-        self._hand.hold(self._map)
+        self._hand_of_the_map().hold(self._map)
         self._moved = False
         return True
 
@@ -942,14 +976,14 @@ class Overlay:
         wide, tall = (side * self._scale for side in MAP_SIZE[CW if self._compact else W])
         if pressed and (self._moved or is_drag((x, y), cursor)):
             self._moved = True
-            self._hand.drag((cursor[0] - x) / wide, (cursor[1] - y) / tall)
+            self._hand_of_the_map().drag((cursor[0] - x) / wide, (cursor[1] - y) / tall)
         if not pressed:
             self._map_held = None
-            self._hand.drop()
+            self._hand_of_the_map().drop()
             left, top = self._window.rect()[:2]
             at = self._on_the_map(x - left, y - top)
             if not self._moved and at is not None:
-                self._hand.pick(self._seen, self._map, *at, MAP_SIZE[CW if self._compact else W])
+                self._hand_of_the_map().pick(self._seen, self._map, *at, MAP_SIZE[CW if self._compact else W])
 
     def _step_zoom(self, up: bool):
         """One step from the zoom that it has, not from one that did not fit."""
@@ -978,7 +1012,10 @@ class Overlay:
         does what it says, a click anywhere else starts a drag."""
         if kind in ("nearer", "farther"):
             if self._grabbing and self._on_the_map(x, y) is not None:
-                self._hand.nearer(self._map, kind == "nearer")
+                if isinstance(self._map, SystemShown):
+                    self._space.nearer(self._seen, self._map, kind == "nearer")
+                else:
+                    self._hand.nearer(self._map, kind == "nearer")
         elif kind == "down":
             if self._dragging:
                 return  # the poll saw the press first and drags already: keep its offset

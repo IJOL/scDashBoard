@@ -725,6 +725,9 @@ def saved_checks():
         def marks(self, _atlas):
             return tuple(self.kept)
 
+        def in_space(self, _system):
+            return ()
+
         def go(self, ident):
             done.append(("go", ident))
             self.chosen = self.kept[0][0]
@@ -769,7 +772,47 @@ def saved_checks():
     check("FORGET forgets it, and nothing is picked any more", done[-1] == ("forget", 4) and made._hand.picked is None and not any(row.mark.kind == "saved" for row in made._state.map.rows), (done, made._hand.picked))
 
 
-for title, body in (("the saved spots", saved_checks), ("the key", key_checks), ("the button", button_checks), ("the room", room_checks), ("the picture", picture_checks), ("without an atlas", without_checks),
+def system_checks():
+    """In space the map is the system's (2026-12-30, user)."""
+    from helpers.overlay.system_view import SystemShown, place_in
+    centre = (6.0e9, 0.0, 0.0)
+    atlas = Finder(Atlas({"version": VERSION, "archive": {"size": 1, "modified": 2, "build": "9", "language": "english"}, "bodies": [["Nyx1", "Nyx I", "nyx", 1000.0, 2.48, None, "", list(centre)]],
+                          "places": [["", "Padre's Storage", "Site", "", "Nyx1", -600.0, 0.0, -800.0, ""]], "space": [["", "The Hub", "station", "nyx", 9.0e9, 4.0e9, 0.0, ""]], "ships": {}, "drawings": {}}))
+
+    def there(*levels):
+        frame = copy.deepcopy(FRAME)
+        frame["actor"]["state"]["location"] = {"hierarchy": [{"id": "NyxSolarSystem", "display_name": "Nyx System"}, *levels]}
+        return frame
+    for compact in (False, True):
+        made, _config, mouse = overlay(places=lambda: atlas, frame=there(), overlay_map=True, overlay_compact=compact)
+        shown = made._state.map
+        check(f"in space the map is the system's ({'compact' if compact else 'full'})", isinstance(shown, SystemShown) and shown.title == "NYX SYSTEM", shown)
+        made._whereabouts.heard({"at": time.time(), "point": (9.0e9, 4.0e9 - 5.0e6, 0.0)})
+        made._on_frame(overlay_fakes.fresh(there()))
+        made._on_tick()
+        me = [row.mark.name for row in made._state.map.rows if row.mark.kind == "me"]
+        check("... with me on it after a showlocation, and nobody taken for being on a planet", me == ["5,000 km from The Hub"] and made._state.exact is None, me)
+    made, _config, mouse = overlay(places=lambda: atlas, frame=there(), overlay_map=True)
+    mouse.at, mouse.held = on_the_map(made, 0.5, 0.5), True
+    made._on_tick()
+    made._on_tick()
+    whole = made._state.map.frame
+    press_at(made, mouse, middle(made, "map_plus"))
+    check("nearer", made._state.map.frame.span < whole.span, (whole, made._state.map.frame))
+    press_at(made, mouse, middle(made, "map_auto"))
+    check("a click on its name: all of it again", made._state.map.frame == whole, made._state.map.frame)
+    press_at(made, mouse, on_the_map(made, *place_in(made._state.map.frame, centre)))
+    check("a click takes the planet", made._space.body == "Nyx1", made._space.picked)
+    press_at(made, mouse, middle(made, "map_space"))
+    check("PLANET goes to its map", made._state.map.body == "Nyx1" and not isinstance(made._state.map, SystemShown), made._state.map.body)
+    press_at(made, mouse, middle(made, "map_space"))
+    check("... and SYSTEM comes back", isinstance(made._state.map, SystemShown))
+    made._on_frame(overlay_fakes.fresh(there({"id": "Nyx1", "display_name": "Nyx I"})))
+    made._on_tick()
+    check("on arriving on a planet the map is its own", made._state.map.body == "Nyx1", made._state.map.body)
+
+
+for title, body in (("the system", system_checks), ("the saved spots", saved_checks), ("the key", key_checks), ("the button", button_checks), ("the room", room_checks), ("the picture", picture_checks), ("without an atlas", without_checks),
                     ("the hand", hand_checks), ("in between", between_checks), ("a capture that stops", stop_checks), ("slow pictures", slow_checks), ("a dim button", dim_checks),
                     ("closing it", closing_checks), ("the game gone", gone_checks), ("my spot", spot_checks)):
     section(title, body)

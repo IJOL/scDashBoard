@@ -85,4 +85,7 @@ Before: stop qwen4 (port 8088; ask if I did not start it) and tell the user that
 12. **The way back to a saved spot** (2026-12-30), over a planet: Ctrl+Shift+Insert on the ground, fly some 20 km, Ctrl+Shift+Home and
     follow the arrow. Does it end at the spot, on a planet that turns too (Fuego does not)? And one saved the day before?
 
+13. **The map of the system** (2026-12-30): in space, Ctrl+Shift+Home: are you where you should be, in Pyro, Nyx and above all Stanton,
+    whose turn is not known? In a jump, does the mark go along the line? Near a station, the names and the distances?
+
 After it: push main and publish the release (the user's decision of 2026-12-25).

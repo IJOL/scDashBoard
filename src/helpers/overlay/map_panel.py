@@ -9,6 +9,8 @@ while there is an `S.map`, which map_view.py makes.
 from ..atlas.spots import far
 from .map_view import aside, nearest, place_in
 from .panel import A, AMBER, CW, CYAN, DARK, DIM, GREEN, MAP_H, STATUS_COLORS, TEXT, W, _measure, fit, hint_lines
+from . import system_view
+from .system_view import SystemShown
 
 LEFT, DOWN = 10, 6                 # the map in its band
 MAP_SIZE = {W: (480, 240), CW: (400, 200)}
@@ -26,23 +28,29 @@ RING = 9                           # around the place that was picked
 
 
 def _color(mark):
-    return {"contract": AMBER, "meet": GREEN, "me": TEXT, "place": CYAN, "saved": CYAN}.get(mark.kind) or STATUS_COLORS.get(mark.status, DIM)
+    return {"contract": AMBER, "meet": GREEN, "me": TEXT, "place": CYAN, "saved": CYAN, "planet": CYAN, "moon": CYAN, "jump": GREEN, "station": GREEN}.get(mark.kind) or STATUS_COLORS.get(mark.status, DIM)
 
 
 def _shape(c, mark, x, y):
+    shape(c, mark.kind, _color(mark), x, y)
+
+
+def shape(c, kind, colour, x, y):
     """A mark, by what it is: my contract a diamond, a meeting a ring with its dot, me an
     arrow, a spot that I saved a square, a pilot a disc in the colour of their status, and any other place a ring."""
-    color = A(_color(mark))
-    if mark.kind == "contract":
+    color = A(colour)
+    if kind == "contract":
         c.poly([(x, y - 5.5), (x + 5.5, y), (x, y + 5.5), (x - 5.5, y)], color, A(DARK), 1, True)
-    elif mark.kind == "meet":
+    elif kind == "meet":
         c.circle(x, y, 5, None, color, 1.6)
         c.circle(x, y, 1.6, color)
-    elif mark.kind == "saved":
+    elif kind == "saved":
         c.poly([(x - 4, y - 4), (x + 4, y - 4), (x + 4, y + 4), (x - 4, y + 4)], color, A(DARK), 1, True)
-    elif mark.kind == "place":
+    elif kind in ("jump", "station"):
+        c.poly([(x, y - 5), (x + 5, y), (x, y + 5), (x - 5, y)], None, color, 1.4, True)
+    elif kind == "place":
         c.circle(x, y, 4.5, None, color, 1.6)
-    elif mark.kind == "me":
+    elif kind == "me":
         c.poly([(x, y - 6), (x + 5, y + 5), (x, y + 2.4), (x - 5, y + 5)], color, A(DARK), 1, True)
     else:
         c.circle(x, y, 4, color, A(DARK), 1)
@@ -107,7 +115,8 @@ def _list(c, shown, y):
 
 def _nearest(c, shown, y):
     picked = shown.rows[:1] if shown.ring is not None else ()
-    for number, (mark, km) in enumerate((*picked, *nearest(shown.rows[len(picked):], NEAR - len(picked)))):
+    first = system_view.nearest if isinstance(shown, SystemShown) else nearest
+    for number, (mark, km) in enumerate((*picked, *first(shown.rows[len(picked):], NEAR - len(picked)))):
         base = y + NEAR_Y + number * NEAR_ROW
         _shape(c, mark, 18, base - 4)
         room = CW - 12 - 30
@@ -125,6 +134,7 @@ def button_rects(shown, width) -> dict:
     widths = {button.name: measure.text_width(button.says, 11, 700) + 16 for button in shown.buttons}
     name = min(max(TITLE_MIN, widths.get("map_auto", 0)), wide / 2 - 60)
     where = {"map_prev": (LEFT + BUTTON_IN, top, SIDE), "map_auto": (LEFT + BUTTON_IN + SIDE + BUTTON_GAP, top, name),
+             "map_space": (LEFT + BUTTON_IN, top + BUTTON_H + BUTTON_GAP, widths.get("map_space", 0)),
              "map_next": (LEFT + BUTTON_IN + SIDE + 2 * BUTTON_GAP + name, top, SIDE),
              "map_minus": (right - 2 * SIDE - BUTTON_GAP, foot, SIDE), "map_plus": (right - SIDE, foot, SIDE),
              "map_meet": (right - widths.get("map_meet", 0), top, widths.get("map_meet", 0)),
@@ -154,6 +164,12 @@ def _hint(c, shown, top, wide, tall):
 def draw(c, S, y, width):
     """The band at `y`; returns the y under it."""
     shown, top, (wide, tall) = S.map, y + DOWN, MAP_SIZE[width]
+    if isinstance(shown, SystemShown):
+        c.line(10, y, width - 10, y, A(CYAN, 0.22), 1)
+        from . import system_panel  # made of this module's pieces
+        system_panel.draw(c, shown, y, width)
+        _frame_and_list(c, shown, y, width)
+        return y + MAP_H[width]
     c.line(10, y, width - 10, y, A(CYAN, 0.22), 1)
     if shown.picture is not None:
         c.image(shown.picture, LEFT, top, wide, tall)
@@ -172,6 +188,13 @@ def draw(c, S, y, width):
         c.circle(LEFT + at[0] * wide, top + at[1] * tall, RING, None, A(CYAN), 1.6)
     if shown.hint:
         _hint(c, shown, top, wide, tall)
+    _frame_and_list(c, shown, y, width)
+    return y + MAP_H[width]
+
+
+def _frame_and_list(c, shown, y, width):
+    """Its edge, its buttons, why there is nothing, and the list."""
+    top, (wide, tall) = y + DOWN, MAP_SIZE[width]
     c.rect(LEFT, top, wide, tall, None, A(CYAN, 0.45), 1)
     _buttons(c, shown, y, width)
     lines = hint_lines(c, shown.note, wide) if shown.note else ()
@@ -181,4 +204,3 @@ def draw(c, S, y, width):
         _nearest(c, shown, y)
     elif shown.rows or shown.elsewhere or shown.title:
         _list(c, shown, y)
-    return y + MAP_H[width]

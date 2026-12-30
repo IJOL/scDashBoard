@@ -185,7 +185,7 @@ placed.spots.ask()
 same("... by the nearest place where the turn is known", "\u00b0" in placed.settle().line("Nyx1").name, True)
 far_off = Case(answer={"at": 1.0, "point": (1.0e9, 1.0e9, 1.0e9)})
 far_off.spots.ask()
-same("... or that it is in space", far_off.settle().line("").name, "You: in space, where there is no map")
+same("... or that it is in space", far_off.settle().line("").name, "You: in space, far from everything")
 same("the key is for the game alone: pressed in another program it is that program's", case.how, {"fetch": False})
 case.spots.ask(patient=True)
 case.settle()
@@ -228,7 +228,7 @@ case = Case(answer={"at": 5.0, "point": (1.0e9, 1.0e9, 1.0e9)})
 case.spots._spots = Case().save(MARTUCCI).all
 case.spots.go(1)
 case.spots.ask()
-same("from space, with a spot chosen, it says that it is in space", case.settle().line("").name, "You: in space, where there is no map")
+same("from space, with a spot chosen, it says that it is in space", case.settle().line("").name, "You: in space, far from everything")
 case = Case()
 gate = threading.Event()
 case.spots._locate = lambda **how: (gate.wait(2), case.bus.say(MARTUCCI), "")[2]
@@ -423,6 +423,43 @@ case = over_fuego()
 case.line("Pyro5e", jump=True)
 case.fly(0.0, 100.0, 1.0)
 same("nor is there a way after a jump, until one is located", case.line("Pyro5e")[3], "wait")
+
+# 9. In space (the user, 2026-12-30: the map of the system, with spots saved there)
+STATION = {"at": 1000.0, "point": (3.0e10, 1.0e10, 0.0)}
+SPACE = Atlas({"version": VERSION, "archive": {"size": 1, "modified": 2, "build": "9", "language": "english"}, "places": [], "ships": {}, "drawings": {},
+               "bodies": [["Nyx1", "Nyx I", "nyx", 1000.0, 2.48000002, None, "", list(NYX)]], "space": [["", "The Hub", "station", "nyx", 3.0e10, 1.0e10, 4.0e6, ""]]})
+
+
+def in_system(case, name="NyxSolarSystem"):
+    case.clock.now += 0.05
+    for channel, callback in list(case.bus.listeners):
+        if channel == FRAME_CHANNEL:
+            callback(types.SimpleNamespace(content={"actor": {"state": {"location": {"hierarchy": [{"id": name, "display_name": "x"}]}}}}))
+    return case
+
+
+case = in_system(Case(places=SPACE))
+case.clock.now = 1000.0
+same("in space a spot is saved with its system, by the nearest thing with a name", [(spot.name, spot.body, spot.planet) for spot in case.save(STATION).all], [("4,000 km from The Hub", "nyx", "Nyx system")])
+case.spots.go(1)
+same("... and one is there", case.line("")[2], "HERE")
+case.at({"at": 1010.0, "point": (3.0e10, 1.0e10 - 2.5e9, 0.0)})
+same("from another place of the system, how far, and no arrow", (case.line("")[1:], case.spots.line("").turn), (("", "2.5 M km \u00b7 now", "way"), None))
+same("from a planet of it too", case.line("Nyx1")[2], "2.5 M km \u00b7 now")
+same("it is for the map of its system alone", (len(case.spots.in_space("nyx")), case.spots.in_space("pyro"), case.spots.marks(SPACE)), (1, (), ()))
+in_system(case, "PyroSolarSystem")
+same("in another system the same figures are another place", case.line("")[1:], ("", "is in the Nyx system", "wait"))
+far_off = in_system(Case(places=SPACE))
+same("far from everything it has a number", [spot.name for spot in far_off.save({"at": 1.0, "point": (-3.0e10, 1.0e10, 0.0)}).all], ["Spot 1"])
+far_off.spots.halt()
+far_off.clock.now += 6
+far_off.spots._locate = lambda **how: (far_off.bus.say(STATION), "")[1]
+far_off.spots.ask()
+same("Locate me in space says what is near", far_off.settle().line("").name, "You: 4,000 km from The Hub")
+with tempfile.TemporaryDirectory() as folder:
+    kept = in_system(Case(places=SPACE, file=Path(folder) / "spots.json"))
+    kept.save(STATION)
+    same("... and they are there the next time", [spot.body for spot in Case(places=SPACE, file=Path(folder) / "spots.json").spots.all], ["nyx"])
 
 print()
 print(f"FAILURES: {len(failures)}: " + ", ".join(failures) if failures else "FAILURES: none")

@@ -126,6 +126,8 @@ class MapHand:
             return ()
         out = [Button("map_prev", "\u2039"), Button("map_auto", S.places.atlas.bodies[shown.body].name.upper()), Button("map_next", "\u203a"),
                Button("map_minus", "\u2212", shown.frame.zoom > STEPS[0]), Button("map_plus", "+", shown.frame.zoom < STEPS[-1])]
+        if S.places.atlas.bodies[shown.body].centre:
+            out.append(Button("map_space", "SYSTEM"))
         spot = self.picked if self._picked is not None and self._picked.spot.body == shown.body else None
         if spot is not None and self._picked.kind == "saved":  # the player's own: neither for the group nor to learn from
             if self.saved(S) is not None:
@@ -141,6 +143,11 @@ class MapHand:
         return tuple(out)
 
     # -- what the hand does ----------------------------------------------------------------
+
+    def show(self, body):
+        """That planet, as if it had been looked for with the arrows."""
+        self.let_go()
+        self._body = body
 
     def turn(self, atlas, shown, way):
         """The next planet or moon of the atlas, or the one before."""

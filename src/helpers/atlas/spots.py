@@ -161,6 +161,8 @@ def far(km) -> str:
     """A distance as it reads."""
     if km < 0.995:
         return f"{round(km * 100) * 10} m"
+    if km >= 999_500:  # between planets
+        return f"{km / 1e6:,.1f} M km"
     return f"{km:.1f} km" if km < 9.95 else f"{km:,.0f} km"
 
 

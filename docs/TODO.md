@@ -92,6 +92,8 @@ Guty's touch panel inside the app: `superpowers/specs/2026-12-28-web-panel-desig
       `superpowers/specs/2026-12-30-capture-log-design.md`. Left: the game (`live-session.md`, 11).
 - [ ] 40. Saved spots and the way back to them (user, 2026-12-30): `superpowers/specs/2026-12-30-saved-spots-design.md`. Left: the game
       (`live-session.md`, 12); above all on a planet that turns; and one reading in Stanton, to know whether it is turned as Pyro is.
+- [ ] 41. The map of the system, in space (user, 2026-12-30): `superpowers/specs/2026-12-30-system-map-design.md`. Left: the game
+      (`live-session.md`, 13).
 - [x] 29. The overlay tells the helmet, and the hull and the health with their %. Left: seeing it in the game.
 
 ## Ideas on hold
