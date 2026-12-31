@@ -76,6 +76,7 @@ class Whereabouts:
         self._told = None      # what the telemetry said then: the planet and the place
         self._places = None    # the atlas that `_here` was worked out with
         self._here = None
+        self._turn = None      # and the turn
 
     def heard(self, reading):
         """A `/showlocation`: {"at", "point"}. The next frame says where that is. With no
@@ -105,8 +106,9 @@ class Whereabouts:
         if S.places is None:
             return
         self._told = (told,)
-        if self._here is None or S.places is not self._places:
+        if self._here is None or S.places is not self._places or self._turns.of(self._here.spot.body) != self._turn:  # it may be learnt in the web panel
             self._places, self._here = S.places, self._work_out(S)
+            self._turn = self._turns.of(self._here.spot.body) if self._here is not None else None
         S.point = self._heard, self._reading[1]  # for the map of the system
         S.exact = self._here
         if self._here is not None and self._here.known:

@@ -60,6 +60,7 @@ class Measure(NamedTuple):
 
 # The ones that come with the app.
 BUILT_IN = (
+    Measure("Stanton3b", "built in", 107.394426, 1798718434.179, 0.1, True, "5.0.205.51942"),  # Wala, landed at ArcCorp Mining Area 056: Paradise Cove, 198 km from there, was within 100 m
     Measure("Nyx1", "built in", 122.70731, 1798385313.959, 0.1, True, "5.0.205.51942"),  # on a ship on a landing pad: within 50 m
     Measure("Pyro6", "built in", 19.588, 1798659558.493, 0.3, True, "5.0.205.51942"),  # Terminus, from two readings at Ruin Station
     Measure("Pyro4", "built in", 224.174164, 1798668216.7715647, 0.1, True, "5.0.205.51942"),  # Pyro IV, landed at Goner's Deal

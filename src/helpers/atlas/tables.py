@@ -12,7 +12,9 @@ from .archive import FormatError, formats
 VERSION = 8
 STAR_MAP_OBJECT = "StarMapObject"
 NOBODY = 0xFFFFFFFF
+NOWHERE = {0x110: b"\xff" * 4, 0x310: b"\xff" * 4}  # the number of the record that one leads to
 CLASS = 0x10
+BOOL, POINTERS = 1, (0x110, 0x310)  # of the types: yes or no, and what leads to another record
 # How wide a field of each type is inside its record; an array takes 8 whatever it holds.
 WIDTHS = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 2, 8: 4, 9: 8, 10: 4, 11: 4, 12: 8, 13: 4, 14: 16, 15: 4, 0x110: 8, 0x210: 8, 0x310: 20}
 # The shared values that come between the description and the records: how wide each kind is,
@@ -26,8 +28,9 @@ def _guid(raw) -> str:
 
 
 @formats
-def star_map(data) -> dict:
-    """{guid: (id, key of its name, icon)} of the star map's records."""
+def star_map(data, marks=None) -> dict:
+    """{guid: (id, key of its name, icon)} of the star map's records. In `marks`, a dict, goes {id: what is said of it}:
+    the names of its fields that are yes, or lead somewhere, as whether it is hidden or one cannot travel to it."""
     if struct.unpack_from("<i", data, 4)[0] != VERSION:
         raise FormatError("the tables are of another version")
     counts = struct.unpack_from("<5i", data, 16)
@@ -70,9 +73,11 @@ def star_map(data) -> dict:
         _, parent, many, start, _ = kinds[kind]
         chain[:0] = fields[start:start + many]
         kind = parent
-    where, offset = {}, 0
+    where, offset, said = {}, 0, []
     for name, inside, type_, array, _ in chain:
         where[word(names + name)] = offset
+        if type_ in (BOOL, *POINTERS) and not array:
+            said.append((word(names + name), type_, offset))
         offset += 8 if array else kinds[inside][4] if type_ == CLASS else WIDTHS[type_]
 
     def text(place):
@@ -82,7 +87,9 @@ def star_map(data) -> dict:
     for name, _, _, kind, raw, number, size in records:
         if kind == star:
             place = first[star] + number * size
-            out[_guid(raw)] = word(names + name).split(".", 1)[-1], text(place + where["name"]), text(place + where["navIcon"])
+            out[_guid(raw)] = ident, *_rest = word(names + name).split(".", 1)[-1], text(place + where["name"]), text(place + where["navIcon"])
+            if marks is not None:
+                marks[ident] = [field for field, type_, at_ in said if (data[place + at_] if type_ == BOOL else data[place + at_:place + at_ + 4] != NOWHERE[type_])]
     return out
 
 

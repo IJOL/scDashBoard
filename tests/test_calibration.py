@@ -207,7 +207,7 @@ for name, rows, wanted in (("the same one is not sent again", row(), 0), ("nor o
 nobody = Calibration()
 nobody.learn(m("good", 0.0, mine=True))
 same("with no atlas nobody knows the version, and nothing is sent", nobody.to_send([], NOW), [])
-same("the ones that come with the app are of bodies that are there, and good", (sorted(one.body for one in BUILT_IN), max(one.error for one in BUILT_IN) < POOR), (["Nyx1", "Pyro4", "Pyro5e", "Pyro6"], True))
+same("the ones that come with the app are of bodies that are there, and good", (sorted(one.body for one in BUILT_IN), max(one.error for one in BUILT_IN) < POOR), (["Nyx1", "Pyro4", "Pyro5e", "Pyro6", "Stanton3b"], True))
 
 print()
 print(f"FAILURES: {len(failures)}: " + ", ".join(failures) if failures else "FAILURES: none")
