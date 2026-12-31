@@ -332,6 +332,9 @@ def list_checks():
     check("the date is the file's modification time",
           time.strftime("%Y-%m-%d %H:%M", time.localtime(1_700_000_300)) in new, new)
     check("the duration skips broken lines", "1:02" in (env.cells("mid.jsonl") or []), env.cells("mid.jsonl"))
+    x, wide = page.table._column_spans()[4]
+    first = min(rect[0] for rect, _name, _call in page.table._action_geometry(0))
+    check("the icons of a row are not over its size", x + wide <= first, (x, wide, first))
     check("the actions are play, rename and delete", [name for name, _cb in page.table.actions] ==
           ["play", "rename", "delete"], [name for name, _cb in page.table.actions])
     write_capture(env.folder, "newest.jsonl", [1.0, 2.0], mtime=1_700_000_900)

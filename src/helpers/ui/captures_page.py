@@ -198,7 +198,8 @@ class CapturesPage:
         self.message.flex = 1
         self.table = Table(
             [TableColumn("", width=18), TableColumn("Name", flex=3), TableColumn("Date", flex=2),
-             TableColumn("Length", width=64), TableColumn("Size", width=72)],
+             TableColumn("Length", width=64), TableColumn("Size", width=72),
+             TableColumn("", width=72)],  # room for the icons, which are painted over the end of the row
             rows=[], on_activate=self._play_key,
             actions=[("play", self._play_key), ("rename", self._rename_key), ("delete", self._delete_key)],
             on_rename=self._renamed, rename_column=1, empty="No captures yet")
