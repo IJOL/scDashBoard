@@ -10,7 +10,8 @@
 * { box-sizing:border-box; margin:0; -webkit-tap-highlight-color:transparent }
 html,body { height:100%; overflow:hidden; background:var(--back); overscroll-behavior:none; touch-action:manipulation; user-select:none; -webkit-user-select:none }
 #stage { position:absolute; left:0; top:0; transform-origin:0 0; overflow:hidden; font-family:Saira,sans-serif; font-weight:500; color:var(--text); background:var(--back); line-height:1 }
-.at { position:absolute }
+/* Their letters are so large that their room goes over what is beside them: it takes no touch, for there may be buttons there. */
+.at { position:absolute; pointer-events:none }
 .big { font-weight:800; line-height:.74; letter-spacing:-.02em; white-space:nowrap }
 .label { font-size:19px }
 button { font:inherit; color:inherit; border:0; background:none; padding:0; text-align:left; cursor:pointer }

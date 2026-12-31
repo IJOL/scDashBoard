@@ -93,6 +93,18 @@ with panels(at_once=6) as desk:
     one.settle()
     same("... and not again when it is let go", [what for what in one.run("still.facts().sent") if what[0] == "press"], [])
 
+    # --- a button answers wherever it is touched
+    def deaf(shape, page, state):
+        """The buttons that a finger touches in the middle, or near a corner, and something else takes it: [its words, what takes it]."""
+        one = panel(shape, page, state)
+        return one.run("""[...document.querySelectorAll('button')].flatMap(el => { const box = el.getBoundingClientRect(), out = [];
+          if (box.width) for (const [x, y] of [[.5, .5], [.2, .25], [.8, .25], [.2, .75], [.8, .75]]) { const under = document.elementFromPoint(box.x + box.width * x, box.y + box.height * y);
+            if (under && !el.contains(under) && !under.closest('button, nav') && under.closest('.page') === el.closest('.page') && !/auto|scroll/.test(getComputedStyle(el.parentElement).overflow)) out.push([el.innerText.split('\\n')[0], under.id || under.className]); }
+          return out; })""")
+
+    for shape, page, state in (("phone", "main", "foot"), ("phone", "actions", "ship"), ("phone", "actions", "foot"), ("edge", "main", "foot"), ("edge", "main", "ship"), ("monitor", "own", "foot")):
+        same(f"every button answers wherever it is touched: {shape}, {page}, {state}", deaf(shape, page, state), [])
+
     # --- lists stay where they were
     for name, shape, page, first, steps, where, then in (("the pilots", "phone", "group", "fleet", [], "#pilots", "fleet-later"), ("a squad's cards", "phone", "group", "fleet", ["Fighters"], "#pilots", "fleet-later"), ("the saved places", "phone", "spots", "spots-many", [], "#spot-list", "spots-free"),
                                                         ("the places of a planet", "phone", "spots", "spots-many", ["Explore places", "Stanton", "Hurston", "Hurston"], "#spot-list", "spots-free"), ("the pilots, on MY PANEL", "edge", "own", "fleet", [], ".everybody .bit-list", "fleet-later"),
