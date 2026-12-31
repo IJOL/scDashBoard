@@ -41,7 +41,7 @@ user asked for a shared table of these calibrations, and says that the turns are
 
 ## A measurement
 
-`tables.py shared_turns key:text! body:text place:text degrees:number at:number error:number build:text`
+`tables.py shared_turns key:text! body:text place:text degrees:number at:number error:number hand:bool build:text`
 
 - **`key`** is the body and the place, so there is one row for each place, the last one. No player's name
   nor id: whoever measured does not matter.
@@ -56,6 +56,10 @@ user asked for a shared table of these calibrations, and says that the turns are
 | More than that, up to 10 km, or in a city | 10 km: poor, as "more or less" today |
 | Farther off, or near a pole | it is not a measurement |
 
+- **`hand`** says whether somebody pressed `I AM HERE`. Being off to the east or the west is not seen in
+  a reading: three kilometres east of an outpost it looks perfect. So one that the app made by itself,
+  alone, is "more or less" for the player whatever its error, until another one from another place agrees
+  with it. Two that were wrong would hardly be wrong by the same.
 - **It is sent** when it is better than the row of that place, or that one is of another version of the
   game, or it is more than a week old. The rest stays in this PC.
 
@@ -63,7 +67,7 @@ user asked for a shared table of these calibrations, and says that the turns are
 
 1. All those of a body, the app's own, this PC's and the table's, are taken to one same moment.
 2. Two agree when the distance between them on the ground is less than their two errors.
-3. The ones that agree with most others win; between equals, the version of the game that is the newest, and
+3. The poor ones only count when there is nothing else. The ones that agree with most others win; between equals, the version of the game that is the newest, and
    then the smallest error. Of the winners, the one with the smallest error is used.
 4. **When a patch changes a turn:** two good measurements of the version of now that agree beat any
    number of older ones. One alone against the older ones is not enough: it is when the app says that it
@@ -81,11 +85,13 @@ the thread that the shared spots have already.
 
 Finding out by itself how a whole system is turned; a page with the list of all that is measured; planets
 with no named place in the telemetry (Nyx I has none, and is known already); other people's old
-`turns.json`, that are read and used on their PC, and are not sent: they do not say where they were made.
+`turns.json`, that are read and used on their PC, and are not sent: they do not say where they were made. What
+is learnt from now on goes in `atlas\measures.json`, for v0.2.10 could not read the other with more in it.
 
 ## Done when
 
 - With two apps against the relay on this PC: one measures and the other knows it, with no reading.
+- One that the app made by itself is "more or less", and exact once another place agrees with it.
 - A poor one is replaced by a good one, and a good one is not by a poor one.
 - A wrong measurement in the table, against two that agree, changes nothing.
 - Two good ones of a new version beat three of the old one; one alone makes the app say that it does not fit.
