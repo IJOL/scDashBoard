@@ -20,7 +20,7 @@
 - Values go as bound parameters, never inside the text of the SQL. An object takes at most 100 in one statement.
 - Nothing is logged but counts: no key, no row, no query.
 - No step touches the published server. Publishing is asked to the user, apart.
-- Commits in English. Run Python with `C:\Users\nacho\git\scDashBoard\.venv\Scripts\python.exe`; `npm ci` in this worktree's `relay/` once, and no link to another `node_modules`.
+- Commits in English. Run Python with the `.venv` of the main checkout; `npm ci` in this worktree's `relay/` once, and no link to another `node_modules`.
 
 ## Review focus
 
