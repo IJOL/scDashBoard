@@ -154,6 +154,17 @@ with panels(at_once=6) as desk:
     one.step(">foot")
     same("... and opens, on foot", one.run("[document.getElementById('who').innerText, document.querySelector('#menu button').innerText]"), ["On foot", "Pilot"])
 
+    # --- something that a page does not expect
+    one = panel("edge", "group", "fleet")
+    broken = json.loads(json.dumps(STATES["fleet-later"]))
+    broken["ship"].update(hull=12, moving=None)  # the first page, that is beside the group's, cannot be drawn with it
+    one.run(f"still.state({json.dumps(broken)})")
+    one.settle()
+    seen = "[document.getElementById('first-figure').innerText.replace(/\\s/g, ''), [...document.querySelectorAll('.line b')].some(el => el.innerText === 'Abeja')]"
+    same("a state that one page cannot draw does not stop the others", one.run(seen), ["86%", True])
+    one.step(">broken")
+    same("... nor that page, with the next one", one.run(seen)[0], "12%")
+
     # --- the drawings of the game
     one = panel("phone", "main", "ship")
     mask = "getComputedStyle(document.querySelector('#around .full')).maskImage"

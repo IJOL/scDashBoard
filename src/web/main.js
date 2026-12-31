@@ -21,7 +21,7 @@ const PAGES = { main, actions, mission, group, spots, own };
 /* What is seen: the page that is open; and the first one, that a touch bar has always at its left with the buttons beside it, and that a warning puts over a monitor. */
 const seen = () => new Set(["main", frame.page() === "main" && frame.shape() === "bar" ? "actions" : frame.page()]);
 function draw() {
-  if (now.state) for (const name of seen()) PAGES[name]?.draw(now.state);
+  if (now.state) for (const name of seen()) try { PAGES[name].draw(now.state); } catch (error) { console.error(error); }  // it keeps what it had, and stops no other
 }
 function show(next) {
   now.state = next;
