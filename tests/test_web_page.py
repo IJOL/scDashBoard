@@ -68,8 +68,9 @@ check("a colour for each squad and for who is in none", len(re.findall(r'"#[0-9a
 from helpers.overlay.panel import PVE, PVP  # noqa: E402
 check("its two modes are the overlay's", set(re.findall(r'\["(\w+)", "PV[EP]"\]', board_js)) == {PVE, PVP})
 server_py = (ROOT / "src" / "helpers" / "web" / "server.py").read_text(encoding="utf-8")
-asked = set(re.findall(r'post\("(\w+)"', board_js)) | set(re.findall(r'fetch\("(\w+)"', js))
-check("what it asks for, the server has", asked >= {"say", "meet", "mode", "locate"} and all(f'path == "/{one}"' in server_py for one in asked), asked)
+asked = set(re.findall(r'\b(?:tell|ask|send)\("(\w+)"', js))
+check("what it asks for, the server has", asked == {"press", "wing", "groups", "say", "meet", "mode", "locate", "spots", "places", "layout", "mouse"} and all(f'path == "/{one}"' in server_py for one in asked), asked)
+check("the PC is talked to, and what is kept is asked for, in one place each", [name for name, text in scripts.items() if "fetch(" in text] == ["lib/pc.js"] and [name for name, text in scripts.items() if "Storage" in text] == ["lib/keep.js"])
 check("oneself is never among the others", "myself" not in js and "kit.everybody" not in board_js and "all = group.pilots" in board_js)
 
 # --- the server where one is, by one's name, whatever the size (user, 2026-12-29)

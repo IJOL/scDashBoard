@@ -3,8 +3,12 @@
    is no dragging, for a finger on the touch screen of the PC comes through the app. */
 import { groupPiece } from "./group.js";
 import { instruments } from "./instruments.js";
+import { keep, kept } from "./lib/keep.js";
+import { note } from "./lib/note.js";
+import { ask } from "./lib/pc.js";
+import { SCREEN } from "./lib/screen.js";
 import { wayOf } from "./locations.js";
-import { $, FOOT_KEYS, NONE, SCREEN, SHIP_KEYS, WARNINGS, body, build, climbing, clock, make, nearness, note, say, tellKey, thousands, toggle, underneath } from "./panel.js";
+import { $, FOOT_KEYS, NONE, SHIP_KEYS, WARNINGS, body, build, climbing, clock, make, nearness, say, tellKey, thousands, toggle, underneath } from "./panel.js";
 
 const GRID = { desk: [16, 10], bar: [12, 4], wide: [8, 4], tall: [4, 8] };
 const DEFAULTS = {
@@ -119,23 +123,14 @@ const place = () => `${shape()}-${side}`;
 const begins = next => layouts[place()] == null && next && next.group && !next.group.pilots.length && DEFAULTS[place() + "-alone"] ? place() + "-alone" : place();
 const read = text => text ? text.split(";").map(one => { const [kind, ...at] = one.split(","); return [kind === "ship" ? "shields" : kind, ...at.map(Number)]; }) : [];  // the drawing alone, of before: it has the shields round it now
 const written = () => pieces.map(one => one.join(",")).join(";");
-const device = (() => {
-  if (SCREEN) return "touch";
-  try {
-    let one = localStorage.getItem("device");
-    if (!one) localStorage.setItem("device", one = "d" + Math.random().toString(36).slice(2, 12));
-    return one;
-  } catch { return "other"; }  // a private window
-})();
-async function ask(what) {
-  try {
-    const answer = await fetch("layout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ device, ...what }) });
-    if (!answer.ok) throw 0;
-    layouts = (await answer.json()).layouts || {};
-    return true;
-  } catch { return false; }
+const fresh = "d" + Math.random().toString(36).slice(2, 12);
+const device = SCREEN ? "touch" : kept("device") || (keep("device", fresh) ? fresh : "other");  // in a private window it is any other
+async function tellLayout(what) {
+  const answer = await ask("layout", { device, ...what });
+  if (answer) layouts = answer.layouts || {};
+  return !!answer;
 }
-async function keep() { if (!await ask({ place: place(), pieces: written() })) note("It could not be kept: cannot reach the PC"); }
+async function save() { if (!await tellLayout({ place: place(), pieces: written() })) note("It could not be kept: cannot reach the PC"); }
 function fits(index, [, x, y, w, h]) {
   const [columns, rows] = GRID[shape()];
   return x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= columns && y + h <= rows
@@ -144,7 +139,7 @@ function fits(index, [, x, y, w, h]) {
 function put(index, wanted) {
   if (!fits(index, wanted)) return false;
   pieces[index] = wanted;
-  keep();
+  save();
   return true;
 }
 
@@ -196,11 +191,11 @@ function toolbar() {
     tools.replaceChildren(make("b", PIECES[kind] ? PIECES[kind][0] : kind),
       make("span", "Width"), tool("\u2212", () => resize(-1, 0), "step"), make("i", String(w)), tool("+", () => resize(1, 0), "step"),
       make("span", "Height"), tool("\u2212", () => resize(0, -1), "step"), make("i", String(h)), tool("+", () => resize(0, 1), "step"),
-      tool("Take away", () => { pieces.splice(picked, 1); picked = -1; keep(); redraw(); }), tool("Done", () => { picked = -1; redraw(); }, "main-one"));
+      tool("Take away", () => { pieces.splice(picked, 1); picked = -1; save(); redraw(); }), tool("Done", () => { picked = -1; redraw(); }, "main-one"));
     return;
   }
   tools.replaceChildren(make("em", "Touch a piece to change it, or a + to add one"), tool("In a ship", () => turn("ship"), side === "ship" ? "main-one" : ""), tool("On foot", () => turn("foot"), side === "foot" ? "main-one" : ""),
-    tool("As at first", async () => { if (await ask({ place: place(), pieces: null })) { shown = ""; showOwn(last); } }), tool("Done", () => edit(false), "main-one"));
+    tool("As at first", async () => { if (await tellLayout({ place: place(), pieces: null })) { shown = ""; showOwn(last); } }), tool("Done", () => edit(false), "main-one"));
 }
 function turn(to) { side = to; picked = -1; adding = null; shown = ""; showOwn(last); }
 function catalogue() {
@@ -221,7 +216,7 @@ function add(kind) {
   sizes.sort((a, b) => b[0] * b[1] - a[0] * a[1]);  // the largest that has room
   const size = sizes.find(([a, b]) => fits(-1, [kind, x, y, a, b]));
   adding = null;
-  if (size && pieces.length < 60) { pieces.push([kind, x, y, ...size]); picked = pieces.length - 1; keep(); }
+  if (size && pieces.length < 60) { pieces.push([kind, x, y, ...size]); picked = pieces.length - 1; save(); }
   redraw();
 }
 function edit(on) {
@@ -238,7 +233,7 @@ export function showOwn(next) {
   last = next;
   if (body.dataset.page !== "own") { if (editing) edit(false); return; }
   if (!next) return;
-  if (!asked) { asked = true; ask({}).then(ok => { asked = ok; shown = ""; showOwn(last); }); }
+  if (!asked) { asked = true; tellLayout({}).then(ok => { asked = ok; shown = ""; showOwn(last); }); }
   if (!editing && next.where) side = next.where;
   const wanted = editing && shown ? shown : begins(next);  // nothing changes its place while it is being arranged
   if (shown !== wanted || editing && !shown.startsWith(place())) {

@@ -1,6 +1,10 @@
 /* The group's page (helpers.web.group): everybody in short lines, or one wing with all that is known
    of each pilot. Whoever created the group moves people and names the wings here. */
-import { $, NONE, SCREEN, body, make, note, pages, percent, said, say, tabs, toggle } from "./panel.js";
+import { keep, kept } from "./lib/keep.js";
+import { hush, note } from "./lib/note.js";
+import { LOST, ask, tell } from "./lib/pc.js";
+import { SCREEN } from "./lib/screen.js";
+import { $, NONE, body, make, pages, percent, said, say, tabs, toggle } from "./panel.js";
 
 const DOING = { flying: "Flying", missile: "Missile incoming", disabled: "Disabled", down: "Down", landed: "Landed", quantum: "In a jump", tunnel: "In a jump gate",
   seated: "Seated", foot: "On foot", menu: "At the menu", loading: "Loading" };
@@ -15,11 +19,10 @@ const NAME_MAX = 14, ALL = "all";
 const picked = new Set();
 let last = null, own = null;     // the last state, and one's own hull or health
 let doing = "look", entry = null;  // "look", "move", "name", "rooms" or "new"; and what is being written, if anything
-let chosen = ALL;                // "all", or the number of a wing (0: who is in none)
-try { const kept = sessionStorage.getItem("wing"); if (kept !== null && kept !== ALL) chosen = Number(kept) || 0; } catch { /* a private window */ }
+let chosen = kept("wing", ALL, { session: true });  // "all", or the number of a wing (0: who is in none)
+if (chosen !== ALL) chosen = Number(chosen) || 0;
 
-const send = what => fetch("wing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(what) })
-  .then(answer => answer.json()).then(({ why }) => { if (why) note("Only who created the group can do it"); }).catch(() => note("Cannot reach the PC"));
+const send = what => tell("wing", what, "Only who created the group can do it");
 const nameOf = wing => wing ? last.wings[wing - 1] || `Squad ${wing}` : "No squad";
 const given = wing => wing && last.wings[wing - 1] && !(last.demo && READY.includes(last.wings[wing - 1])) ? "given" : "";  // a name that somebody wrote is not translated
 const mine = pilot => pilot.name === last.me;
@@ -36,7 +39,7 @@ const figuresOf = pilot => !afoot(pilot) ? [] : [...pilot.oxygen == null ? [] : 
 const brief = pilot => pilot.state === "foot" && !pilot.eva && hurt(pilot) || what(pilot);  // in a line: that somebody is hurt, rather than that they walk
 const everybody = () => [{ name: last.me, wing: last.wing, trouble: "", state: "flying", ship: "", hull: own, health: null }, ...last.pilots];
 function touch(el, act) { el.addEventListener("click", act); return el; }
-function choose(which) { chosen = which; try { sessionStorage.setItem("wing", String(which)); } catch { /* a private window */ } again(); }
+function choose(which) { chosen = which; keep("wing", which, { session: true }); again(); }
 function again() { said.delete("group"); $("pilots").scrollTop = 0; showGroup(last, own); }
 
 /* Beside one's own name: that it is oneself, and on which server. */
@@ -151,7 +154,7 @@ function wingTouched(wing) {
 }
 
 /* Something to write: a name, a password. On the touch screen of the PC the keyboard is the game's, so there are keys to touch. */
-function write(title, value, most, secret, done, does = "Save") { entry = { title, value, most, secret, done, does, small: secret, seen: !secret }; $("note").style.display = "none"; again(); }
+function write(title, value, most, secret, done, does = "Save") { entry = { title, value, most, secret, done, does, small: secret, seen: !secret }; hush(); again(); }
 function written(value) { const { done } = entry; entry = null; done(value); again(); }
 function writer(ready, entry, written, leave) {
   const box = make("div", "", "namer"), typed = make("div", "", "typed"), save = touch(make("button", entry.does), () => written(entry.secret ? entry.value : entry.value.trim()));
@@ -202,10 +205,9 @@ let rooms = null, asked = 0, sure = false, fresh = { name: "", private: true, pa
 async function room(what, after) {
   if (asked) return;
   asked = Date.now();
-  $("note").style.display = "none";  // what was wrong before
+  hush();  // what was wrong before
   showGroup(last, own);
-  let answer = { why: "Cannot reach the PC" };
-  try { answer = await (await fetch("groups", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(what) })).json(); } catch { /* said below */ }
+  const answer = await ask("groups", what) ?? { why: LOST };
   asked = 0;
   if (answer.groups) rooms = { groups: answer.groups, why: "" };
   else if (answer.why && what.do === "list") rooms = { groups: rooms ? rooms.groups : [], why: answer.why };

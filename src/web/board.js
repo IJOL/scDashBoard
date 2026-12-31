@@ -4,17 +4,18 @@
    with what room is left; and what is said (user, 2026-12-29). */
 import { kit } from "./group.js";
 import { figuresIn, instruments, ringOf, several } from "./instruments.js";
-import { $, LINKS, NONE, SCREEN, body, climbing, clock, dress, make, nearness, note, percent, said, say, state, svg, thousands, toggle } from "./panel.js";
+import { keep, kept } from "./lib/keep.js";
+import { note } from "./lib/note.js";
+import { tell } from "./lib/pc.js";
+import { SCREEN } from "./lib/screen.js";
+import { $, LINKS, NONE, body, climbing, clock, dress, make, nearness, percent, said, say, state, svg, thousands, toggle } from "./panel.js";
 
 const board = $("board"), acts = $("board-acts"), mine = $("mine"), talk = $("talk"), map = $("board-map");
 const GAP = 8, HEAD = 34, LINE = [30, 50], CARD_W = 250, CARD_H = [150, 268], MAP_LEAST = 150;  // between two; a squad's title; a line's height; a card's least width, and its height; what a map needs
 const COLOURS = ["#6b777f", "#5aa9ff", "#5ccf8a", "#b594ff", "#43d3c8", "#ff8fc7", "#d8c38a"];  // of no squad and of each one: here and on the map
 const cards = new Map(), rows = new Map(), heads = new Map(), picked = new Set();
-let last = null, laid = "", chosen = "all", mode = "pve", technical = false;
-try { technical = sessionStorage.getItem("technical") === "yes"; } catch { /* a private window */ }
+let last = null, laid = "", chosen = "all", mode = "pve", technical = kept("technical", "", { session: true }) === "yes";
 
-const post = (where, what) => fetch(where, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(what) })
-  .then(answer => answer.json()).then(({ why }) => { if (why) note(why, 4000); return !why; }).catch(() => { note("Cannot reach the PC"); return false; });
 const touch = (el, act) => { el.addEventListener("click", act); return el; };
 const look = (value, low, critical) => value == null ? "" : value < critical ? "critical" : value < low ? "low" : "";
 function dressed(el, name) { for (const one of ["low", "critical"]) toggle(el, one, one === name); }
@@ -225,7 +226,7 @@ function tellActs(all) {
   const put = (text, act, cls = "") => touch(make("button", text, cls), act), done = () => { picked.clear(); show(last, chosen); };
   const to = wing => { const button = put(kit.nameOf(wing), () => { kit.send({ who: [...picked], wing }); done(); }, kit.given(wing)); button.style.setProperty("--squad", COLOURS[wing]); button.classList.add("to"); return button; };
   acts.replaceChildren(make("b", one ? one.name : `${picked.size} pilots`, one ? "given" : ""), ...last.leads ? [make("span", "To"), ...[1, 2, 3, 4, 5, 6, 0].map(to)] : [],
-    ...there ? [put("Meet there", () => { post("meet", { who: one.name }); done(); })] : [], ...one ? [put("Write", () => { const name = one.name; done(); write(`@${name} `); })] : [], put("Close", done, "quiet"));
+    ...there ? [put("Meet there", () => { tell("meet", { who: one.name }); done(); })] : [], ...one ? [put("Write", () => { const name = one.name; done(); write(`@${name} `); })] : [], put("Close", done, "quiet"));
 }
 
 /* PVE or PVP, the overlay's own switch, so it changes there too; or the technical one, which the overlay has not. */
@@ -234,8 +235,8 @@ const modes = [["pve", "PVE"], ["pvp", "PVP"], ["tech", "Technical"]].map(([whic
   $("board-mode").append(button);
   touch(button, () => {
     technical = which === "tech";
-    try { sessionStorage.setItem("technical", technical ? "yes" : "no"); } catch { /* a private window */ }
-    if (!technical && state && state.mode !== which) post("mode", { mode: which });
+    keep("technical", technical ? "yes" : "no", { session: true });
+    if (!technical && state && state.mode !== which) tell("mode", { mode: which });
     show(last, chosen);
   });
   return [which, button];
@@ -294,13 +295,13 @@ field.placeholder = "Write to the group";
 form.append(field, sayIt);
 talk.append(lines, form);
 function write(text = "") {
-  if (SCREEN) return kit.write("Write to the group", text, 200, false, words => { if (words) post("say", { text: words, group: last.name }); }, "Send");
+  if (SCREEN) return kit.write("Write to the group", text, 200, false, words => { if (words) tell("say", { text: words, group: last.name }); }, "Send");
   field.value = text;
   field.focus();
 }
 async function send() {
   const text = field.value.trim();
-  if (text && await post("say", { text, group: last.name })) field.value = "";
+  if (text && await tell("say", { text, group: last.name })) field.value = "";
 }
 touch(sayIt, () => SCREEN ? write() : send());
 field.addEventListener("keydown", event => { if (event.key === "Enter") send(); event.stopPropagation(); });
@@ -328,7 +329,7 @@ const tellMap = instruments.map[4](map), locate = make("button", "Locate me");
 touch(locate, async () => {
   if (locate.classList.contains("busy")) return;
   locate.classList.add("busy");
-  if (await post("locate", {})) note("There you are");
+  if (await tell("locate", {})) note("There you are");
   locate.classList.remove("busy");
 });
 map.append(locate);

@@ -2,12 +2,14 @@
    and how far it is, on the other the list, and two buttons. And the places of the game's files, to go to one of them:
    by system, planet and moon, or by writing its name. */
 import { kit } from "./group.js";
-import { $, SCREEN, make, note, say, toggle } from "./panel.js";
+import { note } from "./lib/note.js";
+import { LOST, ask, tell } from "./lib/pc.js";
+import { SCREEN } from "./lib/screen.js";
+import { $, make, say, toggle } from "./panel.js";
 
 const READY = ["Base", "Mine", "Cave", "Loot", "Ambush", "Enemy base", "Ship", "Meeting point"];
 const touch = (el, act) => { el.addEventListener("click", act); return el; };
-const post = what => fetch("spots", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(what) })
-  .then(answer => answer.json()).then(({ why }) => { if (why) note(why, 4000); return !why; }).catch(() => { note("Cannot reach the PC"); return false; });
+const post = what => tell("spots", what);
 const AT = document.querySelector("svg").namespaceURI;
 const drawn = (name, what) => { const one = document.createElementNS(AT, name); for (const key in what) one.setAttribute(key, what[key]); return one; };
 const own = name => /^Spot \d+$|^(near|about) |^\d[\d.,]* k?m from /.test(name) || READY.includes(name) ? "" : "given";  // a name that somebody wrote is not translated
@@ -49,9 +51,9 @@ export function wayOf(box) {
 /* ---- the page ---- */
 const list = $("spot-list"), acts = $("spot-acts"), tellWay = wayOf($("way"));
 const save = touch(make("button", "Save this location", "main-one"), () => { doing = null; post({ do: "save" }); again(); });
-const ask = touch(make("button", "Update position"), () => post({ do: "ask" }));
+const update = touch(make("button", "Update position"), () => post({ do: "ask" }));
 const says = make("div", "", "spot-says");
-acts.append(save, ask);
+acts.append(save, update);
 $("spots").append(says);
 let last = null, doing = null, was = "", sure = null, fars = {};  // doing: null, or {what: "one" | "write" | "where" | "explore" | "search", id}
 const again = () => { was = ""; if (last) showSpots(last); };
@@ -89,15 +91,14 @@ function where(asked) {
 /* ---- the places of the game: a system, a planet with its moons, one of them, and the place ---- */
 const MOST = 150;
 let places = null, asked = false, aways = {}, awaysOf = "", at = {};  // at: {system, planet, body}, as far as one has gone in
-const fetched = what => fetch("places", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(what) }).then(answer => answer.ok ? answer.json() : null).catch(() => null);
 async function explore(what) {
   doing = { what, entry: { title: "Name of the place", value: "", most: 40, secret: false, does: "Search", small: false, seen: true } };
   again();
   if (asked) return;
   asked = true;
-  const found = await fetched({});
+  const found = await ask("places", {});
   asked = false;
-  if (!found) return note("Cannot reach the PC");
+  if (!found) return note(LOST);
   places = found.systems;
   again();
   if (what === "search" && last.spots.on) measure(last.spots.on);
@@ -105,7 +106,7 @@ async function explore(what) {
 async function measure(body) {
   if (awaysOf !== body) aways = {};
   awaysOf = body;
-  const found = await fetched({ body });
+  const found = await ask("places", { body });
   if (found && awaysOf === body) { aways = found.far || {}; again(); }
 }
 const bodies = () => (places || []).flatMap(system => system.planets.flatMap(planet => planet.bodies.map(body => ({ system, planet, body }))));
@@ -201,7 +202,7 @@ export function showSpots(next) {
   say(says, spots.note);
   toggle($("spots"), "speaks", spots.note && !doing);
   toggle(save, "busy", spots.busy);
-  toggle(ask, "busy", spots.busy);
+  toggle(update, "busy", spots.busy);
   const one = doing && spots.list.find(spot => spot.id === doing.id);
   const looks = doing && ["explore", "search"].includes(doing.what);
   if (doing && !looks && (doing.what === "where" ? !spots.ask : !one)) doing = null;

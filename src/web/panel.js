@@ -3,6 +3,12 @@
 
 import { ICONS } from "./icons.js";
 import { $ } from "./lib/dom.js";
+import { keep, kept } from "./lib/keep.js";
+import { note } from "./lib/note.js";
+import { LOST, ask, press as pressed, tell } from "./lib/pc.js";
+import { SCREEN } from "./lib/screen.js";
+import { listen } from "./lib/stream.js";
+import { letGo, scroller, touched } from "./lib/touch.js";
 
 export const pages = {};  // what draws the other pages: main.js puts them here
 export { $ };
@@ -40,17 +46,9 @@ function choose(page) {
   body.dataset.page = page;
   const shown = page === "main" && body.classList.contains("bar") ? "actions" : page;  // a touch bar has both at once
   for (const tab of tabs) toggle(tab, "chosen", tab.dataset.page === shown);
-  try { localStorage.setItem("page", page); } catch { /* a private window keeps nothing */ }
+  keep("page", page);
 }
 for (const tab of tabs) tab.addEventListener("click", () => { choose(tab.dataset.page); if (state) show(state); });
-
-let noteEnds = 0;
-export function note(text, ms = 2500) {
-  $("note").textContent = text;
-  $("note").style.display = "block";
-  clearTimeout(noteEnds);
-  noteEnds = setTimeout(() => { $("note").style.display = "none"; }, ms);
-}
 
 /* ---- figures ---- */
 export const NONE = "\u2014";
@@ -168,15 +166,10 @@ async function press(el, key) {
   if (!action || el.classList.contains("busy")) return;
   el.classList.add("busy");
   navigator.vibrate?.(25);
-  let refused = "";
-  try {
-    const answer = await fetch("press", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
-    if (answer.status === 401) { location.replace(HOME); return; }
-    const status = answer.ok ? (await answer.json()).status : answer.status === 403 ? "OFF" : "FAILED";
-    if (status !== "OK") refused = status === "OFF" ? "Buttons are off in SETTINGS" : `${key[1]}: ${REFUSED[status] || "Failed"}`;
-  } catch { refused = "Cannot reach the PC"; }
+  const status = await pressed(action);
+  if (status === null) return;  // to the door
   el.classList.remove("busy");
-  if (refused) note(refused);
+  if (status !== "OK") note(!status ? LOST : status === "OFF" ? "Buttons are off in SETTINGS" : `${key[1]}: ${REFUSED[status] || "Failed"}`);
 }
 
 export function build(box, keys, size) {
@@ -469,19 +462,8 @@ function show(next) {
 window.show = show;
 setInterval(() => { if (state && state.where && state.mission && state.mission.ends != null) showMission(state); }, 1000);
 
-/* ---- on a touch screen of the PC where one plays (helpers/web/touch_screen.py) ----
-   A window of the app is over this page and takes the touches, for if the browser had them the game
-   would lose the keyboard. They come in the stream, and here they are what a finger would have done. */
-export const SCREEN = new URLSearchParams(location.search).get("screen") || "";
-const HOME = SCREEN ? "/screen/" + encodeURIComponent(SCREEN) : "/";
-const fingers = new Map();
+/* ---- on a touch screen of the PC where one plays ---- */
 let mouseOut = null;
-const act = (el, type, id, x, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: type !== "pointerleave", cancelable: true, clientX: x, clientY: y, pointerId: id + 10, pointerType: "touch", isPrimary: true }));
-const buttonAt = (x, y) => document.elementFromPoint(x, y)?.closest("button");
-function scroller(el) {
-  for (; el && el !== body; el = el.parentElement) if (el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el;
-  return null;
-}
 function showMouse(out) {
   if (mouseOut === out) return;
   if (mouseOut !== null && !out) note("The mouse can come in");
@@ -491,83 +473,37 @@ function showMouse(out) {
   toggle(body, "mouse-out", out);  // and it stays said, with how to undo it
   fit();
 }
-function touched(what) {
-  if (what.t === "mouse") return showMouse(what.out);
-  if (what.t === "wheel") {
-    const under = scroller(document.elementFromPoint(what.x * innerWidth, what.y * innerHeight));  // the list where the mouse is, or the one of the page
-    const box = under || (body.dataset.page === "group" ? $("pilots") : scroller($("contract").querySelector(".right")) || $("contract"));
-    box.scrollTop += what.by;
-    return;
-  }
-  const x = what.x * innerWidth, y = what.y * innerHeight;
-  if (what.t === "down") {
-    const el = document.elementFromPoint(x, y);
-    if (!el) return;
-    fingers.set(what.id, { el, button: el.closest("button"), box: scroller(el), from: y, y, moved: false });
-    act(el, "pointerdown", what.id, x, y);
-    return;
-  }
-  const finger = fingers.get(what.id);
-  if (!finger) return;
-  if (what.t === "move") {
-    if (finger.button && buttonAt(x, y) !== finger.button) { act(finger.button, "pointerleave", what.id, x, y); finger.button = null; }
-    if (finger.box && (finger.moved || Math.abs(y - finger.from) > 12)) { finger.moved = true; finger.box.scrollTop -= y - finger.y; }
-    finger.y = y;
-    return;
-  }
-  fingers.delete(what.id);
-  if (what.t === "cancel") { if (finger.button) act(finger.button, "pointerleave", what.id, x || 0, y || 0); return; }
-  act(finger.el, "pointerup", what.id, x, y);
-  if (finger.button && !finger.moved && buttonAt(x, y) === finger.button) finger.button.click();
-}
 if (SCREEN) {
   body.classList.add("screen");
   // Its browser remembers nothing from one time to the next: the app keeps which page was open.
-  const kept = page => fetch("layout", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ device: "touch", page }) }).then(answer => answer.json()).catch(() => ({}));
-  kept().then(({ layouts }) => { if (layouts && layouts.page) { choose(layouts.page); if (state) show(state); } });
-  for (const tab of tabs) tab.addEventListener("click", () => kept(tab.dataset.page));
+  const open = page => ask("layout", { device: "touch", page });
+  open().then(answer => { const page = answer?.layouts?.page; if (page) { choose(page); if (state) show(state); } });
+  for (const tab of tabs) tab.addEventListener("click", () => open(tab.dataset.page));
   showMouse(false);
-  for (const id of ["mouse", "mouse-sign"]) $(id).addEventListener("click", () => fetch("mouse", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ screen: SCREEN }) }).catch(() => note("Cannot reach the PC")));
+  for (const id of ["mouse", "mouse-sign"]) $(id).addEventListener("click", () => tell("mouse", { screen: SCREEN }));
 }
 
 /* ---- the stream ---- */
-const SILENCE_MS = 3000, AGAIN_MS = 2000;
-let stream = null, heard = 0, again = 0;
-function lost() {
-  if (stream) stream.close();
-  stream = null;
-  state = null;
-  fingers.clear();
-  warn({ name: "", full: false });
-  toggle(body, "replay", false);
-  toggle(body, "lost", true);
-  waiting("Cannot reach the PC", "It comes back by itself: see that scDashBoard is open");
-  clearTimeout(again);
-  again = setTimeout(connect, AGAIN_MS);
-}
-function connect() {
-  clearTimeout(again);
-  if (stream) stream.close();
-  heard = Date.now();
-  stream = new EventSource("stream" + (SCREEN ? "?screen=" + encodeURIComponent(SCREEN) : ""));
-  stream.addEventListener("touch", event => { heard = Date.now(); touched(JSON.parse(event.data)); });
-  stream.onmessage = event => { heard = Date.now(); show(JSON.parse(event.data)); };
-  stream.addEventListener("beat", () => { heard = Date.now(); });
-  stream.onerror = () => {
-    if (stream && stream.readyState === EventSource.CLOSED) location.replace(HOME);  // it answered, and said no: the code is another
-    else lost();
-  };
-}
-setInterval(() => { if (stream && Date.now() - heard > SILENCE_MS) lost(); }, 500);  // a line that died says nothing
-document.addEventListener("visibilitychange", () => { if (!document.hidden && !window.STILL) connect(); });
+const listOf = () => body.dataset.page === "group" ? $("pilots") : scroller($("contract").querySelector(".right")) || $("contract");
+const starts = () => listen({
+  state: show,
+  touch: what => what.t === "mouse" ? showMouse(what.out) : touched(what, listOf),
+  lost() {
+    state = null;
+    letGo();
+    warn({ name: "", full: false });
+    toggle(body, "replay", false);
+    toggle(body, "lost", true);
+    waiting("Cannot reach the PC", "It comes back by itself: see that scDashBoard is open");
+  },
+});
 
 // The screen of the phone stays on, where the browser lets a page of the home network ask for it.
 const awake = async () => { try { await navigator.wakeLock?.request("screen"); } catch { /* it does not */ } };
 document.addEventListener("visibilitychange", () => { if (!document.hidden) awake(); });
 addEventListener("pointerdown", awake, { once: true });
 
-let first = "main";
-try { first = localStorage.getItem("page") || first; } catch { /* a private window keeps nothing */ }
+const first = kept("page", "main");
 body.dataset.page = ["main", "actions", "mission", "group", "own"].includes(first) ? first : "main";
 addEventListener("resize", () => { fit(); if (state) show(state); });
 const tellTime = () => say($("clock"), new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }));
@@ -576,4 +512,4 @@ setInterval(tellTime, 1000);
 fit();
 lay(SHIP_KEYS);
 waiting("Waiting for the game");
-if (!window.STILL) connect();
+if (!window.STILL) starts();

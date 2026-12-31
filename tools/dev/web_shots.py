@@ -14,6 +14,7 @@ Somebody may be playing on this PC:  .venv\Scripts\python.exe tools\dev\quiet.py
 """
 
 import argparse
+import contextlib
 import difflib
 import io
 import itertools
@@ -238,7 +239,7 @@ class _Desk:
             one.close()
 
 
-class _Page:
+class Panel:
     """The panel in a tab, on one of the screens, with the clock stopped."""
 
     def __init__(self, desk, shape, language, page, mood="well"):
@@ -310,6 +311,10 @@ class _Page:
             raise LookupError(f"nothing says {words!r}: {found}")
         return found["x"], found["y"]
 
+    def run(self, script):
+        """What `script`, an expression, gives in the page."""
+        return self._tab.run(script)
+
     def step(self, step):
         at = [[float(part) for part in one.split(",")] for one in step[1:].split(">")] if step.startswith("@") else []
         if step == "cut":
@@ -339,14 +344,14 @@ class _Page:
 
 
 def _look(desk, album, language, page, name, shape):
-    panel = _Page(desk, shape, language, page)
+    panel = Panel(desk, shape, language, page)
     panel.open(name)
     album.add(f"{shape} {language} {page} {name}", *panel.taken())
 
 
 def _journey(desk, album, language, number, shape):
     _shapes, page, first, steps, *mood = JOURNEYS[number]
-    panel = _Page(desk, shape, language, page, *mood)
+    panel = Panel(desk, shape, language, page, *mood)
     done = f"{shape} {language} {page}{' ' + mood[0] if mood else ''} {first} way {number}"
     panel.open(first)
     sent = []
@@ -369,13 +374,27 @@ def jobs() -> list:
     return out + [(f"{shape} en {page} {first} way {number}", _journey, ("en", number, shape)) for number, (shapes, page, first, *_) in enumerate(JOURNEYS) for shape in shapes]
 
 
-def take(folder, web=ROOT / "src" / "web", only=(), at_once=6) -> int:
-    """Takes them all, or those whose name has every word of `only`; how many there are."""
-    album, server = Album(folder), _Server(("127.0.0.1", 0), _Serves)
+@contextlib.contextmanager
+def panels(web=ROOT / "src" / "web", at_once=1):
+    """The panel served and a browser to open it in: `Panel(it, shape, language, page, mood)` is one, for the checks too."""
+    server = _Server(("127.0.0.1", 0), _Serves)
     server.web = Path(web)
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        desk = _Desk(f"http://127.0.0.1:{server.server_address[1]}", at_once)
+        try:
+            yield desk
+        finally:
+            desk.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def take(folder, web=ROOT / "src" / "web", only=(), at_once=6) -> int:
+    """Takes them all, or those whose name has every word of `only`; how many there are."""
+    album, failed = Album(folder), []
     chosen = [one for one in jobs() if all(word in one[0].split() for word in only)]
-    desk, failed = _Desk(f"http://127.0.0.1:{server.server_address[1]}", min(at_once, len(chosen))), []
 
     def do(job):
         name, act, what = job
@@ -385,13 +404,8 @@ def take(folder, web=ROOT / "src" / "web", only=(), at_once=6) -> int:
             failed.append(name)
             print(f"NOT TAKEN {name}: {type(exc).__name__}: {exc}", flush=True)
 
-    try:
-        with ThreadPoolExecutor(at_once) as several:
-            list(several.map(do, chosen))
-    finally:
-        desk.close()
-        server.shutdown()
-        server.server_close()
+    with panels(web, min(at_once, len(chosen))) as desk, ThreadPoolExecutor(at_once) as several:
+        list(several.map(do, chosen))
     album.save()
     if failed:
         raise SystemExit(f"{len(failed)} of {len(chosen)} could not be taken")
