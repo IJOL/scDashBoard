@@ -109,6 +109,35 @@ same("one's own is not in the capture", me(replay=True), False)
 same("... and is there after Stop", me(), True)
 same("nothing was learnt of it", learnt, [])
 
+# 2026-12-31: the saved spots, one's own and those that others share
+from helpers.services.saved_spots import Saved  # noqa: E402
+
+
+class Spots:
+    def __init__(self, many=0):
+        self.chosen = Saved(1, "Good cave", "Stanton1", "Hurston", 0.0, (0.0, 0.0, 0.0))
+        water = self.chosen._replace(ident=-1, name="Water", by="Ana", key="k")
+        self.kept = [(self.chosen, Spot("Stanton1", "Good cave", (0.0, -1000.0, 0.0))), (water, Spot("Stanton1", "Water", (0.0, -999.0, 40.0))), (water._replace(ident=-2, name="Elsewhere"), Spot("Nyx1", "Elsewhere", (0.0, 1000.0, 0.0)))]
+        self.kept += [(water._replace(ident=-10 - n, name=f"W{n}"), Spot("Stanton1", f"W{n}", (0.0, -999.0, 40.0 + n))) for n in range(many)]
+
+    def marks(self, _atlas):
+        return tuple(self.kept)
+
+
+spots = Spots()
+chart = PlanetMap(lambda: finder, spots=spots, clock=clock)
+chart.heard(LORVILLE)
+rows = {row["name"]: row for row in chart.shown["rows"]}
+same("the saved spots of that planet are on it, one's own and those of others", sorted(name for name, row in rows.items() if row["kind"] == "saved"), ["Good cave", "Water"])
+same("... which one goes back to, and whose the other is", ([rows[name].get("back", False) for name in ("Good cave", "Water", "Lorville")], rows["Water"]["note"]), ([True, False, False], "shared by Ana"))
+same("... where they are, and how far", (rows["Good cave"]["at"] is not None, rows["Good cave"]["far"] != ""), (True, True))
+clock.now += 2
+chart.heard({**LORVILLE, "_replay": True})
+same("not in a capture that plays, which is of another moment", [row for row in chart.shown["rows"] if row["kind"] == "saved"], [])
+chart = PlanetMap(lambda: finder, spots=Spots(many=200), clock=clock)
+chart.heard(LORVILLE)
+same("of very many, the nearest", (len([row for row in chart.shown["rows"] if row["kind"] == "saved"]), [row["kind"] for row in chart.shown["rows"]][:1], "me" in [row["kind"] for row in chart.shown["rows"]]), (61, ["saved"], True))
+
 print()
 print(f"FAILURES: {len(failures)}: " + ", ".join(failures) if failures else "FAILURES: none")
 sys.exit(1 if failures else 0)

@@ -41,7 +41,10 @@ MORE = {
 
 MAP = {"body": "Stanton1", "title": "Hurston", "frame": [130.0, 5.0, 2.2], "elsewhere": 2, "note": "", "rows": [
     {"kind": "contract", "name": "Padre's Storage", "note": "your contract", "at": [0.31, 0.38], "far": "214 km"}, {"kind": "pilot", "name": "Kestrel", "note": "Lorville", "at": [0.62, 0.55], "far": "86 km"},
-    {"kind": "pilot", "name": "Nox", "note": "somewhere on Hurston", "at": None, "far": ""}, {"kind": "me", "name": "HDMS-Edmond", "note": "you", "at": [0.5, 0.46], "far": ""}]}
+    {"kind": "pilot", "name": "Nox", "note": "somewhere on Hurston", "at": None, "far": ""},
+    {"kind": "saved", "name": "Good cave", "note": "you go back here", "at": [0.42, 0.7], "far": "61 km", "back": True}, {"kind": "saved", "name": "Water", "note": "shared by Vexa_Nova", "at": [0.74, 0.3], "far": "120 km", "back": False},
+    {"kind": "saved", "name": "Wreck", "note": "saved spot", "at": [0.76, 0.33], "far": "124 km", "back": False}, {"kind": "saved", "name": "Far camp", "note": "saved spot", "at": None, "far": "900 km", "back": False},
+    {"kind": "me", "name": "HDMS-Edmond", "note": "you", "at": [0.5, 0.46], "far": ""}]}
 
 
 def _state(**changes):

@@ -189,13 +189,14 @@ function chart(box) {
   both.append(window_, list);
   box.append(title, note, both);
   /* Those that are at the same place, to the eye, share a mark: the first one's name and how many more there are. */
+  const shares = row => row.kind === "pilot" || row.kind === "saved" && !row.back;
   const gathered = rows => rows.reduce((out, row) => {
-    const near = row.kind === "pilot" && out.find(one => one.kind === "pilot" && Math.abs(one.at[0] - row.at[0]) < .09 && Math.abs(one.at[1] - row.at[1]) < .13);
+    const near = shares(row) && out.find(one => one.kind === row.kind && shares(one) && Math.abs(one.at[0] - row.at[0]) < .09 && Math.abs(one.at[1] - row.at[1]) < .13);
     if (near) near.more++; else out.push({ ...row, more: 0 });
     return out;
   }, []);
   const mark = several(pins, () => { const one = make("div"); one.append(make("i"), make("b", "", "given")); return one; }, (one, row) => {
-    one.className = `is-${row.kind}`;
+    one.className = `is-${row.kind}${row.back ? " is-back" : ""}`;
     one.style.setProperty("--squad", window.squadColour && row.kind === "pilot" ? squadColour(row.name) : "");
     toggle(one, "leftwards", row.at[0] > .62);
     one.style.left = row.at[0] * 100 + "%";
@@ -204,7 +205,7 @@ function chart(box) {
   });
   const tell = several(list, () => { const one = make("div"); one.append(make("span", "", "given"), make("b")); return one; }, (one, row) => {
     one.className = `is-${row.kind}`;
-    say(one.firstChild, row.kind === "me" ? row.name : row.kind === "pilot" ? `${row.name}, ${row.note}` : row.name);
+    say(one.firstChild, row.kind === "me" ? row.name : row.kind === "pilot" ? `${row.name}, ${row.note}` : row.kind === "saved" && row.note.startsWith("shared by ") ? `${row.name} \u00b7 ${row.note.slice(10)}` : row.name);
     say(one.lastChild, row.kind === "me" ? "You" : row.kind === "contract" ? `Contract ${row.far}`.trim() : row.far);
   });
   let pictured = "";
@@ -220,7 +221,8 @@ function chart(box) {
     ground.style.backgroundSize = `${nearer * 100}cqw ${nearer * 100}cqh`;
     ground.style.backgroundPosition = `${(.5 - longitude * nearer / 360) * 100}cqw ${(.5 - (.5 - latitude / 180) * nearer) * 100}cqh`;
     mark(gathered(map.rows.filter(row => row.at)));
-    tell(map.rows.slice().sort((a, b) => (a.kind === "me") - (b.kind === "me")));
+    const last = row => row.kind === "me" ? 1 : row.kind === "saved" && !row.back ? 2 : 0;  // the saved ones may be many
+    tell(map.rows.slice().sort((a, b) => last(a) - last(b)));
   };
 }
 

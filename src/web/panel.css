@@ -639,6 +639,10 @@ body.alarm .full svg { color:var(--text)!important }
 .pins .is-contract i { border-radius:0; transform:rotate(45deg); background:#f5ab1e }
 .pins .is-contract b { color:#f5ab1e }
 .pins .is-meet i { background:none; border:3px solid #48d06b }
+.pins .is-saved i { border-radius:0; left:-5px; top:-5px; width:10px; height:10px; background:#0b0c0e; border:2px solid #8fdcec; box-sizing:border-box }
+.pins .is-saved b { color:#8fdcec }
+.pins .is-back { z-index:1 }
+.pins .is-back i { background:#8fdcec }
 .pins .is-me { z-index:2 }
 .pins .is-me i { background:#35e0ff; left:-7px; top:-7px; width:14px; height:14px }
 .desk .bit.map { display:flex; flex-direction:column }
@@ -647,6 +651,7 @@ body.alarm .full svg { color:var(--text)!important }
 .bit.map .rows { flex:1; min-height:0; margin-top:5px; display:flex; flex-flow:column wrap; overflow:hidden }  /* a line that has no room goes beside, out of sight, and is not cut in two */
 .bit.map .rows div { flex:none; width:100%; font-size:16px; line-height:20px }
 .bit.map .rows .is-me { color:#35e0ff }
+.bit.map .rows .is-saved { color:#8fdcec }
 .bit.map .rows .is-contract { color:#f5ab1e }
 body.alarm .bit.map .rows div { color:inherit }
 .bit.map .hint { padding:8px 0; font-size:18px; opacity:.7 }

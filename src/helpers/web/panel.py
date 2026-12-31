@@ -105,7 +105,7 @@ class WebPanel:
         self._stop = threading.Event()
         self._last = ""    # the last JSON told, so an unchanged state is not sent
         self._replay = False  # the last frame carries a capture's mark
-        self._planet = PlanetMap(places, meeting, turns, clock)  # the map of a big screen
+        self._planet = PlanetMap(places, meeting, turns, spots, clock)  # the map of a big screen
         self._group = Group(wings)
         self._wings = wings
         self._rooms = rooms  # the groups themselves (services.group_admin)

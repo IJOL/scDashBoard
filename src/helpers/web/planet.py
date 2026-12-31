@@ -9,20 +9,22 @@ is on or not. Here they are only put as the page wants them; the picture of the 
 import time
 
 from ..atlas.spots import far, surface_km
-from ..overlay.map_view import look, place_in
+from ..overlay.map_view import BACK, aside, look, place_in
 from ..overlay.state import Tracker
 from ..overlay.whereabouts import Known, Whereabouts
 from ..services.capture import REPLAY_KEY
 
+SPOTS = 60     # saved ones besides the one that one goes back to, the nearest: others may share very many
 EVERY_S = 1.0  # nobody goes so fast that a map has to be looked at more often
 
 
 class PlanetMap:
     """The bus tells it of the frames, the pilots and the `/showlocation`s; `shown` is for the page, or
-    None before there is anything. `places` gives the finder of the game's places, or None."""
+    None before there is anything. `places` gives the finder of the game's places, or None; `spots` has the
+    saved ones, one's own and those that others share (helpers.services.saved_spots), or None."""
 
-    def __init__(self, places=lambda: None, meeting=None, turns=None, clock=time.monotonic):
-        self._clock = clock
+    def __init__(self, places=lambda: None, meeting=None, turns=None, spots=None, clock=time.monotonic):
+        self._clock, self._spots = clock, spots
         self._whereabouts = [Whereabouts(Known(turns)) for _ in range(2)] if turns is not None else None  # my own, and that of a capture that plays
         self._replay = False  # the last frame is of a capture
         self._tracker = Tracker(places=places, meeting=lambda: meeting.meet if meeting is not None else None,
@@ -51,6 +53,9 @@ class PlanetMap:
         self._here = state.here
         if self._looked is None or now - self._looked >= EVERY_S:
             self._looked = now
+            if self._spots is not None and state.places is not None and not self._replay:
+                back = self._spots.chosen
+                state.saved, state.back = self._spots.marks(state.places.atlas), back.ident if back is not None else None
             seen = look(state, self._planet)
             self._planet, self.shown = seen.body, told(seen)
 
@@ -64,8 +69,11 @@ class PlanetMap:
 def told(seen) -> dict:
     """What the map shows (map_view.MapShown), for the page: `frame` is the longitude and the latitude in the
     middle and how many times nearer than the whole planet; `at` where a mark is in it, from 0 to 1."""
-    rows = []
+    rows, others = [], 0
     for mark, km in seen.rows:
+        others += aside(mark)
+        if aside(mark) and others > SPOTS:
+            continue
         at = place_in(seen.frame, mark.spot.km) if mark.spot.km else None
-        rows.append({"kind": mark.kind, "name": mark.name, "note": mark.note, "at": None if at is None else [round(one, 4) for one in at], "far": "" if km is None else far(km)})
+        rows.append({"kind": mark.kind, "name": mark.name, "note": mark.note, "at": None if at is None else [round(one, 4) for one in at], "far": "" if km is None else far(km), **({"back": mark.note == BACK} if mark.kind == "saved" else {})})
     return {"body": seen.body, "title": seen.title, "frame": [round(one, 3) for one in seen.frame], "rows": rows, "elsewhere": len(seen.elsewhere), "note": seen.note}
