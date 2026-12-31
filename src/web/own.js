@@ -72,7 +72,7 @@ function list(which, detail) {
 }
 const PIECES = {
   hull: ["Hull", "ship", 2, 2, number(alarmed("Hull"), ship(one => one.hull), "%", next => under(next.ship.hull, 50, 25), next => ["", next.ship && next.ship.hull])],
-  height: ["Altitude", "ship", 2, 2, number(next => next.ship && next.ship.jump ? "Arrives in" : "Altitude",
+  height: ["Altitude", "ship", 2, 2, number(next => next.ship && next.ship.jump ? "Arrives in" : next.ship && next.ship.sea ? "Over the sea" : "Altitude",
     ship(one => one.jump ? one.jump.eta == null ? null : clock(Math.max(0, one.jump.eta)) : one.altitude == null ? null : far(one) ? (one.altitude / 1e3).toFixed(1) : thousands(Math.max(0, one.altitude))),
     next => next.ship.jump ? "" : far(next.ship) ? "km" : "m", next => next.ship.jump ? "" : nearness(next.ship), next => [next.ship && !next.ship.jump && next.ship.altitude != null ? climbing(next.ship) : "", null])],
   decoys: ["Decoys", "ship", 1, 1, number("Decoys", ship(one => one.decoys), "", next => under(next.ship.decoys, 6, 1))],

@@ -87,6 +87,24 @@ def _round_in(message, key):
     return None if number is None else round(number)
 
 
+HIGHEST_M = 1e6  # over a planet: farther, the radar says how far something is that nobody is flying to
+
+
+GROUND_M = 500.0  # the radar measures the ground so far down; from there up the game gives it the height over the sea
+SAME_M = 60.0     # that is told by both being nearly the same (seven recordings of the user's, November and December 2026)
+
+
+def _height(instruments):
+    """(the metres, whether they are over the sea and not over the ground), or (None, False) in space: near Wala the radar
+    said 96,915,825 km (the user's panel, 2026-12-31)."""
+    radar, sea = _reading(instruments, "radar_altitude"), figure(instruments.get("altitude"))
+    radar = radar if radar is not None and radar < HIGHEST_M else None
+    sea = sea if sea is not None and sea < HIGHEST_M else None
+    if radar is None:
+        return sea, sea is not None
+    return radar, radar > GROUND_M and sea is not None and abs(sea - radar) < SAME_M
+
+
 def _reading(message, key):
     """A key of a message that is there: the figure, 0 when proto3 leaves it
     out, None when what comes is no figure (helpers.overlay.state's own rule)."""
@@ -455,10 +473,11 @@ class PageState:
             "doors": self._door_state(v.get("doors"), "open_state", "DOOR_OPEN_STATE_OPENED", "DOOR_OPEN_STATE_CLOSED"),
             "locks": self._door_state(v.get("doors"), "lock_state", "DOOR_LOCK_STATE_LOCKED", "DOOR_LOCK_STATE_UNLOCKED"),
         }
+        height, sea = _height(instruments) if instruments is not None else (None, False)
         return {"name": (v.get("name") or "").strip() or ship_name(v.get("class_name")),
                 "class": v.get("class_name") or "",
                 "hull": _hundred(figure(v.get("health"))),
-                "altitude": _reading(instruments, "radar_altitude") if instruments is not None else None,
+                "altitude": height, "sea": sea,
                 "climb": _reading(instruments, "vertical_speed_indicator") if instruments is not None else None,
                 "landed": bool(flight_state.get("is_landed")),
                 "mode": mode,

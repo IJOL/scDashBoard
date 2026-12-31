@@ -297,7 +297,7 @@ function showShip(ship) {
     else say(second, jump.ready == null ? NONE : String(jump.ready), jump.ready == null ? "" : "%");
     say($("climb"), travelling && jump.left != null ? distance(jump.left) + " left" : "");
   } else {
-    say($("second-name"), "Altitude");
+    say($("second-name"), ship.sea ? "Over the sea" : "Altitude");
     if (ship.altitude == null) say(second, NONE);
     else if (far) say(second, (ship.altitude / 1e3).toFixed(1), "km");
     else say(second, thousands(Math.max(0, ship.altitude)), "m");

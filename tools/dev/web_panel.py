@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 
 def _ship(**changes):
-    ship = {"name": "Cutlass Black", "class": "DRAK_Cutlass_Black", "hull": 86, "altitude": 240.0, "climb": -6.0, "landed": False,
+    ship = {"name": "Cutlass Black", "class": "DRAK_Cutlass_Black", "hull": 86, "altitude": 240.0, "sea": False, "climb": -6.0, "landed": False,
             "mode": "SCM", "spooling": False, "h2": 71, "quantum": 64, "decoys": 24, "noise": 8,
             "on": {"power": True, "engines": True, "shields": True, "weapons": True, "lights": True, "gear": False, "vtol": False,
                    "quantum": False, "decoupled": False, "gsafe": True, "limiter": False, "doors": False, "locks": True},

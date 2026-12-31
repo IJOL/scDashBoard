@@ -111,7 +111,7 @@ def shown(frame, buttons=True):
     return out
 
 
-SHIP = {"name": "Cutlass Black", "class": "DRAK_Cutlass_Black", "hull": 86, "altitude": 240.0, "climb": -6.0, "landed": False,
+SHIP = {"name": "Cutlass Black", "class": "DRAK_Cutlass_Black", "hull": 86, "altitude": 240.0, "sea": False, "climb": -6.0, "landed": False,
         "mode": "SCM", "spooling": False, "h2": 71, "quantum": 64, "decoys": 24, "noise": 8,
         "on": {"power": True, "engines": True, "shields": True, "weapons": True, "lights": True, "gear": False, "vtol": False,
                "quantum": False, "decoupled": False, "gsafe": True, "limiter": False, "doors": False, "locks": True},
@@ -174,6 +174,16 @@ def left_out():
 
 
 def no_data():
+    def height(metres):
+        return shown(ship_frame(lambda frame: frame["vehicle"]["state"]["flight"]["instruments"].update(radar_altitude=metres)))["ship"]["altitude"]
+    def both(radar, sea):
+        got = shown(ship_frame(lambda frame: frame["vehicle"]["state"]["flight"]["instruments"].update(radar_altitude=radar, altitude=sea)))["ship"]
+        return got["altitude"], got["sea"]
+    none = 3.4028234663852886e38
+    same("near the ground, how far it is; higher, what the game gives is over the sea; and that alone when the radar says nothing",
+         [both(155.0, 4804.0), both(2892.0, 2893.0), both(none, 3100.0), both(none, none), both(1500.0, none)], [(155.0, False), (2892.0, True), (3100.0, True), (None, False), (1500.0, False)])
+    same("in space there is no altitude, whatever the radar says", [height(metres) for metres in (0.0, 240.0, 420000.0, 96915825000.0)], [0.0, 240.0, 420000.0, None])
+
     for bad in (NO_DATA, "NaN", "Infinity", "-Infinity", float("nan"), float("inf"), "some text"):
         def spoil(frame, bad=bad):
             state = frame["vehicle"]["state"]

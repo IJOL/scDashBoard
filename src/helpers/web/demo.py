@@ -266,7 +266,7 @@ class Demo:
         turn = at * math.tau / 60  # it comes down to the ground and goes up again, once a minute
         goals = ("Go to the comm array", "Defeat the first wave", "Defeat the leader", "Report back")
         name, full = next(((name, full) for until, name, full in WARNINGS if at % WARNINGS[-1][0] < until), ("", False))
-        ship = {"name": "F7A Hornet Mk II", "class": own.cls, "hull": round(own.hull * 100), "altitude": 40 + 730 * (1 + math.cos(turn)), "climb": -730 * math.sin(turn) * math.tau / 60, "landed": False,
+        ship = {"name": "F7A Hornet Mk II", "class": own.cls, "hull": round(own.hull * 100), "altitude": 40 + 730 * (1 + math.cos(turn)), "sea": 730 * (1 + math.cos(turn)) > 460, "climb": -730 * math.sin(turn) * math.tau / 60, "landed": False,
                 "mode": self._mode, "spooling": False, "h2": 71, "quantum": 64, "decoys": own.decoys, "noise": own.noise, "on": dict(self._on), "moving": [], "jump": None}
         on, half = self._on, own.hull < .5
         more = {"flight": {"speed": int(own.speed), "heading": int(at * 3) % 360, "g": round(1 + own.speed / 300, 1), "boost": round(own.boost * 100), "boosting": own.boost < .8, "air": 0.0, "doing": "Combat"},
