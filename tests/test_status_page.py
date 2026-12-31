@@ -750,6 +750,15 @@ def saved_spots_checks():
     where = [cells[4][0] if isinstance(cells[4], tuple) else cells[4] for _key, cells in env.page.spots_table._rows]
     check("each one says where it is shared, or whose it is", where == ["everybody", "group", "", "by Ana"], where)
     check("... and the page what came of the last one", env.page.spots_said.visible and "Shared with everybody" in texts(env.page.widget))
+    table = env.page.spots_table
+    env.surface.resize(560, 2400)  # a narrow window
+    x, wide = table._column_spans()[4]
+    first = min(rect[0] for rect, _name, _call in table._action_geometry(0))
+    check("the icons of a row are not over where it is shared", x + wide <= first and table._column_spans()[1][1] >= 100, (x, wide, first, table._column_spans()))
+    if "--picture" in sys.argv:
+        from wxhud.testing import paint
+        table._selected = 3
+        paint(env.surface).SaveFile(sys.argv[-1], wx.BITMAP_TYPE_PNG)
     actions["share"](3)
     actions["delete"](2)
     env.page.spots_table.on_rename(1, "Best cave")

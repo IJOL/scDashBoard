@@ -154,7 +154,8 @@ class StatusPage:
         """The spots that the player saved on the planets (helpers.services.saved_spots), while there
         are some: here they are named, and it is the only list of those on a planet whose turn is not known."""
         self.spots_table = Table(
-            [TableColumn("", width=18), TableColumn("Name", flex=3), TableColumn("Planet", flex=1), TableColumn("Saved", width=130), TableColumn("Shared", width=110)],
+            [TableColumn("", width=18), TableColumn("Name", flex=3), TableColumn("Planet", flex=1), TableColumn("Saved", width=130), TableColumn("Shared", width=110),
+             TableColumn("", width=92)],  # room for the icons, which are painted over the end of the row
             on_activate=self._go_back, actions=[("play", self._go_back), ("rename", lambda ident: self.spots_table.start_rename(ident)),
                                                 ("share", self._share_spot), ("delete", self._forget_spot)],
             on_rename=self._rename_spot, rename_column=1, max_rows=6)
