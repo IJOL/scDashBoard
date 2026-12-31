@@ -224,16 +224,21 @@ until you jump, or the game names another place. SETTINGS › OVERLAY › Find m
   program is not opened. Then it reads its first letters, and the rest only when they are
   those of a `/showlocation`. Nothing of it is logged or sent, and it is kept only in a capture, if
   you are recording one: the group sees that spot only if you make it a meeting.
-- **A planet turns**, and `/showlocation` does not turn with it. The app knows how Nyx I turns,
-  and puts you there within some tens of metres, by the game's own clock, which is the same for
-  everybody. On another planet the map asks: hold Alt+Shift, click the
-  place where you are, best a small one, and press `I AM HERE`. Once for each planet, for
-  good (`atlas\turns.json`); on those, the button is there again whenever you want to say it
-  better. A place too far north or south of where you typed it is refused, and the map says so.
-- **Near, and about.** A reading at a place that the telemetry names teaches how the planet
-  turns by itself, but a landing zone is kilometres wide, and what comes after may be as
-  much off. The map then says "near Lorville" or "about 40 km from" a place, until you press
-  `I AM HERE` at a small one.
+- **A planet turns**, and `/showlocation` does not turn with it, so it has to be known how far each one
+  has turned. The app brings it for Nyx I, Pyro IV, Terminus and Fuego, and the rest is learnt by whoever
+  gets there first: **what one player measures, all know**, half an hour later at most.
+- **By itself:** a *Locate me* at a place that the telemetry names teaches how that planet turns, more or
+  less, for you may be at one side of the place. The map says so, and until then it says "near Lorville" or
+  "about 40 km from". Once somebody does it at another place of that planet, and both agree, it is
+  exact. A city is kilometres wide and does not count for that: outposts do.
+- **By hand, at once:** hold Alt+Shift, click the place where you are, best a small one, and press
+  `I AM HERE`. A place too far north or south of where you typed it is refused, and the map says so.
+- **When it does not fit:** "How Daymar turns does not fit any more" means that the game puts you
+  somewhere and what was known puts you elsewhere, as after a patch. Make another *Locate me* at an outpost, best
+  two, and it is right again for all. A mistake of somebody's harms nobody, for the measurements that agree are the
+  ones that count. "The map of the Stanton system does not fit the game's" is another matter: tell who makes the app.
+- **What is shared** of it is the planet, the place, the angle, the time and the version of the game, and
+  nothing of who measured it. It is kept in `atlas\calibration.json`.
 
 **A spot to go back to.** On the ground of a planet or a moon, or over it, Alt+Shift+End, or `SAVE`
 among the overlay's buttons, saves where you are: the app writes `/showlocation` in the game's chat, once, and keeps the answer. If

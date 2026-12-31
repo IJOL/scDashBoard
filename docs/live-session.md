@@ -92,11 +92,22 @@ After it: push main and publish the release (the user's decision of 2026-12-25).
 
 ## 14. A saved spot that is shared (2026-12-31)
 
-Before: the table is made on the server, once (`relay/tools/tables.py locations key:text! name:text
-body:text planet:text at:number point:json group_id:text owner:text handle:text`).
+The table `locations` is on the server since 2026-12-31.
 
 1. With somebody else in your group: save a spot on a planet (Alt+Shift+End), pick it on the map, `SHARE`.
    It has to say "Shared with your group", and they have to see it within two minutes, with your name.
 2. They press `GO BACK` and fly to it: the arrow and the distance, and `HERE` where you are standing.
 3. Change its name in STATUS, and `UNSHARE`: they see both.
 4. In Everyone, share another one: somebody who is in a group has to see it too.
+
+## 15. How a planet is turned (2026-12-31)
+
+Before: the table is made on the server, once (`relay/tools/tables.py calibration key:text! body:text
+place:text degrees:number at:number error:number hand:bool build:text`).
+
+1. On a planet or moon that nobody has measured, Bloom for one: land at an outpost and *Locate me*. The map
+   has to say "Now it is known, more or less, how Bloom turns", and "near" that outpost.
+2. At another outpost of it, again: "Now it is known how Bloom turns", and its name with no "near".
+3. Somebody else on Bloom, half an hour later: *Locate me* says where they are the first time.
+4. In Stanton, the same. If it says that the map of the system does not fit, the reading of the clipboard
+   is what is needed to put it right.

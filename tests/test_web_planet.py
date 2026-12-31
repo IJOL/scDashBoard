@@ -76,7 +76,7 @@ chart.pilots(None)  # what a broken group would say
 chart.heard({})
 
 learnt = []
-turns = types.SimpleNamespace(of=lambda body: None, ours=lambda body: False, learn=lambda *turn: learnt.append(turn))
+turns = types.SimpleNamespace(of=lambda body: None, ours=lambda body: False, doubtful=lambda body: False, atlas=lambda atlas: None, learn=lambda *turn: learnt.append(turn))
 chart = PlanetMap(lambda: finder, turns=turns, clock=clock)
 chart.point({"at": 1.0, "point": (1.0, 2.0, 3.0)})
 chart.heard(LORVILLE)
@@ -87,7 +87,7 @@ from helpers.atlas.turn import Turn  # noqa: E402
 placed = Finder(the_atlas())
 nyx = placed.atlas.bodies["Nyx1"]
 placed.atlas.bodies["Nyx1"] = nyx._replace(centre=(1.0e9, 2.0e9, 0.0), radius=1000.0, day=2.48)
-turns = types.SimpleNamespace(of=lambda body: Turn(0.0, 0.0), ours=lambda body: False, learn=lambda *turn: learnt.append(turn))
+turns = types.SimpleNamespace(of=lambda body: Turn(0.0, 0.0), ours=lambda body: False, doubtful=lambda body: False, atlas=lambda atlas: None, learn=lambda *turn: learnt.append(turn))
 chart = PlanetMap(lambda: placed, turns=turns, clock=clock)
 NYX = frame(("Nyx1", "Nyx I"))
 

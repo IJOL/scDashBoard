@@ -416,7 +416,7 @@ def locations(server):
 
     early = Pc("Early")
     said = early.share()
-    check("with no table it is said", said == "Not shared: this server keeps no spots", said)
+    check("with no table it is said", said == "Not shared: this server has no place for it", said)
     with contextlib.redirect_stdout(io.StringIO()):
         code = maker.main("locations key:text! name:text body:text planet:text at:number point:json group_id:text owner:text handle:text".split(), connection=(server.url, KEY), admin=ADMIN)
     api = GroupsApi(server.url, KEY)
@@ -435,6 +435,37 @@ def locations(server):
     api.leave(group, member)
     check("the group went, and the next that shares deletes its spots", eve.share() == "No longer shared" and eve.share() == "Shared with everybody"
           and [row["handle"] for row in call(server, "GET", "/rest/v1/locations")[1]] == ["Eve"], call(server, "GET", "/rest/v1/locations"))
+
+
+def calibration(server):
+    import types
+
+    import tables as maker
+    from helpers.atlas.atlas import VERSION, Atlas
+    from helpers.atlas.calibration import Calibration, Measure
+    from helpers.services.calibration_sync import CalibrationSync
+    from helpers.services.server_tables import ServerTables
+    with contextlib.redirect_stdout(io.StringIO()):
+        code = maker.main("calibration key:text! body:text place:text degrees:number at:number error:number hand:bool build:text".split(), connection=(server.url, KEY), admin=ADMIN)
+    atlas = Atlas({"version": VERSION, "archive": {"size": 1, "modified": 2, "build": "9", "language": "english"}, "places": [],
+                   "bodies": [["Stanton2b", "Daymar", "stanton", 295.0, 2.48, None, "", [1.0e10, 2.0e10, 0.0]]]})
+    now = types.SimpleNamespace(at=time.time())
+
+    def pc():
+        known = Calibration()
+        known.atlas(atlas)
+        return known, CalibrationSync(known, ServerTables({"realtime.server_url": server.url, "realtime.server_key": KEY}), clock=lambda: now.at)
+    (ana, sends), (bob, hears) = pc(), pc()
+    ana.learn(Measure("Stanton2b", "Caf\u00e9 \"1\"", 77.25, now.at, 0.1, False, "9", True))
+    sends.step()
+    hears.step()
+    check("what one measures the other knows", code == 0 and bob.of("Stanton2b") is not None and bob.of("Stanton2b")[:2] == (77.25, now.at), bob.of("Stanton2b"))
+    bob.learn(Measure("Stanton2b", "Caf\u00e9 \"1\"", 77.25, now.at, 0.1, True, "9", True))
+    hears.step()
+    now.at += 1801
+    sends.step()
+    rows = call(server, "GET", "/rest/v1/calibration")[1]
+    check("a better one takes the place of the one there is, for all", len(rows) == 1 and rows[0]["hand"] is True and ana.of("Stanton2b").rough is False, rows)
 
 
 def no_admin(server):
@@ -460,7 +491,7 @@ def run(name, cases, **worker_vars):
 
 
 def main():
-    run("with an admin key", [("rows", rows), ("filters", filters), ("on conflict", conflicts), ("bounds", bounds), ("sql", sql), ("what the review found", reviewed), ("tools", tools), ("shared spots", locations)], RELAY_ADMIN_KEY=ADMIN)
+    run("with an admin key", [("rows", rows), ("filters", filters), ("on conflict", conflicts), ("bounds", bounds), ("sql", sql), ("what the review found", reviewed), ("tools", tools), ("shared spots", locations), ("calibration", calibration)], RELAY_ADMIN_KEY=ADMIN)
     run("with none", [("no admin", no_admin)])
     run("with the players' for both", [("no admin", no_admin)], RELAY_ADMIN_KEY=KEY)
     print("\nFAILURES: " + (f"{len(failures)}: " + ", ".join(failures) if failures else "none"))

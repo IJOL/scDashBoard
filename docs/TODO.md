@@ -97,7 +97,9 @@ Guty's touch panel inside the app: `superpowers/specs/2026-12-28-web-panel-desig
 - [x] 43. Tables in our server that make themselves for the owner, and SQL (user, 2026-12-31): `superpowers/specs/2026-12-31-server-tables-design.md`.
       Published 2026-12-31 (70a1289), with an admin key.
 - [ ] 44. Saved spots that are shared, with one's group or with everybody (user, 2026-12-31): `superpowers/specs/2026-12-31-locations-design.md`.
-      Left: making the table on the published server, and the game with somebody else (`live-session.md`, 14).
+      Left: the game with somebody else (`live-session.md`, 14).
+- [ ] 45. How each planet is turned, learnt once and shared (user, 2026-12-31): `superpowers/specs/2026-12-31-calibration-design.md`.
+      Left: making the table on the published server, and the game: a planet that nobody has measured, and Stanton (`live-session.md`, 15).
 - [x] 29. The overlay tells the helmet, and the hull and the health with their %. Left: seeing it in the game.
 
 ## Ideas on hold

@@ -12,22 +12,19 @@ server's goes in a thread of its own, which asks again every two minutes. Nothin
 
 import collections
 import hashlib
-import http.client
-import json
 import logging
 import threading
 import time
-import urllib.error
-import urllib.parse
 import urllib.request
 import uuid
 
-from ..realtime.connection import WHO, WRONG_KEY, server
-from ..realtime.groups import GroupsApi, GroupsError, current_group, member_id, says_later
+from ..realtime.connection import server
+from ..realtime.groups import GroupsApi, GroupsError, current_group, member_id
+from .server_tables import NO_CONNECTION, NotDone, ServerTables
 
 log = logging.getLogger(__name__)
 
-PATH = "/rest/v1/locations"
+TABLE = "locations"
 EVERY_S = 120.0
 SAID_S = 5.0       # how long what happened is told
 ROWS = 400         # of an answer, the newest first
@@ -35,26 +32,19 @@ DEAD = 80          # groups that went, in one call
 COLUMNS = "key,name,body,at,point,group_id,owner,handle"
 
 SHARING = "Sharing\u2026"
-NO_GROUP_PART = "GROUP (REALTIME) is off or not connected"
 NOT_REACHED = "your group is not reached yet"
 CHANGED = "you have changed group"
 OLD_CLOCK = "saved with no telemetry. Save it again"
-NO_TABLE = "this server keeps no spots"
-NO_WAY = "the server cannot be reached"
-LATER = "the server cannot answer now"
-REFUSED = "the server refused it"
-
-
-class NotDone(Exception):
-    """The server did not do it; the text says why."""
 
 
 class Locations:
     """`spots` is the SavedSpots, `handle` gives this player's name. The window's thread and the
-    membership's call it, and neither waits."""
+    membership's call it, and neither waits. `beside`, others that share something in the same thread:
+    their step() is called while there is a group part."""
 
-    def __init__(self, config, spots, handle, opener=urllib.request.urlopen):
+    def __init__(self, config, spots, handle, opener=urllib.request.urlopen, beside=()):
         self._config, self._spots, self._handle, self._opener = config, spots, handle, opener
+        self._tables, self._beside = ServerTables(config, opener), beside
         self._group = None       # the group that one is in, "" for Everyone, None while there is no group part
         self._rows = []          # those of others in the last answer
         self._jobs = collections.deque()
@@ -158,30 +148,16 @@ class Locations:
                 self._take_away()
             else:
                 self.refresh()
+        for other in self._beside if self._group is not None and not self._ending.is_set() else ():
+            try:
+                other.step()
+            except Exception as exc:  # a bug of one is not to stop the others
+                log.error("%s failed: %s", type(other).__name__, type(exc).__name__)
 
     # -- the server --------------------------------------------------------------------------
 
     def _call(self, method, query, body=None):
-        """What the server answers; NotDone says why it does not."""
-        url, key = server(self._config)
-        if not url:
-            raise NotDone(NO_GROUP_PART)
-        headers = {"apikey": key, "Content-Type": "application/json", "Accept": "application/json", "User-Agent": WHO}
-        try:
-            request = urllib.request.Request(f"{url.rstrip('/')}{PATH}?{urllib.parse.urlencode(query)}", method=method, headers=headers,
-                                             data=json.dumps(body).encode("utf-8") if body is not None else None)
-            with self._opener(request, timeout=10.0) as answer:
-                return json.loads(answer.read())
-        except urllib.error.HTTPError as exc:
-            try:
-                why = json.loads(exc.read()).get("message")
-            except (ValueError, OSError, AttributeError, http.client.HTTPException):
-                why = ""
-            raise NotDone(NO_TABLE if why == "no_table" else WRONG_KEY if exc.code == 401 else LATER if says_later(exc.code) else REFUSED) from None
-        except (OSError, http.client.HTTPException):
-            raise NotDone(NO_WAY) from None
-        except ValueError:
-            raise NotDone(REFUSED) from None
+        return self._tables.call(method, TABLE, query, body)
 
     def _owner(self) -> str:
         """Who this PC is, for the table: not its member id, with which one could be taken out of a group."""
@@ -257,7 +233,7 @@ class Locations:
 
     def _share(self, saved, group) -> str:
         if group is None:
-            raise NotDone(NO_GROUP_PART)
+            raise NotDone(NO_CONNECTION)
         if group != self._group:
             raise NotDone(CHANGED)
         if not self._whole():

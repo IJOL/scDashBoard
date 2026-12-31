@@ -26,12 +26,14 @@ import wx
 from ..atlas.calibration import Calibration
 from ..realtime.groups import owned_token
 from ..realtime.wings import Wings
+from ..services.calibration_sync import CalibrationSync
 from ..services.capture import REPLAY_KEY
 from ..services.group_admin import GroupAdmin
 from ..services.locate import Locator
 from ..services.meeting import Meeting
 from ..services.orders_desk import OrdersDesk
 from ..services.saved_spots import SavedSpots
+from ..services.server_tables import ServerTables
 from ..services.locations import Locations
 from .channels import CHAT_CHANNEL, GAMELOG_CHANNEL, PARTICIPANTS_CHANNEL
 from .hotkeys import Hotkeys
@@ -87,8 +89,9 @@ class AppServices:
         self.meeting = Meeting()
         self.locator = Locator()
         # The spots that the player saves (2026-12-30): as the desk, they have no switch.
-        self.spots = SavedSpots(bus, config, places, turns if turns is not None else Calibration(), self.locator.ask, file=spots_file)
-        self.shared = Locations(config, self.spots, self._handle)
+        calibration = turns if turns is not None else Calibration()
+        self.spots = SavedSpots(bus, config, places, calibration, self.locator.ask, file=spots_file)
+        self.shared = Locations(config, self.spots, self._handle, beside=(CalibrationSync(calibration, ServerTables(config)),))
         self.hotkeys = Hotkeys(config, lambda call: wx.CallAfter(call))  # what each one opens, gui.py says
         self.rooms = GroupAdmin(config, self, lambda call: wx.CallAfter(call))
         self.wings = Wings(config, lambda group: bool(owned_token(config, group)))

@@ -218,7 +218,7 @@ one = ana.share()
 same("with no way to the server it says so, and the spot is as it was", (ana.shared.said, ana.spots.find(one).group), ("Not shared: the server cannot be reached", None))
 table.down, table.missing = False, True
 ana.shared.toggle(one), ana.work()
-same("with no table too", (ana.shared.said, ana.spots.find(one).group), ("Not shared: this server keeps no spots", None))
+same("with no table too", (ana.shared.said, ana.spots.find(one).group), ("Not shared: this server has no place for it", None))
 table.missing = False
 ana.shared.toggle(one), ana.work()
 same("... and then it goes", ana.spots.find(one).group, "")
