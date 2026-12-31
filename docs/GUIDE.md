@@ -659,8 +659,9 @@ ADVANCED.
 *Update position* write `/showlocation` as the two keys do; a touch on one of the list, and the arrow and the distance
 are its own; `⋯` names it or deletes it; one of the game's own places keeps its name, and only leaves the list. On a planet that nobody has measured there is the distance and no arrow: *Get the
 arrow on this planet* lists the places as far north as your last reading, and you say at which one you were.
-Standing still at a place that the telemetry names, a reading by the middle of it does that by itself, where the turn
-of the planet is not known or is a rough one, and says so; a button lets you put it right if it took one place for another.
+Standing still at a place that the telemetry names, a reading does that by itself, as in the overlay (see "By itself",
+above): more or less with the first place, and exact once another one agrees; a button lets you put it right if it took
+one place for another. Those that others share are in the list with their name, and `⋯` has *Share*, *Stop sharing* and *Hide*.
 *Explore places* has the ones of the game's files: the system, the planet, its moons, and the places of each, with how far
 they are when you are on it; *Search* finds one by a part of its name. Touch it, and the arrow goes there: on a planet
 whose turn is a rough one it may be some kilometres off. The stations are not there, for they are in orbit.

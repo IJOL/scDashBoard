@@ -13,6 +13,8 @@ from ..atlas.spots import far
 NOTHING = {"note": "", "busy": False, "way": None, "list": [], "ask": None, "on": ""}
 NO_SUCH = "that is not there any more"
 NOT_YOURS = "it is a place of the game: its name stays"
+OF_ANOTHER = "it is of another player: its name stays"
+NOBODY = "there is nobody to share it with"
 NAME_MAX = 60
 NEAR_KM = 20.0  # so near nobody jumps
 
@@ -43,22 +45,22 @@ def _route(spots) -> "dict | None":
     return {"name": route.name, "far": far(route.km), "heading": "" if route.heading is None else f"{route.heading:03d}\u00b0", "direct": route.direct}
 
 
-def told(spots, here=None) -> dict:
-    """What the page shows. `here` is where the telemetry has the player (helpers.atlas.spots.Spot), or None."""
+def told(spots, here=None, shared=None) -> dict:
+    """What the page shows. `shared` is who shares them (helpers.services.locations), or None; `here` is where the telemetry has the player (helpers.atlas.spots.Spot), or None."""
     chosen, away = spots.chosen, spots.distances()
     way = _way(spots.way(here.body if here is not None else ""), chosen) if chosen is not None else None
     ask = spots.untold(here.name if here is not None else "")
     if way is not None:
         way["route"] = _route(spots)
-    return {"note": spots.note, "busy": spots.busy, "way": way,
+    return {"note": (shared.said if shared is not None else "") or spots.note, "busy": spots.busy, "way": way,
             "on": here.body if here is not None else "",
-            "list": [{"id": spot.ident, "name": spot.name, "planet": spot.planet, "body": spot.body, "game": spots.of_the_game(spot), "far": far(away[spot.ident]) if spot.ident in away else "", "chosen": chosen is not None and spot.ident == chosen.ident}
+            "list": [{"id": spot.ident, "name": spot.name, "planet": spot.planet, "body": spot.body, "game": not spot.by and spots.of_the_game(spot), "by": spot.by, "group": spot.group, "far": far(away[spot.ident]) if spot.ident in away else "", "chosen": chosen is not None and spot.ident == chosen.ident}
                      for spot in spots.all],
             "ask": None if ask is None else {"planet": ask[0], "places": [list(one) for one in ask[1]], "known": ask[2]}}
 
 
-def do(spots, data, playing) -> str:
-    """A touch: {"do": "save" | "ask" | "go" | "stop" | "rename" | "forget" | "here" | "to", "id", "name"}; "" or why not.
+def do(spots, data, playing, shared=None) -> str:
+    """A touch: {"do": "save" | "ask" | "go" | "stop" | "rename" | "forget" | "share" | "here" | "to", "id", "name"}; "" or why not.
     `playing()` says why the game cannot be asked, or ""."""
     what, ident = data.get("do"), data.get("id")
     if what in ("save", "ask"):
@@ -73,16 +75,27 @@ def do(spots, data, playing) -> str:
         return spots.i_am_at(ident)
     if what == "to":
         return spots.go_to(ident, data.get("name"))
-    if type(ident) is not int or not any(spot.ident == ident for spot in spots.all):
+    saved = spots.find(ident) if type(ident) is int else None
+    if saved is None:
         return NO_SUCH
     if what == "go":
         spots.go(ident)
     elif what == "forget":
         spots.forget(ident)
+        if shared is not None:
+            shared.forgotten(saved)
+    elif what == "share" and not saved.by:
+        if shared is None:
+            return NOBODY
+        shared.toggle(ident)
     elif what == "rename" and isinstance(data.get("name"), str):
-        if any(spot.ident == ident and spots.of_the_game(spot) for spot in spots.all):
+        if saved.by:
+            return OF_ANOTHER
+        if spots.of_the_game(saved):
             return NOT_YOURS
         spots.rename(ident, data["name"])
+        if shared is not None:
+            shared.renamed(ident)
     else:
         return "no such thing"
     return ""
@@ -97,6 +110,7 @@ class MadeUp:
         self._clock = clock
         self._spots = {1: ["Shubin SCD-1", "Daymar", 312.0], 2: ["2.3 km from Bountiful Harvest", "Daymar", 46.0], 3: ["Spot 3", "Daymar", 18.4]}
         self._chosen, self._since, self._note, self._noted = 3, clock(), "", -99.0
+        self._shared = set()
 
     def _tell(self, words):
         self._note, self._noted = words, self._clock()
@@ -116,7 +130,7 @@ class MadeUp:
             way = {"id": self._chosen, "name": name, "planet": planet, "tone": "here" if here else "way", "turn": None if left < .3 else turn if abs(turn) > 2 else 0,
                    "far": "" if here else f"~{far(left)}", "since": "", "heading": "", "old": False, "lost": False, "elsewhere": False, "route": None if self._chosen else {"name": "ArcCorp Mining Area 141", "far": "146 km", "heading": "319\u00b0", "direct": False}}
         return {"note": note, "busy": False, "way": way, "ask": None, "on": "Stanton2b",
-                "list": [{"id": ident, "name": name, "planet": planet, "body": "Stanton2b", "game": name.startswith("Shubin"), "far": far(self._left(ident)), "chosen": ident == self._chosen} for ident, (name, planet, _km) in sorted(self._spots.items(), reverse=True) if ident]}
+                "list": [{"id": ident, "name": name, "planet": planet, "body": "Stanton2b", "game": name.startswith("Shubin"), "by": "Vexa_Nova" if ident == 2 else "", "group": "" if ident in self._shared else None, "far": far(self._left(ident)), "chosen": ident == self._chosen} for ident, (name, planet, _km) in sorted(self._spots.items(), reverse=True) if ident]}
 
     def do(self, data) -> str:
         what, ident = data.get("do"), data.get("id")
@@ -137,6 +151,9 @@ class MadeUp:
         elif what == "forget":
             del self._spots[ident]
             self._chosen = None if self._chosen == ident else self._chosen
+        elif what == "share":
+            self._shared ^= {ident}
+            self._tell("Shared with everybody" if ident in self._shared else "No longer shared")
         elif what == "rename":
             self._spots[ident][0] = " ".join(str(data.get("name", "")).split())[:NAME_MAX] or self._spots[ident][0]
         return ""

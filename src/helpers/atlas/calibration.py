@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 from typing import NamedTuple
 
+from .atlas import LANDING_ZONE
 from .spots import far
 from .turn import Turn, day_of, measure
 
@@ -31,6 +32,7 @@ GOOD = 0.3         # off to the north or south, or in height, less than this: at
 POOR = 10.0        # the error of the others, of the ones in a city, and of all that is "more or less"
 A_DAY = 0.02       # what may add up between two moments, for each day; and
 AT_MOST = 1.0      # ... at most
+FLYING_KM = 1.0    # higher than this over a place one has not landed there, though the game may name it already
 WEEK_S = 7 * 86400.0
 ROWS = 1000
 EACH = 200         # of the others, for one body: each is compared with all
@@ -160,7 +162,8 @@ class Calibration:
     """`file` keeps what is learnt here and what others shared; `old` is the one of v0.2.10 and before,
     which is only read. Several threads ask and tell."""
 
-    def __init__(self, file=None, old=None):
+    def __init__(self, file=None, old=None, built_in=BUILT_IN):
+        self._built_in = built_in
         self._file = Path(file) if file is not None else None
         self._lock = threading.RLock()
         self._atlas = None
@@ -189,7 +192,7 @@ class Calibration:
         if found is None:
             with self._lock:
                 theirs = [one for one in self._theirs if one.body == body][:EACH]
-                there = [one for one in (*BUILT_IN, *self._before, *self._mine.values()) if one.body == body] + theirs
+                there = [one for one in (*self._built_in, *self._before, *self._mine.values()) if one.body == body] + theirs
                 known = self._atlas.bodies.get(body) if self._atlas is not None else None
                 if known is not None and known.radius:
                     found = believed(known, there, self._atlas.build)
@@ -220,11 +223,28 @@ class Calibration:
         is, unless it does not agree with it: then the planet is not as it was."""
         with self._lock:
             before, body = self._mine.get(one.key), self._body(one.body)
-            others = [other for other in (*BUILT_IN, *self._mine.values(), *self._theirs) if other.body == one.body]
+            others = [other for other in (*self._built_in, *self._mine.values(), *self._theirs) if other.body == one.body]
             if before is not None and body is not None and _better(body, one, before, others) is False:
                 return
             self._mine[one.key], self._found = one._replace(mine=True), {}
             self._save()
+
+    def hear(self, atlas, body, km, at, point, hand, game) -> str:
+        """A reading made at a place of the atlas, which is at those km: `hand`, the player says so. What there is to
+        tell of it, "" for nothing; ValueError says why that cannot be."""
+        self.atlas(atlas)
+        if not hand and abs(math.dist(point, body.centre) / 1000 - math.hypot(*km)) > FLYING_KM:
+            raise ValueError("in the air")
+        place = next((place for place in atlas.places if place.body == body.id and place.km == km), None)
+        error = error_of(body, point, km, place is not None and place.kind == LANDING_ZONE)
+        before = self.of(body.id)
+        self.learn(Measure(body.id, (place.id or place.name) if place is not None else "", measure(body, point, at, km).degrees, at, error, hand, atlas.build, True, game))
+        now = self.of(body.id)
+        if self.doubtful(body.id):
+            return f"How {body.name} turns does not fit any more: make another Locate me at a small place"
+        if before is None or (before.rough and not now.rough):
+            return f"Now it is known{', more or less,' if now.rough else ''} how {body.name} turns{f', from {place.name}' if place is not None else ''}"
+        return ""
 
     def others(self, rows, now=None):
         """The rows of the server's table, as they come."""
@@ -246,7 +266,7 @@ class Calibration:
             body = self._body(one.body)
             if row is None or body is None:
                 return True
-            said = _better(body, one, row, [other for other in (*BUILT_IN, *there.values(), *mine) if other is not None and other.body == one.body])
+            said = _better(body, one, row, [other for other in (*self._built_in, *there.values(), *mine) if other is not None and other.body == one.body])
             if said is None:  # the planet is not as it was, or this one is a mistake: another place has to say so too
                 return any(other.place != one.place and other.build == build and agree(body, one, other) for other in mine + [row for row in there.values() if row is not None] if other.body == one.body and other.error < POOR)
             return said

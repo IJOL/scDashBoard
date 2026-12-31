@@ -39,7 +39,7 @@ from ..atlas.way import compass, step
 from ..core.channels import FRAME_CHANNEL, POINT_CHANNEL
 from ..core.hotkeys import words
 from ..overlay.state import figure, system_of
-from ..overlay.whereabouts import GROUND_KM, ROUGH_KM, STATION_KM, name_of
+from ..overlay.whereabouts import GROUND_KM, ROUGH_KM, STATION_KM, STOPPED_MS, name_of
 from ..realtime.payload import unpiled
 from .capture import REPLAY_KEY
 from .locate import BROUGHT, NOT_IN_FRONT
@@ -78,12 +78,7 @@ SPACE = "You are in space, far from everything"
 NOT_THERE = "Not saved: only on a planet or a moon"
 NO_ATLAS = "Not saved: the game's places are not read yet"
 ARROW = "The arrow works on this planet now"
-EXACT = "The arrow is exact on {} now"
-KEPT_EXACT = "Saved, and the arrow is exact on {} now"
-STOPPED_MS = 2.0   # slower than this, one stands where the reading says
 TOLD_S = 2.0       # the telemetry's word of the place is no older than this
-BY_IT_KM = 0.3     # a reading so far north or south of the middle of a place is at it, for that does not turn
-LEVEL_KM = 0.15    # and so far over or under it
 MOVED = "The list of places has changed: look for it again"
 NOT_ANY = "Ask the game where you are first"
 
@@ -259,7 +254,7 @@ class SavedSpots:
         try:
             km = tuple(float(one) for one in aim["km"])
             if self._followed is None and len(km) == 3 and all(map(math.isfinite, km)) and all(isinstance(aim[key], str) and aim[key] for key in ("name", "body", "planet")):
-                self._aim, self._chosen = Saved(AIM, aim["name"], aim["body"], aim["planet"], 0.0, (), km), AIM
+                self._aim, self._chosen = Saved(AIM, aim["name"], aim["body"], aim["planet"], 0.0, (), km=km), AIM
         except (KeyError, TypeError, ValueError):
             pass  # there was none
         if len(spots) < len(data["spots"]):
@@ -335,7 +330,7 @@ class SavedSpots:
         place = places[number]
         with self._lock:
             self._tell("")
-            self._aim, self._chosen, self._followed = Saved(AIM, place.name, place.body, finder.atlas.bodies[place.body].name, 0.0, (), place.km), AIM, None
+            self._aim, self._chosen, self._followed = Saved(AIM, place.name, place.body, finder.atlas.bodies[place.body].name, 0.0, (), km=place.km), AIM, None
             self._changed()
         return ""
 
@@ -499,15 +494,15 @@ class SavedSpots:
             self._last = reading["at"], tuple(reading["point"])
             self._last_by = reading.get("heard", reading["at"]), reading.get("game") is True
             self._off = reading["at"] - self._last_by[0]
-            planet = self._teach(*self._last)
+            learnt = self._teach(*self._last)
             self._place(*self._last)
             self._fresh = self._clock() > self._until
             if self._clock() <= self._until:
                 self._until = 0.0
                 kept = self._keep(*self._last)
-                self._tell(KEPT_EXACT.format(planet) if planet else kept)
-            elif planet:
-                self._tell(EXACT.format(planet))
+                self._tell(f"{kept.split(',')[0]}. {learnt}" if learnt and kept.startswith("Saved") else kept)
+            elif learnt:
+                self._tell(learnt)
             elif self.busy:
                 where = self._where(*self._last)
                 self._tell("" if self._chosen is not None and self._body else where)
@@ -515,28 +510,23 @@ class SavedSpots:
 
     def _teach(self, at, point) -> str:
         """A reading made standing at a place that the telemetry names says how its planet turns (the user of the web
-        panel, 2026-12-31: "si voy de vez en cuando registrando localizaciones no se calibrara?"). Only where nobody
-        knows it well, and when it is by the middle of that place in what does not turn: how far north, and how high.
-        The name of the planet that was learnt, or ""."""
+        panel, 2026-12-31: "si voy de vez en cuando registrando localizaciones no se calibrara?"), also with the
+        overlay closed. What there is to tell of it, or ""."""
         self._taught = None
         (when, there), finder = self._stands, self._places()
         body = body_at(finder.atlas, point) if finder is not None else None
         if body is None or there is None or there.km is None or not any(there.km) or there.body != body.id or not 0 <= self._clock() - when <= TOLD_S:
             return ""
-        turn = self._turns.of(body.id)
-        if turn is not None and not turn.rough or any(place.kind in (LANDING_ZONE, "Station") and place.body == body.id and place.km == there.km for place in finder.atlas.places):
-            return ""
-        off = tuple((one - middle) / 1000 for one, middle in zip(point, body.centre))
-        if abs(_north(off) - _north(there.km)) * body.radius > BY_IT_KM or abs(math.hypot(*off) - math.hypot(*there.km)) > LEVEL_KM:
-            return ""
-        if turn is not None and surface_km(finder.atlas, Spot(body.id, "", on_body(body, turn, point, at)), there) > ROUGH_KM:
-            return ""  # what is roughly known says that it is another
+        if abs(math.hypot(*there.km) - body.radius) > GROUND_KM:
+            return ""  # a station in orbit
+        before = self._turns.of(body.id)
         try:
-            self._turns.learn(body.id, measure(body, point, at, there.km))
+            said = self._turns.hear(finder.atlas, body, there.km, at, point, False, self._last_by[1])
         except ValueError:
             return ""
-        self._taught = at, point
-        return body.name
+        if said and (before is None or before.rough) and not self._turns.of(body.id).rough:
+            self._taught = at, point
+        return said
 
     def _place(self, at, point):
         """Where that reading is, for the ship to go on from there."""
@@ -723,9 +713,8 @@ class SavedSpots:
             self._routed = asked, self._work_out(finder.atlas, planet, spot, turn) if planet is not None else None
         return self._routed[1]
 
-    @staticmethod
-    def _work_out(atlas, planet, spot, turn) -> "Route | None":
-        km = spot.km or on_body(planet, turn, spot.point, spot.at)
+    def _work_out(self, atlas, planet, spot, turn) -> "Route | None":
+        km = spot.km or on_body(planet, turn, spot.point, self._moment(spot))
         if km is None:
             return None
         there = Spot(spot.body, "", km)
@@ -767,7 +756,7 @@ class SavedSpots:
         It takes no known turn, as the way back."""
         with self._lock:
             self._same_turn()
-            last, by_now, on, system, spots = self._last, self._km, self._body, self._system, list(self._spots)
+            last, by_now, on, system, spots = self._last, self._km, self._body, self._system, self.all
         finder = self._places()
         if last is None or finder is None:
             return {}
@@ -776,7 +765,7 @@ class SavedSpots:
         here = (by_now or on_body(planet, turn, last[1], last[0])) if planet is not None else None
         for spot in spots:
             if planet is not None and spot.body == on:
-                km = surface_km(finder.atlas, Spot(on, "", here), Spot(on, "", on_body(planet, turn, spot.point, spot.at)))
+                km = surface_km(finder.atlas, Spot(on, "", here), Spot(on, "", on_body(planet, turn, spot.point, self._moment(spot))))
             else:
                 km = math.dist(last[1], spot.point) / 1000 if planet is None and spot.body == system else None
             if km is not None:
@@ -840,20 +829,19 @@ class SavedSpots:
     def i_am_at(self, number) -> str:
         """The last reading was made at that place of the atlas: from then on there is an arrow on that planet. "" or why not."""
         with self._lock:
-            last, on = self._last, self._body
+            last, on, game = self._last, self._body, self._last_by[1]
         finder = self._places()
         places = finder.atlas.places if finder is not None else ()
         if last is None or type(number) is not int or not 0 <= number < len(places) or places[number].body != on:
             return NOT_ANY
         place = places[number]
         try:
-            turn = measure(finder.atlas.bodies[on], last[1], last[0], place.km)
+            said = self._turns.hear(finder.atlas, finder.atlas.bodies[on], place.km, last[0], last[1], True, game)
         except ValueError as why:
             return str(why)
-        self._turns.learn(on, turn._replace(rough=place.kind == LANDING_ZONE))
         with self._lock:
             self._taught = None
-            self._tell(ARROW)
+            self._tell(said or ARROW)
         return ""
 
     def in_space(self, system) -> tuple:

@@ -11,16 +11,14 @@ import time
 from collections import Counter
 from typing import NamedTuple
 
-from ..atlas.atlas import LANDING_ZONE
-from ..atlas.calibration import Measure, error_of
 from ..atlas.spots import ANYWHERE, Spot, far, surface_km
-from ..atlas.turn import body_at, measure, on_body
+from ..atlas.turn import body_at, on_body
 
 AT_KM = 0.3         # nearer than this to a place, one is there
 STATION_KM = 5.0    # ... and to a station: Gaslight's hangars are 1.7 km from its middle
 FROM_KM = 100.0     # and nearer than this, one is so far from it
 ROUGH_KM = 10.0     # how far off a spot may be when the turn of its planet is a rough one
-FLYING_KM = 1.0     # higher than this over a place one has not landed there
+STOPPED_MS = 2.0    # slower than this one stands
 SAID_S = 8.0        # how long what a reading taught is told
 GROUND_KM = 20.0    # higher than this over the ground is in orbit: not where what is under it is, and who knows whether it turns with it
 
@@ -59,8 +57,9 @@ class Known:
     def __init__(self, turns):
         self.of, self.ours, self.doubtful, self.atlas = turns.of, turns.ours, turns.doubtful, turns.atlas
 
-    def learn(self, _measure):
-        """Nothing: the player was not there now."""
+    def hear(self, *_reading) -> str:
+        """Nothing is learnt: the player was not there now."""
+        return ""
 
 
 class Whereabouts:
@@ -127,7 +126,7 @@ class Whereabouts:
             self._say(f"The map of the {named.system.capitalize()} system does not fit the game's")
         if body is None:
             return None  # in space there is no map
-        if named is body:
+        if named is body and not (getattr(S, "ship", False) and S.speed > STOPPED_MS):  # passing over it is not being there
             try:
                 self._learn(atlas, body, here.km, hand=False)
             except ValueError:
@@ -145,19 +144,9 @@ class Whereabouts:
         """The last reading was made there: it is a measurement of how the planet turns; `hand`, the player
         says it. ValueError says why that cannot be."""
         at, point = self._reading
-        place = next((place for place in atlas.places if place.body == body.id and place.km == km), None)
-        if not hand and abs(math.dist(point, body.centre) / 1000 - math.hypot(*km)) > FLYING_KM:
-            raise ValueError("in the air")  # the game may name a place from afar
-        error = error_of(body, point, km, place is not None and place.kind == LANDING_ZONE)
-        before = self._turns.of(body.id)
-        self._turns.learn(Measure(body.id, (place.id or place.name) if place is not None else "", measure(body, point, at, km).degrees, at, error, hand, atlas.build, True, self._game))
-        now, start = self._turns.of(body.id), f", from {place.name}" if place is not None else ""
-        if now is None:
-            return  # a capture that plays
-        if self._turns.doubtful(body.id):
-            self._say(f"How {body.name} turns does not fit any more: make another Locate me at a small place")
-        elif before is None or (before.rough and not now.rough):
-            self._say(f"Now it is known{', more or less,' if now.rough else ''} how {body.name} turns{start}")
+        said = self._turns.hear(atlas, body, km, at, point, hand, self._game)
+        if said:
+            self._say(said)
 
     def i_am_at(self, places, km) -> str:
         """The player says that the last `/showlocation` was made there: from then on it is
@@ -166,7 +155,6 @@ class Whereabouts:
         if body is None:
             return "Type /showlocation in the game first"
         try:
-            self._turns.atlas(places.atlas)
             self._learn(places.atlas, body, km, hand=True)
         except ValueError as why:
             return str(why)

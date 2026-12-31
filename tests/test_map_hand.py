@@ -265,6 +265,8 @@ def saved_checks():
                                                ("... and with nobody to share with", mine, None, False, ["GO BACK", "FORGET"]), ("another's", theirs, None, True, ["GO BACK", "HIDE"])):
         got = [button.says for button in spot_buttons(saved, back, sharing)]
         check(f"the buttons of {name}", got == wanted, got)
+    aim = Saved(0, "Padre's Storage", "Nyx1", "Nyx I", 0.0, (), km=(1.0, 2.0, 3.0))
+    check("a place of the game that one goes to is nobody's: it can only be stopped", [button.says for button in spot_buttons(aim, 0, True)] == ["STOP"], spot_buttons(aim, 0, True))
     S.sharing, S.saved, S.here = True, ((theirs, cave),), HUB
     hand.unpick()
     hand.pick(S, whole, *place_in(whole.frame, cave.km), SIZE)

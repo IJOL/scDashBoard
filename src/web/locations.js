@@ -56,9 +56,12 @@ let last = null, doing = null, was = "", sure = false, fars = {};  // doing: nul
 const again = () => { was = ""; if (last) showSpots(last); };
 const back = () => { doing = null; sure = false; again(); };
 
+/* Whose it is, and whether the others have it: the name of a pilot is not translated. */
+const whose = one => one.by ? [make("i", "Shared by"), " ", make("i", one.by, "given")] : [make("i", one.group != null ? one.group ? "Shared with your group" : "Shared with everybody" : one.game ? "At hand" : "Saved by you")];
+
 function row(one) {
   const line = make("div", "", "spot" + (one.chosen ? " chosen" : "")), words = make("button", "", "spot-words"), under = make("span");
-  under.append(make("i", one.planet, "given"), " \u00b7 ", make("i", one.game ? "At hand" : "Saved by you"));
+  under.append(make("i", one.planet, "given"), " \u00b7 ", ...whose(one));
   words.append(make("b", one.name, own(one.name)), under);
   touch(words, () => post(one.chosen ? { do: "stop" } : { do: "go", id: one.id }));
   line.append(words, fars[one.id] = make("em", one.far, "spot-far"), touch(make("button", "\u22ef", "spot-more"), () => { doing = { what: "one", id: one.id }; again(); }));
@@ -68,8 +71,9 @@ function details(one) {
   const box = make("div", "", "spot-one"), buttons = make("div", "", "spot-buttons");
   buttons.append(
     touch(make("button", one.chosen ? "Stop following" : "Take me there", "main-one"), () => { post(one.chosen ? { do: "stop" } : { do: "go", id: one.id }); back(); }),
-    ...one.game ? [] : [touch(make("button", "Rename"), () => { doing = { what: "write", id: one.id, entry: { title: "Name", value: "", most: 40, secret: false, does: "Save", small: false, seen: true } }; again(); })],
-    touch(make("button", sure ? "Sure?" : one.game ? "Off my list" : "Delete", sure ? "sure" : ""), () => { if (sure) { post({ do: "forget", id: one.id }); back(); } else { sure = true; again(); } }),
+    ...one.by ? [] : [touch(make("button", one.group == null ? "Share" : "Stop sharing"), () => { post({ do: "share", id: one.id }); back(); })],
+    ...one.game || one.by ? [] : [touch(make("button", "Rename"), () => { doing = { what: "write", id: one.id, entry: { title: "Name", value: "", most: 40, secret: false, does: "Save", small: false, seen: true } }; again(); })],
+    touch(make("button", sure ? "Sure?" : one.by ? "Hide" : one.game ? "Off my list" : "Delete", sure ? "sure" : ""), () => { if (sure) { post({ do: "forget", id: one.id }); back(); } else { sure = true; again(); } }),
     touch(make("button", "Back"), back));
   box.append(make("b", one.name, own(one.name)), make("span", one.planet, "given"), buttons);
   return box;
@@ -107,7 +111,7 @@ const bodies = () => (places || []).flatMap(system => system.planets.flatMap(pla
 const plain = text => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const inWords = text => window.translated ? window.translated(text) : text;  // as the page shows it
 const metres = far => far ? parseFloat(far.replace(/,/g, "")) * (/ km$/.test(far) ? 1000 : 1) : Infinity;
-const saved = body => last.spots.list.filter(spot => spot.body === body.id && !spot.game).map(spot => ({ spot: spot.id, name: spot.name, kind: "Saved by you", area: "", body, far: spot.far }));
+const saved = body => last.spots.list.filter(spot => spot.body === body.id && !spot.game).map(spot => ({ spot: spot.id, name: spot.name, kind: spot.by ? "Shared" : "Saved by you", area: spot.by, body, far: spot.far }));
 const known = body => body.places.map(([number, name, kind, area, english]) => ({ number, name, kind, area, english, body, far: awaysOf === body.id ? aways[number] || "" : "" }));
 const inOrder = (a, b) => (b.spot != null) - (a.spot != null) || (metres(a.far) - metres(b.far) || 0) || a.name.localeCompare(b.name, undefined, { numeric: true });
 function placeRow(one, whole) {

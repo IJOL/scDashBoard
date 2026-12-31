@@ -88,7 +88,7 @@ class WebPanel:
 
     def __init__(self, bus, config, press, folder=None, clock=time.monotonic, keeper=None,
                  log=lambda: None, group=dict, wings=None, rooms=lambda data: {"why": ""},
-                 places=lambda: None, meeting=None, turns=None, say=None, locate=None, spots=None):
+                 places=lambda: None, meeting=None, turns=None, say=None, locate=None, spots=None, shared=None):
         self._bus = bus
         self._config = config
         self._press_game = press
@@ -112,7 +112,7 @@ class WebPanel:
         self._meeting = meeting  # where one says to meet (services.meeting), or None
         self._talk = Talk(say)   # what is said in the group
         self._locate, self._pointed = locate, threading.Event()  # asks the game where one is (services.locate), and whether it has said it
-        self._spots = spots  # the saved spots (services.saved_spots), or None
+        self._spots, self._shared = spots, shared  # the saved spots (services.saved_spots), and who shares them (services.locations), or None
         self._directory = Directory(places, spots)  # the places that one looks for in LOCATIONS
         self._demo = None  # the made-up group, while it is on
         self._group_said = group  # gives what the group last told (AppServices)
@@ -163,7 +163,7 @@ class WebPanel:
             meet = self._meeting.meet if self._meeting is not None else None
             group = self._group.shown(bool(self._config.get("realtime.enabled")), self._shard, self._planet.far)
             return json.dumps({**state, "group": self._drawn(group), "talk": self._talk.shown, "meet": meet.spot.name if meet is not None else "", "mode": self._mode(),
-                               "spots": locations.told(self._spots, self._planet.here if state["where"] else None) if self._spots is not None else locations.NOTHING})
+                               "spots": locations.told(self._spots, self._planet.here if state["where"] else None, self._shared) if self._spots is not None else locations.NOTHING})
         if not state["where"]:  # nobody in the game: never over a real ship and its warnings
             state = demo.state()
             state["art"] = self._state.art(state["ship"])
@@ -338,7 +338,7 @@ class WebPanel:
             return self._demo.spots.do(data)
         if self._spots is None:
             return NOT_PLAYING
-        return locations.do(self._spots, data, lambda: NOT_PLAYING if self._replay or not self._state.shown(False)["where"] else "")
+        return locations.do(self._spots, data, lambda: NOT_PLAYING if self._replay or not self._state.shown(False)["where"] else "", self._shared)
 
     def _press(self, name):
         """The server's press: None when the buttons are off (403); the game's

@@ -17,7 +17,8 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from helpers.atlas.atlas import VERSION, Atlas  # noqa: E402
 from helpers.atlas.spots import Finder, Spot  # noqa: E402
-from helpers.atlas.turn import KNOWN, Turns, on_body  # noqa: E402
+from helpers.atlas.calibration import KNOWN, POOR, Calibration, Measure  # noqa: E402
+from helpers.atlas.turn import day_of, on_body  # noqa: E402
 from helpers.core.channels import POINT_CHANNEL  # noqa: E402
 from helpers.overlay.whereabouts import Whereabouts  # noqa: E402
 from helpers.services.saved_spots import ASKING, SavedSpots  # noqa: E402
@@ -74,11 +75,19 @@ class Clock:
         return self.now
 
 
-class Unknown(Turns):
-    """Nobody has measured this planet, but for what is learnt here."""
+RATE = 360 / (day_of(BODY) * 3600)
 
-    def of(self, body):
-        return self._learnt.get(body)
+
+def Unknown():  # noqa: N802
+    """Nobody has measured this planet, but for what is learnt here."""
+    return Calibration(built_in=())
+
+
+def know(turns, off=0.0, rough=False):
+    """From now on that is all that is known of it: so many degrees off, by hand or as a poor one."""
+    turns._mine.clear()
+    turns.learn(Measure("Nyx1", "elsewhere", KNOWN["Nyx1"].degrees + off - RATE * 100, KNOWN["Nyx1"].at - 100, POOR if rough else 0.1, not rough, "9"))
+    return turns
 
 
 def made(turns):
@@ -99,7 +108,7 @@ def until(true):
 playing = lambda: ""  # noqa: E731
 
 # --- saving with a finger, and going back
-spots, bus, asked, clock = made(Turns())
+spots, bus, asked, clock = made(Calibration())
 same("with nothing saved there is nothing", told(spots), {"note": "", "busy": False, "way": None, "list": [], "ask": None, "on": ""})
 same("in a menu the game is not asked", (do(spots, {"do": "save"}, lambda: "not playing"), asked), ("not playing", []))
 same("a touch on Save is taken", do(spots, {"do": "save"}, playing), "")
@@ -149,11 +158,11 @@ same("before that the map does not know", state.exact.known, False)
 same("the player says it", do(spots, {"do": "here", "id": 0}, playing), "")
 same("... as the measured one", abs(turns.of("Nyx1").degrees - KNOWN["Nyx1"].degrees) < .001, True)
 shown = told(spots)
-turns.learn("Nyx1", KNOWN["Nyx1"]._replace(degrees=KNOWN["Nyx1"].degrees + .2, rough=True))
+know(turns, .2, True)
 same("a turn that is roughly known: there is a heading, and the places at hand, to have it exact", (told(spots)["way"]["heading"] != "", told(spots)["ask"]), (True, {"planet": "Nyx I", "places": [[0, "Nam's Hub"]], "known": "rough"}))
-turns.learn("Nyx1", KNOWN["Nyx1"]._replace(degrees=KNOWN["Nyx1"].degrees + 40, rough=True))
+know(turns, 40, True)
 same("... and with none at hand nothing is asked", told(spots)["ask"], None)
-turns.learn("Nyx1", KNOWN["Nyx1"]._replace(degrees=KNOWN["Nyx1"].degrees + .2, rough=True))
+know(turns, .2, True)
 do(spots, {"do": "here", "id": 0}, playing)
 same("... which it is once the player says it", (abs(turns.of("Nyx1").degrees - KNOWN["Nyx1"].degrees) < .001, turns.of("Nyx1").rough), (True, False))
 shown = told(spots)
@@ -183,38 +192,72 @@ def stood(turns, reading=HUB, name=PLACE.name, speed=0.0, ago=0.0, foot=False, s
 
 def off(turns):
     turn = turns.of("Nyx1")
-    return None if turn is None else (abs(turn.degrees - KNOWN["Nyx1"].degrees) < .01, turn.rough)
+    return None if turn is None else (abs((turn.degrees - KNOWN["Nyx1"].degrees - RATE * (turn.at - KNOWN["Nyx1"].at) + 180) % 360 - 180) < .01, turn.rough)
 
 
 def roughly(degrees=.2):
-    turns = Unknown()
-    turns.learn("Nyx1", KNOWN["Nyx1"]._replace(degrees=KNOWN["Nyx1"].degrees + degrees, rough=True))
-    return turns
+    return know(Unknown(), degrees, True)
 
 
 turns = roughly()
 spots = stood(turns)
-same("landed there it is exact from then on, and it is told", (off(turns), told(spots)["note"]), ((True, False), "The arrow is exact on Nyx I now"))
-same("... and one may say that it was another place", told(spots)["ask"], {"planet": "Nyx I", "places": [[0, "Nam's Hub"]], "known": "taught"})
-do(spots, {"do": "here", "id": 0}, playing)
+same("landed there it is better known, and more or less still: one may be at a side of it", (off(turns), told(spots)["note"], told(spots)["ask"]["known"]), ((True, True), "", "rough"))
+spots = stood(turns, reading=MARTUCCI, name="Martucci's")
+same("... and exact once another place agrees, and it is told", (off(turns), told(spots)["note"]), ((True, False), "Now it is known how Nyx I turns, from Martucci's"))
+same("... and one may say that it was another place", told(spots)["ask"], {"planet": "Nyx I", "places": [[1, "Martucci's"]], "known": "taught"})
+do(spots, {"do": "here", "id": 1}, playing)
 same("... once", told(spots)["ask"], None)
-turns = roughly()
+turns = Unknown()
 spots = stood(turns, saving=True)
-same("saving too", (off(turns), told(spots)["note"], len(told(spots)["list"])), ((True, False), "Saved, and the arrow is exact on Nyx I now", 1))
+same("saving too", (off(turns), told(spots)["note"], len(told(spots)["list"])), ((True, True), "Saved. Now it is known, more or less, how Nyx I turns, from Nam's Hub", 1))
 turns = Unknown()
 stood(turns, foot=True)
-same("on foot, and where nothing was known", off(turns), (True, False))
+same("on foot, and where nothing was known", off(turns), (True, True))
 for why, how in (("flying", {"speed": 40.0}), ("at a place with no name", {"name": "Nowhere"}), ("with what the telemetry said a while ago", {"ago": 5.0}), ("far north of that place", {"reading": MARTUCCI})):
     turns = roughly()
     stood(turns, **how)
-    same(f"not {why}", off(turns), (False, True))
-turns = roughly(2.0)
-stood(turns)
-same("nor when what is roughly known says that it is another place", off(turns), (False, True))
-turns = Unknown()
-turns.learn("Nyx1", KNOWN["Nyx1"]._replace(degrees=100.0))
-stood(turns)
-same("nor over one that was measured", turns.of("Nyx1").degrees, 100.0)
+    same(f"not {why}", (off(turns), len(turns._mine)), ((False, True), 1))
+turns = know(Unknown(), -22.70731)
+spots = stood(turns)
+same("where it does not fit with one that was measured, it is said", told(spots)["note"], "How Nyx I turns does not fit any more: make another Locate me at a small place")
+
+# --- the spots of others, and sharing one's own
+
+
+class Shared:
+    said = ""
+
+    def __init__(self):
+        self.done = []
+
+    def __getattr__(self, name):
+        return lambda what: self.done.append((name, getattr(what, "name", what)))
+
+
+spots, bus, asked, clock = made(Calibration())
+bus.say(HUB)
+do(spots, {"do": "save"}, playing)
+until(lambda: not spots.busy)
+bus.say(HUB)
+spots.rename(1, "Mine")
+spots.others([{"key": "k", "name": "Water", "body": "Nyx1", "at": MARTUCCI["at"], "point": list(MARTUCCI["point"]), "handle": "Ana"}])
+shared, theirs = Shared(), spots.all[-1].ident
+same("those of others are in the list, with whose they are and how far", [(one["name"], one["by"], one["group"], one["far"]) for one in told(spots)["list"]], [("Mine", "", None, "0 m"), ("Water", "Ana", None, "154 km")])
+same("one's own is shared, named and deleted for the others too", [do(spots, {"do": "share", "id": 1}, playing, shared), do(spots, {"do": "rename", "id": 1, "name": "Cave"}, playing, shared), do(spots, {"do": "forget", "id": 1}, playing, shared), shared.done],
+     ["", "", "", [("toggle", 1), ("renamed", 1), ("forgotten", "Cave")]])
+same("another's is neither named nor shared", [bool(do(spots, {"do": what, "id": theirs, "name": "x"}, playing, shared)) for what in ("rename", "share")] + [len(shared.done)], [True, True, 3])
+same("with nobody to share with it is said", (spots.others([]), bool(do(spots, {"do": "share", "id": 1}, playing)))[1], True)
+shared.said = "Shared with everybody"
+same("what came of it is told", told(spots, shared=shared)["note"], "Shared with everybody")
+spots.others([{"key": "k", "name": "Water", "body": "Nyx1", "at": MARTUCCI["at"], "point": list(MARTUCCI["point"]), "handle": "Ana"}])
+do(spots, {"do": "go", "id": theirs}, playing)
+same("one goes to it", told(spots)["way"]["name"], "Water")
+spots.go_to(0, "Nam's Hub")
+same("... from it to a place of the game", (told(spots)["way"]["name"], told(spots)["way"]["id"]), ("Nam's Hub", 0))
+do(spots, {"do": "go", "id": theirs}, playing)
+same("... and back", (told(spots)["way"]["name"], [one["chosen"] for one in told(spots)["list"]]), ("Water", [True]))
+do(spots, {"do": "forget", "id": theirs}, playing, shared)
+same("hidden, it goes", (told(spots)["list"], told(spots)["way"]), ([], None))
 
 # --- the places of the game's files
 from helpers.web import directory  # noqa: E402
@@ -233,7 +276,7 @@ same("what each one is, by its id", [directory.kind_of(spot(ident)) for ident in
 same("... unless the files say it", directory.kind_of(spot("x_DrugLab", "Cave")), "Cave")
 same("with no atlas there is nothing", directory.Directory(lambda: None, None).asked({}), {"made": "", "systems": []})
 turns = Unknown()
-turns.learn("Nyx1", KNOWN["Nyx1"])
+know(turns)
 spots, bus, asked, clock = made(turns)
 asks = directory.Directory(lambda: Finder(ATLAS), spots)
 same("how far they are, of the planet where one is not", (asks.asked({"body": "Nyx1"}), asks.asked({"body": "Pyro1"})), ({"far": {}}, {"far": {}}))
@@ -250,7 +293,7 @@ known = Atlas({"version": VERSION, "archive": {"size": 1, "modified": 2, "build"
                "marks": {"a": ["type", "quantumTravelData"], "b": ["type"], "c": ["quantumTravelData", "hideInStarmap"]}})
 same("where one can jump to: the files say it, or nothing", [known.jump(place) for place in known.places], [True, False, False, None])
 turns, bus, clock = Unknown(), Bus(), Clock()
-turns.learn("Nyx1", KNOWN["Nyx1"])
+know(turns)
 spots = SavedSpots(bus, {}, lambda: Finder(known), turns, lambda **how: "", clock=clock)
 spots.start()
 spots.go_to(1, "Martucci's")
@@ -270,7 +313,7 @@ same("where nobody knows how the planet turns there is no distance to it", (told
 with tempfile.TemporaryDirectory() as folder:
     where = Path(folder) / "spots.json"
     turns, bus = Unknown(), Bus()
-    turns.learn("Nyx1", KNOWN["Nyx1"])
+    know(turns)
     one = SavedSpots(bus, {}, lambda: Finder(ATLAS), turns, lambda **how: "", file=where)
     one.go_to(1, "Martucci's")
     again = SavedSpots(bus, {}, lambda: Finder(ATLAS), turns, lambda **how: "", file=where)
@@ -288,5 +331,5 @@ same("one more, that is chosen", (up.do({"do": "save"}), [one["id"] for one in u
 same("touches as the real ones", [up.do({"do": "rename", "id": 4, "name": "x"}), up.do({"do": "forget", "id": 4}), up.told()["way"], up.do({"do": "go", "id": 4})], ["", "", None, NO_SUCH])
 same("the page gets the same of both", (set(up.told()), up.do({"do": "go", "id": 1}), set(up.told()["way"])), (set(told(spots)), "", set(told(spots)["way"])))
 
-print("\nFAILURES: " + str(len(failures)) + ": " + ", ".join(failures) if failures else "\nALL OK")
+print("\nFAILURES: " + str(len(failures)) + ": " + ", ".join(failures) if failures else "\nFAILURES: none")
 sys.exit(1 if failures else 0)

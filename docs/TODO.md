@@ -99,7 +99,10 @@ Guty's touch panel inside the app: `superpowers/specs/2026-12-28-web-panel-desig
 - [ ] 44. Saved spots that are shared, with one's group or with everybody (user, 2026-12-31): `superpowers/specs/2026-12-31-locations-design.md`.
       Left: the game with somebody else (`live-session.md`, 14).
 - [ ] 45. How each planet is turned, learnt once and shared (user, 2026-12-31): `superpowers/specs/2026-12-31-calibration-design.md`.
+      Stanton is not turned as Pyro is: gutiforall measured Wala, 2026-12-31 (PR 4), and it comes with the app.
       Left: making the table on the published server, and the game: a planet that nobody has measured, and Stanton (`live-session.md`, 15).
+- [ ] 46. LOCATIONS in the web panel: to any place of the game, and to the saved spots (gutiforall, PR 4, 2026-12-31). Tried by them on Wala.
+      Left: the arrow made exact by itself, the routes, and sharing from the page.
 - [x] 29. The overlay tells the helmet, and the hull and the health with their %. Left: seeing it in the game.
 
 ## Ideas on hold

@@ -33,6 +33,8 @@ def spot_buttons(saved, back, sharing) -> tuple:
     """The buttons of a saved spot that is picked, on both maps: `back` is the number of the one that
     one goes back to, and `sharing` whether there is somebody to share with."""
     out = [Button("map_back", STOP if saved.ident == back else GO_BACK)]
+    if getattr(saved, "km", None) is not None:
+        return tuple(out)  # a place of the game's files, that somebody goes to from the web panel
     if getattr(saved, "by", ""):
         return *out, Button("map_forget", HIDE)
     if sharing:
