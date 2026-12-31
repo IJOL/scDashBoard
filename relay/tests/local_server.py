@@ -36,8 +36,12 @@ class Server:
                    "--persist-to", str(self.store), "--show-interactive-dev-session=false", "--var", f"RELAY_KEY:{KEY}"]
         for name, value in worker_vars.items():
             command += ["--var", f"{name}:{value}"]
-        self._log = open(self.folder / "wrangler.log", "w", encoding="utf-8")
-        self._process = subprocess.Popen(command, cwd=RELAY, stdout=self._log, stderr=subprocess.STDOUT,
+        self._command = command
+        self._start()
+
+    def _start(self):
+        self._log = open(self.folder / "wrangler.log", "a", encoding="utf-8")
+        self._process = subprocess.Popen(self._command, cwd=RELAY, stdout=self._log, stderr=subprocess.STDOUT,
                                          env=dict(os.environ, WRANGLER_SEND_METRICS="false", CI="1"))
 
     def ready(self, timeout: float = 60.0) -> bool:
@@ -57,7 +61,13 @@ class Server:
         text = (self.folder / "wrangler.log").read_text(encoding="utf-8", errors="replace")
         return text if whole else text[-1500:]
 
-    def stop(self) -> None:
+    def again(self) -> bool:
+        """Stops it and starts it with what it had kept."""
+        self._end()
+        self._start()
+        return self.ready()
+
+    def _end(self) -> None:
         if self._process.poll() is None:
             if os.name == "nt":  # wrangler starts others: the whole tree of ours, and nothing else
                 subprocess.run(["taskkill", "/F", "/T", "/PID", str(self._process.pid)], capture_output=True)
@@ -68,6 +78,9 @@ class Server:
             except subprocess.TimeoutExpired:
                 self._process.kill()
         self._log.close()
+
+    def stop(self) -> None:
+        self._end()
         until = time.monotonic() + 5  # Windows lets go of the files of a program that ended a moment later
         while self.folder.exists() and time.monotonic() < until:
             shutil.rmtree(self.folder, ignore_errors=True)

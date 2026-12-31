@@ -338,9 +338,12 @@ def odd_calls(server, api):
     ana = someone()
     status, said = rpc(server, "nothing_like_it", {})
     check("a function that there is not: 404, as the app expects it", status == 404 and said.get("code") == "PGRST202", (status, said))
-    for path in ("/rest/v1/", "/rest/v1/groups", "/rest/v1/group_members?select=*", "/rest/v1/rpc/", "/auth/v1/signup", "/"):
+    for path in ("/rest/v1/", "/rest/v1/rpc/", "/auth/v1/signup", "/"):
         status, said = ask(server, path)
         check(f"GET {path}: there is nothing there", status == 404, (status, said))
+    for path, want in (("/rest/v1/groups", 400), ("/rest/v1/members?select=*", 400), ("/rest/v1/group_members?select=*", 200)):
+        status, said = ask(server, path)
+        check(f"GET {path}: the groups are not read as a table", status == want and (said == [] or said.get("message") == "bad_name"), (status, said))
     status, said = ask(server, "/rest/v1/rpc/groups_list", method="GET")
     check("a function is called with POST", status in (404, 405), (status, said))
     odd = [None, 0, True, [], {}, "x", 1e308, {"p_name": 5}]

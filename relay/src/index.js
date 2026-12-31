@@ -20,6 +20,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { Groups, Refusal } from "./groups.js";
+import { Tables } from "./tables.js";
 
 // The library's heartbeat is always this exact text (realtime 2.34.3 sends it
 // with ref null), so the runtime answers it without waking the object and
@@ -73,6 +74,11 @@ const KEY_INVALID_BODY = JSON.stringify({
 // variable SHARED of wrangler.jsonc; what is here is the fallback for a
 // publish without one, and it is what src/config.json.template carries.
 const MAX_BODY = 4096;
+// The tables that make themselves (tables.js): a call's body is longer, for it
+// may bring many rows.
+const MAX_ROWS_BODY = 65536;
+const TABLE_PATH = /^\/rest\/v1\/([^/]+)$/;
+const TABLE_METHODS = new Set(["GET", "POST", "PATCH", "DELETE"]);
 const GUESS_LIMIT = 10;
 const GUESS_WINDOW_MS = 60000;
 const DEFAULT_SHARED = {
@@ -154,6 +160,26 @@ async function readCapped(stream, max) {
   return new TextDecoder().decode(all);
 }
 
+// The JSON of a call, read at most `max` bytes of it — over them, 413,
+// without reading it whole: [what came, null], or [null, the answer].
+async function bodyOf(request, max) {
+  const declared = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > max) return [null, new Response(null, { status: 413 })];
+  try {
+    const text = await readCapped(request.body, max);
+    return text === null ? [null, new Response(null, { status: 413 })] : [JSON.parse(text), null];
+  } catch {
+    return [null, refusalReply("bad_request")]; // cut short, or not JSON
+  }
+}
+
+// Whether the owner's own key came. With none set, or with the players' for
+// both, nobody is the owner.
+function isAdmin(request, env) {
+  const key = env && env.RELAY_ADMIN_KEY;
+  return !!key && key !== env.RELAY_KEY && request.headers.get("authorization") === `Bearer ${key}`;
+}
+
 function phxRef() {
   // A short random presence reference, as the recording's metas carry.
   const bytes = crypto.getRandomValues(new Uint8Array(12));
@@ -211,6 +237,7 @@ export class Hub extends DurableObject {
     this._guess = new Map();
     this.groups = new Groups(ctx.storage.sql, env);
     this.groups.ensure();
+    this.tables = new Tables(ctx.storage);
     console.log(`relay awake: sockets=${ctx.getWebSockets().length}`);
   }
 
@@ -243,7 +270,41 @@ export class Hub extends DurableObject {
     // everything. Anything else is nowhere.
     if (url.pathname === "/rest/v1/config" && request.method === "GET") return this.sharedConfig();
     if (url.pathname.startsWith("/rest/v1/rpc/groups_") && request.method === "POST") return this.rpcCall(request, url);
+    const table = TABLE_PATH.exec(url.pathname);
+    if (table && TABLE_METHODS.has(request.method)) return this.tableCall(request, url, table[1]);
     return notFoundReply(url.pathname);
+  }
+
+  // One call to a table that makes itself; the rules are the Tables' own.
+  async tableCall(request, url, table) {
+    const admin = isAdmin(request, this.env);
+    const params = url.searchParams;
+    let body = null;
+    if (request.method === "POST" || request.method === "PATCH") {
+      let wrong;
+      [body, wrong] = await bodyOf(request, MAX_ROWS_BODY);
+      if (wrong) return wrong;
+    }
+    return this.answered(() => {
+      switch (request.method) {
+        case "POST": return jsonReply(this.tables.add(table, body, params, admin), 201);
+        case "PATCH": return jsonReply(this.tables.change(table, body, params, admin));
+        case "DELETE": return jsonReply(this.tables.remove(table, params));
+        default: return jsonReply(this.tables.read(table, params));
+      }
+    });
+  }
+
+  // What the call gives, or why not: a refusal, or what SQLite says of it.
+  answered(call) {
+    try {
+      return call();
+    } catch (err) {
+      if (err instanceof Refusal) return refusalReply(err.code);
+      if (/SQLITE_/.test(String(err && err.message))) return refusalReply(String(err.message));
+      console.log(`a call to the tables broke: ${err && err.name}`);
+      return refusalReply("broken", 500);
+    }
   }
 
   // -- the groups and the shared settings ------------------------------------
@@ -294,21 +355,8 @@ export class Hub extends DurableObject {
   // and a refusal (a Refusal, with its code) becomes its answer.
   async rpcCall(request, url) {
     const name = url.pathname.slice("/rest/v1/rpc/groups_".length);
-    const declared = Number(request.headers.get("content-length"));
-    if (Number.isFinite(declared) && declared > MAX_BODY) return new Response(null, { status: 413 });
-    let text;
-    try {
-      text = await readCapped(request.body, MAX_BODY);
-    } catch {
-      return refusalReply("bad_request");
-    }
-    if (text === null) return new Response(null, { status: 413 });
-    let body;
-    try {
-      body = JSON.parse(text);
-    } catch {
-      return refusalReply("bad_request"); // not JSON, or not of a shape
-    }
+    const [body, wrong] = await bodyOf(request, MAX_BODY);
+    if (wrong) return wrong;
     if (!body || typeof body !== "object" || Array.isArray(body)) return refusalReply("bad_request");
     const str = (field) => (body[field] === undefined || body[field] === null ? null : asString(body[field]));
     // A handle that is not there is the empty one.
@@ -753,6 +801,7 @@ export default {
     if ((request.headers.get("upgrade") || "").toLowerCase() === "websocket") return hub.fetch(request);
     if (url.pathname === "/rest/v1/config" && request.method === "GET") return hub.fetch(request);
     if (url.pathname.startsWith("/rest/v1/rpc/groups_") && request.method === "POST") return hub.fetch(request);
+    if (TABLE_PATH.test(url.pathname) && TABLE_METHODS.has(request.method)) return hub.fetch(request);
     return notFoundReply(url.pathname);
   },
 };
