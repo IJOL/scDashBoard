@@ -37,3 +37,5 @@ relay/.wrangler/
 
 # The address and the key of the group's server: the key is its whole door.
 relay/connection.txt
+# The owner's own key, for the SQL that changes things.
+relay/admin-key.txt

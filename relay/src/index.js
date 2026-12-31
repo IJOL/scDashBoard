@@ -78,6 +78,7 @@ const MAX_BODY = 4096;
 // may bring many rows.
 const MAX_ROWS_BODY = 65536;
 const TABLE_PATH = /^\/rest\/v1\/([^/]+)$/;
+const SQL_PATHS = new Set(["/rest/v1/rpc/sql_read", "/rest/v1/rpc/sql_run"]);
 const TABLE_METHODS = new Set(["GET", "POST", "PATCH", "DELETE"]);
 const GUESS_LIMIT = 10;
 const GUESS_WINDOW_MS = 60000;
@@ -270,6 +271,7 @@ export class Hub extends DurableObject {
     // everything. Anything else is nowhere.
     if (url.pathname === "/rest/v1/config" && request.method === "GET") return this.sharedConfig();
     if (url.pathname.startsWith("/rest/v1/rpc/groups_") && request.method === "POST") return this.rpcCall(request, url);
+    if (SQL_PATHS.has(url.pathname) && request.method === "POST") return this.sqlCall(request, url);
     const table = TABLE_PATH.exec(url.pathname);
     if (table && TABLE_METHODS.has(request.method)) return this.tableCall(request, url, table[1]);
     return notFoundReply(url.pathname);
@@ -293,6 +295,15 @@ export class Hub extends DurableObject {
         default: return jsonReply(this.tables.read(table, params));
       }
     });
+  }
+
+  // SQL: whoever has the connection reads, and the admin does anything.
+  async sqlCall(request, url) {
+    const runs = url.pathname.endsWith("/sql_run");
+    if (runs && !isAdmin(request, this.env)) return refusalReply("not_admin", 401);
+    const [body, wrong] = await bodyOf(request, MAX_ROWS_BODY);
+    if (wrong) return wrong;
+    return this.answered(() => jsonReply(runs ? this.tables.sqlRun(body?.query) : this.tables.sqlRead(body?.query)));
   }
 
   // What the call gives, or why not: a refusal, or what SQLite says of it.
@@ -801,6 +812,7 @@ export default {
     if ((request.headers.get("upgrade") || "").toLowerCase() === "websocket") return hub.fetch(request);
     if (url.pathname === "/rest/v1/config" && request.method === "GET") return hub.fetch(request);
     if (url.pathname.startsWith("/rest/v1/rpc/groups_") && request.method === "POST") return hub.fetch(request);
+    if (SQL_PATHS.has(url.pathname) && request.method === "POST") return hub.fetch(request);
     if (TABLE_PATH.test(url.pathname) && TABLE_METHODS.has(request.method)) return hub.fetch(request);
     return notFoundReply(url.pathname);
   },

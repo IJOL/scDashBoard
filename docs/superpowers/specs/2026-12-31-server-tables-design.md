@@ -62,7 +62,8 @@ apps when a row changes; permissions for each table or person.
 **The admin key** is another secret of the Worker, `RELAY_ADMIN_KEY`, in the header `authorization`.
 `publish.py --new-admin-key` makes it and keeps it in `relay/admin-key.txt`, which git ignores. The
 players never have it. From the PC: `relay/tools/sql.py "select * from turns"`, and `--run` for what
-changes things.
+changes things. `relay/tools/tables.py` lists the tables, makes one with the columns that it is told and adds
+columns to one that there is (the user: "we need a utility to make tables").
 
 ## What comes with having one database
 

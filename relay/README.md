@@ -52,6 +52,18 @@ The first publishes the relay of that commit; `--dry-run` only rehearses it. The
 changes the key. The address and the key are kept in `relay/connection.txt`, the two lines for
 the players, which git ignores: keep a copy of it somewhere safe.
 
+`--new-admin-key` makes the owner's own key, which makes tables and runs any SQL. It is kept in
+`relay/admin-key.txt`, that git ignores too: never give it with the connection. With no such key in
+the Worker nobody is the owner. Then, from this PC:
+
+    .venv\Scripts\python.exe relay\tools\sql.py "select * from turns"
+    .venv\Scripts\python.exe relay\tools\sql.py "delete from turns where body = 'Pyro4'" --run
+
+`relay/tools/tables.py` says which tables there are, and makes one, or adds columns to it:
+
+    .venv\Scripts\python.exe relay\tools\tables.py
+    .venv\Scripts\python.exe relay\tools\tables.py turns body:text! degrees:number at:number rough:bool
+
 The others in `relay/tools/` look at the published one with that connection: `live_groups.py`
 and `live_relay.py` (the checks below, with its real times), `ten_pilots.py` (orders among ten
 invented pilots), `clock_truth.py`, `live_passwords.py`, `cpu_time.py`, `after_publish.py`,
@@ -68,6 +80,7 @@ with the app's environment:
     .venv\Scripts\python.exe relay\tests\check_groups.py
     .venv\Scripts\python.exe relay\tests\agent_groups.py
     .venv\Scripts\python.exe relay\tests\check_relay.py
+    .venv\Scripts\python.exe relay\tests\check_tables.py
 
 each ends `FAILURES: none`. For a manual look, `npx wrangler dev
 --var RELAY_KEY:<the key>` runs it locally on http://127.0.0.1:8787.
@@ -93,6 +106,28 @@ address (of an IPv6 one its first half counts, which is what a home has) put
 every join of it that brings a password on wait, the right one too (429,
 `slow_down`); a body over 4,096 bytes is refused without being read (413); a
 trouble of the server's own is 500 (`broken`); anything else is 404.
+
+## The tables
+
+Anything else that the apps share goes in tables, with no code here
+(`docs/superpowers/specs/2026-12-31-server-tables-design.md`):
+
+| Call | What it does |
+| --- | --- |
+| `GET /rest/v1/<table>?n=gt.2&order=n.desc&limit=5` | its rows. Filters: `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in.(1,2)`, `is.null` |
+| `POST /rest/v1/<table>` | adds a row or a list of them; with `?on_conflict=body` it changes the one with the same `body` |
+| `PATCH`, `DELETE /rest/v1/<table>?n=eq.2` | changes or deletes the rows of the filter, which there must be |
+| `POST /rest/v1/rpc/sql_read` `{"query": "select 1"}` | a query, that can change nothing |
+| `POST /rest/v1/rpc/sql_run` `{"query": "..."}` | any SQL, all of it or nothing: only with the owner's key |
+
+With the owner's key in `authorization: Bearer <key>`, a `POST` makes the table, the columns and
+the rule of `on_conflict` that are missing; with none it says which (`no_table`, `no_column`,
+`not_unique`). Each row has an `id` and an `updated_at`, in milliseconds, of the server's. At most
+10,000 rows in a table, 64 KB in a call, and 1,000 rows and 1 MiB in an answer.
+
+There is one database: a `SELECT` sees the groups too, with the digests of their passwords, from
+which the channel of a private group can be worked out. It is a server for people who trust each
+other.
 
 ## Changing a shared setting
 

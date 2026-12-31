@@ -6,7 +6,10 @@ docs/superpowers/specs/2026-12-31-server-tables-design.md), against the relay on
 No account, no network, no window. Its last line is FAILURES: none.
 """
 
+import contextlib
+import io
 import json
+import subprocess
 import sys
 import time
 import urllib.error
@@ -14,7 +17,8 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import quote
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT / "relay" / "tools"), str(ROOT / "tools" / "dev")]
 
 from local_server import KEY, Server  # noqa: E402
 
@@ -219,9 +223,111 @@ def bounds(server):
     check("... and with one less there is room", add(server, "many", {"n": 10000})[0] == 201)
 
 
+def tables(server):
+    return call(server, "POST", "/rest/v1/rpc/sql_read", {"query": "select type, name, sql from sqlite_master order by name"})
+
+
+def sql(server):
+    def read(query, **more):
+        return call(server, "POST", "/rest/v1/rpc/sql_read", {"query": query}, **more)
+
+    def run_it(query, admin=ADMIN):
+        return call(server, "POST", "/rest/v1/rpc/sql_run", {"query": query}, admin=admin)
+
+    add(server, "s", [{"n": n} for n in range(4)], ADMIN)
+    group = call(server, "POST", "/rest/v1/rpc/groups_create", {"p_name": "Alfa", "p_member": "0123456789abcdef", "p_handle": "Ana"})
+    groups, known, before = call(server, "POST", "/rest/v1/rpc/groups_list", {}), tables(server), call(server, "GET", "/rest/v1/s")
+    check("a group, some tables and some rows to begin with", group[0] == 200 and len(groups[1]) == 2 and known[0] == 200 and len(known[1]) > 5 and len(before[1]) == 4, (group, known))
+    for trick in ("with x as (select 1) delete from s", "delete from s returning *", "select 1; delete from s", "delete from s; select 1", "select 1; drop table s", "create table z (a)",
+                  "insert into s (n) values (9)", "update s set n = 0", "select 1; commit; delete from s", "select 1; rollback; delete from s", "delete from groups", "drop table members", "pragma user_version = 5"):
+        said = read(trick, admin=ADMIN)
+        check(f"sql_read refuses: {trick}", said[0] == 400 and ("read_only" in said[1]["message"] or "transaction" in said[1]["message"] or "not authorized" in said[1]["message"]), said)
+        check("... and nothing changed", call(server, "GET", "/rest/v1/s") == before and tables(server) == known and call(server, "POST", "/rest/v1/rpc/groups_list", {}) == groups)
+    check("... it says so", refused(read("delete from s"), "read_only") and refused(read("create table z (a)"), "read_only"), read("create table z (a)"))
+    check("whoever has the connection asks with a SELECT", read("select count(*) as c, max(n) as top from s -- note") == (200, [{"c": 4, "top": 3}]), read("select count(*) as c, max(n) as top from s -- note"))
+    said = read("select nothing from s")
+    check("a wrong query says what is wrong", said[0] == 400 and "nothing" in said[1]["message"], said)
+    said = read("with recursive x(n) as (select 1 union all select n + 1 from x where n < 5000) select n from x")
+    check("an answer has 1,000 rows at most", said[0] == 200 and len(said[1]) == 1000, str(said)[:100])
+    for body in ({}, {"query": 7}, {"query": ""}, [], None):
+        for name in ("sql_read", "sql_run"):
+            said = call(server, "POST", f"/rest/v1/rpc/{name}", body, admin=ADMIN, raw=b"null" if body is None else None)
+            check(f"{name} with {body} is refused", refused(said, "bad_request"), said)
+    for admin in (None, "other", KEY):
+        said = run_it("delete from s", admin)
+        check(f"sql_run takes the admin key ({admin})", said[0] == 401 and call(server, "GET", "/rest/v1/s") == before, said)
+    check("... and the players' too", call(server, "POST", "/rest/v1/rpc/sql_run", {"query": "delete from s"}, admin=ADMIN, key=None)[0] == 401)
+    said = run_it("create table mine (name text, much real); insert into mine values ('a', 1.5), ('b', 2)")
+    check("sql_run makes a table", said == (200, {"rows": [], "written": 2}), said)
+    check("... that is read as the others", call(server, "GET", "/rest/v1/mine?much=gt.1.7") == (200, [{"name": "b", "much": 2}]), call(server, "GET", "/rest/v1/mine?much=gt.1.7"))
+    check("... and written", add(server, "mine", {"name": "c", "much": 3})[0] == 201 and call(server, "PATCH", "/rest/v1/mine?name=eq.c", {"much": 4})[1] == [{"name": "c", "much": 4}])
+    check("sql_run gives the rows", run_it("select n from s order by n desc limit 1") == (200, {"rows": [{"n": 3}], "written": 0}), run_it("select n from s order by n desc limit 1"))
+    said = run_it("delete from s; select nothing from s")
+    check("of two statements with the second wrong, nothing is left of the first", said[0] == 400 and call(server, "GET", "/rest/v1/s") == before, said)
+    check("... and it changes what it says", run_it("delete from s where n = 1")[0] == 200 and len(call(server, "GET", "/rest/v1/s")[1]) == 3)
+    check("after all of it the groups are the same", call(server, "POST", "/rest/v1/rpc/groups_list", {}) == groups)
+    check("what is no call of ours is nowhere", call(server, "POST", "/rest/v1/rpc/sql_other", {"query": "select 1"}, admin=ADMIN)[0] == 404 and call(server, "GET", "/rest/v1/rpc/sql_read", admin=ADMIN)[0] == 404)
+
+
+def tools(server):
+    import before_push
+    import sql as tool
+    add(server, "tool", [{"n": 1, "t": "\u20ac"}, {"n": 2}], ADMIN)
+
+    def said(*args, admin=ADMIN):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = tool.main(list(args), connection=(server.url, KEY), admin=admin)
+        text = out.getvalue()
+        check(f"no key in what it prints ({args[0][:20]}...)", KEY not in text and ADMIN not in text, text)
+        return code, text
+
+    code, text = said("select n, t from tool order by n")
+    check("the tool asks with a SELECT, a row in each line", code == 0 and [json.loads(line) for line in text.splitlines()] == [{"n": 1, "t": "\u20ac"}, {"n": 2, "t": None}], text)
+    code, text = said("delete from tool")
+    check("... which changes nothing", code == 1 and "read_only" in text and len(call(server, "GET", "/rest/v1/tool")[1]) == 2, text)
+    code, text = said("delete from tool where n = 1", "--run")
+    check("... and with --run it does", code == 0 and len(call(server, "GET", "/rest/v1/tool")[1]) == 1, text)
+    code, text = said("delete from tool", "--run", admin="")
+    check("with no admin key of its own it says how to have one", code == 1 and "--new-admin-key" in text and len(call(server, "GET", "/rest/v1/tool")[1]) == 1, text)
+    code, text = said("delete from tool", "--run", admin="other")
+    check("... and a wrong one is refused", code == 1 and "not_admin" in text, text)
+
+    import tables as maker
+
+    def made(*args, admin=ADMIN):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = maker.main(list(args), connection=(server.url, KEY), admin=admin)
+        text = out.getvalue()
+        check(f"no key in what it prints ({' '.join(args)[:30]}...)", KEY not in text and ADMIN not in text, text)
+        return code, text
+
+    code, text = made("spots", "name:text", "key:text!", "at:number", "shown:bool", "point:json")
+    check("a table is made with its columns", code == 0, text)
+    row = {"name": "a", "key": "k", "at": 1.5, "shown": False, "point": [1, 2, 3]}
+    check("... and anybody writes in it, and reads the same", add(server, "spots", row)[0] == 201 and bare(call(server, "GET", "/rest/v1/spots")[1][0]) == row, call(server, "GET", "/rest/v1/spots"))
+    check("... with the rule that its key is not repeated", bare(add(server, "spots", {"key": "k", "at": 2}, query="?on_conflict=key")[1][0]) == {**row, "at": 2})
+    code, text = made("spots", "name:text", "more:number")
+    check("the same with one more column adds it, and keeps the rows", code == 0 and bare(call(server, "GET", "/rest/v1/spots")[1][0]) == {**row, "at": 2, "more": None}, text)
+    known = tables(server)
+    check("... and once more does nothing", made("spots", "name:text", "more:number")[0] == 0 and tables(server) == known)
+    for wrong in (("spots", "name:number"), ("spots", "a:word"), ("spots", "a"), ("groups", "a:text"), ("Spots", "a:text"), ("spots", "A:text"), ("spots", "id:number"), ("none",), ("x", 'a"b:text')):
+        code, text = made(*wrong)
+        check(f"{' '.join(wrong)}: it says why not, and nothing is made", code != 0 and text and tables(server) == known, text)
+    code, text = made()
+    check("with nothing it lists the tables, with their columns and how many rows", code == 0 and "spots" in text and "point:json" in text and "key:text!" in text and "groups" not in text, text)
+    code, text = made("other", "a:text", admin="")
+    check("with no admin key it says how to have one", code == 1 and "--new-admin-key" in text and tables(server) == known, text)
+    check("git does not see the admin key", subprocess.run(["git", "-C", str(ROOT), "check-ignore", "-q", "relay/admin-key.txt"]).returncode == 0)
+    check("... and before_push finds one", any(shape.search("sca_" + "a" * 43) for shape in before_push.SHAPES.values()))
+
+
 def no_admin(server):
     for key in (KEY, "", "undefined", "null"):
         check(f"nobody is the admin of a server with no key for it ({key!r})", refused(add(server, "turns", {"n": 1}, key), "no_table"))
+        check("... nor runs SQL that changes things", call(server, "POST", "/rest/v1/rpc/sql_run", {"query": "select 1"}, admin=key)[0] == 401)
+    check("... but a SELECT is answered", call(server, "POST", "/rest/v1/rpc/sql_read", {"query": "select 1 as a"}) == (200, [{"a": 1}]))
 
 
 def run(name, cases, **worker_vars):
@@ -240,7 +346,7 @@ def run(name, cases, **worker_vars):
 
 
 def main():
-    run("with an admin key", [("rows", rows), ("filters", filters), ("on conflict", conflicts), ("bounds", bounds)], RELAY_ADMIN_KEY=ADMIN)
+    run("with an admin key", [("rows", rows), ("filters", filters), ("on conflict", conflicts), ("bounds", bounds), ("sql", sql), ("tools", tools)], RELAY_ADMIN_KEY=ADMIN)
     run("with none", [("no admin", no_admin)])
     run("with the players' for both", [("no admin", no_admin)], RELAY_ADMIN_KEY=KEY)
     print("\nFAILURES: " + (f"{len(failures)}: " + ", ".join(failures) if failures else "none"))

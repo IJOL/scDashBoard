@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SHAPES = {"a whole key of a server": re.compile(r"scd_[A-Za-z0-9_-]{43}"), "somebody's folder": re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+(?!<|Public|you\b)\w"),
+SHAPES = {"a whole key of a server": re.compile(r"sc[da]_[A-Za-z0-9_-]{43}"), "somebody's folder": re.compile(r"[A-Za-z]:[\\/]+Users[\\/]+(?!<|Public|you\b)\w"),
           "the address of a server": re.compile(r"[\w-]+\.[\w-]+\.workers\.dev"), "an e-mail": re.compile(r"[\w.+-]+@(?!anthropic\.com|localhost|v\d)[\w-]+\.\w{2,}")}
 
 

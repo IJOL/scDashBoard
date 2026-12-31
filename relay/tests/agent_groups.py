@@ -285,8 +285,8 @@ def config_edges(server, api):
           all(sorted(one) == ["key", "value"] for one in rows))
     status, rows2 = ask(server, "/rest/v1/config?select=key,value&order=key")
     check("... whatever its query", status == 200 and rows2 == rows)
-    status, _ = ask(server, "/rest/v1/config", body={}, method="POST")
-    check("the config is not written: POST is nowhere", status == 404, status)
+    status, _ = ask(server, "/rest/v1/config", body={"key": "a", "value": 1}, method="POST")
+    check("the config is not written: no table is called so", status == 400 and ask(server, "/rest/v1/config") == (200, rows), status)
     status, _ = ask(server, "/rest/v1/rpc/groups_clock", body={}, method="GET")
     check("a function is called with POST only", status == 404, status)
 

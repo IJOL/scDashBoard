@@ -261,4 +261,46 @@ export class Tables {
     const { where, values } = filtered(params, columns);
     return this.sql.exec(`delete from "${table}" ${where} returning *`, ...values).toArray().map((row) => this._out(columns, row));
   }
+  // What tells whether something was changed: the cursor knows only of the last
+  // statement of a query, and says nothing of a table that went.
+  _marks() {
+    return JSON.stringify(this.sql.exec(`select total_changes() as changes, (select group_concat(type || name || ifnull(sql, ''), ';')
+                                           from sqlite_master) as made`).one());
+  }
+
+  // The rows of somebody's SQL, and how many it changed; what SQLite or Cloudflare says of it is the answer.
+  _exec(query) {
+    if (typeof query !== "string" || query.trim() === "") throw new Refusal("bad_request");
+    const changes = () => this.sql.exec(`select total_changes() as n`).one().n;
+    try {
+      const before = changes();
+      const rows = short(this.sql.exec(query), (row) => row);
+      return { rows, written: changes() - before };
+    } catch (err) {
+      throw err instanceof Refusal ? err : new Refusal(String(err.message));
+    }
+  }
+
+  // A query that changes nothing, whatever it says: all that it does is
+  // undone. Words are not looked for, for there is always a way round them.
+  sqlRead(query) {
+    const undone = {};
+    let rows;
+    try {
+      this.storage.transactionSync(() => {
+        const before = this._marks();
+        rows = this._exec(query).rows;
+        if (this._marks() !== before) throw new Refusal("read_only");
+        throw undone;
+      });
+    } catch (err) {
+      if (err !== undone) throw err;
+    }
+    return rows;
+  }
+
+  // Any SQL, all of it or nothing: for the admin, as the door looks at.
+  sqlRun(query) {
+    return this.storage.transactionSync(() => this._exec(query));
+  }
 }
