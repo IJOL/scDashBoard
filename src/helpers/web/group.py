@@ -61,7 +61,7 @@ def pilot(row, shard="", wing=0, far=lambda spot: "", now=None) -> dict:
         "eva": alone and bool(combat.get("eva")), "air": not (alone and combat.get("air") is False),
         # Of the blood, so with a helmet on it is whole where there is no air. And the most health that they can have: less than 100 once hurt. None: not known.
         "oxygen": oxygen, "ceiling": combat.get("ceiling") if alone else None,
-        # What only a big screen has room for (board.js).
+        # What only a big screen has room for (pages/board.js).
         "cls": row.get("cls", "") if in_ship else "", "hit": combat.get("hit") if in_ship else None, "aimed": in_ship and combat.get("lock") is True,
         "around": "" if away or not around else around[-1], "far": "" if away or spot is None else far(spot), "there": not away and spot is not None and spot.km is not None,
         "mission": list(mission) if mission and not away else None, "crimes": 0 if away else row["crime_stat"],

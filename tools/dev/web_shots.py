@@ -108,6 +108,7 @@ def _where(before, after, to) -> str:
     if old.shape != new.shape:
         return f"it was {wide}x{high} and is {wide2}x{high2}"
     apart = (old.astype(int) - new).__abs__().max(axis=2)
+    apart[apart <= 1] = 0  # a rounding of the browser's, that nobody sees
     count = int((apart > 0).sum())
     if not count:
         return ""

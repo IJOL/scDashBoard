@@ -1,4 +1,4 @@
-/* The look of the web panel, by gutiforall. Three layouts, that panel.js puts on the body by the window's
+/* The look of the web panel, by gutiforall. Three layouts, that parts/frame.js puts on the body by the window's
    shape: .bar (a touch bar), .wide (on its side) and .tall (upright). Everything is in the stage's own
    pixels, and the stage is scaled to the window. */
 @font-face { font-family: Saira; font-weight: 500; src: url("fonts/saira-extra-condensed-latin-500-normal.woff2") format("woff2") }
@@ -458,7 +458,7 @@ body.screen #menu #mouse { display:grid; font-size:17px }
 .screen.bar #menu #mouse.chosen,.screen.wide #menu #mouse.chosen { background:var(--on) }
 .screen.bar #menu,.screen.wide #menu { padding-bottom:46px }
 
-/* MY PANEL (own.js): each piece is a container, and what is in it grows with it. */
+/* MY PANEL (pages/own.js): each piece is a container, and what is in it grows with it. */
 #own { overflow:hidden }
 .bar #own { right:84px }
 #own-grid { position:absolute; inset:8px 10px; display:grid; gap:7px }
@@ -514,7 +514,7 @@ body.screen #menu #mouse { display:grid; font-size:17px }
 body[data-page=own] #edit-own { display:grid!important }
 .tall #menu { font-size:18px }
 
-/* A monitor or a large tablet (.desk, which is .wide too): everything at once on MY PANEL, with the pieces of instruments.js. */
+/* A monitor or a large tablet (.desk, which is .wide too): everything at once on MY PANEL, with the pieces of parts/pieces.js. */
 .none { display:none!important }
 #clock { display:none }
 .desk #menu { grid-template-rows:none!important; grid-auto-rows:60px!important; align-content:start; padding:0!important; font-size:18px }
@@ -656,7 +656,7 @@ body.alarm .full svg { color:var(--text)!important }
 body.alarm .bit.map .rows div { color:inherit }
 .bit.map .hint { padding:8px 0; font-size:18px; opacity:.7 }
 
-/* THE BOARD: the group on a monitor or a large tablet (board.js). Each slot is a container, and its card grows with it. */
+/* THE BOARD: the group on a monitor or a large tablet (pages/board.js). Each slot is a container, and its card grows with it. */
 #board,#board-map,#board-acts,#board-mode,#beside { display:none }
 .desk #beside { display:grid; position:absolute; left:10px; top:10px; bottom:10px; width:344px; grid-template-rows:430px minmax(0,1fr); gap:8px }
 .desk #group .head { left:368px; right:14px; top:12px; height:36px; font-size:29px; gap:14px }

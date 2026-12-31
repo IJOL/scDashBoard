@@ -193,7 +193,7 @@ def squads():
     check("one is not among them: it is said apart", "You are in Cargo" in env.drawn and not any("Me" in keys for _title, keys in env.listed()), env.drawn[:20])
     check("only the first has the titles of the columns", env.drawn.count("PILOT") == 1, env.drawn.count("PILOT"))
     check("a colour for each squad, as on the web panel", len(set(COLOURS)) == 7 and [f"#{r:02x}{g:02x}{b:02x}" for r, g, b in COLOURS]
-          == __import__("re").findall(r'"(#[0-9a-f]{6})"', (ROOT / "src" / "web" / "board.js").read_text(encoding="utf-8").split("const COLOURS = [")[1].split("]")[0]))
+          == __import__("re").findall(r'"(#[0-9a-f]{6})"', (ROOT / "src" / "web" / "facts" / "group.js").read_text(encoding="utf-8").split("const COLOURS = [")[1].split("]")[0]))
     env.there("Ann")
     check("whoever goes takes their squad's title", env.listed() == [("No squad", ["Ann"])], env.listed())
 

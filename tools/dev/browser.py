@@ -28,7 +28,7 @@ FLAGS = ("--headless=new", "--remote-debugging-port=0", "--no-first-run", "--no-
          "--disable-background-networking", "--disable-component-update", "--disable-default-apps", "--disable-features=Translate,OptimizationHints,BackForwardCache,msEdgeFirstRunExperience",
          "--disable-gpu", "--disable-partial-raster", "--disable-checker-imaging", "--disable-lcd-text", "--force-device-scale-factor=1", "--force-color-profile=srgb",  # so that two pictures of the same are the same
          "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding")
-START_S, ANSWER_S = 30.0, 60.0
+START_S, ANSWER_S, COMING_S = 30.0, 60.0, 1.0
 
 
 class Fault(RuntimeError):
@@ -43,8 +43,8 @@ class _Line:
         self._socket = connect(address, max_size=None, open_timeout=START_S, compression=None)
         self._numbers, self._lock, self.heard, self.coming = itertools.count(1), threading.Lock(), [], set()
 
-    def _hear(self):
-        said = json.loads(self._socket.recv(timeout=ANSWER_S))
+    def _hear(self, wait=ANSWER_S):
+        said = json.loads(self._socket.recv(timeout=wait))
         what = said.get("method", "")
         if what == "Network.requestWillBeSent":
             self.coming.add(said["params"]["requestId"])
@@ -72,11 +72,14 @@ class _Line:
                 self._hear()
 
     def all_here(self) -> bool:
-        """Until no file is on its way; False when there was none."""
+        """Until no file is on its way; False when there was none. One that a page left half way never ends: it is not waited for."""
         with self._lock:
             some = bool(self.coming)
-            while self.coming:
-                self._hear()
+            try:
+                while self.coming:
+                    self._hear(COMING_S)
+            except TimeoutError:
+                self.coming.clear()
             return some
 
     def close(self):

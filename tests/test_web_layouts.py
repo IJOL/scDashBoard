@@ -1,4 +1,4 @@
-r"""MY PANEL (helpers.web.layouts and src/web/own.js): what is kept, and the ones that it begins with.
+r"""MY PANEL (helpers.web.layouts and src/web/pages/layouts.js): what is kept, and the ones that it begins with.
 
 Run from the repository root:  .venv\Scripts\python.exe -B tests\test_web_layouts.py
 """
@@ -48,12 +48,10 @@ check("the oldest devices go", len(config[KEY]) == DEVICES_MAX and "d39" in conf
 config[KEY] = ["broken"]
 check("a broken setting is none", layouts(config, one)["layouts"] == {"bar-ship": one["pieces"]})
 
-js = (ROOT / "src" / "web" / "own.js").read_text(encoding="utf-8")
-panel = (ROOT / "src" / "web" / "panel.js").read_text(encoding="utf-8")
-more = (ROOT / "src" / "web" / "instruments.js").read_text(encoding="utf-8")
+js, pieces, panel = ((ROOT / "src" / "web" / name).read_text(encoding="utf-8") for name in ("pages/layouts.js", "parts/pieces.js", "parts/key.js"))
 grid = {name: (int(columns), int(rows)) for name, columns, rows in re.findall(r"(desk|bar|wide|tall): \[(\d+), (\d+)\]", js)}
 first = dict(re.findall(r'"((?:desk|bar|wide|tall)-(?:ship|foot)(?:-alone)?)": "([^"]*)"', js))
-known = set(re.findall(r"^  (\w+): \[", js[js.index("const PIECES = {"):], re.M)) | set(re.findall(r"^  (\w+): \[", more[more.index("export const instruments = {"):], re.M))
+known = set(re.findall(r"^  (\w+): piece\(", pieces, re.M))
 check("a big screen's pieces have names that a layout takes", all(re.fullmatch(r"[a-z]{1,12}", name) for name in known), known)
 ship_keys = len(re.findall(r'^  \["', panel[panel.index("const SHIP_KEYS"):panel.index("const gesture")], re.M))
 check("one to begin with for each place", len(first) == 10 and all(PLACE.fullmatch(name.removesuffix("-alone")) and LAYOUT.fullmatch(text) for name, text in first.items()), list(first))

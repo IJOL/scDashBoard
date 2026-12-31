@@ -1,6 +1,6 @@
 "use strict";
 /* The page in Spanish, in a browser that is in Spanish. It changes the page's own words where they
-   are drawn and touches nothing of panel.js; the game's texts (contracts, places, ships) stay. */
+   are drawn and touches nothing of the other files; the game's texts (contracts, places, ships) stay. */
 (() => {
   if (!/^es\b/i.test(navigator.language || "") || new URLSearchParams(location.search).get("lang") === "en") return;
   const SAYS = {

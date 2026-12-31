@@ -36,7 +36,7 @@ CONNECTING = "In no group yet"
 HOW = "Click one or more pilots, and then their squad. A squad with nobody clicked: to give it a name."
 NOT_YOURS = "Whoever created the group moves its pilots from squad to squad."
 IN_EVERYONE = "Squads are for the groups that you create."
-# Of no squad and of each one, as on the web panel (src/web/board.js, COLOURS).
+# Of no squad and of each one, as on the web panel (src/web/facts/group.js, COLOURS).
 COLOURS = ((107, 119, 127), (90, 169, 255), (92, 207, 138), (181, 148, 255), (67, 211, 200), (255, 143, 199), (216, 195, 138))
 
 

@@ -117,7 +117,7 @@ FEW = [_pilot("Mirlo", "Hornet F7A Mk II", "missile", 62, trouble="missile"), _p
        _pilot("Marmota", "", "foot", None, health=42, trouble="low", place="Checkmate", mode="", air=False), _pilot("Tuerca", "Corsair", "flying", 100),
        _pilot("Lince", "Polaris", "landed", 100, here=False)]
 FLEET = [
-    _pilot("Mirlo", "Hornet F7A Mk II", "missile", 62, trouble="missile", art="anvl_hornet_f7a", lights=[["misl", True], ["shld", False]], hit=0, boost=20, decoys=0, noise=1),
+    _pilot("Mirlo", "Hornet F7A Mk II", "missile", 62, trouble="missile", art="anvl_hornet_f7a", lights=[["thr", True], ["shld", False]], hit=0, boost=20, decoys=0, noise=1),
     _pilot("Yunque", "Star Runner", "disabled", 7, trouble="critical", art="crus_starrunner", shields=[0, 0, 0, 0], lights=[["pwr", True], ["thr", True], ["cool", False], ["qdrv", True]], health=38, speed=0, boost=None, decoys=None, noise=None),
     _pilot("Tuerca", "Corsair", "flying", 100, aimed=True, art="drak_corsair", shields=[72], hit=2, crimes=3),
     _pilot("Halcon", "Gladius", "flying", 44, trouble="low", art="aegs_gladius", decoys=6, noise=4, boost=34, place="", far="", there=False, mission=["Escort", ""]),

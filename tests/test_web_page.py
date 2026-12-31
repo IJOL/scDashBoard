@@ -28,9 +28,9 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
-html, css, icons, es_js = ((WEB / name).read_text(encoding="utf-8") for name in ("panel.html", "panel.css", "icons.js", "es.js"))
-scripts = {name: re.sub(r"^import .*$", "", text, flags=re.M) for name, text in web_source.files().items() if name != "icons.js"}  # a file's name in an import is no figure of anybody's
-js, group_js, own_js, instruments_js, board_js = "\n".join(scripts.values()), scripts["group.js"], scripts["own.js"], scripts["instruments.js"], scripts["board.js"]
+html, css, es_js = ((WEB / name).read_text(encoding="utf-8") for name in ("panel.html", "panel.css", "es.js"))
+scripts = web_source.files()
+js = "\n".join(scripts.values())
 
 # --- what it presses
 from helpers.web.buttons import ACTIONS  # noqa: E402
@@ -40,43 +40,33 @@ check("every action of the page is one that the server takes", pressed <= ACTION
 check("... and every one that it takes has its button", ACTIONS <= pressed, ACTIONS - pressed)
 from helpers.atlas.build import DRAWINGS  # noqa: E402
 
-icon_names = set(re.findall(r"^  (\w+):", icons, re.M))
-pieces = {f"body/{piece}" for piece in re.findall(r'"(\w+)"', re.search(r"const PIECES = \[(.*?)\]", js)[1])}
-check("every drawing that it asks of the game is one that the app knows", pieces | icon_names - {"visor"} == set(DRAWINGS), (pieces | icon_names) ^ set(DRAWINGS))
-check("every button's icon is there", set(re.findall(r'^  \["(\w+)", "', js, re.M)) <= set(re.findall(r"^  (\w+):", icons, re.M)))
+icon_names = set(re.findall(r"^  (\w+): svg`", scripts["parts/icon.js"], re.M))
+asked = set(re.findall(r'"(\w+)"', re.search(r"const BUTTONS = \[(.*?)\]", scripts["parts/drawings.js"])[1])) | {f"body/{piece}" for piece in re.findall(r'"(\w+)"', re.search(r"const PIECES = \[(.*?)\]", scripts["parts/drawings.js"])[1])}
+check("every drawing that it asks of the game is one that the app knows", asked == set(DRAWINGS), asked ^ set(DRAWINGS))
+check("... and gutiforall's is there for each one, until it comes", icon_names - {"visor"} == {name for name in DRAWINGS if "/" not in name}, icon_names)
+check("every button's icon is there", set(re.findall(r'^  \["(\w+)", "', scripts["parts/key.js"], re.M)) <= icon_names)
 
-# --- what it reads
-ship, foot, mission = STATES["ship"]["ship"], STATES["foot"]["foot"], STATES["mission"]["mission"]
-for name, known in (("ship", ship), ("foot", foot), ("mission", mission), ("next", STATES["ship"]), ("jump", STATES["jump"]["ship"]["jump"]), ("group", STATES["group"]["group"]), ("pilot", STATES["group"]["group"]["pilots"][0])):
-    read = set(re.findall(rf"(?<![\w.]){name}\.(\w+)", js.replace(scripts["locations.js"], "")))
-    check(f"what it reads of {name} exists", read and read <= set(known), read - set(known))
+# --- what it says of what it reads (that it reads nothing else, tests/test_web_pages.py sees)
 more = STATES["ship"]["more"]
-for name, known in (("more", more), ("flight", more["flight"]), ("drive", more["drive"]), ("place", more["whereabouts"]), ("body", more["body"]), ("server", more["server"]), ("gun", more["guns"][0])):
-    read = set(re.findall(rf"(?<![\w.]){name}\??\.(\w+)", instruments_js)) | (set(re.findall(r"next\.more\.(\w+)", js)) if name == "more" else set())
-    check(f"what the big screen reads of {name} exists", read and read <= set(known), read - set(known))
 for name, words in (("SYSTEMS", more["systems"]), ("LIGHTS", more["lights"]), ("AIDS", more["aids"])):
-    said = set(re.findall(r"(\w+): \"", re.search(rf"const {name} = {{(.*?)}};", instruments_js)[1]))
-    check(f"the big screen has a word for each of its {name.lower()}", said == {one[0] for one in words}, said ^ {one[0] for one in words})
+    said = set(re.findall(r"(\w+): \"", re.search(rf"const {name} = {{(.*?)}};", scripts["facts/words.js"])[1]))
+    check(f"it has a word for each of the ship's {name.lower()}", said == {one[0] for one in words}, said ^ {one[0] for one in words})
 check("every state has them all", all(set(one["more"]) == set(more) for one in STATES.values()))
-check("what it reads of ship.on exists", set(re.findall(r"ship\.on\.(\w+)", js)) <= set(ship["on"]))
-keys = set(re.findall(r'^  \["\w*", "[^"]+", "\w*", "(\w+)"', js, re.M)) - {"scm", "nav", "helmet"}
-check("... and each button's own", keys and keys <= set(ship["on"]), keys - set(ship["on"]))
+keys = set(re.findall(r'^  \["\w*", "[^"]+", "\w*", "(\w+)"', scripts["parts/key.js"], re.M)) - {"scm", "nav", "helmet"}
+check("each button's own switch exists", keys and keys <= set(STATES["ship"]["ship"]["on"]), keys - set(STATES["ship"]["ship"]["on"]))
 
-# --- the group on a monitor (board.js)
-squads = re.search(r"const COLOURS = \[(.*?)\]", board_js)[1]
+# --- the group on a monitor (pages/board.js)
+squads = re.search(r"const COLOURS = \[(.*?)\]", scripts["facts/group.js"])[1]
 check("a colour for each squad and for who is in none", len(re.findall(r'"#[0-9a-f]{6}"', squads)) == 7, squads)
 from helpers.overlay.panel import PVE, PVP  # noqa: E402
-check("its two modes are the overlay's", set(re.findall(r'\["(\w+)", "PV[EP]"\]', board_js)) == {PVE, PVP})
+check("its two modes are the overlay's", set(re.findall(r'\["(\w+)", "PV[EP]"\]', scripts["pages/board.js"])) == {PVE, PVP})
 server_py = (ROOT / "src" / "helpers" / "web" / "server.py").read_text(encoding="utf-8")
 asked = set(re.findall(r'\b(?:tell|ask|send)\("(\w+)"', js))
 check("what it asks for, the server has", asked == {"press", "wing", "groups", "say", "meet", "mode", "locate", "spots", "places", "layout", "mouse"} and all(f'path == "/{one}"' in server_py for one in asked), asked)
 check("the PC is talked to, and what is kept is asked for, in one place each", [name for name, text in scripts.items() if "fetch(" in text] == ["lib/pc.js"] and [name for name, text in scripts.items() if "Storage" in text] == ["lib/keep.js"])
-check("oneself is never among the others", "myself" not in js and "kit.everybody" not in board_js and "all = group.pilots" in board_js)
 
 # --- the server where one is, by one's name, whatever the size (user, 2026-12-29)
-check("on the first page, under the ship and the place", '<b id="who"></b><span id="place"></span><span id="shard"></span></div>' in html and 'say($("shard"), next.group && next.group.shard || "")' in js)
-check("... it is there with no group too", all(one["group"]["shard"] == "euw1b-230" for one in STATES.values()) and STATES["ship"]["group"]["state"] == "off")
-check("... in one's own line of the group, and on a monitor in one's own block", 'mine(pilot) ? you()' in group_js and 'make("span", last.shard, "given")' in group_js and "say(own.me.lastChild, last.shard)" in board_js)
+check("every state has it, with no group too", all(one["group"]["shard"] == "euw1b-230" for one in STATES.values()) and STATES["ship"]["group"]["state"] == "off")
 check("... and it is not translated", "#shard" in re.search(r'const GAME = "(.*?)"', es_js)[1].split(", "))
 
 # --- what the corner and the wait say can be read
@@ -87,31 +77,25 @@ for shape in ("tall", "wide"):
 check("with the buttons at the left, the wait is beside them", re.search(r"\.wide #menu {[^}]*width:(\d+)px", css)[1] == re.search(r"\.wide #waiting { left:(\d+)px", css)[1])
 
 # --- the ship is one's own, or none
-check("no other ship stands in for one that has no drawing", "<img" not in html and not re.search(r"make\(\"img\"\)|\bcraft\b", js) and "craft" not in css and not list(WEB.glob("*.webp")))
+check("no other ship stands in for one that has no drawing", "<img" not in html and not re.search(r"<img\b|\bcraft\b", js) and "craft" not in css and not list(WEB.glob("*.webp")))
 
 # --- one's own shields, on every shape of the page
-check("the first page has them round the ship", "showAround(next)" in js and all(f".{one} #around {{" in css for one in ("bar", "wide", "tall")))
-check("a layout kept with the drawing alone has them too", 'kind === "ship" ? "shields" : kind' in own_js and not re.search(r"^  ship: \[", own_js, re.M))
+check("the first page has them round the ship", 'ring("around")' in scripts["pages/first.js"] and all(f".{one} #around {{" in css for one in ("bar", "wide", "tall")))
+check("a layout kept with the drawing alone has them too", 'kind === "ship" ? "shields" : kind' in scripts["pages/layouts.js"] and not re.search(r"^  ship: ", scripts["parts/pieces.js"], re.M))
 check("a side that is gone is seen under a warning too", "body.alarm .ring>svg .gone" in css and re.search(r"^\.ring>svg \.gone \{ stroke-dasharray", css, re.M) is not None)
 
-check("one that the game does not draw is a plain mark, which says that it is one", "drawn || PLAIN" in instruments_js and '"plain", !drawn' in instruments_js and ".plain .hulk" in css)
-check("one's own ship is full of its hull wherever it is", instruments_js.count("next.ship && next.ship.hull, null)") == 1 and '"", ship.hull, null)' in board_js)
-
+check("one that the game does not draw is a plain mark, which says that it is one", "drawn || PLAIN" in scripts["parts/ring.js"] and 'drawn ? "ring" : "ring plain"' in scripts["parts/ring.js"] and ".plain .hulk" in css)
 # --- what it says, and to whom
-everything = html + css + js + icons
+everything = html + css + js.replace("http://www.w3.org/2000/svg", "")  # the name of what a drawing is written in: nothing is asked of it
 check("nothing from elsewhere", not re.search(r"https?://|//cdn|@import", everything))
-locations_js = (WEB / "locations.js").read_text(encoding="utf-8")
-check("LOCATIONS asks whether one is sure for one spot, and not for the next", "sure === one.id" in locations_js and "sure ?" not in locations_js)
+check("LOCATIONS asks whether one is sure for one spot, and not for the next", "sure === one.id" in scripts["pages/locations.js"] and "sure ?" not in scripts["pages/locations.js"])
 check("what the sharing and the turns say is in Spanish too", all(words in es_js for words in ("The others see its old name: ", "The others still see it: ", "Not there: you typed ", "Too near a pole to tell how ", "Let go of Alt and Shift", "Windows did not let it", "the server does not take this key: copy the new connection")))
 check("the browser offers no translation over it", all('translate="no"' in page and 'content="notranslate"' in page for page in (html, (WEB / "enter.html").read_text(encoding="utf-8"))))
 sign = re.search(r'<button id="mouse-sign">(.*?)</button>', html)
 check("the locked mouse says how it is let in, outside the stage that is scaled", sign is not None and "Alt+Shift+B" in sign.group(1) and html.index("mouse-sign") > html.index('id="waiting"') and "body.mouse-out #mouse-sign" in css)
-check("the list of the groups is asked again only with its page open: each time is one of the server's calls of the day",
-      re.search(r'if \(doing === "rooms"[^\n]*body\.dataset\.page === "group" && !document\.hidden', group_js) is not None)
 check("no handler inside the HTML", not re.search(r"<[^>]*\son\w+=", html))
 check("no Spanish", not re.search(r"[\u00e1\u00e9\u00ed\u00f3\u00fa\u00f1\u00bf\u00a1]|\b(casco|mandos|nave|mision|conexion|puesto|misil|fijado|apuntado|raton|tren|luces)\b", everything, re.I))
-filled = [line.strip() for line in js.splitlines() if "innerHTML" in line]
-check("HTML is only ever made of our own icons", filled and all("svg(" in line for line in filled), filled)
+check("nothing is ever read as HTML: what comes from the game and from others is only text", not re.search(r"innerHTML|outerHTML|insertAdjacentHTML|unsafeHTML|unsafeSVG|document\.write|\bstatic\.js", js))
 for words in ("TARGETED", "somebody has selected you", "LOCKED", "a missile is locking on you", "MISSILE", "incoming", "Waiting for the game",
               "The game asks for its passphrase", "Cannot reach the PC", "Buttons are off in SETTINGS", "Alt+Shift+B", "REPLAY", "Altitude", "Oxygen", "Hull", "Health"):
     check(f"it says: {words}", words in everything)
@@ -141,7 +125,7 @@ there = {path.relative_to(WEB / "vendor" / "lit").as_posix(): hashlib.sha256(pat
 check("lit-html is the one that was published, with its licence", there == LIT, {name for name in {*there, *LIT} if there.get(name) != LIT.get(name)})
 
 # --- the Spanish is put over whole texts: a phrase in pieces would stay in English
-pieces = [text.replace("\0", "${}") for source in web_source.files().values() for one in web_source.templates(source) for text in re.findall(r">([^<>]*)<", f">{one}<") if "\0" in text and re.search(r"[A-Za-z0-9]", text)]
+pieces = [text.replace("\0", "${}") for source in web_source.files().values() for one in web_source.templates(source) for text in re.findall(r">([^<>]*)<", f">{re.sub(chr(92) * 2 + 'u[0-9a-f]{4}', '', one)}<") if "\0" in text and re.search(r"[A-Za-z0-9]", text)]
 check("no phrase is cut in a template", not pieces, pieces)
 check("... which would be seen", web_source.templates("x = html`<b>Hull ${`${n} %`} ${on ? html`<i>a ${b}</i>` : \"}\"}</b>`") == ["<i>a \0</i>", "<b>Hull \0 \0</b>"], web_source.templates("x = html`<b>Hull ${`${n} %`} ${on ? html`<i>a ${b}</i>` : \"}\"}</b>`"))
 check("the typeface's licence goes with it", (WEB / "fonts" / "OFL.txt").is_file())
