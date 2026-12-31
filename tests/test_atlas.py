@@ -201,6 +201,9 @@ def tables_checks():
     from helpers.atlas.tables import read_names, star_map
     got = star_map(game.tables(game.RECORDS))
     check("the star map's records, by their guid", got == {guid: (ident, key, icon) for guid, ident, key, icon in game.RECORDS}, got)
+    marks = {}
+    star_map(game.tables(game.RECORDS), marks)
+    check("... and what is said of each", marks == {ident: ["shape", "hidden"] for _guid, ident, _key, _icon in game.RECORDS}, marks)
     for what, data in (("of another version", game.tables(game.RECORDS, version=9)), ("longer than they say", game.tables(game.RECORDS, spoil=b"more")),
                        ("cut", game.tables(game.RECORDS)[:-3]), ("empty", b""), ("of nothing", bytes(300))):
         check(f"tables {what}: FormatError", raised(star_map, data) == "FormatError", raised(star_map, data))

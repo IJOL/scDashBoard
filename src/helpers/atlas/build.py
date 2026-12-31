@@ -289,7 +289,8 @@ def gather(install, notes=None) -> dict:
     made_of, notes = stamp(install), [] if notes is None else notes
     archive = Archive(Path(install) / ARCHIVE, WANTED)
     try:
-        records = star_map(archive.read(TABLES))
+        marks = {}
+        records = star_map(archive.read(TABLES), marks)
         words = _Words(archive, language(install))
         known = {ident.lower(): (ident, key) for ident, key, _ in records.values()}
         pictures = {}
@@ -340,7 +341,8 @@ def gather(install, notes=None) -> dict:
         raise FormatError("no planet could be read")
     if stamp(install) != made_of:
         raise FormatError("Data.p4k changed while it was read")
-    return {"version": VERSION, "archive": made_of, "bodies": bodies, "places": places, "ships": ships, "drawings": drawings, "space": space, "around": AROUND_MADE}
+    return {"version": VERSION, "archive": made_of, "bodies": bodies, "places": places, "ships": ships, "drawings": drawings, "space": space, "around": AROUND_MADE,
+            "marks": {place[0]: marks[place[0]] for place in places if place[0] in marks}}
 
 
 def _keep(data, old, notes):
