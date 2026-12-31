@@ -62,7 +62,7 @@ MP = measuring_painter()
 EXPECTED_ICONS = {
     "close": 0xE8BB, "minimize": 0xE921, "open-folder": 0xED25, "play": 0xE768, "pause": 0xE769,
     "stop": 0xE71A, "record": 0xE7C8, "rename": 0xE8AC, "delete": 0xE74D, "star": 0xE734,
-    "star-filled": 0xE735, "eye": 0xE890, "eye-off": 0xED1A, "paste": 0xE77F, "refresh": 0xE72C,
+    "star-filled": 0xE735, "eye": 0xE890, "eye-off": 0xED1A, "paste": 0xE77F, "refresh": 0xE72C, "share": 0xE72D,
     "check": 0xE73E, "chevron-right": 0xE76C, "chevron-down": 0xE70D, "lock": 0xE72E, "search": 0xE721,
 }
 

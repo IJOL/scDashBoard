@@ -746,13 +746,27 @@ def saved_checks():
             done.append(("forget", ident))
             self.kept = []
 
+        def find(self, ident):
+            return next((saved for saved, _where in self.kept if saved.ident == ident), None)
+
+    class Shared:
+        said = ""
+
+        def toggle(self, ident):
+            done.append(("toggle", ident))
+            self.said = "Shared with everybody"
+
+        def forgotten(self, saved):
+            done.append(("forgotten", saved.name))
+
     bare, _config, held = overlay()
     held.at, held.held = middle(bare, "layout"), True
     bare._on_tick()
     bare._on_tick()
     check("an overlay with no spots has no LOCATE", bare._grabbing and "locate" not in bare._buttons(), bare._buttons())
     spots = Spots()
-    made, _config, mouse = overlay(spots=spots, overlay_map=True)
+    shared = Shared()
+    made, _config, mouse = overlay(spots=spots, shared=shared, overlay_map=True)
     settled(made)
     check("a saved spot is on the map", [row.mark.name for row in made._state.map.rows if row.mark.kind == "saved"] == ["Good cave"], made._state.map.rows)
     mouse.at, mouse.held = middle(made, "map_auto") if made._state.map.buttons else on_the_map(made, 0.5, 0.5), True
@@ -775,8 +789,15 @@ def saved_checks():
     check("GO BACK goes back to it", done == [("go", 4)], done)
     press_at(made, mouse, middle(made, "map_back"))
     check("... and STOP stops", done == [("go", 4), "halt"], done)
+    press_at(made, mouse, middle(made, "map_share"))
+    settled(made)
+    check("SHARE shares it, and the map says what came of it", done[-1] == ("toggle", 4) and made._state.map.hint == "Shared with everybody", (done, made._state.map.hint))
+    shared.said = ""
+    made._on_tick()
+    settled(made)
+    check("... for a moment", made._state.map.hint != "Shared with everybody", made._state.map.hint)
     press_at(made, mouse, middle(made, "map_forget"))
-    check("FORGET forgets it, and nothing is picked any more", done[-1] == ("forget", 4) and made._hand.picked is None and not any(row.mark.kind == "saved" for row in made._state.map.rows), (done, made._hand.picked))
+    check("FORGET forgets it, for the others too, and nothing is picked any more", done[-2:] == [("forget", 4), ("forgotten", "Good cave")] and made._hand.picked is None and not any(row.mark.kind == "saved" for row in made._state.map.rows), (done, made._hand.picked))
 
 
 def system_checks():

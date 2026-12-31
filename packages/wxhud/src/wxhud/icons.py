@@ -22,6 +22,7 @@ ICONS = {
     "eye-off": chr(0xED1A),
     "paste": chr(0xE77F),
     "refresh": chr(0xE72C),
+    "share": chr(0xE72D),
     "check": chr(0xE73E),
     "chevron-right": chr(0xE76C),
     "chevron-down": chr(0xE70D),

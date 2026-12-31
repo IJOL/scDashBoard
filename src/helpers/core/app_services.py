@@ -112,7 +112,7 @@ class AppServices:
         def make_overlay(bus, config):
             from ..overlay.overlay import Overlay
             overlay = Overlay(bus, config, say=self.say, orders=lambda: self.orders.state, places=self._places, maps=self._maps,
-                              turns=self._turns, meeting=self.meeting, log=self._log_says, spots=self.spots)
+                              turns=self._turns, meeting=self.meeting, log=self._log_says, spots=self.spots, shared=self.shared)
             overlay.show()
             return overlay
 

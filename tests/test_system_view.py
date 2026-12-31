@@ -150,6 +150,14 @@ shown = hand.look(full)
 hand.pick(full, shown, *place_in(shown.frame, (20 * G, 20 * G, 0.0)), (480, 240))
 same("a saved spot has its two buttons", {button.name: button.says for button in hand.buttons(full, hand.look(full)) if button.name in ("map_back", "map_forget")}, {"map_back": "GO BACK", "map_forget": "FORGET"})
 same("... and says which it is", hand.saved(full), 3)
+theirs = types.SimpleNamespace(ident=-2, name=cave.name, by="Ana", group=None)
+full = state(point=(970.0, near), saved=[(theirs, (20 * G, 20 * G, 0.0))])
+full.sharing = True
+same("another's has no FORGET but HIDE, and says whose it is", ([button.says for button in hand.buttons(full, hand.look(full)) if button.name in ("map_back", "map_share", "map_forget")],
+     [row.mark.note for row in hand.look(full).rows if row.mark.kind == "saved"]), (["GO BACK", "HIDE"], ["shared by Ana"]))
+full = state(point=(970.0, near), saved=[(cave, (20 * G, 20 * G, 0.0))])
+full.sharing = True
+same("one's own can be shared in space too", [button.says for button in hand.buttons(full, hand.look(full)) if button.name == "map_share"], ["SHARE"])
 hand.look(state("nyx"))
 same("another system, and what was chosen is let go", hand.picked, None)
 

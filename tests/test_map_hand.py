@@ -256,6 +256,28 @@ def saved_checks():
     first = hand._picked.kind
     hand.pick(S, shown, *place_in(whole.frame, cave.km), SIZE)
     check("one just saved is under my own mark: a click takes it, and another one takes me", (first, hand._picked.kind) == ("saved", "me"), (first, hand._picked.kind))
+    # shared, and those of others (the shared spots' design, 2026-12-31)
+    from helpers.overlay.map_hand import spot_buttons
+    from helpers.services.saved_spots import Saved
+    mine = Saved(7, "Good cave", "Nyx1", "Nyx I", 1.0, (0.0, 0.0, 0.0))
+    theirs = mine._replace(ident=-1, by="Ana", key="k")
+    for name, saved, back, sharing, wanted in (("one's own", mine, None, True, ["GO BACK", "SHARE", "FORGET"]), ("... that is shared", mine._replace(key="k", group=""), 7, True, ["STOP", "UNSHARE", "FORGET"]),
+                                               ("... and with nobody to share with", mine, None, False, ["GO BACK", "FORGET"]), ("another's", theirs, None, True, ["GO BACK", "HIDE"])):
+        got = [button.says for button in spot_buttons(saved, back, sharing)]
+        check(f"the buttons of {name}", got == wanted, got)
+    S.sharing, S.saved, S.here = True, ((theirs, cave),), HUB
+    hand.unpick()
+    hand.pick(S, whole, *place_in(whole.frame, cave.km), SIZE)
+    row = hand.look(S, "").rows[0]
+    check("the list says whose it is", (row.mark.name, row.mark.note) == ("Good cave", "shared by Ana"), row)
+    from helpers.overlay.map_panel import MAP_SIZE, button_rects
+    S.saved = ((mine, cave),)
+    for width, (_wide, tall) in MAP_SIZE.items():
+        shown = hand.look(S, "")
+        rects = button_rects(shown._replace(buttons=hand.buttons(S, shown, None)), width)
+        boxes = list(rects.values())
+        check(f"the buttons fit, and none is over another ({width})", {"map_back", "map_share", "map_forget"} <= set(rects) and not any(
+            a is not b and a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3] for a in boxes for b in boxes), rects)
     hand.unpick()
     check("forgotten, nothing is picked", hand.picked is None and hand.saved(S) is None)
 

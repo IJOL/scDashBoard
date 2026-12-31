@@ -729,7 +729,27 @@ def saved_spots_checks():
     actions["play"](1)
     actions["delete"](2)
     env.page.spots_table.on_rename(1, "Better cave")
-    check("back to one, no more to the one there is, forgotten, and named", spots.done == [("go", 2), ("halt",), ("forget", 2), ("rename", 1, "Better cave")], spots.done)
+    check("back to one, no more to the one there is, forgotten, and named", [one for one in spots.done if one[0] != "find"] == [("go", 2), ("halt",), ("forget", 2), ("rename", 1, "Better cave")], spots.done)
+    check("with nobody to share with there is nothing to press", (actions["share"](1), env.page.spots_said.visible) == (None, False))
+
+    class Shared:
+        said, done = "", []
+
+        def __getattr__(self, name):
+            return lambda *what: self.done.append((name, *what))
+    env.services.shared = shared = Shared()
+    spots.find = lambda ident: next(spot for spot in spots.all if spot.ident == ident)
+    kept = spots.all
+    spots.all = [kept[0]._replace(key="a", group=""), kept[1]._replace(key="b", group="g1"), kept[0]._replace(ident=3), kept[0]._replace(ident=-1, by="Ana", key="c")]
+    shared.said = "Shared with everybody"
+    env.page.refresh()
+    where = [cells[4][0] if isinstance(cells[4], tuple) else cells[4] for _key, cells in env.page.spots_table._rows]
+    check("each one says where it is shared, or whose it is", where == ["everybody", "group", "", "by Ana"], where)
+    check("... and the page what came of the last one", env.page.spots_said.visible and "Shared with everybody" in texts(env.page.widget))
+    actions["share"](3)
+    actions["delete"](2)
+    env.page.spots_table.on_rename(1, "Best cave")
+    check("shared, deleted for all, and with its new name for all", shared.done == [("toggle", 3), ("forgotten", spots.all[0]), ("renamed", 1)], shared.done)
     spots.all = []
     env.page.refresh()
     check("the last one forgotten, the section goes", not env.page.spots_section.visible)

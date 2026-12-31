@@ -70,6 +70,16 @@ class MapShown(NamedTuple):
 
 BACK = "you go back here"  # the note of the saved spot that was chosen
 
+
+def note_of(saved, back) -> str:
+    """What the list says under the name of a saved spot; `back` is the number of the chosen one."""
+    if saved.ident == back:
+        return BACK
+    by = getattr(saved, "by", "")
+    return f"shared by {by}" if by else "saved spot"
+
+
+
 # --- the geometry -------------------------------------------------------------------
 
 SPOT_EPS = 0.06      # degrees: marks that are this near are at the same place
@@ -195,7 +205,7 @@ def marks_of(S, body) -> tuple:
         marks.append(Mark("me", here.name if here.km else _somewhere(atlas, body), "you", here))
     for saved, spot in getattr(S, "saved", ()):  # the overlay's alone (helpers.services.saved_spots)
         if spot.body == body:
-            marks.append(Mark("saved", spot.name, BACK if saved.ident == getattr(S, "back", None) else "saved spot", spot))
+            marks.append(Mark("saved", spot.name, note_of(saved, getattr(S, "back", None)), spot))
     return tuple(marks)
 
 

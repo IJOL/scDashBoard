@@ -146,11 +146,13 @@ class StatusPage:
         """The spots that the player saved on the planets (helpers.services.saved_spots), while there
         are some: here they are named, and it is the only list of those on a planet whose turn is not known."""
         self.spots_table = Table(
-            [TableColumn("", width=18), TableColumn("Name", flex=3), TableColumn("Planet", flex=1), TableColumn("Saved", width=130)],
+            [TableColumn("", width=18), TableColumn("Name", flex=3), TableColumn("Planet", flex=1), TableColumn("Saved", width=130), TableColumn("Shared", width=110)],
             on_activate=self._go_back, actions=[("play", self._go_back), ("rename", lambda ident: self.spots_table.start_rename(ident)),
-                                                ("delete", lambda ident: self._services.spots.forget(ident))],
-            on_rename=lambda ident, name: self._services.spots.rename(ident, name), rename_column=1, max_rows=6)
-        self.spots_section = Section("SAVED SPOTS", self.spots_table)
+                                                ("share", self._share_spot), ("delete", self._forget_spot)],
+            on_rename=self._rename_spot, rename_column=1, max_rows=6)
+        self.spots_said = Label("", color=T.dim)  # what came of the last one that was shared
+        self.spots_said.visible = False
+        self.spots_section = Section("SAVED SPOTS", self.spots_table, self.spots_said)
         self.spots_section.visible = False
         return self.spots_section
 
@@ -162,11 +164,37 @@ class StatusPage:
         else:
             spots.go(ident)
 
+    @property
+    def _shared(self):
+        return getattr(self._services, "shared", None)
+
+    def _share_spot(self, ident):
+        if self._shared is not None:
+            self._shared.toggle(ident)
+
+    def _rename_spot(self, ident, name):
+        self._services.spots.rename(ident, name)
+        if self._shared is not None:
+            self._shared.renamed(ident)
+
+    def _forget_spot(self, ident):
+        """One's own goes, for the others too; another's is not seen on this PC any more."""
+        spots = self._services.spots
+        saved = spots.find(ident) if self._shared is not None else None
+        spots.forget(ident)
+        if saved is not None:
+            self._shared.forgotten(saved)
+
     def _refresh_spots(self):
         spots = getattr(self._services, "spots", None)
+        said = self._shared.said if self._shared is not None else ""
+        self.spots_said.set_text(said)
+        if bool(said) != self.spots_said.visible:
+            self.spots_said.set_visible(bool(said))
         kept, back = (spots.all, spots.chosen) if spots is not None else ([], None)
         self.spots_table.set_rows([(spot.ident, [("\u25b6", T.cyan) if back is not None and back.ident == spot.ident else "", spot.name, spot.planet,
-                                                 datetime.datetime.fromtimestamp(spot.at).strftime("%Y-%m-%d %H:%M")]) for spot in kept])
+                                                 datetime.datetime.fromtimestamp(spot.at).strftime("%Y-%m-%d %H:%M"),
+                                                 (f"by {spot.by}", T.cyan) if spot.by else {None: "", "": "everybody"}.get(spot.group, "group")]) for spot in kept])
         if bool(kept) != self.spots_section.visible:
             self.spots_section.set_visible(bool(kept))
 

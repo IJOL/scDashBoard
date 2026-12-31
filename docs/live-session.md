@@ -89,3 +89,14 @@ Before: stop qwen4 (port 8088; ask if I did not start it) and tell the user that
     whose turn is not known? In a jump, does the mark go along the line? Near a station, the names and the distances?
 
 After it: push main and publish the release (the user's decision of 2026-12-25).
+
+## 14. A saved spot that is shared (2026-12-31)
+
+Before: the table is made on the server, once (`relay/tools/tables.py shared_spots key:text! name:text
+body:text planet:text at:number point:json group_id:text owner:text handle:text`).
+
+1. With somebody else in your group: save a spot on a planet (Alt+Shift+End), pick it on the map, `SHARE`.
+   It has to say "Shared with your group", and they have to see it within two minutes, with your name.
+2. They press `GO BACK` and fly to it: the arrow and the distance, and `HERE` where you are standing.
+3. Change its name in STATUS, and `UNSHARE`: they see both.
+4. In Everyone, share another one: somebody who is in a group has to see it too.

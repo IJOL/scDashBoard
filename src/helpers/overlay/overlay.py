@@ -186,7 +186,7 @@ class Overlay:
     (helpers.services.atlas_keeper): both None while there is no atlas."""
 
     def __init__(self, bus, config: ConfigManager | None = None, inputs=None, say=None, orders=lambda: None,
-                 places=lambda: None, maps=None, turns=None, meeting=None, log=lambda: None, spots=None):
+                 places=lambda: None, maps=None, turns=None, meeting=None, log=lambda: None, spots=None, shared=None):
         self._bus = bus
         self._config = config or ConfigManager.get_instance()
         self._input = inputs or Win32Input()  # modifier keys, cursor, virtual screen
@@ -205,6 +205,7 @@ class Overlay:
         self._in_space = None         # which of the two was asked for; None: by where one is
         self._was_on = None           # the planet, or the system, that the telemetry said last
         self._map_held = None         # where the mouse holds the map, in screen pixels
+        self._shared = shared         # who shares them with the others (SharedSpots), or None
         self._spots = spots           # the spots that the player saved (SavedSpots), or None
         self._meeting = meeting       # my own place to meet, or None: no group part
         self._turns = turns if turns is not None else Turns()
@@ -742,13 +743,17 @@ class Overlay:
             back = self._spots.chosen
             state.saved, state.back = self._spots.marks(state.places.atlas), back.ident if back is not None else None
             state.space_saved = self._spots.in_space(state.system)
+            state.sharing = self._shared is not None
+        told = self._shared.said if self._shared is not None else ""  # what came of the last SHARE, for a moment
         if self._space_map(state):
             if not isinstance(was, SystemShown):
                 self._maps.close()
             shown = self._space.look(state)
+            shown = shown._replace(hint=told) if told else shown
             return shown._replace(buttons=self._space.buttons(state, shown)) if self._grabbing else shown
         was = None if isinstance(was, SystemShown) else was
         shown = self._hand.look(state, self._planet)
+        shown = shown._replace(hint=told) if told else shown
         if self._grabbing:
             shown = shown._replace(buttons=self._hand.buttons(state, shown, self._meeting))
         if not shown.body:
@@ -932,12 +937,12 @@ class Overlay:
         if isinstance(shown, SystemShown):
             space = self._space
             {"map_auto": space.let_go, "map_minus": lambda: space.nearer(self._seen, shown, False), "map_plus": lambda: space.nearer(self._seen, shown, True),
-             "map_space": self._to_the_planet, "map_back": self._go_back, "map_forget": self._forget}[name]()
+             "map_space": self._to_the_planet, "map_back": self._go_back, "map_share": self._share, "map_forget": self._forget}[name]()
             return
         {"map_prev": lambda: hand.turn(places.atlas, shown, -1), "map_next": lambda: hand.turn(places.atlas, shown, 1), "map_auto": hand.let_go,
          "map_minus": lambda: hand.nearer(shown, False), "map_plus": lambda: hand.nearer(shown, True),
          "map_meet": lambda: self._meeting.set(hand.picked), "map_here": lambda: hand.say(self._whereabouts.i_am_at(places, hand.picked.km)),
-         "map_back": self._go_back, "map_forget": self._forget, "map_space": lambda: setattr(self, "_in_space", True)}[name]()
+         "map_back": self._go_back, "map_share": self._share, "map_forget": self._forget, "map_space": lambda: setattr(self, "_in_space", True)}[name]()
 
     def _to_the_planet(self):
         """From the system's map to the planet's: the one that is picked, else the one it chooses."""
@@ -956,9 +961,17 @@ class Overlay:
         else:
             self._spots.go(ident)
 
+    def _share(self):
+        """The saved spot that is picked: for the others too, or no more."""
+        self._shared.toggle(self._hand_of_the_map().saved(self._seen))
+
     def _forget(self):
         hand = self._hand_of_the_map()
-        self._spots.forget(hand.saved(self._seen))
+        ident = hand.saved(self._seen)
+        saved = self._spots.find(ident) if self._shared is not None else None
+        self._spots.forget(ident)
+        if saved is not None:
+            self._shared.forgotten(saved)
         hand.unpick()
 
     def _hold_the_map(self, x, y) -> bool:

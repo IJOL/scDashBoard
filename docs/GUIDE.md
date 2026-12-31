@@ -225,8 +225,8 @@ until you jump, or the game names another place. SETTINGS › OVERLAY › Find m
   those of a `/showlocation`. Nothing of it is logged or sent, and it is kept only in a capture, if
   you are recording one: the group sees that spot only if you make it a meeting.
 - **A planet turns**, and `/showlocation` does not turn with it. The app knows how Nyx I turns,
-  and puts you there within some tens of metres, as long as this PC's clock is right: each
-  second that it is off is up to 700 metres. On another planet the map asks: hold Alt+Shift, click the
+  and puts you there within some tens of metres, by the game's own clock, which is the same for
+  everybody. On another planet the map asks: hold Alt+Shift, click the
   place where you are, best a small one, and press `I AM HERE`. Once for each planet, for
   good (`atlas\turns.json`); on those, the button is there again whenever you want to say it
   better. A place too far north or south of where you typed it is refused, and the map says so.
@@ -252,8 +252,16 @@ Let go of the keys at once, for with Alt or Shift down it writes nothing.
   heading, for the compass, and how old the last reading is.
 - **On a planet whose turn is not known** the spot is called "Spot 1", it has no place on the
   map, and the line says how far it is and no heading, until you press `I AM HERE` once.
-- **They are yours:** in `atlas\spots.json`, and never sent to the group. STATUS lists them all, to
-  name them and to forget them; so does `FORGET` on the map.
+- **They are yours:** in `atlas\spots.json`, and nobody else sees them until you share them. STATUS
+  lists them all, to name them and to forget them; so does `FORGET` on the map.
+- **Sharing one:** `SHARE`, on the map with the spot picked, or its icon in STATUS. In a group only that
+  group sees it, and it goes a minute after the last of you leaves; in Everyone, everybody does.
+  `UNSHARE` takes it back, a new name is new for all, and `FORGET` deletes it for all.
+- **Those of others** are on your maps and in STATUS, two minutes after they are shared at most, with
+  who shared them. `GO BACK` takes you there as to your own. `HIDE` and you see that one no more. If it is
+  taken away while you are on your way, your line stays until `STOP`.
+- **What the others get** of a spot is its name, its planet, the point and yours in the game. One that was
+  saved with no telemetry has not the game's time, and cannot be shared: save it again.
 - SETTINGS › KEYS changes the two keys.
 
 **The map of the system.** In space the map is the system's, seen from above: the star, the planets

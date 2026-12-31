@@ -15,8 +15,8 @@ from functools import lru_cache
 from typing import NamedTuple
 
 from ..atlas.spots import Spot, far
-from .map_hand import FORGET, GO_BACK, PICK_PX, STOP, Button, ago
-from .map_view import BACK, NO_ATLAS, OUTSIDE, Mark, Row
+from .map_hand import PICK_PX, Button, ago, spot_buttons
+from .map_view import BACK, NO_ATLAS, OUTSIDE, Mark, Row, note_of
 from .whereabouts import STATION_KM
 
 ASPECT = 2.0            # the map is twice as wide as it is high
@@ -212,7 +212,7 @@ def look(S, frame) -> SystemShown:
         if _of_spot(S, items, spot) is not None:
             mark("meet", spot.name, _of_spot(S, items, spot), "Your meeting" if called.own else f"Meet, says {called.handle}", spot=spot)
     for saved, at in getattr(S, "space_saved", ()):
-        mark("saved", saved.name, at, BACK if saved.ident == getattr(S, "back", None) else "saved spot")
+        mark("saved", saved.name, at, note_of(saved, getattr(S, "back", None)))
     for pilot in getattr(S, "participants", ()) or ():
         if not isinstance(pilot, dict) or pilot.get("status") in OUTSIDE:
             continue
@@ -298,7 +298,10 @@ class SystemHand:
 
     def saved(self, S) -> "int | None":
         """The number of the saved spot that is picked, or None."""
-        return next((saved.ident for saved, at in getattr(S, "space_saved", ()) if self._picked is not None and self._picked.kind == "saved" and at == self._picked.at), None)
+        return getattr(self._saved(S), "ident", None)
+
+    def _saved(self, S):
+        return next((saved for saved, at in getattr(S, "space_saved", ()) if self._picked is not None and self._picked.kind == "saved" and at == self._picked.at), None)
 
     def unpick(self):
         self._picked = None
@@ -309,8 +312,8 @@ class SystemHand:
             out.insert(0, Button("map_auto", shown.title))
             whole = _still(S.places.atlas, shown.body)[2].span
             out += [Button("map_minus", "\u2212", shown.frame.span < whole * 0.99), Button("map_plus", "+", shown.frame.span > SMALLEST * 1.01)]
-        if self.saved(S) is not None:
-            out += [Button("map_back", STOP if self.saved(S) == getattr(S, "back", None) else GO_BACK), Button("map_forget", FORGET)]
+        if self._saved(S) is not None:
+            out += spot_buttons(self._saved(S), getattr(S, "back", None), getattr(S, "sharing", False))
         return tuple(out)
 
     def nearer(self, S, shown, up):

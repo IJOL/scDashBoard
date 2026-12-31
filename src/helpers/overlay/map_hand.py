@@ -17,6 +17,7 @@ STEPS = (1.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0)
 PICK_PX = 12           # how near a click has to be to a place
 MEET, CANCEL, NO_GROUP, I_AM_HERE = "MEET HERE", "CANCEL MEET", "MEET: JOIN A GROUP", "I AM HERE"
 GO_BACK, STOP, FORGET = "GO BACK", "STOP", "FORGET"
+SHARE, UNSHARE, HIDE = "SHARE", "UNSHARE", "HIDE"
 
 
 class Button(NamedTuple):
@@ -26,6 +27,17 @@ class Button(NamedTuple):
     name: str
     says: str
     works: bool = True
+
+
+def spot_buttons(saved, back, sharing) -> tuple:
+    """The buttons of a saved spot that is picked, on both maps: `back` is the number of the one that
+    one goes back to, and `sharing` whether there is somebody to share with."""
+    out = [Button("map_back", STOP if saved.ident == back else GO_BACK)]
+    if getattr(saved, "by", ""):
+        return *out, Button("map_forget", HIDE)
+    if sharing:
+        out.append(Button("map_share", SHARE if getattr(saved, "group", None) is None else UNSHARE))
+    return *out, Button("map_forget", FORGET)
 
 
 def ago(seconds) -> str:
@@ -113,8 +125,11 @@ class MapHand:
 
     def saved(self, S) -> "int | None":
         """The number of the saved spot that is picked, or None."""
+        return getattr(self._saved(S), "ident", None)
+
+    def _saved(self, S):
         spot = self.picked if self._picked is not None and self._picked.kind == "saved" else None
-        return next((saved.ident for saved, where in getattr(S, "saved", ()) if spot is not None and where.body == spot.body and where.km == spot.km), None)
+        return next((saved for saved, where in getattr(S, "saved", ()) if spot is not None and where.body == spot.body and where.km == spot.km), None)
 
     def unpick(self):
         self._picked = None
@@ -130,8 +145,8 @@ class MapHand:
             out.append(Button("map_space", "SYSTEM"))
         spot = self.picked if self._picked is not None and self._picked.spot.body == shown.body else None
         if spot is not None and self._picked.kind == "saved":  # the player's own: neither for the group nor to learn from
-            if self.saved(S) is not None:
-                out += [Button("map_back", STOP if self.saved(S) == getattr(S, "back", None) else GO_BACK), Button("map_forget", FORGET)]
+            if self._saved(S) is not None:
+                out += spot_buttons(self._saved(S), getattr(S, "back", None), getattr(S, "sharing", False))
         elif spot is not None and spot.km is not None:
             played = getattr(S, "replay", False) and self._picked.kind == "me"  # where a capture has me: nothing of it goes to the group
             if meeting is not None and not played:

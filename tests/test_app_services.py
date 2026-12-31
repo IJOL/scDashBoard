@@ -968,7 +968,7 @@ def desk_checks():
         s._default_factories()["overlay"](env.bus, env.config)
     finally:
         overlay_module.Overlay = real
-    check("... and the overlay reads its state", asked and asked[0]["orders"]() is desk.state and set(asked[0]) == {"say", "orders", "places", "maps", "turns", "meeting", "log", "spots"} and asked[0]["spots"] is s.spots, asked)
+    check("... and the overlay reads its state", asked and asked[0]["orders"]() is desk.state and set(asked[0]) == {"say", "orders", "places", "maps", "turns", "meeting", "log", "spots", "shared"} and asked[0]["shared"] is s.shared and asked[0]["spots"] is s.spots, asked)
     order, closes = [], desk.close
     desk.close = lambda: (order.append(("orders", env.service.is_running)), closes())
     stop = s.stop

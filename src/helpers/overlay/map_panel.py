@@ -139,7 +139,8 @@ def button_rects(shown, width) -> dict:
              "map_minus": (right - 2 * SIDE - BUTTON_GAP, foot, SIDE), "map_plus": (right - SIDE, foot, SIDE),
              "map_meet": (right - widths.get("map_meet", 0), top, widths.get("map_meet", 0)),
              "map_back": (right - widths.get("map_back", 0), top, widths.get("map_back", 0)),
-             "map_forget": (right - widths.get("map_forget", 0), top + BUTTON_H + BUTTON_GAP, widths.get("map_forget", 0)),
+             "map_share": (right - widths.get("map_share", 0), top + BUTTON_H + BUTTON_GAP, widths.get("map_share", 0)),
+             "map_forget": (right - widths.get("map_forget", 0), top + (2 if "map_share" in widths else 1) * (BUTTON_H + BUTTON_GAP), widths.get("map_forget", 0)),
              "map_here": (right - widths.get("map_here", 0), top + (BUTTON_H + BUTTON_GAP if "map_meet" in widths else 0), widths.get("map_here", 0))}
     return {button.name: (*where[button.name], BUTTON_H) for button in shown.buttons}
 
