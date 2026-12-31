@@ -235,7 +235,7 @@ below are the app's. It adds an `id` and an `updated_at` to each row. It takes 1
 - **If a patch turns a system**, as the game has Pyro, readings there fall on no planet. The app says that
   the map of that system does not fit, and only a new version of the app mends it.
 - **With another server** the app has the table of that one and no other. If it is empty, or is not there,
-  only what this PC measured is left.
+  what the PC had already stays.
 
 **How large the errors are.** A good calibration may be 0.1 to 0.6 km off, and a poor one up to 10. Two of
 the five were tried far from where they were measured: 29 m off on Nyx I, 154 km away, and less than 100 m

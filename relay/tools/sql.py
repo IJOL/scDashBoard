@@ -1,7 +1,7 @@
 """SQL on the published relay: a SELECT with the players' connection, or anything with the owner's key.
 
-usage: sql.py "select * from turns"
-       sql.py "delete from turns where body = 'Pyro4'" --run
+usage: sql.py "select * from calibration"
+       sql.py "delete from calibration where body = 'Pyro4'" --run
 
 Without --run nothing can change, whatever it says. A row in each line, as JSON. The connection is relay/connection.txt
 and the owner's key relay/admin-key.txt, which publish.py --new-admin-key makes; neither is printed.

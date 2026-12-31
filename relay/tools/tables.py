@@ -1,12 +1,12 @@
 """The tables of the published relay: which there are, and making one.
 
 usage: tables.py                                           the tables, with their columns and rows
-       tables.py turns body:text! degrees:number at:number rough:bool
+       tables.py notes key:text! words:text at:number
 
 A column is its name and what it is of: text, number, bool, or json for a list or an object. With "!" it is not
-repeated, and rows can be sent with ?on_conflict=body. Of a table that is there, the columns that it has not are added,
+repeated, and rows can be sent with ?on_conflict=key. Of a table that is there, the columns that it has not are added,
 and nothing is lost. Every table has besides `id` and `updated_at`, the server's. To delete one:
-sql.py "drop table turns" --run. Making takes the owner's key, as sql.py.
+sql.py "drop table notes" --run. Making takes the owner's key, as sql.py.
 """
 import re
 import sys

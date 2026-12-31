@@ -252,7 +252,7 @@ Let go of the keys at once, for with Alt or Shift down it writes nothing.
   spot, pick it on the map and press `GO BACK`, or click it in STATUS; `STOP` takes the line away.
 - **`~` is an estimate:** the game says where you are only when it is asked, and between two times the
   app goes on with the heading and the speed of your ship. It was tried over Fuego, which does not turn,
-  and not yet over a planet that does. It is some 100 m off after 4 km in a
+  and over Pyro IV, which does. It is some 100 m off after 4 km in a
   straight line, and more if you fly sideways. Alt+Shift+Home puts it right, and after 30 km the
   line asks for it. After a jump, or a minute out of your ship, you have to press it. On foot there is no arrow: the line has the
   heading, for the compass, and how old the last reading is.

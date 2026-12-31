@@ -24,7 +24,7 @@ JUMP, HIDDEN = "quantumTravelData", {"hideInStarmap", "hideInWorld", "blockTrave
 # How far the game has each system turned, in degrees, from where its own files put things. Pyro's,
 # with the user at Fuego's only outpost on 2026-12-30: the reading fell 120 m from the middle of it, and
 # one near Terminus, 25 thousand million metres farther out, gave the same angle. Nyx is as its files say
-# (2026-12-27). Stanton has not been measured.
+# (2026-12-27), and so is Stanton: gutiforall's reading on Wala falls at its place (2026-12-31).
 TURNED = {"pyro": 274.770066252}  # a millionth of a degree is 750 m at Fuego
 
 

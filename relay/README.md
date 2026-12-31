@@ -56,13 +56,13 @@ the players, which git ignores: keep a copy of it somewhere safe.
 `relay/admin-key.txt`, that git ignores too: never give it with the connection. With no such key in
 the Worker nobody is the owner. Then, from this PC:
 
-    .venv\Scripts\python.exe relay\tools\sql.py "select * from turns"
-    .venv\Scripts\python.exe relay\tools\sql.py "delete from turns where body = 'Pyro4'" --run
+    .venv\Scripts\python.exe relay\tools\sql.py "select * from calibration"
+    .venv\Scripts\python.exe relay\tools\sql.py "delete from calibration where body = 'Pyro4'" --run
 
 `relay/tools/tables.py` says which tables there are, and makes one, or adds columns to it:
 
     .venv\Scripts\python.exe relay\tools\tables.py
-    .venv\Scripts\python.exe relay\tools\tables.py turns body:text! degrees:number at:number rough:bool
+    .venv\Scripts\python.exe relay\tools\tables.py notes key:text! words:text at:number
 
 The others in `relay/tools/` look at the published one with that connection: `live_groups.py`
 and `live_relay.py` (the checks below, with its real times), `ten_pilots.py` (orders among ten

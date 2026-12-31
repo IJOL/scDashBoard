@@ -128,6 +128,13 @@ with tempfile.TemporaryDirectory() as folder:
     one.now += 1801
     one.sync.step()
     same("with no server what was brought stays", one.knows(), (77.0, True))
+    table.down = False
+    for name, empty in (("whose table is empty", {"rows": {}}), ("with no such table", {"missing": True})):
+        for key, value in empty.items():
+            setattr(table, key, value)
+        one.now += 1801
+        one.sync.step()
+        same(f"nor does it go with a server {name}: the app has none of its own to go back to", (one.knows(), Pc(table, file).knows()), ((77.0, True), (77.0, True)))
     again = Pc(table, file)
     again.sync.step()
     same("... after starting again too", again.knows(), (77.0, True))

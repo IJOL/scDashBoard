@@ -37,7 +37,8 @@ class CalibrationSync:
                 if not isinstance(rows, list):
                     return
                 self._rows, self._next = [row for row in rows if isinstance(row, dict)], now + EVERY_S
-                self._calibration.others(self._rows, now)
+                if self._rows:  # an empty table, or none, says nothing: what was brought before stays, for the app has none of its own
+                    self._calibration.others(self._rows, now)
             if self._rows is None:
                 return
             better = [dict(one._asdict(), key=one.key) for one in self._calibration.to_send(self._rows, now)][:MANY]

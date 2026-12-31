@@ -86,7 +86,7 @@ Before: stop qwen4 (port 8088; ask if I did not start it) and tell the user that
     follow the arrow. Does it end at the spot, on a planet that turns too (Fuego does not)? And one saved the day before?
 
 13. **The map of the system** (2026-12-30): in space, Alt+Shift+Home: are you where you should be, in Pyro, Nyx and above all Stanton,
-    whose turn is not known? In a jump, does the mark go along the line? Near a station, the names and the distances?
+    where only Wala has been measured? In a jump, does the mark go along the line? Near a station, the names and the distances?
 
 After it: push main and publish the release (the user's decision of 2026-12-25).
 

@@ -18,7 +18,7 @@ def compass(here, there) -> float:
     """The same as the compass of the game's own HUD says it, which does not count from the north
     but from the way to where the body's own y axis comes out, on its equator. Found on Fuego on
     2026-12-30: the HUD and the telemetry said 299 on a straight leg that went to 212, and this gives
-    298. So it takes that the turn of the body is known. Not tried on a planet that turns."""
+    298. So it takes that the turn of the body is known. Tried on Pyro IV too, which turns (the user, 2026-12-30)."""
     return (heading(here, there) - heading(here, (0.0, 1.0, 0.0))) % 360.0
 
 
