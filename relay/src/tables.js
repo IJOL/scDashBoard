@@ -15,6 +15,10 @@ const RESERVED = new Set(["id", "updated_at"]); // the server's, in every table
 const MAX_ROWS = 10000; // in a table
 const MAX_ANSWER_ROWS = 1000;
 const MAX_ANSWER = 1048576; // bytes
+// Words that the SQL of a call may not have: a ROLLBACK of SQLite's own ends the
+// transaction under the object, which falls with all its sockets, and a PRAGMA
+// stays for the calls of the others.
+const NOT_ALLOWED = /\b(rollback|pragma)\b/i;
 const MAX_LIST = 90; // values in one filter: a statement takes 100 in all
 
 // What a column is of is its declared type, so nothing else has to remember
@@ -31,12 +35,27 @@ export function kindOf(value) {
 
 function kept(value) {
   const kind = kindOf(value);
-  return kind === "bool" ? Number(value) : kind === "json" ? JSON.stringify(value) : value;
+  return kind === "bool" ? Number(value) : kind === "json" ? JSON.stringify(value, finite) : value;
+}
+
+// 1e999 is JSON, and a number that is none.
+function finite(_, value) {
+  if (typeof value === "number" && !Number.isFinite(value)) throw new Refusal("bad_request");
+  return value;
+}
+
+// What the admin wrote by SQL in a column of json may not be it: it is text then.
+function parsed(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
 }
 
 function isRow(value) {
   return !!value && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length > 0
-    && !Object.values(value).some((one) => typeof one === "number" && !Number.isFinite(one)); // 1e999 is JSON
+    && !Object.values(value).some((one) => typeof one === "number" && !Number.isFinite(one));
 }
 
 function named(name) {
@@ -44,15 +63,21 @@ function named(name) {
   return name;
 }
 
-// The rows of an answer, which is of a length that both ends can take.
-function short(cursor, out) {
+// The rows of an answer, which is of a length that both ends can take: longer
+// than that it is refused, or `cut` when what it tells of is done already. A
+// cursor that writes goes to its end: the object falls when a transaction ends,
+// kept or undone, with one half read. One that only reads may have no end.
+function short(cursor, out, cut = false) {
   const rows = [];
   let length = 0;
   for (const row of cursor) {
-    rows.push(out(row));
-    length += new TextEncoder().encode(JSON.stringify(rows.at(-1))).length + 1;
-    if (length > MAX_ANSWER) throw new Refusal("too_long");
-    if (rows.length === MAX_ANSWER_ROWS) break;
+    const one = out(row);
+    length += new TextEncoder().encode(JSON.stringify(one)).length + 1;
+    if (length <= MAX_ANSWER) rows.push(one);
+    if (length <= MAX_ANSWER && rows.length < MAX_ANSWER_ROWS) continue;
+    if (cursor.rowsWritten) while (!cursor.next().done);
+    if (length > MAX_ANSWER && !cut) throw new Refusal("too_long");
+    break;
   }
   return rows;
 }
@@ -140,6 +165,7 @@ export function parseQuery(params, columns) {
 function filtered(params, columns) {
   const query = parseQuery(params, columns);
   if (query.none || !query.where) throw new Refusal("no_filter");
+  if (params.has("limit") || params.has("offset")) throw new Refusal("bad_filter"); // it would be all of them
   return query;
 }
 
@@ -161,7 +187,7 @@ export class Tables {
     const out = {};
     for (const [name, value] of Object.entries(row)) {
       const kind = value === null ? null : columns.get(name);
-      out[name] = kind === "bool" ? !!value : kind === "json" ? JSON.parse(value) : value;
+      out[name] = kind === "bool" ? !!value : kind === "json" ? parsed(value) : value;
     }
     return out;
   }
@@ -203,7 +229,7 @@ export class Tables {
     if (there.length) return;
     if (!admin) throw new Refusal("not_unique");
     try {
-      this.sql.exec(`create unique index "one_${column}_in_${table}" on "${table}" ("${column}")`);
+      this.sql.exec(`create unique index "one_${table}.${column}" on "${table}" ("${column}")`);
     } catch {
       throw new Refusal("not_unique"); // some are repeated already
     }
@@ -217,6 +243,8 @@ export class Tables {
       if (!rows.length || !rows.every(isRow)) throw new Refusal("bad_request");
       if (one !== null && !rows.every((row) => Object.hasOwn(row, named(one)) && row[one] !== null)) throw new Refusal("bad_request");
       const columns = this._open(table, admin);
+      const top = () => this.sql.exec(`select max(rowid) as top from "${table}"`).one().top;
+      const before = top();
       const now = Date.now();
       const fitted = rows.map((row) => this._fit(table, columns, row, admin));
       if (one !== null) this._unique(table, one, admin);
@@ -226,8 +254,9 @@ export class Tables {
         const instead = one === null ? "" : ` on conflict ("${one}") do update set ${names.map((name) => `${name} = excluded.${name}`)}`;
         return this.sql.exec(`insert into "${table}" (${names}) values (${names.map(() => "?")})${instead} returning *`, ...values.values()).one();
       });
-      // Counting reads them all, and Cloudflare counts what is read: only when it may be full.
-      if (this.sql.exec(`select max(rowid) as top from "${table}"`).one().top > MAX_ROWS
+      // Counting reads them all, and Cloudflare counts what is read: only when
+      // some were added and it may be full.
+      if (top() > Math.max(before, MAX_ROWS)
           && this.sql.exec(`select count(*) as n from "${table}"`).one().n > MAX_ROWS) throw new Refusal("table_full");
       return out.map((row) => this._out(columns, row));
     });
@@ -250,16 +279,18 @@ export class Tables {
       const { where, values } = filtered(params, columns);
       const set = this._fit(table, columns, body, admin);
       if (columns.has("updated_at")) set.set("updated_at", Date.now());
-      return this.sql.exec(`update "${table}" set ${[...set.keys()].map((name) => `"${name}" = ?`)} ${where} returning *`, ...set.values(), ...values)
-        .toArray().map((row) => this._out(columns, row));
+      return short(this.sql.exec(`update "${table}" set ${[...set.keys()].map((name) => `"${name}" = ?`)} ${where} returning *`, ...set.values(), ...values),
+                   (row) => this._out(columns, row), true);
     });
   }
 
   remove(table, params) {
-    const columns = this._columns(table);
-    if (columns === null) return [];
-    const { where, values } = filtered(params, columns);
-    return this.sql.exec(`delete from "${table}" ${where} returning *`, ...values).toArray().map((row) => this._out(columns, row));
+    return this.storage.transactionSync(() => {
+      const columns = this._columns(table);
+      if (columns === null) return [];
+      const { where, values } = filtered(params, columns);
+      return short(this.sql.exec(`delete from "${table}" ${where} returning *`, ...values), (row) => this._out(columns, row), true);
+    });
   }
   // What tells whether something was changed: the cursor knows only of the last
   // statement of a query, and says nothing of a table that went.
@@ -269,12 +300,13 @@ export class Tables {
   }
 
   // The rows of somebody's SQL, and how many it changed; what SQLite or Cloudflare says of it is the answer.
-  _exec(query) {
+  _exec(query, runs) {
     if (typeof query !== "string" || query.trim() === "") throw new Refusal("bad_request");
+    if (NOT_ALLOWED.test(query)) throw new Refusal("not_allowed");
     const changes = () => this.sql.exec(`select total_changes() as n`).one().n;
     try {
       const before = changes();
-      const rows = short(this.sql.exec(query), (row) => row);
+      const rows = short(this.sql.exec(query), (row) => row, runs);
       return { rows, written: changes() - before };
     } catch (err) {
       throw err instanceof Refusal ? err : new Refusal(String(err.message));
@@ -289,7 +321,7 @@ export class Tables {
     try {
       this.storage.transactionSync(() => {
         const before = this._marks();
-        rows = this._exec(query).rows;
+        rows = this._exec(query, false).rows;
         if (this._marks() !== before) throw new Refusal("read_only");
         throw undone;
       });
@@ -301,6 +333,6 @@ export class Tables {
 
   // Any SQL, all of it or nothing: for the admin, as the door looks at.
   sqlRun(query) {
-    return this.storage.transactionSync(() => this._exec(query));
+    return this.storage.transactionSync(() => this._exec(query, true));
   }
 }

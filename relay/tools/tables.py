@@ -50,7 +50,7 @@ def making(table, columns, there):
         elif has != kind:
             raise ValueError(f"{name} is of {has} already, and that does not change")
         if one and not already:
-            steps.append(f'create unique index "one_{name}_in_{table}" on "{table}" ("{name}")')
+            steps.append(f'create unique index "one_{table}.{name}" on "{table}" ("{name}")')
     return "; ".join(steps)
 
 
@@ -70,8 +70,8 @@ def main(args, connection=None, admin=None):
         tables.setdefault(row["table"], {})[row["column"]] = (row["kind"].lower(), bool(row["one"]))
     if not args:
         for table, has in tables.items():
-            count = ask(url, key, f'select count(*) as n from "{table}"')[1][0]["n"]
-            print(f"{table} ({count} rows): " + " ".join(f"{name}:{kind}{'!' * one}" for name, (kind, one) in has.items() if name not in ("id", "updated_at")))
+            status, count = ask(url, key, f'select count(*) as n from "{table}"')
+            print(f"{table} ({count[0]['n'] if status == 200 else '?'} rows): " + " ".join(f"{name}:{kind}{'!' * one}" for name, (kind, one) in has.items() if name not in ("id", "updated_at")))
         if not tables:
             print("there are no tables yet")
         return 0

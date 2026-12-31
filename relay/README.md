@@ -123,7 +123,9 @@ Anything else that the apps share goes in tables, with no code here
 With the owner's key in `authorization: Bearer <key>`, a `POST` makes the table, the columns and
 the rule of `on_conflict` that are missing; with none it says which (`no_table`, `no_column`,
 `not_unique`). Each row has an `id` and an `updated_at`, in milliseconds, of the server's. At most
-10,000 rows in a table, 64 KB in a call, and 1,000 rows and 1 MiB in an answer.
+10,000 rows in a table, 64 KB in a call, and 1,000 rows and 1 MiB in an answer: what `PATCH` and
+`DELETE` answer is cut there, and what they do is not. A query cannot have the words `rollback` nor
+`pragma`: they would reach beyond its own call.
 
 There is one database: a `SELECT` sees the groups too, with the digests of their passwords, from
 which the channel of a private group can be worked out. It is a server for people who trust each

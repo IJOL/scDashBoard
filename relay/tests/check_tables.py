@@ -241,7 +241,7 @@ def sql(server):
     for trick in ("with x as (select 1) delete from s", "delete from s returning *", "select 1; delete from s", "delete from s; select 1", "select 1; drop table s", "create table z (a)",
                   "insert into s (n) values (9)", "update s set n = 0", "select 1; commit; delete from s", "select 1; rollback; delete from s", "delete from groups", "drop table members", "pragma user_version = 5"):
         said = read(trick, admin=ADMIN)
-        check(f"sql_read refuses: {trick}", said[0] == 400 and ("read_only" in said[1]["message"] or "transaction" in said[1]["message"] or "not authorized" in said[1]["message"]), said)
+        check(f"sql_read refuses: {trick}", said[0] == 400 and ("read_only" in said[1]["message"] or "transaction" in said[1]["message"] or "not_allowed" in said[1]["message"]), said)
         check("... and nothing changed", call(server, "GET", "/rest/v1/s") == before and tables(server) == known and call(server, "POST", "/rest/v1/rpc/groups_list", {}) == groups)
     check("... it says so", refused(read("delete from s"), "read_only") and refused(read("create table z (a)"), "read_only"), read("create table z (a)"))
     check("whoever has the connection asks with a SELECT", read("select count(*) as c, max(n) as top from s -- note") == (200, [{"c": 4, "top": 3}]), read("select count(*) as c, max(n) as top from s -- note"))
@@ -267,6 +267,53 @@ def sql(server):
     check("... and it changes what it says", run_it("delete from s where n = 1")[0] == 200 and len(call(server, "GET", "/rest/v1/s")[1]) == 3)
     check("after all of it the groups are the same", call(server, "POST", "/rest/v1/rpc/groups_list", {}) == groups)
     check("what is no call of ours is nowhere", call(server, "POST", "/rest/v1/rpc/sql_other", {"query": "select 1"}, admin=ADMIN)[0] == 404 and call(server, "GET", "/rest/v1/rpc/sql_read", admin=ADMIN)[0] == 404)
+
+
+def reviewed(server):
+    """What the review of the branch found."""
+    def life():
+        return call(server, "GET", "/status")[1]["life"]
+
+    def run_it(query, name="sql_run"):
+        return call(server, "POST", f"/rest/v1/rpc/{name}", {"query": query}, admin=ADMIN)
+
+    before = life()
+    for query in ("insert or rollback into groups select * from groups", "select 1; insert or RollBack into members select * from members",
+                  "create table r (a unique on conflict rollback)", "pragma case_sensitive_like = on"):
+        for name in ("sql_read", "sql_run"):
+            said = run_it(query, name)
+            check(f"{name} does not take: {query[:45]}", refused(said, "not_allowed"), said)
+    check("... and the server has not fallen", life() == before)
+    check("a name with that word in it is another thing", run_it("select 1 as rollback_n, 2 as pragma_n", "sql_read") == (200, [{"rollback_n": 1, "pragma_n": 2}]))
+
+    many = "with recursive x(n) as (select 1 union all select n + 1 from x where n < 3000) "
+    said = run_it("create table lot (n number); insert into lot " + many + "select n from x; select n from lot")
+    check("sql_run takes a query of more rows than it answers", said[0] == 200 and len(said[1]["rows"]) == 1000 and said[1]["written"] == 3000, str(said)[:200])
+    for query in ("delete from lot returning n", "update lot set n = 0 returning n, hex(zeroblob(2000)) as x", many.replace("< 3000", "> 0") + "select n from x"):
+        said = run_it(query, "sql_read")
+        check(f"sql_read leaves one half read and nothing falls: {query[:30]}", (refused(said, "read_only") or refused(said, "too_long") or (said[0] == 200 and len(said[1]) == 1000)) and life() == before, str(said)[:200])
+    check("... nor changes", run_it("select count(*) as c, max(n) as top from lot", "sql_read") == (200, [{"c": 3000, "top": 3000}]))
+    said = run_it("delete from lot returning n")
+    check("... also when it changes them", said[0] == 200 and len(said[1]["rows"]) == 1000 and call(server, "GET", "/rest/v1/lot") == (200, []), str(said)[:200])
+    check("... and the server has not fallen", life() == before)
+
+    run_it("create table odd (n number, j json); insert into odd values (1, 'not json'), (2, '[1]')")
+    check("text of the admin's in a column of json is read as it is", call(server, "GET", "/rest/v1/odd") == (200, [{"n": 1, "j": "not json"}, {"n": 2, "j": [1]}]), call(server, "GET", "/rest/v1/odd"))
+    add(server, "cut", [{"n": n} for n in range(1500)], ADMIN)
+    for method, body in (("PATCH", {"n": 0}), ("DELETE", None)):
+        for more in ("limit=1", "offset=1"):
+            said = call(server, method, f"/rest/v1/cut?n=gte.0&{more}", body)
+            check(f"{method} with {more} is refused: it would be all of them", refused(said, "bad_filter"), said)
+    status, gone = call(server, "DELETE", "/rest/v1/cut?n=gte.0")
+    check("DELETE takes them all, and says 1,000 at most", status == 200 and len(gone) == 1000 and call(server, "GET", "/rest/v1/cut") == (200, []), len(gone))
+    for _ in range(25):
+        add(server, "cut", [{"n": 1, "t": "x" * 10000}] * 5, ADMIN)
+    status, gone = call(server, "DELETE", "/rest/v1/cut?n=eq.1")
+    check("... and 1 MiB at most", status == 200 and 90 < len(gone) < 110 and call(server, "GET", "/rest/v1/cut") == (200, []), (status, len(gone)))
+    said = call(server, "POST", "/rest/v1/cut", raw=b'{"j": {"a": [1, 1e999]}}', admin=ADMIN)
+    check("a number without end is refused inside a list too", refused(said, "bad_request") and call(server, "GET", "/rest/v1/cut") == (200, []), said)
+    check("two rules whose names would be alike", add(server, "b_in_c", {"a": 1}, ADMIN, "?on_conflict=a")[0] == 201 and add(server, "c_", {"a_in_b": 1}, ADMIN)[0] == 201
+          and add(server, "in_c", {"a_in_b": 1}, ADMIN, "?on_conflict=a_in_b")[0] == 201 and add(server, "b_in_in_c", {"a": 1}, ADMIN, "?on_conflict=a")[0] == 201)
 
 
 def tools(server):
@@ -346,7 +393,7 @@ def run(name, cases, **worker_vars):
 
 
 def main():
-    run("with an admin key", [("rows", rows), ("filters", filters), ("on conflict", conflicts), ("bounds", bounds), ("sql", sql), ("tools", tools)], RELAY_ADMIN_KEY=ADMIN)
+    run("with an admin key", [("rows", rows), ("filters", filters), ("on conflict", conflicts), ("bounds", bounds), ("sql", sql), ("what the review found", reviewed), ("tools", tools)], RELAY_ADMIN_KEY=ADMIN)
     run("with none", [("no admin", no_admin)])
     run("with the players' for both", [("no admin", no_admin)], RELAY_ADMIN_KEY=KEY)
     print("\nFAILURES: " + (f"{len(failures)}: " + ", ".join(failures) if failures else "none"))
