@@ -18,7 +18,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT / "relay" / "tools"), str(ROOT / "tools" / "dev")]
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT / "relay" / "tools"), str(ROOT / "tools" / "dev"), str(ROOT / "src")]
 
 from local_server import KEY, Server  # noqa: E402
 
@@ -370,6 +370,73 @@ def tools(server):
     check("... and before_push finds one", any(shape.search("sca_" + "a" * 43) for shape in before_push.SHAPES.values()))
 
 
+def shared_spots(server):
+    """The app's own part (src/helpers/services/shared_spots.py) with the real server."""
+    import types
+
+    import tables as maker
+    from helpers.atlas.atlas import VERSION, Atlas
+    from helpers.atlas.spots import Finder
+    from helpers.atlas.turn import Turns
+    from helpers.core.channels import POINT_CHANNEL
+    from helpers.realtime.groups import GroupsApi
+    from helpers.services.saved_spots import SavedSpots
+    from helpers.services.shared_spots import SharedSpots
+    atlas = Atlas({"version": VERSION, "archive": {"size": 1, "modified": 2, "build": "9", "language": "english"}, "places": [],
+                   "bodies": [["Nyx1", "Nyx I", "nyx", 1000.0, 2.48000002, None, "", [6469339219.762925, -3794425469.167467, 0.0]]]})
+    reading = {"at": 1798385313.959, "point": (6469915591.204, -3794306578.906, 808551.425), "game": True}
+
+    class Config(dict):
+        def set(self, key, value):
+            self[key] = value
+
+    class Pc:
+        def __init__(self, name, group=None):
+            self.config, heard = Config({"realtime.server_url": server.url, "realtime.server_key": KEY}), []
+            bus = types.SimpleNamespace(subscribe=lambda channel, one: heard.append(one) if channel == POINT_CHANNEL else None, unsubscribe=lambda _one: None)
+            self.spots = SavedSpots(bus, {}, lambda: Finder(atlas), Turns(), lambda **_how: "")
+            self.spots.start()
+            self.spots.save()
+            heard[0](types.SimpleNamespace(content=reading))
+            self.spots.rename(1, f"{name}'s \u00f1 \"spot\", 100%")
+            self.shared = SharedSpots(self.config, self.spots, lambda: name)
+            if group:
+                self.config["realtime.group"] = {"id": group, "name": "x", "private": False}
+            self.shared.entered(group or "")
+            self.shared.step()
+
+        def share(self):
+            self.shared.toggle(1)
+            self.shared.step()
+            return self.shared.said
+
+        def sees(self):
+            self.shared.refresh()
+            return sorted(spot.by for spot in self.spots.all if spot.by)
+
+    early = Pc("Early")
+    said = early.share()
+    check("with no table it is said", said == "Not shared: this server keeps no spots", said)
+    with contextlib.redirect_stdout(io.StringIO()):
+        code = maker.main("shared_spots key:text! name:text body:text planet:text at:number point:json group_id:text owner:text handle:text".split(), connection=(server.url, KEY), admin=ADMIN)
+    api = GroupsApi(server.url, KEY)
+    member = "0123456789abcdef"
+    group = api.create("Shared", False, "", member, "Ana")[0]
+    ana, bob, eve = Pc("Ana", group), Pc("Bob", group), Pc("Eve")
+    check("the owner's tool makes the table, and a spot is shared", code == 0 and ana.share() == "Shared with your group", ana.shared.said)
+    check("who is in the group sees it, and who is not does not", (bob.sees(), eve.sees()) == (["Ana"], []), (bob.sees(), eve.sees()))
+    got, own = next(spot for spot in bob.spots.all if spot.by), ana.spots.find(1)
+    check("... as it was saved", (got.name, got.body, got.at, got.point) == (own.name, own.body, own.at, own.point), got)
+    check("one in Everyone is for all", eve.share() == "Shared with everybody" and (ana.sees(), bob.sees()) == (["Eve"], ["Ana", "Eve"]), (eve.shared.said, ana.sees(), bob.sees()))
+    ana.spots.rename(1, "Another")
+    ana.shared.renamed(1)
+    ana.shared.step()
+    check("a new name reaches the others", bob.sees() and "Another" in [spot.name for spot in bob.spots.all], bob.spots.all)
+    api.leave(group, member)
+    check("the group went, and the next that shares deletes its spots", eve.share() == "No longer shared" and eve.share() == "Shared with everybody"
+          and [row["handle"] for row in call(server, "GET", "/rest/v1/shared_spots")[1]] == ["Eve"], call(server, "GET", "/rest/v1/shared_spots"))
+
+
 def no_admin(server):
     for key in (KEY, "", "undefined", "null"):
         check(f"nobody is the admin of a server with no key for it ({key!r})", refused(add(server, "turns", {"n": 1}, key), "no_table"))
@@ -393,7 +460,7 @@ def run(name, cases, **worker_vars):
 
 
 def main():
-    run("with an admin key", [("rows", rows), ("filters", filters), ("on conflict", conflicts), ("bounds", bounds), ("sql", sql), ("what the review found", reviewed), ("tools", tools)], RELAY_ADMIN_KEY=ADMIN)
+    run("with an admin key", [("rows", rows), ("filters", filters), ("on conflict", conflicts), ("bounds", bounds), ("sql", sql), ("what the review found", reviewed), ("tools", tools), ("shared spots", shared_spots)], RELAY_ADMIN_KEY=ADMIN)
     run("with none", [("no admin", no_admin)])
     run("with the players' for both", [("no admin", no_admin)], RELAY_ADMIN_KEY=KEY)
     print("\nFAILURES: " + (f"{len(failures)}: " + ", ".join(failures) if failures else "none"))

@@ -177,7 +177,7 @@ class RealtimeBridge:
     """One instance per application; owns the realtime thread."""
 
     def __init__(self, bus, config: ConfigManager | None = None, channel_override: str | None = None,
-                 groups_api_factory=None, places=lambda: None, meeting=None, wings=None):
+                 groups_api_factory=None, places=lambda: None, meeting=None, wings=None, shared=None):
         self._bus = bus
         self._config = config or ConfigManager.get_instance()
         # A test channel for this run only (gui --realtime-channel, used with
@@ -189,6 +189,7 @@ class RealtimeBridge:
         self._desk = None        # who does the orders (attach)
         self._meeting = meeting  # who holds the meeting (the window's thread), or None
         self._wings = wings      # who knows of the group's wings (helpers.realtime.wings), or None
+        self._shared = shared    # who shares the saved spots (helpers.services.shared_spots), or None
         self._desk_lock = threading.Lock()  # a group is not told after stop(); the desk never needs it
         self._orders = deque()   # what the desk gives, until the next pass; under _chat_lock
         self._load_settings()
@@ -294,8 +295,15 @@ class RealtimeBridge:
                 self._meeting.entered(group)
             if self._wings is not None:
                 self._wings.entered(group)
+            if self._shared is not None:
+                self._shared.entered(group)
             if self._desk is not None:
                 self._desk.entered(group, joined.name, joined.orders_key)
+
+    @property
+    def handle(self) -> str:
+        """This player's name, as the others see it."""
+        return self._current_handle()
 
     def _current_handle(self):
         """The name for the group's member row: the session's handle, else the
@@ -326,6 +334,8 @@ class RealtimeBridge:
                 self._meeting.entered("")
             if self._wings is not None:
                 self._wings.entered("")
+            if self._shared is not None:
+                self._shared.entered(None)
         thread = self._thread
         if thread is not None:
             thread.join(QUIT_WAIT_S if leave_group else SWITCH_OFF_WAIT_S)

@@ -32,6 +32,7 @@ from ..services.locate import Locator
 from ..services.meeting import Meeting
 from ..services.orders_desk import OrdersDesk
 from ..services.saved_spots import SavedSpots
+from ..services.shared_spots import SharedSpots
 from .channels import CHAT_CHANNEL, GAMELOG_CHANNEL, PARTICIPANTS_CHANNEL
 from .hotkeys import Hotkeys
 
@@ -87,6 +88,7 @@ class AppServices:
         self.locator = Locator()
         # The spots that the player saves (2026-12-30): as the desk, they have no switch.
         self.spots = SavedSpots(bus, config, places, turns if turns is not None else Turns(), self.locator.ask, file=spots_file)
+        self.shared = SharedSpots(config, self.spots, self._handle)
         self.hotkeys = Hotkeys(config, lambda call: wx.CallAfter(call))  # what each one opens, gui.py says
         self.rooms = GroupAdmin(config, self, lambda call: wx.CallAfter(call))
         self.wings = Wings(config, lambda group: bool(owned_token(config, group)))
@@ -99,7 +101,7 @@ class AppServices:
 
         def make_realtime(bus, config):
             from ..realtime.bridge import RealtimeBridge
-            bridge = RealtimeBridge(bus, config, channel_override=self._channel_override, places=self._places, meeting=self.meeting, wings=self.wings)
+            bridge = RealtimeBridge(bus, config, channel_override=self._channel_override, places=self._places, meeting=self.meeting, wings=self.wings, shared=self.shared)
             bridge.attach(self.orders)
             return bridge
 
@@ -149,6 +151,11 @@ class AppServices:
         """The same, for the screens: while a capture plays, what the log said then."""
         captures = self._captures
         return captures.seen if captures is not None and captures.playing else self.live_log()
+
+    def _handle(self) -> str:
+        """This player's name for the group, "" while it is not known."""
+        bridge = self._parts.get("realtime")
+        return bridge.handle if bridge is not None else ""
 
     def _group_said(self):
         """What the group last told of itself (RealtimeBridge.said), for a panel opened later than it."""
@@ -263,6 +270,7 @@ class AppServices:
         hears telemetry's first status); one that cannot start leaves the rest
         running."""
         self.spots.start()
+        self.shared.start()
         for part in START_ORDER:
             if self._config.get(SWITCH_KEYS[part]):
                 self.start(part)
@@ -280,6 +288,7 @@ class AppServices:
         self._closed = True
         self.hotkeys.stop()
         self.spots.stop()
+        self.shared.stop()
         try:
             self.orders.close()
         except Exception:
