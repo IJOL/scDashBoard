@@ -202,8 +202,12 @@ class _Handler(BaseHTTPRequestHandler):
                 self._told(web._on_mode)
             elif path == "/locate" and method == "POST":
                 self._told(web._on_locate)
+            elif path == "/spots" and method == "POST":
+                self._told(web._on_spots)
             elif path == "/groups" and method == "POST":
                 self._groups(web)
+            elif path == "/places" and method == "POST":
+                self._places(web)
             elif path == "/layout" and method == "POST":
                 self._layout(web)
             elif path == "/mouse" and method == "POST":
@@ -278,8 +282,8 @@ class _Handler(BaseHTTPRequestHandler):
             self._json(200, {"why": web._on_wing(data)})
 
     def _told(self, do):
-        """POST /say, a line for the group, /meet, where to meet, /mode, PVE or PVP, and /locate, that the game says where
-        one is: "" when it was done, or why not."""
+        """POST /say, a line for the group, /meet, where to meet, /mode, PVE or PVP, /locate, that the game says where
+        one is, and /spots, the saved ones: "" when it was done, or why not."""
         data = self._from_the_page()
         if data is not None:
             self._json(200, {"why": do(data)})
@@ -289,6 +293,12 @@ class _Handler(BaseHTTPRequestHandler):
         data = self._from_the_page()
         if data is not None:
             self._json(200, web._on_groups(data))
+
+    def _places(self, web):
+        """POST /places: the places of the game, or how far the ones of a planet are."""
+        data = self._from_the_page()
+        if data is not None:
+            self._json(200, web._on_places(data))
 
     def _layout(self, web):
         """POST /layout: what a device has on MY PANEL, and what it wants kept."""
@@ -466,7 +476,7 @@ class WebServer:
     port is in use; stop() ends every page and leaves no thread of it."""
 
     def __init__(self, folder: Path, port: int, door, look, press, names=(), beat_s=BEAT_S,
-                 art=lambda kind, name: None, on_mouse=lambda: None, on_wing=lambda data: "", on_say=lambda data: "", on_meet=lambda data: "", on_mode=lambda data: "", on_locate=lambda data: "", on_groups=lambda data: {"why": ""}, on_layout=lambda data: {"layouts": {}}):
+                 art=lambda kind, name: None, on_mouse=lambda: None, on_wing=lambda data: "", on_say=lambda data: "", on_meet=lambda data: "", on_mode=lambda data: "", on_locate=lambda data: "", on_spots=lambda data: "", on_groups=lambda data: {"why": ""}, on_places=lambda data: {}, on_layout=lambda data: {"layouts": {}}):
         self._folder = Path(folder)
         self._port = port
         self._door = door
@@ -479,6 +489,8 @@ class WebServer:
         self._on_meet = on_meet
         self._on_mode = on_mode
         self._on_locate = on_locate
+        self._on_spots = on_spots
+        self._on_places = on_places
         self._on_groups = on_groups
         self._on_layout = on_layout
         self._invited = ""  # the token of the page on a touch screen of this PC

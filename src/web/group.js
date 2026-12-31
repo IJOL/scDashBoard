@@ -153,16 +153,16 @@ function wingTouched(wing) {
 /* Something to write: a name, a password. On the touch screen of the PC the keyboard is the game's, so there are keys to touch. */
 function write(title, value, most, secret, done, does = "Save") { entry = { title, value, most, secret, done, does, small: secret, seen: !secret }; $("note").style.display = "none"; again(); }
 function written(value) { const { done } = entry; entry = null; done(value); again(); }
-function writer(ready) {
+function writer(ready, entry, written, leave) {
   const box = make("div", "", "namer"), typed = make("div", "", "typed"), save = touch(make("button", entry.does), () => written(entry.secret ? entry.value : entry.value.trim()));
   if (!SCREEN) {
     const input = make("input");
     input.type = entry.secret ? "password" : "text";
     input.maxLength = entry.most;
     input.value = entry.value;
-    input.addEventListener("input", () => { entry.value = input.value; });
+    input.addEventListener("input", () => { entry.value = input.value; if (entry.typing) entry.typing(entry.value); });
     input.addEventListener("keydown", event => { if (event.key === "Enter") save.click(); });
-    typed.append(input, save);
+    typed.append(input, touch(make("button", "Back", "quiet"), leave), save);
     box.append(make("p", entry.title), typed);
     setTimeout(() => input.focus(), 0);
   } else {
@@ -171,6 +171,7 @@ function writer(ready) {
       word.className = entry.value ? "given" : "empty-name";
       word.textContent = entry.value ? entry.seen ? entry.value : "\u2022".repeat(entry.value.length) : entry.title;
       for (const [button, letter] of letters) button.textContent = entry.small ? letter.toLowerCase() : letter;
+      if (entry.typing) entry.typing(entry.value);
     };
     const type = letter => { if (entry.value.length < entry.most) entry.value += letter; shown(); };
     (entry.secret ? [...KEYS, "_.!?@#$%&*"] : KEYS).forEach((row, index) => {
@@ -182,10 +183,11 @@ function writer(ready) {
     });
     typed.append(word);
     if (entry.secret) typed.append(touch(make("button", "Look", "quiet"), () => { entry.seen = !entry.seen; shown(); }));
-    typed.append(touch(make("button", "Back", "quiet"), () => { entry = null; again(); }), save);
+    typed.append(touch(make("button", "Back", "quiet"), leave), save);
     shown();
-    box.append(typed, keys);
+    box.append(typed, ...entry.found ? [entry.found] : [], keys);
   }
+  if (entry.found && !SCREEN) box.append(entry.found);
   if (ready.length) {
     const names = make("div", "", "ready-names");
     names.append(...ready.map(name => { const button = make("button", name); return touch(button, () => written(button.textContent)); }));
@@ -285,7 +287,7 @@ function chips(others) {
 }
 
 const ORGANIZING = ["move", "name"];
-window.groupKit = { brief, breath, breathing, body: figuresOf, nameOf, given, here, what, send, write, LIGHTS, ALONE, choose };  // for board.js
+window.groupKit = { writer, brief, breath, breathing, body: figuresOf, nameOf, given, here, what, send, write, LIGHTS, ALONE, choose };  // for board.js
 function showGroup(group, figure) {
   last = group;
   own = figure ?? null;
@@ -317,7 +319,7 @@ function showGroup(group, figure) {
   $("chips").replaceChildren(...alone || doing !== "look" ? [] : chips(big));  // on a monitor one is apart from the others
   const from = box.scrollTop;
   if (onBoard) box.replaceChildren();
-  else if (entry) box.replaceChildren(writer(doing === "name" ? READY : []));
+  else if (entry) box.replaceChildren(writer(doing === "name" ? READY : [], entry, written, () => { entry = null; again(); }));
   else if (alone) {
     const empty = make("div", "", "empty"), [title, why] = ALONE[group.state] || ALONE.off;
     empty.append(make("b", title), make("span", why));

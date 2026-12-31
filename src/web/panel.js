@@ -32,7 +32,7 @@ function fit() {
 }
 const tabs = [...document.querySelectorAll("#menu [data-page]")];
 function choose(page) {
-  if (body.classList.contains("desk") && page !== "own") page = "group";  // the board: one's hull, everybody, the map and the talk
+  if (body.classList.contains("desk") && !["own", "spots"].includes(page)) page = "group";  // the board: one's hull, everybody, the map and the talk
   body.dataset.page = page;
   const shown = page === "main" && body.classList.contains("bar") ? "actions" : page;  // a touch bar has both at once
   for (const tab of tabs) toggle(tab, "chosen", tab.dataset.page === shown);
@@ -445,6 +445,7 @@ function show(next) {
   warn(next.warning);
   draw(next.art);
   if (next.group && window.showGroup) showGroup(next.group, next.ship ? next.ship.hull : next.foot && next.foot.health);  // the other file
+  if (next.spots && window.showSpots) showSpots(next);
   if (window.showOwn) showOwn(next);
   if (!next.where) {
     if (next.link === "live") waiting("Waiting for the game", "Nobody is flying nor walking: a menu, or it is loading");

@@ -19,6 +19,7 @@ import time
 from ..realtime.payload import participant_from_envelope
 from ..realtime.wings import Wings
 from .group import Group
+from .locations import MadeUp
 from .talk import Talk
 
 STEP_S = 0.5       # of the pilots' lives
@@ -197,6 +198,7 @@ class Demo:
         self._lock = threading.Lock()  # each page that opens looks from a thread of its own
         self._began = self._seen = clock()
         self._pilots = [_Pilot(self._rnd, name, ship, begins, hull, MISSIONS.get(wing)) for name, ship, wing, begins, hull in PILOTS]
+        self.spots = MadeUp(clock)
         self.talk = Talk(lambda text: self.talk.heard({"handle": me, "text": text, "own": True}) or "")
         self.talk.entered("")  # it has no name
         self.meet, self.mode, self._lived = "", "pve", 0
