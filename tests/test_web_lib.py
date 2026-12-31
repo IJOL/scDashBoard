@@ -45,6 +45,10 @@ with panels() as desk:
     page = panel("out", "actions")
     page.step("Gear")
     same("a press, when this browser is not let in any more: to the door", page.gone(), True)
+    page = panel("out", "actions")
+    page.run("location.replace('/?late') || 1")
+    page.settle()
+    same("... and it is waited for, though the door takes its time", page.gone(), True)
 
     # --- what is remembered
     page = panel("well")

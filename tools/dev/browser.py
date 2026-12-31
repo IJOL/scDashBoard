@@ -35,6 +35,10 @@ class Fault(RuntimeError):
     """What the browser, or a script of the page, says that went wrong."""
 
 
+class Left(Fault):
+    """The page went to another one before it answered."""
+
+
 class _Line:
     """What is said to one of the browser's ends, and what it answers. `heard` has what it says by itself, and `coming` the
     files that it has asked for and are not here yet."""
@@ -62,7 +66,8 @@ class _Line:
                 said = self._hear()
                 if said.get("id") == number:
                     if "error" in said:
-                        raise Fault(f"{method}: {said['error'].get('message')}")
+                        words = f"{method}: {said['error'].get('message')}"
+                        raise (Left if "navigated" in words else Fault)(words)
                     return said["result"]
 
     def wait(self, method):

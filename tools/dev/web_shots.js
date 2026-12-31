@@ -4,7 +4,8 @@
 (() => {
   const real = { Date, Image, fetch: window.fetch.bind(window), later: window.setTimeout.bind(window) };
   const T0 = Date.UTC(2026, 11, 31, 19, 15, 30);
-  let now = 0, last = 0, waiting = 0, moved = 0, stream = null, sent = [];
+  let now = 0, last = 0, waiting = 0, moved = 0, leaving = false, stream = null, sent = [];
+  navigation.addEventListener("navigate", event => { leaving ||= !event.destination.sameDocument; });
 
   /* ---- the clock ---- */
   const timers = new Map();
@@ -109,7 +110,7 @@
       while (el && !(el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY))) el = el.parentElement;
       if (el) el.scrollTop += by;
     },
-    /* Until there is nothing left to come: what was asked, the drawings and the letters. */
+    /* Until there is nothing left to come: what was asked, the drawings and the letters. A page that is leaving never rests: it is cut short when the other comes. */
     async settle() {
       const from = performance.now();
       for (let calm = 0; calm < 3;) {
@@ -120,6 +121,7 @@
         calm = waiting === 0 && moved === before ? calm + 1 : 0;
       }
       if (document.fonts.status !== "loaded") await document.fonts.ready;
+      if (leaving) await new Promise(() => {});
     },
     /* The middle of what says one of `words`: a button, or with `any` whatever it is, the one number `which` of them. Its list goes to it when it is out of sight. */
     find(words, which, any) {

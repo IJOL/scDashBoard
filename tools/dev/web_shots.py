@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from browser import Edge, Tab  # noqa: E402
+from browser import Edge, Left, Tab  # noqa: E402
 from web_panel import BUILD, LIMBS, STATES, answer, drawing, state  # noqa: E402
 
 FACTS = "facts.json"
@@ -173,6 +173,7 @@ class _Serves(BaseHTTPRequestHandler):
     def do_GET(self):
         _, _, path = self.path.partition("?")[0].lstrip("/").partition("/")
         if self.path.partition("?")[0] in ("/", "/screen/x"):
+            time.sleep(.2 if self.path.endswith("?late") else 0)
             self._reply(200, b"<!DOCTYPE html><title>the door</title>the door", TYPES[".html"])
             return
         if path.startswith("art/"):
@@ -264,7 +265,12 @@ class Panel:
         self.settle()
 
     def settle(self):
-        self._tab.run("window.still && still.settle()")
+        """Until it rests; and if it goes to another page meanwhile, until that one does."""
+        rest = "window.still && still.settle()"
+        try:
+            self._tab.run(rest)
+        except Left:
+            self._tab.run(rest)
 
     def gone(self) -> bool:
         """Whether it went for the door."""
