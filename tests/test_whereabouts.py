@@ -245,6 +245,12 @@ def learn_checks():
     S = lost.frame(SHUBIN)
     check("where the game says one is does not fit with what is known: it is said, and one is where the game says", (S.here.name, lost.where.said) == ("near Shubin SCD-1", "How Daymar turns does not fit any more: make another Locate me at a small place"), (S.here.name, lost.where.said))
     check("... until another place of here agrees", (lambda found: (found[0].here.name, lost.turns.doubtful("Stanton2b")))(at_kudre(lost)) == ("Kudre Ore", False), lost.frame(ON_DAYMAR).here)
+    for height, off_km in ((100.0, 14.0), (1.5, 14.0)):
+        high = Player(Calibration())
+        high.turns.learn(of_daymar("", truth, hand=True))
+        high.where.heard(reading((295.0 + height, off_km, 0.0), truth, centre=DAYMAR))
+        high.frame(SHUBIN)
+        check(f"flying {height} km over a place that the game names already, {off_km} km from it, teaches nothing and gives no alarm", high.where.said == "" and high.turns.of("Stanton2b") == truth and len(high.turns._mine) == 1, (high.where.said, high.turns._mine))
     out = Player(Calibration())
     out.where.heard({"at": NOW, "point": (9.0e9, 9.0e9, 0.0)})
     out.frame(SHUBIN)

@@ -96,7 +96,7 @@ for name, point, wide, wanted in (("in the middle", at(295.0, 0.0, 0.0), False, 
                                   ("... or up", at(295.2, 0.0, 0.0), False, 0.4), ("301 m off", at(295.0, 0.0, 0.301), False, POOR), ("9 km off", at(295.0, 0.0, 9.0), False, POOR),
                                   ("in a city", at(295.0, 0.0, 0.0), True, POOR)):
     same(f"{name}: {wanted} km", round(error_of(DAYMAR, point, PLACE, wide), 3), wanted)
-for name, point, km in (("11 km off", at(295.0, 0.0, 11.0), PLACE), ("near a pole", at(1.0, 0.0, 295.0), (1.0, 0.0, 295.0))):
+for name, point, km in (("11 km off", at(295.0, 0.0, 11.0), PLACE), ("11 km up", at(306.0, 0.0, 0.0), PLACE), ("near a pole", at(1.0, 0.0, 295.0), (1.0, 0.0, 295.0))):
     try:
         said = error_of(DAYMAR, point, km, False)
     except ValueError as why:
@@ -120,9 +120,32 @@ with tempfile.TemporaryDirectory() as folder:
     same("a worse one of the same place does not take its place", again.of("Stanton2b").at, NOW)
     again.learn(m("a", 40.0, error=0.4, mine=True, days=2))
     same("... but one that does not agree with it does", again.doubtful("Stanton2b"), True)
-    again.learn(m("h", 0.0, error=0.4, hand=True, mine=True, days=3))
-    again.learn(m("h", 3.0, mine=True, days=4))
-    same("what was said by hand is not lost for a reading some km from the middle of the same place", again._mine["Stanton2b:h"].hand, True)
+
+    # what the review found (2026-12-31)
+    def knows(*measures, build="9"):
+        one = Calibration()
+        one.atlas(ATLAS if build == "9" else Atlas({"version": VERSION, "archive": {"size": 1, "modified": 2, "build": build, "language": "english"}, "places": [],
+                                                    "bodies": [["Stanton2b", "Daymar", "stanton", 295.0, 2.48000002, None, "", [1.0e10, 2.0e10, 0.0]]]}))
+        for measure in measures:
+            one.learn(measure._replace(mine=True))
+        return one
+    for name, measures, build in (("by hand, and then by itself after a patch, 2 km off", [m("a", 0.0, hand=True), m("a", 2.0, build="10", days=1)], "10"),
+                                  ("... or a poor one", [m("a", 0.0, hand=True), m("a", 2.0, error=POOR, build="10", days=1)], "10"),
+                                  ("... or in the same version", [m("a", 0.0, error=0.3, hand=True), m("a", 2.0, days=1)], "9"),
+                                  ("two places that agree, and the first again from 0.4 km to the east", [m("a", 0.0), m("b", 0.0), m("a", 0.4, days=0.1)], "9"),
+                                  ("... after a patch too", [m("a", 0.0), m("b", 0.0), m("a", 0.4, build="10", days=0.1)], "10"),
+                                  ("... and when it was the first one that was off", [m("a", 0.4), m("b", 0.0), m("a", 0.0, error=0.2, days=0.1)], "9")):
+        found = knows(*measures, build=build)
+        same(f"{name}: exact still", off((found.of("Stanton2b"), found.doubtful("Stanton2b"))), (0.0, False, False))
+
+    def table(*measures):
+        return [{**one._asdict(), "key": one.key} for one in measures]
+    alone = knows(m("a", 2.0, build="10", days=1), build="10")
+    same("one by itself is not sent in the place of one by hand", [one.key for one in alone.to_send(table(m("a", 0.0, hand=True)), NOW + 86400) if one.key == m("a", 0.0, hand=True).key], [])
+    pair = table(m("a", 0.0, days=-9), m("b", 0.0, days=-9))
+    same("nor a week later one from the side in the place of one that agrees with another", knows(m("a", 0.58, error=0.4)).to_send(pair, NOW), [])
+    same("one that is far from the row of its place waits for another that agrees", knows(m("a", 40.0)).to_send(pair, NOW), [])
+    same("... and then both go", sorted(one.place for one in knows(m("a", 40.0), m("c", 40.0)).to_send(pair, NOW)), ["a", "c"])
     rows = [{**m("x", 0.0)._asdict(), "key": "Stanton2b:x"}, {**m("y", 0.0)._asdict(), "key": "Stanton2b:y"}]
     fresh = Calibration(Path(folder) / "fresh.json")
     fresh.atlas(ATLAS)
@@ -148,7 +171,7 @@ with tempfile.TemporaryDirectory() as folder:
     before = old.read_bytes()
     kept = Calibration(Path(folder) / "other.json", old)
     kept.atlas(ATLAS)
-    same("an old turns.json is read: what was said by hand is exact, and what was more or less does not go before the app's", (kept.of("Stanton2b"), kept.of("Nyx1")), (Turn(77.0, NOW), KNOWN["Nyx1"]))
+    same("an old turns.json is read: what it has is more or less, for it had this PC's time, and does not go before the app's", (kept.of("Stanton2b"), kept.of("Nyx1")), (Turn(77.0, NOW, True), KNOWN["Nyx1"]))
     kept.learn(m("b", 0.05, mine=True))
     same("... and is not written, nor sent", (old.read_bytes(), [one.place for one in kept.to_send([], NOW)]), (before, ["b"]))
     logging.disable(logging.CRITICAL)
@@ -173,12 +196,12 @@ for one in (m("good", 0.0, mine=True), m("poor", 0.0, error=POOR, mine=True), m(
 same("the good ones, of this version and by the game's clock", [one.place for one in ours.to_send([], NOW)], ["good"])
 
 
-def row(**more):
-    return [{**m("good", 0.0)._asdict(), "key": "Stanton2b:good", **more}]
+def row(days=0.0, **more):
+    return [{**m("good", 0.0, days=days)._asdict(), "key": "Stanton2b:good", **more}]
 
 
 for name, rows, wanted in (("the same one is not sent again", row(), 0), ("nor one no better", row(error=0.05), 0), ("a better one is", row(error=0.4), 1), ("... and the one of an older version", row(build="8"), 1),
-                           ("... and one of more than a week", row(at=NOW - 8 * 86400), 1), ("... but not of a day", row(at=NOW - 86400), 0), ("what somebody said by hand stays", row(at=NOW - 8 * 86400, hand=True), 0),
+                           ("... and one of more than a week", row(days=-8), 1), ("... but not of a day", row(days=-1), 0), ("what somebody said by hand is another row, and stays", row(days=-8, hand=True, key="Stanton2b:good:hand"), 1),
                            ("a row that is broken is put right", row(degrees="x"), 1)):
     same(name, len(ours.to_send(rows, NOW)), wanted)
 nobody = Calibration()

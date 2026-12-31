@@ -465,7 +465,7 @@ def calibration(server):
     now.at += 1801
     sends.step()
     rows = call(server, "GET", "/rest/v1/calibration")[1]
-    check("a better one takes the place of the one there is, for all", len(rows) == 1 and rows[0]["hand"] is True and ana.of("Stanton2b").rough is False, rows)
+    check("what is said by hand is a row beside it, and makes it exact for all", [row["hand"] for row in rows] == [False, True] and ana.of("Stanton2b").rough is False, rows)
 
 
 def no_admin(server):

@@ -20,6 +20,7 @@ AT_KM = 0.3         # nearer than this to a place, one is there
 STATION_KM = 5.0    # ... and to a station: Gaslight's hangars are 1.7 km from its middle
 FROM_KM = 100.0     # and nearer than this, one is so far from it
 ROUGH_KM = 10.0     # how far off a spot may be when the turn of its planet is a rough one
+FLYING_KM = 1.0     # higher than this over a place one has not landed there
 SAID_S = 8.0        # how long what a reading taught is told
 GROUND_KM = 20.0    # higher than this over the ground is in orbit: not where what is under it is, and who knows whether it turns with it
 
@@ -143,6 +144,8 @@ class Whereabouts:
         says it. ValueError says why that cannot be."""
         at, point = self._reading
         place = next((place for place in atlas.places if place.body == body.id and place.km == km), None)
+        if not hand and abs(math.dist(point, body.centre) / 1000 - math.hypot(*km)) > FLYING_KM:
+            raise ValueError("in the air")  # the game may name a place from afar
         error = error_of(body, point, km, place is not None and place.kind == LANDING_ZONE)
         before = self._turns.of(body.id)
         self._turns.learn(Measure(body.id, (place.id or place.name) if place is not None else "", measure(body, point, at, km).degrees, at, error, hand, atlas.build, True, self._game))

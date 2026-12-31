@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 from typing import NamedTuple
 
+from .spots import far
 from .turn import Turn, day_of, measure
 
 log = logging.getLogger(__name__)
@@ -53,7 +54,8 @@ class Measure(NamedTuple):
 
     @property
     def key(self) -> str:
-        return f"{self.body}:{self.place}"
+        """One for each place, and another for what was said by hand there: neither takes the place of the other."""
+        return f"{self.body}:{self.place}{':hand' if self.hand else ''}"
 
 
 # The ones that come with the app.
@@ -73,6 +75,8 @@ def error_of(body, point, km, wide) -> float:
     here = tuple((there - centre) / 1000 for there, centre in zip(point, body.centre))
     tall, high = math.hypot(*here), math.hypot(*km)
     off = max(abs(body.radius * (math.asin(here[2] / tall) - math.asin(km[2] / high))), abs(tall - high))
+    if off > POOR:
+        raise ValueError(f"Not there: you typed /showlocation {far(off)} higher" if tall > high else f"Not there: you typed /showlocation {far(off)} lower")
     return max(LEAST, 2 * off) if off < GOOD and not wide else POOR
 
 
@@ -86,6 +90,18 @@ def agree(body, a, b) -> bool:
 def _loose(one) -> Measure:
     """The same, as far off as it may be when nothing else says that the app was right about where it was made."""
     return one if one.hand else one._replace(error=POOR)
+
+
+def _better(body, new, old, others) -> "bool | None":
+    """Whether a measurement goes in the place of another of the same place, made in the same way; None:
+    they are not of the same turn. One that agrees with other places is worth more than one that does
+    not, whatever its error, for nobody sees in it how far east or west of its place it was made."""
+    if not agree(body, old, _loose(new)):
+        return None
+
+    def worth(one):
+        return any(other.place != one.place and other.error < POOR and one.error < POOR and agree(body, one, other) for other in others), -one.error
+    return worth(new) > worth(old) or (worth(new) == worth(old) and (new.build != old.build or new.at - old.at > WEEK_S))
 
 
 def believed(body, measures, build) -> "tuple[Turn | None, bool]":
@@ -151,7 +167,7 @@ class Calibration:
         self._before, self._mine, self._theirs = [], {}, []
         for body, said in _json(Path(old) if old is not None else None).items():
             if isinstance(said, list) and 2 <= len(said) <= 3:
-                one = _whole({"body": body, "place": "", "degrees": said[0], "at": said[1], "error": POOR if any(said[2:]) else 0.5, "hand": not any(said[2:]), "build": "", "game": False}, math.inf, mine=True)
+                one = _whole({"body": body, "place": "", "degrees": said[0], "at": said[1], "error": POOR if any(said[2:]) else 0.5, "hand": False, "build": "", "game": False}, math.inf, mine=True)
                 self._before += [one] if one is not None else []
         data = _json(self._file)
         for name in ("mine", "others"):
@@ -194,15 +210,18 @@ class Calibration:
         turn = self.of(body)
         return turn is not None and (turn.rough or any(one.body == body and one.at == turn.at for one in (*self._before, *self._mine.values())))
 
+    def _body(self, ident):
+        body = self._atlas.bodies.get(ident) if self._atlas is not None else None
+        return body if body is not None and body.radius else None
+
     def learn(self, one):
         """A measurement of this PC's. A worse one of the same place does not take the place of the one there
         is, unless it does not agree with it: then the planet is not as it was."""
         with self._lock:
-            before = self._mine.get(one.key)
-            body = self._atlas.bodies.get(one.body) if self._atlas is not None else None
-            if before is not None and before.build == one.build and (not one.hand, one.error) > (not before.hand, before.error) and body is not None and body.radius:
-                if agree(body, before, _loose(one)):
-                    return
+            before, body = self._mine.get(one.key), self._body(one.body)
+            others = [other for other in (*BUILT_IN, *self._mine.values(), *self._theirs) if other.body == one.body]
+            if before is not None and body is not None and _better(body, one, before, others) is False:
+                return
             self._mine[one.key], self._found = one._replace(mine=True), {}
             self._save()
 
@@ -223,9 +242,13 @@ class Calibration:
             build, mine = self._atlas.build if self._atlas is not None else "", list(self._mine.values())
 
         def better(one, row):
-            if row is None or row.build != one.build:
+            body = self._body(one.body)
+            if row is None or body is None:
                 return True
-            return (one.hand or not row.hand) and (one.error < row.error or one.hand > row.hand or one.at - row.at > WEEK_S)
+            said = _better(body, one, row, [other for other in (*BUILT_IN, *there.values(), *mine) if other is not None and other.body == one.body])
+            if said is None:  # the planet is not as it was, or this one is a mistake: another place has to say so too
+                return any(other.place != one.place and other.build == build and agree(body, one, other) for other in mine + [row for row in there.values() if row is not None] if other.body == one.body and other.error < POOR)
+            return said
         return [one for one in mine if build and one.build == build and one.game and one.place and one.error < POOR and better(one, there.get(one.key))]
 
     def _save(self):

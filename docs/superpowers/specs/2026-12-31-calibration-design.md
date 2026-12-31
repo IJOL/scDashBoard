@@ -43,7 +43,9 @@ user asked for a shared table of these calibrations, and says that the turns are
 
 `tables.py calibration key:text! body:text place:text degrees:number at:number error:number hand:bool build:text`
 
-- **`key`** is the body and the place, so there is one row for each place, the last one. No player's name
+- **`key`** is the body and the place, and whether it was by hand: so there is one row for each place, and what
+  the app measured by itself never takes the place of what somebody said. Of two alike, the one that agrees
+  with other places stays, and then the one with the smallest error. No player's name
   nor id: whoever measured does not matter.
 - **When it is made:** at each *Locate me* that the game itself places somewhere with a name, and at each
   `I AM HERE`. It needs the game's clock.
@@ -54,14 +56,15 @@ user asked for a shared table of these calibrations, and says that the turns are
 | --- | --- |
 | Less than 300 m off to the north or south and in height, at a place that is not a city | that distance, twice, and 100 m at least |
 | More than that, up to 10 km, or in a city | 10 km: poor, as "more or less" today |
-| Farther off, or near a pole | it is not a measurement |
+| Farther off, near a pole, or by itself more than 1 km up | it is not a measurement |
 
 - **`hand`** says whether somebody pressed `I AM HERE`. Being off to the east or the west is not seen in
   a reading: three kilometres east of an outpost it looks perfect. So one that the app made by itself,
   alone, is "more or less" for the player whatever its error, until another one from another place agrees
   with it. Two that were wrong would hardly be wrong by the same.
 - **It is sent** when it is better than the row of that place, or that one is of another version of the
-  game, or it is more than a week old. The rest stays in this PC.
+  game, or it is more than a week old. One that contradicts the row waits until another place agrees with it.
+  The rest stays in this PC.
 
 ## Which one is believed
 
