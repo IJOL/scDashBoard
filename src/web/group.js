@@ -1,7 +1,7 @@
-"use strict";
 /* The group's page (helpers.web.group): everybody in short lines, or one wing with all that is known
-   of each pilot. Whoever created the group moves people and names the wings here. After panel.js. */
-(() => {
+   of each pilot. Whoever created the group moves people and names the wings here. */
+import { $, NONE, SCREEN, body, make, note, pages, percent, said, say, tabs, toggle } from "./panel.js";
+
 const DOING = { flying: "Flying", missile: "Missile incoming", disabled: "Disabled", down: "Down", landed: "Landed", quantum: "In a jump", tunnel: "In a jump gate",
   seated: "Seated", foot: "On foot", menu: "At the menu", loading: "Loading" };
 const ALONE = {
@@ -287,8 +287,8 @@ function chips(others) {
 }
 
 const ORGANIZING = ["move", "name"];
-window.groupKit = { writer, brief, breath, breathing, body: figuresOf, nameOf, given, here, what, send, write, LIGHTS, ALONE, choose };  // for board.js
-function showGroup(group, figure) {
+export const kit = { writer, brief, breath, breathing, body: figuresOf, nameOf, given, here, what, send, write, LIGHTS, ALONE, choose };  // for board.js
+export function showGroup(group, figure) {
   last = group;
   own = figure ?? null;
   if (ORGANIZING.includes(doing) && (!group.leads || !group.wings.length)) { doing = "look"; entry = null; }
@@ -298,7 +298,7 @@ function showGroup(group, figure) {
   const alone = doing === "look" && !group.pilots.length && !group.leads;
   const big = body.classList.contains("desk"), onBoard = big && doing === "look" && !entry;
   toggle($("group"), "boarded", onBoard);
-  if (onBoard && body.dataset.page === "group") showBoard(group, chosen);
+  if (onBoard && body.dataset.page === "group") pages.showBoard(group, chosen);
   const seen = entry ? [entry.title] : onBoard ? [chosen, group.leads, group.demo, group.wing, group.wings, group.pilots.map(one => [one.name, one.wing, one.trouble, one.here])] : doing === "look" ? [group, own, chosen] : doing === "move" ? [everybody().map(one => [one.name, one.wing]), group.wings, [...picked]]
     : doing === "name" ? [group.wings] : doing === "rooms" ? [rooms, asked > 0, sure, group.name] : [fresh.private];
   const key = JSON.stringify([doing, ...seen]), box = $("pilots");
@@ -344,7 +344,7 @@ touch($("new-group"), () => go("new"));
 touch($("sort-out"), () => go(doing === "look" ? "move" : doing === "new" ? "rooms" : "look"));
 touch($("name-them"), () => go(doing === "name" ? "move" : "name"));
 /* For a piece of MY PANEL (own.js): everybody, or one's own squad; in lines, or with all of it. */
-window.groupPiece = (which, detail) => {
+export const groupPiece = (which, detail) => {
   if (!last) return [];
   const mineOnly = which === "mine" && last.wing > 0, all = everybody().filter(one => !mineOnly || one.wing === last.wing);
   if (!last.pilots.length) return [make("div", (ALONE[last.state] || ALONE.off)[0], "hint")];
@@ -353,5 +353,3 @@ window.groupPiece = (which, detail) => {
   if (mineOnly || !all.some(one => one.wing)) return [...mineOnly ? [make("h3", nameOf(last.wing), given(last.wing))] : [], ...all.map(line)];
   return overview();
 };
-window.showGroup = showGroup;
-})();

@@ -30,7 +30,7 @@ ALL = {**{f"keys.{name}": value for name, value in TEMPLATE["keys"].items()}, **
 used = [combination_of(key, value) for key, value in ALL.items()] + [MOUSE_KEYS]
 same("none has Ctrl, and all are combinations", [one for one in used if "ctrl" in one or parse(one) != one], [])
 same("nor are two the same", len(set(used)), len(used))
-said = [f"{path.relative_to(ROOT)}: {line.strip()[:90]}" for path in [*(ROOT / "src").rglob("*.py"), *(ROOT / "src" / "web").glob("*.*")] if path.suffix in (".py", ".js", ".html")
+said = [f"{path.relative_to(ROOT)}: {line.strip()[:90]}" for path in [*(ROOT / "src").rglob("*.py"), *(ROOT / "src" / "web").rglob("*.*")] if path.suffix in (".py", ".js", ".html")
         for line in path.read_text(encoding="utf-8").splitlines() if "Ctrl+" in line]
 same("nobody is told of a Ctrl any more", said, [])
 

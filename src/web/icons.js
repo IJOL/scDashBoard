@@ -1,5 +1,5 @@
 /* The buttons' icons, by gutiforall: the insides of a drawing of 24 x 24. */
-const ICONS = {
+export const ICONS = {
   power: '<path d="M13.5 2 5 13.5h6L9.5 22 19 9.8h-6.4z" fill="currentColor" stroke="none"/>',
   engines: '<path d="M7.5 3h9l2 8.5h-13zM8 15l-1 3M12 15v6M16 15l1 3"/>',
   shields: '<path d="M12 2.5 20 5.5v6c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10v-6z"/>',

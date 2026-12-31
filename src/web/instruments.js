@@ -1,15 +1,15 @@
-"use strict";
 /* What a big screen has room for (helpers.web.instruments gives the figures): pieces for MY PANEL that say many
    things in little space. Each is what those of own.js are: its name, where it is for, its columns and rows, and how it
-   is made. `made(box)` gives what tells it a state. It is loaded after the group and before MY PANEL, which takes them. */
-(() => {
+   is made. `made(box)` gives what tells it a state. */
+import { $, LINKS, NONE, WARNINGS, amount, clock, distance, helmetSays, make, objectives, pages, percent, rest, say, thousands, toggle, underneath } from "./panel.js";
+
 const caption = (box, text) => box.append(make("div", text, "bit-label"));
 const plain = value => value == null ? NONE : String(value), with_ = (value, unit) => value == null ? NONE : `${value} ${unit}`;
 const under = (value, low, critical) => value == null ? "" : value < critical ? "critical" : value < low ? "low" : "";
 const over = (value, low, critical) => value == null ? "" : value > critical ? "critical" : value > low ? "low" : "";
 
 /* As many elements as there are things to say; `tell(element, thing)` says each. */
-function several(list, build, tell) {
+export function several(list, build, tell) {
   const made = [];
   return things => {
     while (made.length < things.length) { const one = build(); made.push(one); list.append(one); }
@@ -17,7 +17,7 @@ function several(list, build, tell) {
   };
 }
 /* Small figures, each under its name: [name, value, "low" or "critical"]. */
-function figuresIn(box) {
+export function figuresIn(box) {
   const list = make("div", "", "dials");
   box.append(list);
   return several(list, () => { const one = make("div"); one.append(make("i"), make("b")); return one; }, (one, [name, value, how = ""]) => {
@@ -82,7 +82,7 @@ function heightOf(mask, known) {
   return heights.get(address);
 }
 const WAVE = "M0 3C12 0 13 0 25 3S38 6 50 3 63 0 75 3 88 6 100 3 113 0 125 3 138 6 150 3 163 0 175 3 188 6 200 3V110H0Z";
-window.ringOf = () => {
+export const ringOf = () => {
   const el = make("div", "", "ring"), drawing = document.createElementNS(SVG_AT, "svg");
   drawing.setAttribute("viewBox", "0 0 100 100");
   const arcs = ARCS.map(path => { const one = document.createElementNS(SVG_AT, "path"); one.setAttribute("d", path); drawing.append(one); return one; });
@@ -134,7 +134,7 @@ const around = ringOf();
 around.el.id = "around";
 $("flown").after(around.el);
 const tellAround = tellRing(around);
-window.showAround = next => { if (!document.body.classList.contains("desk")) tellAround(next); };
+export const showAround = next => { if (!document.body.classList.contains("desk")) tellAround(next); };
 /* The body, filled up to its health: that of the page of the pilot, copied when its drawings have come. */
 function figure(box) {
   const standing = make("div", "", "standing"), dim = make("div", "", "pieces"), alive = make("div", "", "pieces alive");
@@ -197,7 +197,7 @@ function chart(box) {
   }, []);
   const mark = several(pins, () => { const one = make("div"); one.append(make("i"), make("b", "", "given")); return one; }, (one, row) => {
     one.className = `is-${row.kind}${row.back ? " is-back" : ""}`;
-    one.style.setProperty("--squad", window.squadColour && row.kind === "pilot" ? squadColour(row.name) : "");
+    one.style.setProperty("--squad", row.kind === "pilot" ? pages.squadColour(row.name) : "");
     toggle(one, "leftwards", row.at[0] > .62);
     one.style.left = row.at[0] * 100 + "%";
     one.style.top = row.at[1] * 100 + "%";
@@ -231,8 +231,7 @@ const LIGHTS = { pwr: "Power", wpn: "Weapons", thr: "Thrusters", shld: "Shields"
 const AIDS = { coupled: "Coupled", gsafe: "G-safe", esp: "ESP", gravity: "Gravity", wind: "Wind", stability: "Stability", proximity: "Proximity", landing: "Landing", limiter: "Limiter" };
 const DRIVE = { idle: "Ready", aligning: "Aligning", traveling: "Under way", cooldown: "Cooling down" };
 
-Object.assign(window, { several, figuresIn });  // for board.js
-window.instruments = {
+export const instruments = {
   speed: ["Speed", "ship", 3, 2, box => {
     const text = make("div", "", "bit-figure");
     caption(box, "Speed");
@@ -313,4 +312,3 @@ window.instruments = {
   contract: ["Contracts", "", 4, 4, contract],
   map: ["Map", "", 4, 3, chart],
 };
-})();

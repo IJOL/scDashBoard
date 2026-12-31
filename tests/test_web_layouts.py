@@ -53,7 +53,7 @@ panel = (ROOT / "src" / "web" / "panel.js").read_text(encoding="utf-8")
 more = (ROOT / "src" / "web" / "instruments.js").read_text(encoding="utf-8")
 grid = {name: (int(columns), int(rows)) for name, columns, rows in re.findall(r"(desk|bar|wide|tall): \[(\d+), (\d+)\]", js)}
 first = dict(re.findall(r'"((?:desk|bar|wide|tall)-(?:ship|foot)(?:-alone)?)": "([^"]*)"', js))
-known = set(re.findall(r"^  (\w+): \[", js[js.index("const PIECES = {"):], re.M)) | set(re.findall(r"^  (\w+): \[", more[more.index("window.instruments = {"):], re.M))
+known = set(re.findall(r"^  (\w+): \[", js[js.index("const PIECES = {"):], re.M)) | set(re.findall(r"^  (\w+): \[", more[more.index("export const instruments = {"):], re.M))
 check("a big screen's pieces have names that a layout takes", all(re.fullmatch(r"[a-z]{1,12}", name) for name in known), known)
 ship_keys = len(re.findall(r'^  \["', panel[panel.index("const SHIP_KEYS"):panel.index("const gesture")], re.M))
 check("one to begin with for each place", len(first) == 10 and all(PLACE.fullmatch(name.removesuffix("-alone")) and LAYOUT.fullmatch(text) for name, text in first.items()), list(first))

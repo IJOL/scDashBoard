@@ -5,6 +5,7 @@ Run from the project root:  .venv\Scripts\python.exe -B tests\test_web_page.py
 Plan 2026-12-28-web-panel-1, Task 4. It reads the files; no browser and no server.
 """
 
+import hashlib
 import re
 import sys
 from pathlib import Path
@@ -13,7 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "src" / "web"
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tools" / "dev"))
+sys.path.insert(0, str(ROOT / "tests"))
 
+import web_source  # noqa: E402
 from web_panel import STATES  # noqa: E402
 
 failures = []
@@ -25,8 +28,9 @@ def check(name, cond, detail=""):
         failures.append(name)
 
 
-html, css, js, icons, group_js, own_js, instruments_js, board_js, es_js = ((WEB / name).read_text(encoding="utf-8") for name in ("panel.html", "panel.css", "panel.js", "icons.js", "group.js", "own.js", "instruments.js", "board.js", "es.js"))
-js += group_js + own_js + instruments_js + board_js
+html, css, icons, es_js = ((WEB / name).read_text(encoding="utf-8") for name in ("panel.html", "panel.css", "icons.js", "es.js"))
+scripts = {name: re.sub(r"^import .*$", "", text, flags=re.M) for name, text in web_source.files().items() if name != "icons.js"}  # a file's name in an import is no figure of anybody's
+js, group_js, own_js, instruments_js, board_js = "\n".join(scripts.values()), scripts["group.js"], scripts["own.js"], scripts["instruments.js"], scripts["board.js"]
 
 # --- what it presses
 from helpers.web.buttons import ACTIONS  # noqa: E402
@@ -44,7 +48,7 @@ check("every button's icon is there", set(re.findall(r'^  \["(\w+)", "', js, re.
 # --- what it reads
 ship, foot, mission = STATES["ship"]["ship"], STATES["foot"]["foot"], STATES["mission"]["mission"]
 for name, known in (("ship", ship), ("foot", foot), ("mission", mission), ("next", STATES["ship"]), ("jump", STATES["jump"]["ship"]["jump"]), ("group", STATES["group"]["group"]), ("pilot", STATES["group"]["group"]["pilots"][0])):
-    read = set(re.findall(rf"(?<![\w.]){name}\.(\w+)", js))
+    read = set(re.findall(rf"(?<![\w.]){name}\.(\w+)", js.replace(scripts["locations.js"], "")))
     check(f"what it reads of {name} exists", read and read <= set(known), read - set(known))
 more = STATES["ship"]["more"]
 for name, known in (("more", more), ("flight", more["flight"]), ("drive", more["drive"]), ("place", more["whereabouts"]), ("body", more["body"]), ("server", more["server"]), ("gun", more["guns"][0])):
@@ -113,8 +117,32 @@ for words in ("TARGETED", "somebody has selected you", "LOCKED", "a missile is l
 
 # --- its files
 named = {name.removeprefix("files/") for name in re.findall(r'(?:src|href)="([^"]+)"', html) if not name.startswith("data:")}
+check("the page has one script of ours, and the Spanish after it", re.findall(r"<script[^>]*>", html) == [f'<script type="module" src="files/{name}.js">' for name in ("main", "es")], re.findall(r"<script[^>]*>", html))
 named |= set(re.findall(r'url\("([^"]+)"\)', css))
-check("every file that it names is there", len(named) == 12 and all((WEB / name).is_file() for name in named), sorted(named))
+check("every file that it names is there", len(named) == 6 and all((WEB / name).is_file() for name in named), sorted(named))
+reached, coming = set(), [WEB / "main.js"]
+while coming:
+    one = coming.pop()
+    if one not in reached:
+        reached.add(one)
+        coming += web_source.imports(one) if one.is_file() else ()
+check("every file that a script takes something from is there", all(one.is_file() for one in reached), [str(one) for one in reached if not one.is_file()])
+ours = {WEB / name for name in web_source.files()} | set((WEB / "vendor").rglob("*.js"))
+check("... and every script is taken by some other", ours <= reached, sorted(one.relative_to(WEB).as_posix() for one in ours - reached))
+check("they share nothing through the window, but what the pictures and the Spanish need", set(re.findall(r"\bwindow\.(\w+)", js)) <= {"show", "STILL", "translated"}, set(re.findall(r"\bwindow\.(\w+)", js)))
+
+# --- lit-html is the one that was published, untouched: 3.3.3, of npm
+LIT = {"LICENSE": "2b66f9390afde29edfe4314daff93f01fb182e1178053e228120178987e5db75", "lit-html.js": "b878e7f95dec8a9b6e9b217faca6b6a11bad82ebc44c0caa77419ed83edd81f2",
+       "directive.js": "3344c4f41c69cd0701d3937e8f9ef90bd845614bf6456d0b8314b7c51d415b9d", "directive-helpers.js": "f7fb1154b8f72ed2cc08b05eaeed71c99270e9ad2d48620ed24688a1af4c2b62",
+       "directives/class-map.js": "3b5db19e9f8b2a974ea3a4685184bd02cdd38809e4f105ce06253da0c1092a4f", "directives/repeat.js": "083140026ecd8665fedd15b17769f9d516252a9f1502f1e91e6967686ee82626",
+       "directives/style-map.js": "3a7a07effa80f3fb042179863ed830c1cce23bbd4741a46d2ea3df61219c785e"}
+there = {path.relative_to(WEB / "vendor" / "lit").as_posix(): hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest() for path in (WEB / "vendor" / "lit").rglob("*") if path.is_file()}
+check("lit-html is the one that was published, with its licence", there == LIT, {name for name in {*there, *LIT} if there.get(name) != LIT.get(name)})
+
+# --- the Spanish is put over whole texts: a phrase in pieces would stay in English
+pieces = [text.replace("\0", "${}") for source in web_source.files().values() for one in web_source.templates(source) for text in re.findall(r">([^<>]*)<", f">{one}<") if "\0" in text and re.search(r"[A-Za-z0-9]", text)]
+check("no phrase is cut in a template", not pieces, pieces)
+check("... which would be seen", web_source.templates("x = html`<b>Hull ${`${n} %`} ${on ? html`<i>a ${b}</i>` : \"}\"}</b>`") == ["<i>a \0</i>", "<b>Hull \0 \0</b>"], web_source.templates("x = html`<b>Hull ${`${n} %`} ${on ? html`<i>a ${b}</i>` : \"}\"}</b>`"))
 check("the typeface's licence goes with it", (WEB / "fonts" / "OFL.txt").is_file())
 
 print()

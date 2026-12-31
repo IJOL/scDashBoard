@@ -1,8 +1,9 @@
-"use strict";
 /* LOCATIONS: the spots that one saves, and the way back to one of them (helpers.web.locations). On one side the arrow
    and how far it is, on the other the list, and two buttons. And the places of the game's files, to go to one of them:
-   by system, planet and moon, or by writing its name. Loaded after the group, whose keys it writes with. */
-(() => {
+   by system, planet and moon, or by writing its name. */
+import { kit } from "./group.js";
+import { $, SCREEN, make, note, say, toggle } from "./panel.js";
+
 const READY = ["Base", "Mine", "Cave", "Loot", "Ambush", "Enemy base", "Ship", "Meeting point"];
 const touch = (el, act) => { el.addEventListener("click", act); return el; };
 const post = what => fetch("spots", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(what) })
@@ -12,7 +13,7 @@ const drawn = (name, what) => { const one = document.createElementNS(AT, name); 
 const own = name => /^Spot \d+$|^(near|about) |^\d[\d.,]* k?m from /.test(name) || READY.includes(name) ? "" : "given";  // a name that somebody wrote is not translated
 
 /* ---- the way: an arrow that turns with the ship, and how far ---- */
-function wayOf(box) {
+export function wayOf(box) {
   const dial = make("div", "", "dial"), face = drawn("svg", { viewBox: "-50 -50 100 100" }), arrow = drawn("path", { d: "M0-37 23 27 0 14-23 27z", class: "arrow" });
   face.append(drawn("circle", { r: 47, class: "rim" }), drawn("path", { d: "M0-49v9", class: "ahead" }), arrow);
   const inside = make("b", "", "inside");
@@ -149,7 +150,7 @@ function searching() {
     found.replaceChildren(...those.length ? (entry.done || !SCREEN ? more : rows => rows)(those.slice(0, entry.done || !SCREEN ? MOST : 4).map(one => placeRow(one, true)), those.length)
       : [make("p", !places ? "Reading the places\u2026" : text.trim() ? "No place with that name" : "Jumptown, Shubin, 056\u2026", "spot-none")]);
   };
-  const box = groupKit.writer([], entry, () => { entry.done = true; again(); }, back);
+  const box = kit.writer([], entry, () => { entry.done = true; again(); }, back);
   entry.typing(entry.value);
   if (entry.done && SCREEN) {  // the keys leave their room to what was found, until the name is touched
     box.querySelector(".keys").remove();
@@ -193,7 +194,7 @@ function opening() {
   box.append(touch(make("button", "Explore places"), () => { at = {}; explore("explore"); }), touch(make("button", "Search"), () => explore("search")));
   return box;
 }
-function showSpots(next) {
+export function showSpots(next) {
   last = next;
   const spots = next.spots;
   tellWay(spots);
@@ -214,7 +215,7 @@ function showSpots(next) {
   if (looks) list.replaceChildren(...doing.what === "search" ? [searching()] : exploring());
   else if (doing && doing.what === "write") {
     const written = name => { if (name.trim()) post({ do: "rename", id: doing.id, name }); back(); };
-    list.replaceChildren(groupKit.writer(READY, doing.entry, written, back));
+    list.replaceChildren(kit.writer(READY, doing.entry, written, back));
   } else if (doing && doing.what === "one") list.replaceChildren(details(one));
   else if (doing) list.replaceChildren(where(spots.ask));
   else {
@@ -239,6 +240,3 @@ function showSpots(next) {
     list.scrollTop = top;
   }
 }
-window.showSpots = showSpots;
-window.wayOf = wayOf;  // for My panel
-})();

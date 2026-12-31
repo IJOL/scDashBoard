@@ -1,13 +1,17 @@
-"use strict";
 /* The web panel, by gutiforall. It draws the states that the app sends (helpers/web/state.py says
    what is in one; null is "not known") and sends one press for each touch. It works nothing out. */
 
-const $ = id => document.getElementById(id), body = document.body;
-const toggle = (el, name, on) => el.classList.toggle(name, !!on);
-const make = (tag, text = "", name = "") => { const el = document.createElement(tag); el.textContent = text; if (name) el.className = name; return el; };
+import { ICONS } from "./icons.js";
+import { $ } from "./lib/dom.js";
+
+export const pages = {};  // what draws the other pages: main.js puts them here
+export { $ };
+export const body = document.body;
+export const toggle = (el, name, on) => el.classList.toggle(name, !!on);
+export const make = (tag, text = "", name = "") => { const el = document.createElement(tag); el.textContent = text; if (name) el.className = name; return el; };
 // The game's texts only ever go in as text. An element is touched only when what it says changes.
-const said = new Map();
-function say(el, text, unit = "") {
+export const said = new Map();
+export function say(el, text, unit = "") {
   const key = text + "\n" + unit;
   if (said.get(el) === key) return;
   said.set(el, key);
@@ -30,7 +34,7 @@ function fit() {
   stage.style.transform = `scale(${scale})`;
   choose(body.dataset.page);
 }
-const tabs = [...document.querySelectorAll("#menu [data-page]")];
+export const tabs = [...document.querySelectorAll("#menu [data-page]")];
 function choose(page) {
   if (body.classList.contains("desk") && !["own", "spots"].includes(page)) page = "group";  // the board: one's hull, everybody, the map and the talk
   body.dataset.page = page;
@@ -41,7 +45,7 @@ function choose(page) {
 for (const tab of tabs) tab.addEventListener("click", () => { choose(tab.dataset.page); if (state) show(state); });
 
 let noteEnds = 0;
-function note(text, ms = 2500) {
+export function note(text, ms = 2500) {
   $("note").textContent = text;
   $("note").style.display = "block";
   clearTimeout(noteEnds);
@@ -49,17 +53,17 @@ function note(text, ms = 2500) {
 }
 
 /* ---- figures ---- */
-const NONE = "\u2014";
-const percent = value => value == null ? NONE : value + " %";
-const thousands = value => Math.round(value).toString().replace(/\B(?=(\d{3})+$)/g, ",");
-const clock = s => s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`
+export const NONE = "\u2014";
+export const percent = value => value == null ? NONE : value + " %";
+export const thousands = value => Math.round(value).toString().replace(/\B(?=(\d{3})+$)/g, ",");
+export const clock = s => s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`
   : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-const distance = m => m >= 1e9 ? (m / 1e9).toFixed(1) + " Gm" : thousands(m / 1e3) + " km";
+export const distance = m => m >= 1e9 ? (m / 1e9).toFixed(1) + " Gm" : thousands(m / 1e3) + " km";
 function level(el, value, low, critical) {
   toggle(el, "low", value != null && value < low && value >= critical);
   toggle(el, "critical", value != null && value < critical);
 }
-const svg = (name, size) => `<i class="icon" data-icon="${name}" style="width:${size}px;height:${size}px"><svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square">${ICONS[name]}</svg></i>`;
+export const svg = (name, size) => `<i class="icon" data-icon="${name}" style="width:${size}px;height:${size}px"><svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square">${ICONS[name]}</svg></i>`;
 
 /* ---- the game's own drawings, from the player's own game (helpers/atlas/drawings.py) ----
    Each one is a mask that the page fills with its colours, so nothing in it can run. Until an icon has
@@ -75,7 +79,7 @@ function wear(el, mask) {
   el.style.webkitMask = el.style.mask = `${mask} center / contain no-repeat`;
   el.classList.add("worn");
 }
-function dress(root = document) {
+export function dress(root = document) {
   for (const el of root.querySelectorAll(".icon:not(.worn)")) if (come.has(el.dataset.icon)) wear(el, come.get(el.dataset.icon));
 }
 function undress() {
@@ -111,7 +115,7 @@ const arrived = () => { if (state) show(state); };
 
 /* ---- the buttons ----
    icon, name, class, the key of `ship.on` that tells how it is, its words [on, off], the action [when on, when not], held to switch off */
-const SHIP_KEYS = [
+export const SHIP_KEYS = [
   ["", "SCM", "mode", "scm", ["Combat", "Combat"], ["", "v_master_mode_set_scm"]],
   ["", "NAV", "mode", "nav", ["Travel", "Travel"], ["", "v_master_mode_set_nav"]],
   ["power", "Power", "system", "power", ["On", "Off"], ["v_power_set_off", "v_power_set_on"], true],
@@ -132,7 +136,7 @@ const SHIP_KEYS = [
   ["ping", "Ping", "", "", ["", "Send"], ["", "v_invoke_ping"]],
 ];
 const gesture = (action, name) => ["", name, "", "", ["", ""], ["", action]];
-const FOOT_KEYS = [
+export const FOOT_KEYS = [
   ["helmet", "Helmet", "large", "helmet", ["On", "Off"], ["toggleEquipHelmet", "toggleEquipHelmet"]],
   ["flashlight", "Flashlight", "large", "", ["", "On or off"], ["", "toggle_flashlight"]],
   ["visor", "Visor", "large", "", ["", "Wipe it"], ["", "visor_wipe"]],
@@ -150,7 +154,7 @@ const REFUSED = {
   DEADLINE_EXCEEDED: "No answer", BUSY: "Still waiting for the game",
 };
 
-let state = null;
+export let state = null;
 function isOn(key) {
   const ship = state && state.ship, foot = state && state.foot;
   if (key[3] === "helmet") return foot && foot.helmet ? foot.helmet.on : null;
@@ -175,7 +179,7 @@ async function press(el, key) {
   if (refused) note(refused);
 }
 
-function build(box, keys, size) {
+export function build(box, keys, size) {
   box.replaceChildren();
   return keys.map(key => {
     const el = make("button", "", "key " + key[2]), words = make("div"), name = make("b", key[1]);
@@ -212,7 +216,7 @@ function lay(wanted) {
 }
 const quickHelmet = build($("quick"), FOOT_KEYS.slice(0, 4), 32)[0];
 const HELMET_AT = { hand: "In the hand", belt: "On the belt", stored: "Stored" };
-const helmetSays = helmet => !helmet ? "On or off" : helmet.on ? "On" : HELMET_AT[helmet.where] || "Off";
+export const helmetSays = helmet => !helmet ? "On or off" : helmet.on ? "On" : HELMET_AT[helmet.where] || "Off";
 
 const plates = [0, 1, 2, 3].map(() => {
   const el = make("div", "", "plate"), words = make("div");
@@ -246,7 +250,7 @@ function figures(list) {
 }
 
 /* ---- a state ---- */
-const WARNINGS = { targeted: ["TARGETED", "somebody has selected you"], locked: ["LOCKED", "a missile is locking on you"], missile: ["MISSILE", "incoming"] };
+export const WARNINGS = { targeted: ["TARGETED", "somebody has selected you"], locked: ["LOCKED", "a missile is locking on you"], missile: ["MISSILE", "incoming"] };
 let blinking = 0, warned = "";
 function warn(warning) {
   const { name, full } = warning;
@@ -269,7 +273,7 @@ function waiting(what, why = "") {
 /* How near the ground is: by the height, and before by the time that is left to it when one comes down
    fast. Landing with the gear down is no alarm by its height alone. */
 const NEAR_M = 300, VERY_NEAR_M = 100, FALLING = 10, NEAR_S = 10, VERY_NEAR_S = 4;
-function nearness(ship) {
+export function nearness(ship) {
   if (ship.altitude == null || ship.landed) return "";
   const left = ship.climb < -FALLING ? ship.altitude / -ship.climb : Infinity;
   if (left < VERY_NEAR_S || ship.altitude < VERY_NEAR_M && !ship.on.gear) return "critical";
@@ -351,7 +355,7 @@ function showFoot(foot) {
 }
 
 /* Under a figure, where a big screen has room: a few words and a bar. `get(next)` gives [words, the bar's part from 0 to 100, or null]. */
-function underneath(box, get) {
+export function underneath(box, get) {
   const under = make("div", "", "bit-under"), words = make("span"), bar = make("u"), full = make("i");
   bar.append(full);
   under.append(words, bar);
@@ -363,10 +367,10 @@ function underneath(box, get) {
     full.style.width = (part || 0) + "%";
   };
 }
-const climbing = ship => { const climb = ship.climb || 0; return ship.landed ? "Landed" : Math.abs(climb) < 1 ? "" : `${climb < 0 ? "Down" : "Up"} ${thousands(Math.abs(climb))} m/s`; };
+export const climbing = ship => { const climb = ship.climb || 0; return ship.landed ? "Landed" : Math.abs(climb) < 1 ? "" : `${climb < 0 ? "Down" : "Up"} ${thousands(Math.abs(climb))} m/s`; };
 
 /* The objectives of the contract that is tracked, and the lines of the others. */
-function objectives(mission) {
+export function objectives(mission) {
   const list = make("div", "", "list"), now = bare(mission.objective);
   for (const one of mission.objectives) {
     const row = make("div", "", one.state + (one.state === "pending" && bare(one.text) === now ? " now" : "")), words = make("span", one.text);
@@ -376,7 +380,7 @@ function objectives(mission) {
   }
   return list;
 }
-function rest(others, ended) {
+export function rest(others, ended) {
   const box = make("div", "", "others");
   const add = (title, right, under) => {
     const row = make("div");
@@ -391,7 +395,7 @@ function rest(others, ended) {
 
 // "Neutralize 0/3" and "Neutralize 1/3" are the same objective.
 const bare = text => text.toLowerCase().replace(/\d+\s*\/\s*\d+/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-const amount = (done, total) => total ? `${done} of ${total}` : "";
+export const amount = (done, total) => total ? `${done} of ${total}` : "";
 let timeLeft = null;
 function showMission(next) {
   const { mission, others, ended } = next, box = $("contract");
@@ -426,11 +430,11 @@ function showMission(next) {
   beside.scrollTop = from;
 }
 
-const LINKS = {
+export const LINKS = {
   no_game: ["Waiting for the game", "Its telemetry is not there yet"], waiting: ["Waiting for the game", "Connected, and nothing comes yet"],
   passphrase: ["The game asks for its passphrase", "scDashBoard has another one: open its STATUS tab"],
 };
-function tellKey(el, key, next) {
+export function tellKey(el, key, next) {
   const on = isOn(key), going = next.ship && (next.ship.moving.includes(key[3]) || key[3] === "nav" && on && next.ship.spooling);
   toggle(el, "on", on);
   toggle(el, "moving", going);
@@ -444,9 +448,9 @@ function show(next) {
   toggle(body, "buttons-off", next.where && !next.buttons);
   warn(next.warning);
   draw(next.art);
-  if (next.group && window.showGroup) showGroup(next.group, next.ship ? next.ship.hull : next.foot && next.foot.health);  // the other file
-  if (next.spots && window.showSpots) showSpots(next);
-  if (window.showOwn) showOwn(next);
+  if (next.group) pages.showGroup(next.group, next.ship ? next.ship.hull : next.foot && next.foot.health);
+  if (next.spots) pages.showSpots(next);
+  pages.showOwn(next);
   if (!next.where) {
     if (next.link === "live") waiting("Waiting for the game", "Nobody is flying nor walking: a menu, or it is loading");
     else waiting(...LINKS[next.link] || LINKS.no_game);
@@ -457,7 +461,7 @@ function show(next) {
   say($("place"), next.place || "");
   say($("shard"), next.group && next.group.shard || "");  // the server where one is
   lay(next.where === "foot" ? FOOT_KEYS : SHIP_KEYS);
-  if (next.ship) { showShip(next.ship); showAround(next); }
+  if (next.ship) { showShip(next.ship); pages.showAround(next); }
   if (next.foot) showFoot(next.foot);
   keyElements.forEach((el, index) => tellKey(el, keys[index], next));
   showMission(next);
@@ -468,7 +472,7 @@ setInterval(() => { if (state && state.where && state.mission && state.mission.e
 /* ---- on a touch screen of the PC where one plays (helpers/web/touch_screen.py) ----
    A window of the app is over this page and takes the touches, for if the browser had them the game
    would lose the keyboard. They come in the stream, and here they are what a finger would have done. */
-const SCREEN = new URLSearchParams(location.search).get("screen") || "";
+export const SCREEN = new URLSearchParams(location.search).get("screen") || "";
 const HOME = SCREEN ? "/screen/" + encodeURIComponent(SCREEN) : "/";
 const fingers = new Map();
 let mouseOut = null;
@@ -516,7 +520,6 @@ function touched(what) {
   act(finger.el, "pointerup", what.id, x, y);
   if (finger.button && !finger.moved && buttonAt(x, y) === finger.button) finger.button.click();
 }
-window.touched = touched;
 if (SCREEN) {
   body.classList.add("screen");
   // Its browser remembers nothing from one time to the next: the app keeps which page was open.

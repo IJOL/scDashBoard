@@ -1,10 +1,12 @@
-"use strict";
 /* The group on a monitor or a large tablet (.desk). Everybody in a list, a line each; and of the squad that one chooses, a
    card each with all that is known. PVE tells what each one is at, and PVP how they are holding up, as on the overlay, and with
    the same switch; Technical is of this page alone: on which server each one is, what they are doing and when they were heard. Oneself is apart, with what the page of a phone says, and never among the others. Under the group, the map
-   with what room is left; and what is said (user, 2026-12-29). It is loaded the last. */
-(() => {
-const kit = window.groupKit, board = $("board"), acts = $("board-acts"), mine = $("mine"), talk = $("talk"), map = $("board-map");
+   with what room is left; and what is said (user, 2026-12-29). */
+import { kit } from "./group.js";
+import { figuresIn, instruments, ringOf, several } from "./instruments.js";
+import { $, LINKS, NONE, SCREEN, body, climbing, clock, dress, make, nearness, note, percent, said, say, state, svg, thousands, toggle } from "./panel.js";
+
+const board = $("board"), acts = $("board-acts"), mine = $("mine"), talk = $("talk"), map = $("board-map");
 const GAP = 8, HEAD = 34, LINE = [30, 50], CARD_W = 250, CARD_H = [150, 268], MAP_LEAST = 150;  // between two; a squad's title; a line's height; a card's least width, and its height; what a map needs
 const COLOURS = ["#6b777f", "#5aa9ff", "#5ccf8a", "#b594ff", "#43d3c8", "#ff8fc7", "#d8c38a"];  // of no squad and of each one: here and on the map
 const cards = new Map(), rows = new Map(), heads = new Map(), picked = new Set();
@@ -321,7 +323,7 @@ function tellTalk(next) {
   if (end) lines.scrollTop = lines.scrollHeight;
 }
 
-const tellMap = window.instruments.map[4](map), locate = make("button", "Locate me");
+const tellMap = instruments.map[4](map), locate = make("button", "Locate me");
 /* The player's press: `/showlocation` in the game's chat, which says the exact spot (helpers.services.locate). */
 touch(locate, async () => {
   if (locate.classList.contains("busy")) return;
@@ -330,10 +332,10 @@ touch(locate, async () => {
   locate.classList.remove("busy");
 });
 map.append(locate);
-window.squadColour = name => { const wing = last && (name === last.me ? last.wing : (last.pilots.find(pilot => pilot.name === name) || {}).wing); return wing ? COLOURS[wing] : ""; };
+export const squadColour = name => { const wing = last && (name === last.me ? last.wing : (last.pilots.find(pilot => pilot.name === name) || {}).wing); return wing ? COLOURS[wing] : ""; };
 
 /* `which`: "all", or the number of the squad that is chosen. */
-function show(group, which) {
+export function show(group, which) {
   last = group;
   chosen = which;
   mode = technical ? "tech" : state && state.mode === "pvp" ? "pvp" : "pve";
@@ -352,5 +354,3 @@ function show(group, which) {
   lay(squads);
   if (state) { tellMine(state); tellMap(state); tellTalk(state); }
 }
-window.showBoard = show;
-})();

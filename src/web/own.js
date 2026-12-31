@@ -1,8 +1,11 @@
-"use strict";
 /* MY PANEL: the page that everyone arranges (helpers.web.layouts). A grid of pieces, for each device,
    each shape of window, and for the ship and on foot. One touches a piece and then where it goes; there
-   is no dragging, for a finger on the touch screen of the PC comes through the app. It is loaded after the group. */
-(() => {
+   is no dragging, for a finger on the touch screen of the PC comes through the app. */
+import { groupPiece } from "./group.js";
+import { instruments } from "./instruments.js";
+import { wayOf } from "./locations.js";
+import { $, FOOT_KEYS, NONE, SCREEN, SHIP_KEYS, WARNINGS, body, build, climbing, clock, make, nearness, note, say, tellKey, thousands, toggle, underneath } from "./panel.js";
+
 const GRID = { desk: [16, 10], bar: [12, 4], wide: [8, 4], tall: [4, 8] };
 const DEFAULTS = {
   "desk-ship": "shields,0,0,4,4;hull,4,0,2,2;speed,6,0,3,2;height,9,0,3,2;flight,4,2,8,2;contract,12,0,4,4;signals,0,4,6,2;systems,6,4,3,2;aids,9,4,3,2;everybody,12,4,4,3;map,12,7,4,3;key0,0,6,1,1;key2,1,6,1,1;key3,2,6,1,1;key4,3,6,1,1;key5,4,6,1,1;key6,5,6,1,1;key7,6,6,1,1;key8,7,6,1,1;key9,8,6,1,1;key1,0,7,1,1;key10,1,7,1,1;key11,2,7,1,1;key12,3,7,1,1;key13,4,7,1,1;key14,5,7,1,1;key15,6,7,1,1;key16,7,7,1,1;key17,8,7,1,1;guns,9,6,3,2;drive,0,8,4,2;where,4,8,4,2;server,8,8,4,2",
@@ -104,7 +107,7 @@ const PIECES = {
     };
   }],
 };
-Object.assign(PIECES, window.instruments);
+Object.assign(PIECES, instruments);
 SHIP_KEYS.forEach((key, index) => { PIECES["key" + index] = [key[1], "ship", 1, 1, button(SHIP_KEYS, index)]; });
 FOOT_KEYS.forEach((key, index) => { PIECES["foot" + index] = [key[1], "foot", 1, 1, button(FOOT_KEYS, index)]; });
 
@@ -231,7 +234,7 @@ function edit(on) {
 }
 $("edit-own").addEventListener("click", () => edit(!editing));
 
-function showOwn(next) {
+export function showOwn(next) {
   last = next;
   if (body.dataset.page !== "own") { if (editing) edit(false); return; }
   if (!next) return;
@@ -246,5 +249,3 @@ function showOwn(next) {
   }
   if (!adding) for (const tell of bits) tell(next);
 }
-window.showOwn = showOwn;
-})();
