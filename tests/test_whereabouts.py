@@ -118,6 +118,10 @@ def spot_checks():
         check(f"{what} ends it", two.frame(at).exact is None and two.frame().exact is None)
     space = Player()
     space.where.heard({"at": NOW, "point": (5.0e10, 0.0, 0.0)})
+    late = Player(turns=Turns())
+    late.where.heard({"at": NOW - 60.0, "point": (5.0e10, 0.0, 0.0), "heard": NOW, "game": True})
+    late.where._places, late.where._told = None, None
+    check("how long ago it was is by this PC's clock, that of the screen", late.frame().point[0] == NOW, late.where._reading)
     check("a reading in space is no spot on a planet", space.frame(NYX[:1]).exact is None and space.frame(NYX[:1]).here is None)
     late, atlas = Player(places=lambda: atlas[0]), [None]
     late.where.heard(reading((600.0, 0.0, 800.0), turn))

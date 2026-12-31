@@ -287,6 +287,113 @@ other = Pc(table, "Eve")
 other.shared.refresh()
 same("one's own from another folder is seen, and nobody deletes it", (("Cave", "Eve") in other.sees(), len(table.rows)), (True, 3))
 
+# 5b. What the review found (2026-12-31)
+table = Table()
+ana, bob, eve = Pc(table, "Ana", ALFA), Pc(table, "Bob", ALFA), Pc(table, "Eve")
+one = ana.save()
+ana.shared.toggle(one)
+ana.config["realtime.group"] = None
+ana.shared.entered("")
+ana.work()
+same("shared in a group and out of it before it went: nothing goes to everybody", (table.of("POST"), ana.shared.said, ana.spots.find(one).group), ([], "Not shared: you have changed group", None))
+
+
+def leaves(method, address):
+    if method == "POST" and "shared_spots" in address.path:
+        table.before = lambda method, address: None
+        during()
+
+
+ana.enter(ALFA)
+
+
+def during():
+    ana.config["realtime.group"] = None
+    ana.shared.entered("")
+
+
+table.before = leaves
+ana.shared.toggle(one), ana.work()
+same("... nor when one leaves while it goes", [row["group_id"] for row in table.rows], [ALFA])
+ana.enter(ALFA), bob.shared.refresh()
+same("(the others in the group have it)", bob.sees(), [("Water", "Ana")])
+ana.enter("")
+saved = ana.spots.find(one)
+ana.spots.forget(one), ana.shared.forgotten(saved), ana.work()
+same("forgotten from outside the group, it goes from there too", (saved.group, table.rows), (None, []))
+
+ana.enter(ALFA)
+two = ana.save("Cave")
+
+
+def during():  # noqa: F811
+    saved = ana.spots.find(two)
+    ana.spots.forget(two), ana.shared.forgotten(saved)
+
+
+table.before = leaves
+ana.shared.toggle(two), ana.work()
+same("forgotten while it is being shared, it is not left there", table.rows, [])
+three = ana.save("Hill")
+
+
+def during():  # noqa: F811
+    ana.spots.rename(three, "Hill 2"), ana.shared.renamed(three)
+
+
+table.before = leaves
+ana.shared.toggle(three), ana.work()
+same("renamed while it is being shared, the others have the new name", [row["name"] for row in table.rows], ["Hill 2"])
+saved, table.down = ana.spots.find(three), True
+ana.spots.forget(three), ana.shared.forgotten(saved), ana.work()
+same("forgotten with no way to the server, it says so", ana.shared.said, "The others still see it: the server cannot be reached")
+table.down = False
+ana.shared.refresh(), ana.work()
+same("... and it goes when there is one", (table.rows, ana.spots.gone, ana.sees()), ([], set(), []))
+
+
+class Lost(Table):
+    """It does what it is told, and its answer does not arrive."""
+
+    def __call__(self, request, timeout=None):
+        answer = super().__call__(request, timeout)
+        if request.get_method() == "POST" and "shared_spots" in request.full_url and not getattr(self, "lost", False):
+            self.lost = True
+            raise urllib.error.URLError("the answer did not arrive")
+        return answer
+
+
+table = Lost()
+ana = Pc(table, "Ana")
+one = ana.share()
+same("one that arrived though its answer did not is known to be shared", (len(table.rows), ana.spots.find(one).group), (1, ""))
+ana.shared.toggle(one), ana.work()
+same("... and can be taken away", table.rows, [])
+
+table = Table()
+ana, bob = Pc(table, "Ana", ALFA), Pc(table, "Bob", ALFA)
+ana.share()
+real, turned = bob.spots.others, []
+
+
+def others(rows):
+    if not turned:
+        turned.append(True)
+        away = threading.Thread(target=lambda: (bob.config.set("realtime.group", None), bob.shared.entered("")))
+        away.start()
+        away.join(0.2)
+        real(rows)
+        turned.append(away)
+    else:
+        real(rows)
+
+
+bob.spots.others = others
+bob.shared.refresh()
+turned[1].join(2)
+table.down = True
+same("changing group while an answer is being shown leaves none of the group of before", [spot.name for spot in bob.spots.all if spot.by], [])
+
 # 6. Its thread, and the log
 lines = []
 
@@ -319,6 +426,13 @@ ana.shared.toggle(one)
 while any(spot.by for spot in bob.spots.all) and time.monotonic() < end:
     time.sleep(0.01)
 same("... and goes on after the server was away", bob.spots.all, [])
+last = ana.save("Last")
+ana.shared.toggle(last)
+while ana.spots.find(last).group is None and time.monotonic() < end:
+    time.sleep(0.01)
+saved = ana.spots.find(last)
+ana.spots.forget(last), ana.shared.forgotten(saved), ana.shared.stop()
+same("what was forgotten just before closing goes too", (saved.group, table.rows), (ALFA, []))
 for pc in (ana, bob):
     pc.shared.stop(), pc.shared.stop()
 same("stopped, there is no thread", [thread.name for thread in threading.enumerate() if thread.name == "shared-spots"], [])

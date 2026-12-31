@@ -543,7 +543,7 @@ with tempfile.TemporaryDirectory() as folder:
 case = Case(turns=turns_of(122.70731))
 good = {**WATER, "key": "good"}
 for wrong in ({"at": "x"}, {"at": None}, {"at": float("nan")}, {"at": True}, {"point": [1, 2]}, {"point": "abc"}, {"point": [1, 2, float("inf")]}, {"point": [1e30, 0, 0]}, {"point": None}, {"body": "Mars"}, {"body": 7},
-              {"key": ""}, {"key": 7}, {"key": "x" * 100}, {"name": 7}, {"name": " "}, {"at": 10 ** 400}):
+              {"key": ""}, {"key": 7}, {"key": "x" * 100}, {"name": 7}, {"name": " "}, {"at": 10 ** 400}, {"at": 9e10}):
     case.spots.others([{**WATER, **wrong}, good])
     same(f"a row with {str(wrong)[:30]} is left out, and the next is not", [spot.key for spot in case.spots.all], ["good"])
 for rows in (None, 7, {"a": 1}, [None, 7, "x", good]):
@@ -564,6 +564,26 @@ for n in range(600):
 same("what is hidden is not kept for ever", len(case.spots.hidden) <= 500, True)
 case.spots.others([{**WATER, "key": "h599"}])
 same("... the last of them are", case.spots.all, [])
+with tempfile.TemporaryDirectory() as folder:
+    file = Path(folder) / "spots.json"
+    lost = Case(file=file)
+    lost.save(HUB)
+    lost.spots.shared(1, "k", None)
+    lost.spots.forget(1)
+    same("one's own that the server may have is remembered until it is taken away", (lost.spots.gone, Case(file=file).spots.gone), ({"k"}, {"k"}))
+    lost.spots.done("k")
+    same("... and then no more", (lost.spots.gone, Case(file=file).spots.gone), (set(), set()))
+for ahead in (60.0, -3600.0):
+    # this PC's clock is wrong: a spot of v0.2.10 has its time, and the readings have the game's now
+    slow = Case(turns=turns_of(122.70731))
+    slow.clock.now = HUB["at"] + ahead
+    slow.save({"at": HUB["at"] + ahead, "point": HUB["point"]})
+    slow.at({"at": HUB["at"], "point": HUB["point"], "heard": HUB["at"] + ahead, "game": True})
+    slow.clock.now += 6
+    same(f"with a clock that is {ahead:.0f} s off, a spot of before is where it was", slow.line()[2].split(" ")[0], "HERE")
+    (_saved, where), = slow.spots.marks(ATLAS)
+    right = on_body(ATLAS.bodies["Nyx1"], Turn(122.70731, 1798385313.959), HUB["point"], HUB["at"])
+    same("... on the map too", all(abs(a - b) < 0.001 for a, b in zip(where.km, right)), True)
 case.clock.now = HUB["at"]
 case.save({**HUB, "game": True})
 same("a spot knows that its time is the game's", (case.spots.all[0].game, Case().save(HUB).all[0].game), (True, False))

@@ -37,6 +37,7 @@ COLUMNS = "key,name,body,at,point,group_id,owner,handle"
 SHARING = "Sharing\u2026"
 NO_GROUP_PART = "GROUP (REALTIME) is off or not connected"
 NOT_REACHED = "your group is not reached yet"
+CHANGED = "you have changed group"
 OLD_CLOCK = "saved with no telemetry. Save it again"
 NO_TABLE = "this server keeps no spots"
 NO_WAY = "the server cannot be reached"
@@ -58,6 +59,8 @@ class SharedSpots:
         self._rows = []          # those of others in the last answer
         self._jobs = collections.deque()
         self._due = False        # it is to be asked for now
+        self._forgot = False     # one was forgotten: it is told when it cannot be taken away
+        self._lock = threading.RLock()  # of the group with what is shown of it
         self._wake = threading.Event()
         self._ending = threading.Event()
         self._thread = None
@@ -77,29 +80,38 @@ class SharedSpots:
 
     def entered(self, group):
         """This PC is in that group, "" for Everyone; None: there is no group part any more."""
-        if group == self._group:
-            return
-        self._group = group
-        if group is not None:
+        with self._lock:
+            if group == self._group:
+                return
+            self._group = group
+            if group is None:
+                return
             self._show([row for row in self._rows if row.get("group_id") in ("", group)])  # those of the one before are not for here
-            self._due = True
-            self._wake.set()
+        self._due = True
+        self._wake.set()
 
     def toggle(self, ident):
-        """Share one's own, or share it no more when it is shared."""
+        """Share one's own, or share it no more when it is shared. The group is the one of now, and not
+        the one of when it goes; and its key is kept already, so that whatever comes of it the row can be found."""
+        saved = self._spots.find(ident)
+        if saved is None or saved.by:
+            return
+        if not saved.key:
+            self._spots.shared(ident, uuid.uuid4().hex, None)
         self._say(SHARING)
-        self._ask(self._toggle, ident)
+        self._ask(self._toggle, (ident, self._group))
 
     def renamed(self, ident):
         """One's own has another name."""
         saved = self._spots.find(ident)
-        if saved is not None and not saved.by and saved.group is not None:
+        if saved is not None and not saved.by and saved.key:
             self._ask(self._rename, ident)
 
     def forgotten(self, saved):
-        """One's own was deleted: what it was."""
-        if saved is not None and not saved.by and saved.group is not None:
-            self._ask(self._take_away, saved)
+        """One's own was deleted: what it was. The spots remember its key until it is taken away."""
+        if saved is not None and not saved.by and saved.key:
+            self._forgot = self._due = True
+            self._wake.set()
 
     def _ask(self, job, what):
         self._jobs.append((job, what))
@@ -114,31 +126,38 @@ class SharedSpots:
             self._thread.start()
 
     def stop(self):
+        """What was asked for goes first, if the server answers at once."""
         self._ending.set()
         self._wake.set()
         thread, self._thread = self._thread, None
         if thread is not None:
-            thread.join(1.0)  # one that waits for the server ends by itself
+            thread.join(2.0)  # one that waits for the server ends by itself
 
     def _run(self):
-        while not self._ending.is_set():
+        while True:
+            ending = self._ending.is_set()
             try:
                 self.step()
             except Exception as exc:  # whatever it was, the next one has to work
                 log.error("the shared spots failed: %s", type(exc).__name__)
+            if ending:
+                return
             if not self._wake.wait(self.every_s):
                 self._due = True
 
     def step(self):
         """What there is to do now."""
         self._wake.clear()
-        while self._jobs and not self._ending.is_set():
+        while self._jobs:
             job, what = self._jobs.popleft()
             job(what)
             self._due = True
-        if self._due and not self._ending.is_set():
+        if self._due:
             self._due = False
-            self.refresh()
+            if self._ending.is_set():
+                self._take_away()
+            else:
+                self.refresh()
 
     # -- the server --------------------------------------------------------------------------
 
@@ -179,6 +198,7 @@ class SharedSpots:
 
     def refresh(self):
         """Ask what is shared, for this group and for everybody."""
+        self._take_away()
         group = self._group
         if group is None:
             return
@@ -191,9 +211,15 @@ class SharedSpots:
                 log.warning("the shared spots could not be asked for: %s", why)
             return
         self._failed = ""
-        if group != self._group or not isinstance(rows, list):
+        if not isinstance(rows, list):
             return
-        rows = [row for row in rows if isinstance(row, dict)]
+        with self._lock:
+            if group == self._group:
+                self._came(rows, group)
+
+    def _came(self, rows, group):
+        gone = self._spots.gone
+        rows = [row for row in rows if isinstance(row, dict) and not (row.get("owner") == self._owner() and row.get("key") in gone)]
         there = {row.get("key"): row.get("group_id") for row in rows if row.get("owner") == self._owner()}
         own = {spot.key: spot for spot in self._spots.all if not spot.by and spot.key}
         if len(rows) < ROWS:  # else one's own may be among the ones that did not fit
@@ -210,9 +236,10 @@ class SharedSpots:
 
     # -- what is asked of it -----------------------------------------------------------------
 
-    def _toggle(self, ident):
+    def _toggle(self, what):
+        ident, group = what
         saved = self._spots.find(ident)
-        if saved is None or saved.by:
+        if saved is None:  # forgotten meanwhile
             self._say("")
         elif saved.group is not None:
             try:
@@ -224,24 +251,24 @@ class SharedSpots:
                 self._say("No longer shared")
         else:
             try:
-                self._say(self._share(saved))
+                self._say(self._share(saved, group))
             except NotDone as why:
                 self._say(f"Not shared: {why}")
 
-    def _share(self, saved) -> str:
-        group = self._group
+    def _share(self, saved, group) -> str:
         if group is None:
             raise NotDone(NO_GROUP_PART)
+        if group != self._group:
+            raise NotDone(CHANGED)
         if not self._whole():
             raise NotDone(NOT_REACHED)
         if not saved.game:
             raise NotDone(OLD_CLOCK)
-        key = saved.key or uuid.uuid4().hex
         self._clean()
         self._call("POST", {"on_conflict": "key"}, {
-            "key": key, "name": saved.name, "body": saved.body, "planet": saved.planet, "at": saved.at, "point": list(saved.point),
+            "key": saved.key, "name": saved.name, "body": saved.body, "planet": saved.planet, "at": saved.at, "point": list(saved.point),
             "group_id": group, "owner": self._owner(), "handle": self._handle() or "Unknown"})
-        self._spots.shared(saved.ident, key, group)
+        self._spots.shared(saved.ident, saved.key, group)
         return "Shared with your group" if group else "Shared with everybody"
 
     def _clean(self):
@@ -260,14 +287,22 @@ class SharedSpots:
     def _rename(self, ident):
         saved = self._spots.find(ident)
         if saved is None:
-            return  # deleted meanwhile
+            return  # forgotten meanwhile
         try:
             self._call("PATCH", self._mine(saved), {"name": saved.name})
         except NotDone as why:
             self._say(f"The others see its old name: {why}")
 
-    def _take_away(self, saved):
-        try:
-            self._call("DELETE", self._mine(saved))
-        except NotDone as why:
-            self._say(f"The others still see it: {why}")
+    def _take_away(self):
+        """Those that were forgotten: also the ones of another time, that could not be."""
+        forgot, self._forgot = self._forgot, False
+        if self._group is None:
+            return
+        for key in self._spots.gone:
+            try:
+                self._call("DELETE", {"key": f"eq.{key}", "owner": f"eq.{self._owner()}"})
+            except NotDone as why:
+                if forgot:
+                    self._say(f"The others still see it: {why}")
+                return
+            self._spots.done(key)

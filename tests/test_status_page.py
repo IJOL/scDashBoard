@@ -742,6 +742,10 @@ def saved_spots_checks():
     kept = spots.all
     spots.all = [kept[0]._replace(key="a", group=""), kept[1]._replace(key="b", group="g1"), kept[0]._replace(ident=3), kept[0]._replace(ident=-1, by="Ana", key="c")]
     shared.said = "Shared with everybody"
+    good, spots.all = spots.all, [spots.all[0]._replace(at=9e10), spots.all[0]._replace(ident=9, at=-1e300)]
+    env.page.refresh()
+    check("a time that Windows cannot write does not stop the page", [cells[3] for _key, cells in env.page.spots_table._rows] == ["", ""], env.page.spots_table._rows)
+    spots.all = good
     env.page.refresh()
     where = [cells[4][0] if isinstance(cells[4], tuple) else cells[4] for _key, cells in env.page.spots_table._rows]
     check("each one says where it is shared, or whose it is", where == ["everybody", "group", "", "by Ana"], where)

@@ -64,6 +64,7 @@ class Whereabouts:
 
     def __init__(self, turns):
         self._turns = turns
+        self._heard = None
         self._reading = None   # (unix seconds, point) of the last one, while it holds
         self._told = None      # what the telemetry said then: the planet and the place
         self._places = None    # the atlas that `_here` was worked out with
@@ -74,6 +75,7 @@ class Whereabouts:
         point (a jump along a capture) the one there was holds no more."""
         point = reading["point"]
         self._reading, self._told, self._here = None if point is None else (reading["at"], tuple(point)), None, None
+        self._heard = reading.get("heard", reading.get("at"))  # by this PC's clock, to say how long ago it was
 
     def place(self, S):
         """Put on a state just made of a frame where the player is, when it is known better
@@ -91,7 +93,7 @@ class Whereabouts:
         self._told = (told,)
         if self._here is None or S.places is not self._places:
             self._places, self._here = S.places, self._work_out(S)
-        S.point = self._reading  # as it came, for the map of the system
+        S.point = self._heard, self._reading[1]  # for the map of the system
         S.exact = self._here
         if self._here is not None and self._here.known:
             S.here = self._here.spot
@@ -111,8 +113,8 @@ class Whereabouts:
         turn = self._turns.of(body.id)
         km = on_body(body, turn, point, at)
         if km is None:
-            return Here(Spot(body.id, body.name, None), at, False)
-        return Here(Spot(body.id, name_of(atlas, body.id, km, turn.rough), km), at, True, self._turns.ours(body.id))
+            return Here(Spot(body.id, body.name, None), self._heard, False)
+        return Here(Spot(body.id, name_of(atlas, body.id, km, turn.rough), km), self._heard, True, self._turns.ours(body.id))
 
     def _learn(self, atlas, body, km, rough=False):
         """The last reading was made there. ValueError says why that cannot be."""

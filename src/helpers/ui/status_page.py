@@ -75,6 +75,14 @@ def _error_text(status):
     return code or status.get("detail") or details or "error"
 
 
+def _day(at) -> str:
+    """That moment as the list has it; "" for one that Windows cannot write."""
+    try:
+        return datetime.datetime.fromtimestamp(at).strftime("%Y-%m-%d %H:%M")
+    except (OSError, OverflowError, ValueError):
+        return ""
+
+
 class StatusPage:
     """The STATUS tab. `widget` is its wxhud root (a ScrollView); the window
     calls refresh() at 4 Hz, reads chrome_state() for its title dot and
@@ -193,7 +201,7 @@ class StatusPage:
             self.spots_said.set_visible(bool(said))
         kept, back = (spots.all, spots.chosen) if spots is not None else ([], None)
         self.spots_table.set_rows([(spot.ident, [("\u25b6", T.cyan) if back is not None and back.ident == spot.ident else "", spot.name, spot.planet,
-                                                 datetime.datetime.fromtimestamp(spot.at).strftime("%Y-%m-%d %H:%M"),
+                                                 _day(spot.at),
                                                  (f"by {spot.by}", T.cyan) if spot.by else {None: "", "": "everybody"}.get(spot.group, "group")]) for spot in kept])
         if bool(kept) != self.spots_section.visible:
             self.spots_section.set_visible(bool(kept))
