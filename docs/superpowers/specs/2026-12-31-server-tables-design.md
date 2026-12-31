@@ -47,13 +47,14 @@ query stopped the chat and the orders.
 - **Every row has two columns of the server's:** `id`, a number, and `updated_at`, the server's time in
   milliseconds. What the app sends in them is refused.
 - **What goes in comes out the same:** text, numbers, true and false, null, and lists or objects. A
-  column keeps the kind of its first value; another kind is refused, for it is a mistake.
+  column keeps the kind of its first value; another kind is refused, for it is a mistake. A column
+  that has only had null does not exist yet, and is not in the rows.
 - **`PATCH` and `DELETE` with no filter are refused**, so that nobody empties a table by an oversight.
 - `config` goes on being the shared settings, and nobody can write in it. Names starting with `_` or
   `sqlite` are refused.
 
 **Bounds:** a name of up to 48 small letters, digits and `_`; 50 tables; 40 columns; 10,000 rows in a
-table; 64 KB in a call; 1,000 rows in an answer.
+table; 64 KB in a call; 1,000 rows and 1 MiB in an answer.
 
 ## SQL
 
