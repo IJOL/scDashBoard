@@ -3,7 +3,9 @@
 The user, 2026-12-29: "tener un boton que haga showlocation en el juego". None of the actions that the game
 lets other programs press opens its chat, so this writes there as a keyboard does: Enter, the words, Enter.
 It does it once for each press of the player's button and at no other time, only in the game's own window,
-and never while a key that would change the letters is held. What the game answers goes to the clipboard,
+and never while a key that would change the letters is held. Nor in the press that brings the game to the front: it lost
+the Enter one day, the chat did not open, and the letters moved the ship (the user's panel, 2026-12-31). As text that is
+no key the chat does not take them (the same day). What the game answers goes to the clipboard,
 where helpers.services.point_watcher reads it, as when one types it.
 """
 
@@ -18,14 +20,14 @@ log = logging.getLogger(__name__)
 WORDS = "/showlocation"
 EVERY_S = 3.0        # between two
 FRONT_S = 1.5        # what the game's window is given to come to the front
-SETTLE_S = 0.25      # and then to take the keyboard
 RELEASED_S = 1.5     # what the player is given to let go of Shift, Ctrl and Alt
 ENTER_S = 0.06       # Enter is held as a finger does it: the game looks at its keys once a frame
-OPENS_S = 0.35       # the chat opens
+OPENS_S = 0.5        # the chat opens
 KEY_S = 0.012        # each letter, and after it
 
 NO_GAME = "the game is not open"
 NOT_IN_FRONT = "the game's window did not come to the front"
+BROUGHT = "the game was not in front: touch it again"
 HELD = "let go of the keys, and touch it again"
 WAIT = "wait a moment"
 
@@ -138,13 +140,13 @@ class Locator:
             window = self._desktop.game_window()
             if not window:
                 return NO_GAME
-            if self._desktop.in_front() != window:  # the press was on a browser: the keyboard goes back to the game, and stays there
+            if self._desktop.in_front() != window:  # the press was on a browser: the keyboard goes back to the game, for the next press
                 if not fetch:
                     return NOT_IN_FRONT
                 self._desktop.give_front(window)
                 if not self._until(lambda: self._desktop.in_front() == window, FRONT_S):
                     return NOT_IN_FRONT
-                self._sleep(SETTLE_S)
+                return BROUGHT
             if not self._until(lambda: not self._keyboard.held(), released_s):
                 return HELD
             if self._desktop.in_front() != window:  # Alt was held to go to another program: not even the Enter for it
