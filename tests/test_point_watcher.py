@@ -111,12 +111,12 @@ def look_checks():
     check("nor anything while it does not change", clipboard.reads == 0)
     clipboard.put(POINT)
     made.look()
-    check("a showlocation goes out, with its moment", bus.said == [(POINT_CHANNEL, {"at": 1001.0, "point": (6448258183.142506, -3813503950.390166, 5890.061702)})], bus.said)
+    check("a showlocation goes out, with its moment", bus.said == [(POINT_CHANNEL, {"at": 1001.0, "point": (6448258183.142506, -3813503950.390166, 5890.061702), "heard": 1001.0, "game": False})], bus.said)
     made.look()
     check("... once", len(bus.said) == 1)
     clipboard.put(point(1))
     made.look()
-    check("another one is another reading", len(bus.said) == 2 and bus.said[-1] == (POINT_CHANNEL, {"at": 1002.0, "point": (1.5, -3813503950.390166, 5890.061702)}), bus.said[-1])
+    check("another one is another reading", len(bus.said) == 2 and bus.said[-1] == (POINT_CHANNEL, {"at": 1002.0, "point": (1.5, -3813503950.390166, 5890.061702), "heard": 1002.0, "game": False}), bus.said[-1])
     clipboard.put(POINT)
     made.look()
     check("the same figures as before are an old one that is copied again: the ground has moved, and nobody is there", len(bus.said) == 2, bus.said[2:])
@@ -142,6 +142,42 @@ def look_checks():
     off._on_frame(Message({}))
     clipboard.put(POINT)
     check("with its switch off nobody looks", off.look() is False and clipboard.numbers == 0)
+
+
+def clock_checks():
+    """The time of a reading is the game's, which is the same in every PC (the shared spots' design, 2026-12-31)."""
+    NOW = 1798668000.0
+
+    class Now:
+        at = NOW
+
+        def __call__(self):
+            return self.at
+
+    def reading(*frames, wait=0.05):
+        """`frames`: (how far the game's clock is ahead, how late the frame comes)."""
+        clock, bus, clipboard = Now(), Bus(), Clipboard()
+        made = PointWatcher(bus, {}, clipboard, clock=clock, playing=lambda: True)
+        for one in frames:
+            clock.at += wait
+            made._on_frame(Message(one if isinstance(one, dict) else {"header": {"game_time_unix_ms": str(round((clock.at + one[0] - one[1]) * 1000))}}))
+        made.look()
+        clipboard.put(POINT)
+        made.look()
+        said = bus.said[-1][1]
+        return round(said["at"] - clock.at, 3), said["game"], said["heard"] == clock.at
+
+    check("a reading has the time of the game", reading((60.0, 0.0)) == (60.0, True, True), reading((60.0, 0.0)))
+    check("... also when this PC's clock is ahead", reading((-3600.0, 0.0)) == (-3600.0, True, True), reading((-3600.0, 0.0)))
+    check("a frame that came late does not move it", reading((60.0, 0.0), (60.0, 2.0), (60.0, 0.5)) == (60.0, True, True), reading((60.0, 0.0), (60.0, 2.0), (60.0, 0.5)))
+    check("a clock that is put right on the way is followed", reading(*[(300.0, 0.0)] * 30, *[(0.0, 0.0)] * 20) == (0.0, True, True), reading(*[(300.0, 0.0)] * 30, *[(0.0, 0.0)] * 20))
+    for odd in (None, "x", 0, "0", -1, True, [1], float("nan"), float("inf"), "9" * 400):
+        got = reading({"header": {"game_time_unix_ms": odd}})
+        check(f"with {str(odd)[:12]!r} for a time it has this PC's", got == (0.0, False, True), got)
+    for frame in ({}, {"header": None}, {"header": 7}):
+        check(f"... and with {frame}", reading(frame) == (0.0, False, True), reading(frame))
+    played = reading((60.0, 0.0), {REPLAY_KEY: True, "header": {"game_time_unix_ms": "1700000000000"}})
+    check("a capture that plays says nothing of the time", played == (60.0, True, True), played)
 
 
 def quiet_checks():
@@ -230,6 +266,6 @@ def windows_checks():
     check("one that somebody else has open is let be", real.text() == "" and time.monotonic() - began < 1.0)
 
 
-for title, body in (("the looks", look_checks), ("what is private", quiet_checks), ("its thread", thread_checks), ("Windows", windows_checks)):
+for title, body in (("the looks", look_checks), ("the game's clock", clock_checks), ("what is private", quiet_checks), ("its thread", thread_checks), ("Windows", windows_checks)):
     section(title, body)
 finish()

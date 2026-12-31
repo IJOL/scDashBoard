@@ -300,7 +300,7 @@ class CaptureRecorder:
     def _on_point(self, message):
         reading = message.content or {}
         if not reading.get(REPLAY_KEY) and self._handle is not None:
-            self._write({"t": reading["at"], "point": list(reading["point"])})
+            self._write({"t": reading.get("heard", reading["at"]), "point": list(reading["point"])})
 
     def _write(self, entry, frames=0):
         line = json.dumps(entry, separators=(",", ":"))

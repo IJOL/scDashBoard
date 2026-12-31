@@ -8,9 +8,11 @@ further, nor kept, nor said to anybody. A recording that is under way keeps the 
 (helpers.services.capture).
 
 What counts is the moment: the ground of a planet goes at hundreds of metres a second
-(helpers.atlas.turn). So it looks every ten milliseconds, and the time is this PC's clock,
-which was nearer than the one that the telemetry gives. Each reading goes out on
-POINT_CHANNEL: {"at": unix seconds, "point": (x, y, z) in metres from the system's star}.
+(helpers.atlas.turn). So it looks every ten milliseconds, and the time is the game's, which is the
+same in every PC: the one of a frame is as late as the frame, so what counts is how far it is from
+this PC's clock in the frame that was the least late. With no such time it is this PC's. Each reading
+goes out on POINT_CHANNEL: {"at": unix seconds, "point": (x, y, z) in metres from the system's star,
+"heard": the same moment by this PC's clock, "game": whether `at` is the game's}.
 """
 
 import ctypes
@@ -34,6 +36,8 @@ QUIET_S = 5.0         # without a frame for so long, it is not
 TRIES = 25            # to open it: the game may still be at it
 FIRST = "coordinates:"
 CF_UNICODETEXT = 13
+FRAMES = 20           # the last ones, a second of them, that say how far the game's clock is
+SINCE_MS = 1.5e12     # 2017: under it the game has no time yet, as while it loads
 
 
 class WindowsClipboard:
@@ -74,6 +78,17 @@ class WindowsClipboard:
             self._user32.CloseClipboard()
 
 
+def game_time(frame) -> "float | None":
+    """The game's clock in a frame, in unix seconds, or None."""
+    header = frame.get("header")
+    said = header.get("game_time_unix_ms") if isinstance(header, dict) else None
+    try:
+        ms = float(said) if isinstance(said, (int, float, str)) and not isinstance(said, bool) else 0.0
+    except (ValueError, OverflowError):
+        return None
+    return ms / 1000 if SINCE_MS < ms < 1e14 else None
+
+
 class PointWatcher:
     """`playing()` says whether the game is the window in front."""
 
@@ -84,6 +99,7 @@ class PointWatcher:
         self._clock = clock
         self._playing = playing
         self._known = deque(maxlen=20)  # the last readings, as numbers that say nothing of them
+        self._behind = deque(maxlen=FRAMES)  # how far this PC's clock was from the game's in the last frames
         self._heard = None      # when the last frame of the game came
         self._number = None     # the clipboard's at the last look, None while nobody looks
         self._ending = threading.Event()
@@ -108,8 +124,12 @@ class PointWatcher:
 
     def _on_frame(self, message):
         """The bus's thread: the game is there, unless it is a capture that plays."""
-        if not (message.content or {}).get(REPLAY_KEY):
+        frame = message.content or {}
+        if not frame.get(REPLAY_KEY):
             self._heard = time.monotonic()
+            game = game_time(frame)
+            if game is not None:
+                self._behind.append(self._clock() - game)
 
     def _run(self):
         while not self._ending.is_set():
@@ -137,4 +157,5 @@ class PointWatcher:
         """The figures of one of before are that one, copied again: by now the ground is elsewhere."""
         if point is not None and hash(point) not in self._known:
             self._known.append(hash(point))
-            self._bus.publish(POINT_CHANNEL, {"at": at, "point": point})
+            behind = tuple(self._behind)  # the bus's thread adds to it
+            self._bus.publish(POINT_CHANNEL, {"at": at - min(behind, default=0.0), "point": point, "heard": at, "game": bool(behind)})

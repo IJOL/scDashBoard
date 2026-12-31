@@ -498,7 +498,7 @@ with tempfile.TemporaryDirectory() as tmp:
     state[0] = said(on=False)
     heard(102.2, 4)
     log_bus.publish(GAMELOG_CHANNEL, {"kind": "kill", "text": "A"})
-    log_bus.publish(POINT_CHANNEL, {"at": 50.0, "point": (1.0, 2.0, 3.0)})
+    log_bus.publish(POINT_CHANNEL, {"at": 110.0, "point": (1.0, 2.0, 3.0), "heard": 50.0, "game": True})  # by the clock of the frames, which is this PC's
     log_bus.publish(GAMELOG_CHANNEL, {"kind": "kill", "text": "B", "_replay": True})
     log_bus.publish(POINT_CHANNEL, {"at": 51.0, "point": (1.0, 2.0, 3.0), "_replay": True})
     for at, answer in ((103.3, None), (104.4, RuntimeError("the reader is going")), (105.5, said(on=False))):
