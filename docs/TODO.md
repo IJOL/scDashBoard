@@ -105,7 +105,7 @@ Guty's touch panel inside the app: `superpowers/specs/2026-12-28-web-panel-desig
 - [ ] 46. LOCATIONS in the web panel: to any place of the game, and to the saved spots (gutiforall, PR 4, 2026-12-31). Tried by them on Wala.
       Left: the arrow made exact by itself, the routes, and sharing from the page.
 - [x] 47. The web panel's code put in order: templates (lit-html), and nothing written twice (user, 2026-12-31):
-      `superpowers/specs/2026-12-31-web-templates-design.md`. Left: deciding on what does not say the same, `web-panel-differences.md`.
+      `superpowers/specs/2026-12-31-web-templates-design.md`. Every page says the same of a thing, with the overlay's limits.
 - [x] 29. The overlay tells the helmet, and the hull and the health with their %. Left: seeing it in the game.
 
 ## Ideas on hold

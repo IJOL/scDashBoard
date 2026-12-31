@@ -1,5 +1,4 @@
 /* The first page: the ship that one flies or, on foot, oneself. It takes in a glance. */
-import { NONE, under } from "../facts/figures.js";
 import * as pilot from "../facts/pilot.js";
 import * as ship from "../facts/ship.js";
 import { WARNINGS } from "../facts/words.js";
@@ -20,17 +19,15 @@ const figure = (one, title = one.title, look = "") => html`<div class=${look}>${
 
 /* What changes with who one is: a ship, or a pilot on foot. */
 function ofShip(one) {
-  const second = ship.heading(one), bar = shape() === "bar", decoys = ship.decoys(one, { plain: true });
+  const second = ship.heading(one), bar = shape() === "bar", decoys = ship.decoys(one);
   return { first: ship.hull(one), second, long: !one.jump && ship.isFar(one), who: one.name || "Ship",
     plates: [plate(ship.scm(one)), plate(ship.nav(one)), plate(ship.lights(one), "lights"), plate(ship.gear(one), "gear")],
-    figures: [figure(ship.hydrogen(one, { plain: true }), bar ? "H2" : undefined), figure(ship.quantum(one, { plain: true }), bar ? "QT" : undefined), figure(decoys, bar ? "Decoy" : undefined, "decoys-figure"), figure(ship.noise(one))],
+    figures: [figure(ship.hydrogen(one), bar ? "H2" : undefined), figure(ship.quantum(one), bar ? "QT" : undefined), figure(decoys, bar ? "Decoy" : undefined, "decoys-figure"), figure(ship.noise(one))],
     decoys: decoys.text };
 }
 function ofPilot(one) {
-  const air = pilot.air(one), breathing = one.oxygen != null && one.oxygen < 95, bare = one.helmet && !one.helmet.on;
   return { first: pilot.health(one), ceiling: pilot.ceiling(one), second: { ...pilot.oxygen(one), under: "" }, who: pilot.stance(one),
-    plates: [plate({ ...air, text: one.breathable === false && bare ? "No helmet" : air.text, look: one.breathable !== false ? "" : breathing || bare ? "alert" : "on" }),
-      plate({ ...pilot.zone(one), look: one.armistice ? "on" : "" }), plate({ ...pilot.crimes(one), look: one.crimes ? "alert" : "" })],
+    plates: [plate(pilot.air(one, one.helmet)), plate({ ...pilot.zone(one), look: one.armistice ? "on" : "" }), plate(pilot.crimes(one))],
     figures: [pilot.food(one), pilot.drink(one), pilot.heart(one), pilot.outside(one)].map(one => figure(one)), decoys: "" };
 }
 

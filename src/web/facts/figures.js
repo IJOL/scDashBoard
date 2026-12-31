@@ -10,6 +10,9 @@ export const clock = s => s >= 3600 ? `${Math.floor(s / 3600)}:${two(s % 3600 / 
 export const under = (value, low, critical = -Infinity) => value == null ? "" : value < critical ? "critical" : value < low ? "low" : "";
 export const over = (value, low, critical = Infinity) => value == null ? "" : value > critical ? "critical" : value > low ? "low" : "";
 
+/* What there is to throw, of anybody: amber from the overlay's own limit. */
+export const decoys = value => fact("Decoys", value, "", under(value, 9, 1));
+export const noise = value => fact("Noise", value, "", under(value, 2));
 /* A fact: its title, its value and its unit apart, for the large ones; all of it in `text`; and how alarming it is, in `look`. */
 export const fact = (title, value, unit = "", look = "") => value == null ? { title, value: NONE, unit: "", text: NONE, look: "" }
   : { title, value: String(value), unit, text: unit ? `${value} ${unit}` : String(value), look };

@@ -82,14 +82,40 @@ build.
 - The card of a pilot on a phone and the one on a monitor: they are two designs. They share the facts.
 - The page of the code: it comes before one is let in, and can load nothing else.
 
-## What is not alike today
+## What was not alike, and what is said now
 
-They are copies that have drifted apart. **They stay as they are**, written as what they are, and the user has a list to
-decide on afterwards. The ones seen until now:
+They were copies that had drifted apart. In the refactor they stayed as they were, so that nothing changed; on the same day the
+user asked for one rule for all of them. Where the overlay has a rule, it is that one.
 
-- Hydrogen and quantum fuel under 5 % are red on My panel and on the monitor, and amber on the first page.
-- Decoys: amber under 6 on all, and red with none only on My panel and on the monitor.
-- The first page says "Max 88 %" of health and the group's cards "Max health 88 %".
+| What | Before | Now, on every page |
+| --- | --- | --- |
+| Hydrogen and quantum fuel | under 5 %, amber on the first page and red on the others | amber under 20 %, red under 5 % |
+| Decoys | amber under 6 for oneself and under 9 for the others; with none left, amber on a phone and red on a monitor | amber under 9, red with none left |
+| The health of another pilot | under 25 %, amber on a phone and red on a monitor | amber under 50 %, red under 25 % |
+| The noises of another pilot | no colour on a phone | amber with one or none |
+| Being hurt | "Max 88 %" or "Max health 88 %" | "Max health 88 %" |
+| Nobody in the game | two phrases | "Nobody in the game. A menu, or it is loading" |
+| Crimes | amber on a phone, red on a monitor | amber, and red from three. With none, "None" under a title and "No crimes" where there is no title |
+| A gear of which nothing is known | a dash, or "Moving" | a dash |
+| No air to breathe | "No helmet" was only on the first page | "No air" in amber, and "No helmet" in red with it off |
+| How bright a side of a shield is | two ways | one |
+| The page that is open when one comes back | LOCATIONS was forgotten | all are remembered |
+| A tablet lying down | the page of a monitor from 1180 wide, and on a smaller one that of a phone, enlarged | the page of a monitor, from 1024 x 640 |
+
+On a tablet, Flight, Quantum drive and Body and air left some of their figures out of sight, for lack of a few pixels. All of
+them are seen now, and where the window is smaller, so are the letters.
+
+## What did change, for it was a fault
+
+- On a phone, on foot, two thirds of the HELMET button did not answer.
+- MY PANEL asked the PC for its layout without rest when the PC refused it.
+- The clock of the contract on MY PANEL stood still until something else changed, and the pilot's drawing there was one state behind.
+- On a phone, the row of squads jumped back when one of them was touched.
+- On a monitor, oneself and what is said stood still while one organized the squads or looked at the groups; and the names in what is
+  said kept the colour of the squad where each one had been.
+- What LOCATIONS says took a state to show, and "Max 62 %" could stay in English after a jump.
+- When the PC was lost while a button was held to switch something off, letting go of it could switch it on.
+- The button that lets the mouse in says so when the PC does not take it. It said nothing.
 
 ## How it is known that nothing changes
 

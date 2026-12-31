@@ -14,25 +14,27 @@ export const is = name => body.classList.contains(name);
 export const page = () => body.dataset.page;
 
 /* ---- the stage: 390 x 750, 844 x 390 or 1280 x 360, scaled to the window ----
-   And .desk, for a monitor or a large tablet: there the letters stay the size that they have in a hand, and
+   And .desk, for a monitor or a tablet lying down: there the letters stay the size that they have in a hand, and
    what grows is how much there is. It is .wide too, with everything on one page. */
 const SIZES = { tall: [390, 750], wide: [844, 390], bar: [1280, 360], desk: [1500, 844] };
-const DESK_W = 1180, DESK_H = 680, DESK_SCALES = [.85, 1.45];
+const DESK_FROM = [1024, 640], DESK_ROOM = [1388, 820], DESK_SCALES = [.85, 1.45];  // from the smallest iPad that lies down; and the least room where everything is seen, which a smaller window has with smaller letters
+const times = ([width, height], w, h) => Math.min(w / width, h / height);  // that a size goes into the window
 let shaped = "tall";
 export const shape = () => shaped;
 export function fit() {
   const sign = is("mouse-out") ? Math.round(innerHeight * .034) : 0;  // the strip that says so
   body.style.setProperty("--sign", sign + "px");
   const w = innerWidth, h = innerHeight - sign;
-  shaped = w / h >= 2.9 && w >= 1000 ? "bar" : w >= DESK_W && h >= DESK_H && w > h ? "desk" : w > h ? "wide" : "tall";
-  const whole = Math.min(w / SIZES[shaped][0], h / SIZES[shaped][1]), scale = shaped === "desk" ? Math.min(Math.max(whole, DESK_SCALES[0]), DESK_SCALES[1]) : whole;
+  shaped = w / h >= 2.9 && w >= 1000 ? "bar" : times(DESK_FROM, w, h) >= 1 && w > h ? "desk" : w > h ? "wide" : "tall";
+  const whole = times(SIZES[shaped], w, h), least = Math.min(DESK_SCALES[0], times(DESK_ROOM, w, h));
+  const scale = shaped === "desk" ? Math.min(Math.max(whole, least), DESK_SCALES[1]) : whole;
   for (const name in SIZES) put({ [name]: name === shaped || name === "wide" && shaped === "desk" });
   Object.assign($("stage").style, { width: w / scale + "px", height: h / scale + "px", transform: `scale(${scale})` });
   open(page());
 }
 
 /* ---- the menu ---- */
-const REMEMBERED = ["main", "actions", "mission", "group", "own"];
+const REMEMBERED = ["main", "actions", "mission", "group", "spots", "own"];
 export const tabs = [...document.querySelectorAll("#menu [data-page]")];
 export function open(which) {
   if (shaped === "desk" && !["own", "spots"].includes(which)) which = "group";  // the board: one's hull, everybody, the map and the talk
@@ -78,7 +80,7 @@ export function tell(next) {
   put({ replay: next.replay, lost: false, "buttons-off": next.where && !next.buttons, "has-ship": shipMask(), "has-body": bodyMasks().length });
   warn(next.warning);
   tabs.find(tab => tab.dataset.page === "group").classList.toggle("calls", !!next.group && next.group.pilots.some(pilot => pilot.trouble === "missile" && isHere(pilot)));
-  const nobodyThere = nobody(next, { length: true });
+  const nobodyThere = nobody(next);
   if (nobodyThere) { wait(nobodyThere); return; }
   put({ nothing: false, foot: next.where === "foot" });
   if (ship) put({ jump: ship.jump, alone: !ship.jump && ship.altitude == null });

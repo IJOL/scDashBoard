@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from helpers.web.layouts import DEVICES_MAX, KEY, LAYOUT, PLACE, layouts  # noqa: E402
+from helpers.web.layouts import DEVICES_MAX, KEY, LAYOUT, PAGES, PLACE, layouts  # noqa: E402
 from helpers.web.server import MAX_BODY  # noqa: E402
 
 failures = []
@@ -48,6 +48,8 @@ check("the oldest devices go", len(config[KEY]) == DEVICES_MAX and "d39" in conf
 config[KEY] = ["broken"]
 check("a broken setting is none", layouts(config, one)["layouts"] == {"bar-ship": one["pieces"]})
 
+frame = (ROOT / "src" / "web" / "parts" / "frame.js").read_text(encoding="utf-8")
+check("the pages that are remembered are the same here and in the browser", tuple(re.findall(r'"(\w+)"', re.search(r"REMEMBERED = \[(.*?)\]", frame)[1])) == PAGES, PAGES)
 js, pieces, panel = ((ROOT / "src" / "web" / name).read_text(encoding="utf-8") for name in ("pages/layouts.js", "parts/pieces.js", "parts/key.js"))
 grid = {name: (int(columns), int(rows)) for name, columns, rows in re.findall(r"(desk|bar|wide|tall): \[(\d+), (\d+)\]", js)}
 first = dict(re.findall(r'"((?:desk|bar|wide|tall)-(?:ship|foot)(?:-alone)?)": "([^"]*)"', js))

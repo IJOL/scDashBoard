@@ -237,7 +237,7 @@ with panels(at_once=6) as desk:
         same(f"lost and found again, on {page}", (gone, one.run("getComputedStyle(document.getElementById('waiting')).display"), one.taken()[1]["wrong"]), ("block", "none", []))
     one = panel("phone", "main", "ship")
     one.step(">menu")
-    same("the game closes: it says so", one.run("[document.getElementById('waiting-for').innerText, getComputedStyle(document.getElementById('waiting')).display]"), ["Waiting for the game", "block"])
+    same("the game closes: it says so", one.run("[document.getElementById('waiting-for').innerText, getComputedStyle(document.getElementById('waiting')).display]"), ["Nobody in the game", "block"])
     one.step(">foot")
     same("... and opens, on foot", one.run("[document.getElementById('who').innerText, document.querySelector('#menu button').innerText]"), ["On foot", "Pilot"])
 
@@ -298,6 +298,48 @@ with panels(at_once=6) as desk:
     one.step("cut")
     one.run("still.pass(700)")
     same("the PC goes while a button is held: nothing is sent, and nothing breaks", ([what for what in one.run("still.facts().sent") if what[0] == "press"], one._tab.faults), ([], []))
+
+    # --- what two pages say of the same thing is the same
+    low = json.loads(json.dumps(STATES["ship"]))
+    low["ship"].update(h2=3, quantum=4, decoys=0, moving=[], on={**low["ship"]["on"], "gear": None})
+    def told(shape, page, script):
+        one = panel(shape, page, "ship")
+        one.run(f"still.state({json.dumps(low)})")
+        return one.run(script)
+
+    looks = "[...document.querySelectorAll('%s')].filter(el => /^(Hydrogen|Quantum|Decoys)/.test(el.innerText)).map(el => /critical/.test(el.className + (el.querySelector('b')?.className || '')))"
+    same("next to no fuel nor decoys: red on the first page, on MY PANEL and on a monitor", [told("phone", "main", looks % "#figures>div"), told("monitor", "own", looks % ".flight .dials>div"), told("monitor", "group", looks % ".mine-dials .dials>div")], [[True] * 3] * 3)
+    gear = "[...document.querySelectorAll('%s')].find(el => /^Gear/.test(el.innerText)).innerText.split('\\n').pop()"
+    same("a gear of which nothing is known: a dash", [told("phone", "main", gear % "#plates .plate"), told("monitor", "own", gear % ".flight .dials>div")], ["\u2014", "\u2014"])
+    one = panel("phone", "group", "fleet")
+    one.step("Fighters")
+    colours = one.run("[...document.querySelectorAll('.pilot')].map(el => [el.querySelector('b').innerText, ...[...el.querySelectorAll('.facts span')].filter(one => /Decoys|Noise/.test(one.innerText)).map(one => one.className)])")
+    same("another pilot with no decoys and one noise, on a phone's card: as on a monitor", next(row[1:] for row in colours if row[0] == "Mirlo"), ["critical", "low"])
+    bare = json.loads(json.dumps(STATES["foot"]))
+    bare["foot"]["helmet"] = {"on": False, "where": "belt"}
+    said = []
+    for shape, page, script in (("phone", "main", "document.querySelector('.plate span').innerText"), ("monitor", "group", "document.querySelector('.mine-lit b').innerText"),
+                                ("monitor", "own", "[...document.querySelectorAll('.vitals .dials>div')].find(el => /^Air/.test(el.innerText)).innerText.split('\\n').pop()")):
+        one = panel(shape, page, "foot")
+        one.run(f"still.state({json.dumps(bare)})")
+        said.append(one.run(script))
+    same("no air and the helmet off: the same everywhere", said, ["No helmet"] * 3)
+    one = panel("phone", "spots", "ship")
+    one.run("sessionStorage.setItem('x', localStorage.getItem('page')) || 1")
+    same("LOCATIONS is remembered as the others are", one.run("import('./files/parts/frame.js').then(frame => { frame.openFirst(); return document.body.dataset.page; })"), "spots")
+    shapes = {}
+    for name, size in {"iPad": (1180, 746), "iPad 9": (1080, 736), "iPad mini": (1133, 670), "an old iPad": (1024, 694), "a phone lying down": (932, 430), "an iPad upright": (820, 1106)}.items():
+        turn(one, *size)
+        shapes[name] = one.run("import('./files/parts/frame.js').then(frame => frame.shape())")
+    same("every iPad that lies down has the page of a monitor", shapes, {"iPad": "desk", "iPad 9": "desk", "iPad mini": "desk", "an old iPad": "desk", "a phone lying down": "wide", "an iPad upright": "tall"})
+    cut = """[...document.querySelectorAll('#own .bit:not(.map)')].filter(bit => [...bit.querySelectorAll('b, i, span')].some(el => el.innerText && el.getClientRects().length && el.getBoundingClientRect().bottom > bit.getBoundingClientRect().bottom)).map(bit => bit.className)"""
+    unseen = {}
+    for language, state in (("en", "ship"), ("es", "ship"), ("es", "foot")):
+        one = panel("monitor", "own", state, language)
+        for size in ((1920, 1080), (1180, 746), (1080, 736), (1133, 670), (1024, 694), (1366, 640), (1024, 640)):
+            turn(one, *size)
+            unseen.update({(language, state, *size): out for out in [one.run(cut)] if out})
+    same("MY PANEL, on every iPad and in a low window: no figure is left out of its piece", unseen, {})
 
     # --- names are not translated, though they are words of ours
     one = panel("phone", "group", "fleet", "es")

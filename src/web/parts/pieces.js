@@ -46,7 +46,7 @@ function flight(next) {
     fact("Mode", one.mode ? one.spooling ? `${one.mode}, spooling` : one.mode : null), fact("Operator", said.doing ? said.doing.replace(" navigation", "") : null), fact("Heading", said.heading == null ? null : `${said.heading}\u00b0`),
     fact("Climb", climb, "m/s", climb != null && climb < -30 && one.altitude != null && one.altitude < 1000 ? "low" : ""), fact("G", decimal(said.g, 1), "", over(said.g, 6, 9)), ship.hydrogen(one), ship.quantum(one), ship.decoys(one), ship.noise(one),
     fact("Air density", decimal(said.air, 2)), ship.shieldsOff(next) ? fact("Shields", "Off") : fact("Shields", next.more.shields && next.more.shields.level, "%"),
-    fact("Gear", one.landed ? "Landed" : !one.on ? null : one.on.gear == null ? "Moving" : one.on.gear ? "Down" : "Up"),
+    next.ship ? { ...ship.gear(one), look: "" } : none("Gear"),
   ])}<div class=${warning ? "shout" : "shout calm"}><b>${shout ? shout[0] : ""}</b><span>${shout ? shout[1] : ""}</span></div>`;
 }
 function drive({ more: { drive: one }, ship: mine }) {
@@ -66,7 +66,7 @@ function server({ more: { server: one } }) {
 function vitals({ more: { body: one }, foot }) {
   const heat = one && one.heat, cold = heat == null ? "" : heat < 34 || heat > 40 ? "critical" : heat < 35.5 || heat > 38.5 ? "low" : "";
   return html`${label("Body and air")}${dials(!one ? [] : [...foot ? [] : [pilot.health(one), pilot.oxygen(one), { ...pilot.heart(one), look: over(one.heart, 130, 160) }],  // on foot those have pieces of their own
-    pilot.food(one), pilot.drink(one), fact("Body", decimal(heat, 1), "\u00b0C", cold), pilot.outside(one), pilot.air(one), fact("Pressure", decimal(one.pressure, 2), "atm"), fact("Gravity", decimal(one.gravity, 2), "g"), fact("Radiation", one.radiation, "", over(one.radiation, 0, 50)),
+    pilot.food(one), pilot.drink(one), fact("Body", decimal(heat, 1), "\u00b0C", cold), pilot.outside(one), pilot.air(one, foot && foot.helmet), fact("Pressure", decimal(one.pressure, 2), "atm"), fact("Gravity", decimal(one.gravity, 2), "g"), fact("Radiation", one.radiation, "", over(one.radiation, 0, 50)),
     ...foot ? [fact("Helmet", foot.helmet ? pilot.helmet(foot.helmet) : null)] : []])}`;
 }
 function mission({ mission: one }) {
@@ -100,7 +100,7 @@ export const PIECES = {
   drink: piece("Drink", "foot", 1, 1, ofFoot("Drink", pilot.drink)),
   heart: piece("Heart", "foot", 1, 1, ofFoot("Heart", pilot.heart)),
   outside: piece("Outside", "foot", 1, 1, ofFoot("Outside", one => degrees(pilot.outside(one)))),
-  air: piece("Air", "foot", 1, 1, wordsOf("Air", pilot.air)),
+  air: piece("Air", "foot", 1, 1, wordsOf("Air", one => pilot.air(one, one.helmet))),
   zone: piece("Zone", "foot", 1, 1, wordsOf("Zone", pilot.zone)),
   crimes: piece("Crimes", "foot", 1, 1, wordsOf("Crimes", pilot.crimes)),
   place: piece("Place", "", 2, 1, next => words(fact("Place", next.place || null))),

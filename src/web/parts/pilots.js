@@ -1,5 +1,4 @@
 /* The pilots of a group: a line each under the name of their squad, or a card with all that is known of them. */
-import { fact } from "../facts/figures.js";
 import * as group from "../facts/group.js";
 import { LIGHTS } from "../facts/words.js";
 import { html, nothing } from "../lib/dom.js";
@@ -30,7 +29,7 @@ export function card(pilot) {
     left == null ? nothing : html`${pilot.shields.length ? shield(pilot.shields) : nothing}<div class="figure"><strong>${left}</strong><small>${flies ? "Hull" : "Health"}</small></div>`}</div>${
     pilot.place || pilot.ship && left != null ? html`<span class="where">${pilot.ship && left != null ? html`<i>${pilot.ship}</i>` : nothing}${pilot.place ? html`<i>${pilot.place}</i>` : nothing}</span>` : nothing}${
     group.isAfoot(pilot) ? html`<div class="facts afoot">${group.body(pilot).map(small)}</div>` : nothing}${
-    flies ? html`<div class="facts">${[group.speed(pilot), group.boost(pilot), group.decoys(pilot, { plain: true }), fact("Noise", pilot.noise), group.health(pilot, { plain: true })].map(small)}</div>` : nothing}${
+    flies ? html`<div class="facts">${[group.speed(pilot), group.boost(pilot), group.decoys(pilot), group.noise(pilot), group.health(pilot)].map(small)}</div>` : nothing}${
     flies && pilot.lights.length ? html`<div class="lights"><span>Warnings</span>${pilot.lights.map(([name, red]) => html`<i class=${red ? "red" : ""}>${LIGHTS[name] || name}</i>`)}</div>` : nothing}</div>`;
 }
 /* For a piece of MY PANEL: everybody, or one's own squad; in lines, or with all of it. */

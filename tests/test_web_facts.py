@@ -63,11 +63,9 @@ with panels() as desk:
               ({"jump": {**jump, "state": "aligning", "eta": None, "ready": 42}}, ("Aligning with Port Tressler", "42 %", ""), ("Arrives in", NONE, "")), ({"altitude": None}, ("Altitude", NONE, "Down 6 m/s"), ("Altitude", NONE, ""))]
     same("what goes under the hull: the first page", [tuple(of("ship.heading", {**ship, **one})[part] for part in ("title", "text", "under")) for one, _a, _b in second], [a for _one, a, _b in second])
     same("... and the others", [tuple(of("ship.height", {**ship, **one})[part] for part in ("title", "text", "under")) for one, _a, _b in second], [b for _one, _a, b in second])
-    for name, key, unit, limits, plain in (("hydrogen", "h2", " %", ((20, ""), (19, "low"), (5, "low"), (4, "critical")), (4, "low")), ("quantum", "quantum", " %", ((20, ""), (19, "low"), (4, "critical")), (4, "low")),
-                                           ("decoys", "decoys", "", ((6, ""), (5, "low"), (1, "low"), (0, "critical")), (0, "low")), ("noise", "noise", "", ((2, ""), (1, "low"), (0, "low")), None)):
+    for name, key, unit, limits in (("hydrogen", "h2", " %", ((20, ""), (19, "low"), (5, "low"), (4, "critical"))), ("quantum", "quantum", " %", ((20, ""), (19, "low"), (4, "critical"))),
+                                    ("decoys", "decoys", "", ((9, ""), (8, "low"), (1, "low"), (0, "critical"))), ("noise", "noise", "", ((2, ""), (1, "low"), (0, "low")))):
         same(f"{name}: when it is low", [says(f"ship.{name}", {**ship, key: value}) for value, _look in limits], [(f"{value}{unit}", look) for value, look in limits])
-        if plain:
-            same("... never red on the first page", says(f"ship.{name}", {**ship, key: plain[0]}, {"plain": True})[1], plain[1])
     plates = [("scm", {}, ("Combat", "on")), ("scm", {"mode": "NAV"}, ("Combat", "")), ("nav", {}, ("Travel", "")), ("nav", {"mode": "NAV"}, ("Travel", "on")), ("nav", {"mode": "NAV", "spooling": True}, ("Spooling", "moving")),
               ("lights", {}, ("On", "on")), ("lights", {"on": {**ship["on"], "lights": False}}, ("Off", "")), ("lights", {"on": {**ship["on"], "lights": None}}, (NONE, "")),
               ("gear", {}, ("Up", "")), ("gear", {"on": {**ship["on"], "gear": True}}, ("Down", "on")), ("gear", {"moving": ["gear"], "on": {**ship["on"], "gear": None}}, ("Moving", "moving")), ("gear", {"on": {**ship["on"], "gear": None}}, (NONE, ""))]
@@ -79,9 +77,12 @@ with panels() as desk:
     for name, limits in (("health", ((50, ""), (49, "low"), (25, "low"), (24, "critical"))), ("oxygen", ((50, ""), (49, "low"), (24, "critical"))), ("food", ((16, ""), (15, "low"), (6, "low"), (5, "critical"))), ("drink", ((16, ""), (15, "low"), (5, "critical")))):
         same(f"{name}: when it is low", [says(f"pilot.{name}", {**foot, name: value}) for value, _look in limits], [(f"{value} %", look) for value, look in limits])
     same("heart and cold", (says("pilot.heart", foot), says("pilot.outside", foot)), (("122", ""), ("-38 \u00b0C", "")))
-    same("the most health that one can have", [of("pilot.ceiling", {"ceiling": one}) for one in (None, 100, 62)], ["", "", "Max 62 %"])
-    same("air, zone and crimes", [says(f"pilot.{name}", {**foot, **one}) for name, one in (("air", {}), ("air", {"breathable": True}), ("air", {"breathable": None}), ("zone", {}), ("zone", {"armistice": True}), ("zone", {"armistice": None}), ("crimes", {}), ("crimes", {"crimes": 2}), ("crimes", {"crimes": None}))],
-         [("No air", "low"), ("Breathable", ""), (NONE, ""), ("Not safe", ""), ("Armistice", ""), (NONE, ""), ("None", ""), ("Wanted, 2", "low"), (NONE, "")])
+    same("the most health that one can have", [of("pilot.ceiling", {"ceiling": one}) for one in (None, 100, 62)], ["", "", "Max health 62 %"])
+    same("zone and crimes, amber and red as on the overlay", [says(f"pilot.{name}", {**foot, **one}) for name, one in (("zone", {}), ("zone", {"armistice": True}), ("zone", {"armistice": None}), ("crimes", {}), ("crimes", {"crimes": 2}), ("crimes", {"crimes": 3}), ("crimes", {"crimes": None}))],
+         [("Not safe", ""), ("Armistice", ""), (NONE, ""), ("None", ""), ("Wanted, 2", "low"), ("Wanted, 3", "critical"), (NONE, "")])
+    bare, wears = {"on": False, "where": "belt"}, {"on": True, "where": ""}
+    same("the air: amber with none, and red with the helmet off", [says("pilot.air", {"breathable": air}, helmet) for air, helmet in ((True, bare), (False, wears), (False, None), (False, bare), (None, bare))],
+         [("Breathable", ""), ("No air", "low"), ("No air", "low"), ("No helmet", "critical"), (NONE, "")])
     same("how one is, and one's helmet", ([of("pilot.stance", {**foot, **one}) for one in ({}, {"eva": True}, {"seated": True})], [of("pilot.helmet", one) for one in (None, {"on": True}, {"on": False, "where": "belt"}, {"on": False, "where": ""})]),
          (["On foot", "EVA", "Seated"], ["On or off", "On", "On the belt", "Off"]))
 
@@ -89,8 +90,8 @@ with panels() as desk:
     mission = state("mission", NOW)["mission"]
     same("a contract: how much is done, and the time that is left", (of("contract.amount", mission), of("contract.amount", {"done": 0, "total": 0}), of("contract.secondsLeft", mission), of("contract.secondsLeft", {**mission, "ends": NOW - 5}), of("contract.secondsLeft", {**mission, "ends": None}), of("contract.secondsLeft", None)), ("1 of 3", "", 2530, 0, None, None))
     same("which objective one is at, whatever its count says", [of("contract.isNow", {"objective": "Neutralize 0/3"}, {"text": text, "state": how}) for text, how in (("Neutralize 1/3", "pending"), ("Neutralize 1/3", "done"), ("Return", "pending"))], [True, False, False])
-    same("why there is nobody", [of("words.nobody", state(name)) for name in ("ship", "waiting", "menu")] + [of("words.nobody", state("menu"), {"length": True})],
-         [None, ["Waiting for the game", "Its telemetry is not there yet"], ["Nobody in the game", "A menu, or it is loading"], ["Waiting for the game", "Nobody is flying nor walking: a menu, or it is loading"]])
+    same("why there is nobody", [of("words.nobody", state(name)) for name in ("ship", "waiting", "menu")],
+         [None, ["Waiting for the game", "Its telemetry is not there yet"], ["Nobody in the game", "A menu, or it is loading"]])
 
     # --- the group
     group = state("fleet")["group"]
@@ -98,7 +99,7 @@ with panels() as desk:
     same("what each one is doing", [of("group.doing", who[name]) for name in ("Mirlo", "Yunque", "Nutria", "Garza", "Tejon", "Tortuga")], ["Missile incoming", "Disabled", "EVA", "Gunner", "Seated", "In a jump gate"])
     same("whether they can breathe", [(of("group.breath", who[name]), of("group.breathing", who[name])) for name in ("Mirlo", "Marmota", "Nutria", "Tejon")], [("", ""), ("Oxygen 61 %", "careful"), ("Oxygen 44 %", "bad"), ("", "")])
     same("... an older app does not say how much", (of("group.breath", {**who["Marmota"], "oxygen": None}), of("group.breathing", {**who["Marmota"], "oxygen": None})), ("No air", "careful"))
-    same("in a line, that somebody is hurt before that they walk", of("group.brief", who["Marmota"]), "Max 88 %")
+    same("in a line, that somebody is hurt before that they walk", of("group.brief", who["Marmota"]), "Max health 88 %")
     same("the figures of who is on foot", [(one["title"], one["text"], one["look"]) for one in of("group.body", who["Marmota"])], [("Oxygen", "61 %", "low"), ("Max health", "88 %", "low"), ("Outside", "No air", "")])
     same("... and of who flies, or is down, none", [of("group.body", who[name]) for name in ("Mirlo", "Down")], [[], []])
     same("no shields in NAV nor in a jump: nobody has shot them down", [of("group.faces", who[name]) for name in ("Mirlo", "On", "Cometa", "Yunque")], [[100, 80, 40, 0], [], [], [0, 0, 0, 0]])
@@ -108,7 +109,7 @@ with panels() as desk:
     same("the squad of somebody by their name", [of("group.wingOf", group, name) for name in ("Kestrel", "On", "Garza")], [1, 2, 0])
     same("a pilot's figures", [says(f"group.{name}", {**who["Mirlo"], **one}) for name, one in (("speed", {"speed": None}), ("boost", {"boost": 35}), ("boost", {"boost": 34}), ("decoys", {"decoys": 9}), ("decoys", {"decoys": 8}), ("decoys", {"decoys": 0}), ("noise", {"noise": 1}), ("health", {"health": 49}), ("health", {"health": 24}))],
          [(NONE, ""), ("35 %", ""), ("34 %", "low"), ("9", ""), ("8", "low"), ("0", "critical"), ("1", "low"), ("49 %", "low"), ("24 %", "critical")])
-    same("... on a phone's card, never red", (says("group.decoys", {**who["Mirlo"], "decoys": 0}, {"plain": True})[1], says("group.health", {**who["Mirlo"], "health": 24}, {"plain": True})[1]), ("low", "low"))
+    same("... by the same limits as one's own", [says("group.decoys", {**who["Mirlo"], "decoys": one})[1] == says("ship.decoys", {**ship, "decoys": one})[1] for one in range(12)], [True] * 12)
     same("the mean of some faces", (of("group.mean", [100, 80, 40, 0]), of("group.mean", [])), (55, None))
 
 print()

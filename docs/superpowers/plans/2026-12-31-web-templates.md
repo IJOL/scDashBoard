@@ -12,7 +12,7 @@
 
 ## Global constraints
 
-- Not a pixel, a text nor a request to the PC may change. What is not alike among today's copies stays, and goes in `docs/web-panel-differences.md`.
+- Not a pixel, a text nor a request to the PC may change. What is not alike among today's copies stays, and goes in `docs/web-panel-differences.md` (settled on the same day: what each one says now is in the design).
 - A phrase goes whole in one `${}`: never `<b>Hull ${n} %</b>`, but `<b>${`Hull ${n} %`}</b>`.
 - No `unsafeHTML` but for our own icons (`lib/icon.js`). No text of the game nor of others in an attribute that runs.
 - Nothing on `window` among our files, but `window.show` and `window.STILL`, for the pictures, and `window.translated`, of `es.js`.

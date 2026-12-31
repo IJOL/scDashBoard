@@ -42,7 +42,7 @@ export function ring(id = "") {
     el.className = drawn ? "ring" : "ring plain";
     render(html`<svg viewBox="0 0 100 100">${ARCS.map((path, side) => {
       const face = faces.length === 1 ? faces[0] : faces[side];
-      return svg`<path d=${path} class=${look(face) + (side === hit ? " hit" : "")} style=${`opacity:${side === hit ? 1 : light(face, .4, 166)}`}></path>`;
+      return svg`<path d=${path} class=${look(face) + (side === hit ? " hit" : "")} style=${`opacity:${side === hit ? 1 : light(face)}`}></path>`;
     })}</svg><div class="hulk" style=${`${worn(mask)};background:${colourOf(left, .4)}`}></div><div class="hulk full" style=${worn(mask)}><svg viewBox="0 0 200 110" preserveAspectRatio="none" style=${`color:${colourOf(left)};transform:translateY(${down}%)`}><path d=${WAVE}></path></svg></div>${SIDES.map((side, at) => html`<b class=${side}>${faces[at] == null ? "" : String(faces[at])}</b>`)}`, el);
     if (left < before.left && mask === before.mask) {  // it moves for a moment, and only then
       const liquid = el.querySelector(".full svg");

@@ -576,7 +576,9 @@ It has five pages, and on a touch bar the first two show together:
 
 - **Ship** (Pilot, on foot): the hull and the height over the ground, or your health and
   oxygen; the height goes amber under 300 m or with ten seconds left to the ground at the speed
-  you come down, and red under 100 m with the gear up, or with four seconds left; SCM or NAV, lights, gear, fuel and countermeasures. In a jump, the time and the
+  you come down, and red under 100 m with the gear up, or with four seconds left; SCM or NAV, lights, gear, fuel and countermeasures. Fuel is amber
+  under 20 % and red under 5 %, and the countermeasures amber under 9 and red with none left. Where there is no air it says so
+  in amber, and in red with your helmet off. Each thing has the same colour on every page. In a jump, the time and the
   distance left. A dash is something that the game does not say. The ship is the one that
   you fly, and on foot there is the body, filled up to your health. In the corner, what you
   fly, where you are and your server (`euw1b-230`), which is also on your line of the group.
@@ -614,7 +616,7 @@ It has five pages, and on a touch bar the first two show together:
   being the real ones; with nobody in the game there is a made-up ship too, a contract, and a
   missile now and then. The same button ends it, and so does starting the app again.
 
-**On a monitor or a large tablet** (from 1180 x 680) the first page is the **Group**, with your own hull
+**On a monitor or a tablet lying down** (from 1024 x 640) the first page is the **Group**, with your own hull
 beside it, large, and apart from the others, under your name and your server.
 
 - **Everybody** is a list, a line for each pilot, under their squad. Touch a squad, its title or its button
@@ -723,8 +725,8 @@ from the others. Nothing is built, nothing comes from the internet and nothing i
 - **A phrase goes whole in one `${}`**: `` <b>${`Hull ${n} %`}</b> `` and not `<b>Hull ${n} %</b>`. The Spanish (`es.js`) is put over whole
   texts, and a phrase in pieces would stay in English. `tests/test_web_page.py` looks for it. What a player wrote has the class `given`, and is not translated.
 - What comes from the game or from others is only ever text.
-- A limit, a unit or a colour's reason goes in `facts/`, once. Where two pages do not say the same, it has a name, and a line in
-  [web-panel-differences.md](web-panel-differences.md).
+- A limit, a unit or a colour's reason goes in `facts/`, once, and every page says the same. Where the overlay has a rule for it, it is
+  that one.
 - A new piece for MY PANEL is one line in `parts/pieces.js`: it shows by itself in the list of what can be put there.
 
 `tools/dev/web_panel.py` serves it with invented figures, without the game. `tools/dev/web_shots.py` takes some forty screenshots of it in the

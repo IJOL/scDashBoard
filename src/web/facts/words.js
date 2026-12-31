@@ -9,6 +9,5 @@ const LINKS = {
   no_game: ["Waiting for the game", "Its telemetry is not there yet"], waiting: ["Waiting for the game", "Connected, and nothing comes yet"],
   passphrase: ["The game asks for its passphrase", "scDashBoard has another one: open its STATUS tab"],
 };
-/* Why there is nobody to tell of, [what, why]; null when there is somebody. The first page says it at more `length`. */
-export const nobody = (next, { length } = {}) => next.where ? null : next.link !== "live" ? LINKS[next.link] || LINKS.no_game
-  : length ? ["Waiting for the game", "Nobody is flying nor walking: a menu, or it is loading"] : ["Nobody in the game", "A menu, or it is loading"];
+/* Why there is nobody to tell of, [what, why]; null when there is somebody. */
+export const nobody = next => next.where ? null : next.link === "live" ? ["Nobody in the game", "A menu, or it is loading"] : LINKS[next.link] || LINKS.no_game;

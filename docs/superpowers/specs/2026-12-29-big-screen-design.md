@@ -21,7 +21,7 @@ fifteen things.
 
 ## How it is
 
-- **When.** From 1180 x 680 CSS pixels, lying down, and not as long as a touch bar. CSS pixels already allow for the
+- **When.** From 1180 x 680 CSS pixels (1024 x 640 since 2026-12-31, so that every iPad has it), lying down, and not as long as a touch bar. CSS pixels already allow for the
   screen's density, so they tell a monitor from a phone, which the real ones do not. The page changes by itself.
 - **Size.** A stage of 1500 x 844, enlarged between 0.85 and 1.45 times and no more: on a larger monitor there is more room
   and not larger letters. At 1920 x 1080 it is 1.28 times, against 2.27 before.

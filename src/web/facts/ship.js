@@ -1,5 +1,6 @@
-/* What is said of the ship that one flies (`ship` of a state, helpers.web.state). Where two pages do not say the same today, the one that
-   does otherwise asks for it by a name, and it is a line of docs/web-panel-differences.md. */
+/* What is said of the ship that one flies (`ship` of a state, helpers.web.state). Every page says the same of a thing, with the same limits:
+   where the overlay has a rule for it, that one. */
+import * as figures from "./figures.js";
 import { clock, distance, fact, thousands, under } from "./figures.js";
 
 /* How near the ground is: by the height, and before by the time that is left to it when one comes down
@@ -34,11 +35,10 @@ export function heading(ship) {
     : { ...fact(`Aligning with ${to}`, jump.ready, "%"), under: "" };
 }
 
-/* `plain`: only amber, and never red. */
-export const hydrogen = (ship, { plain } = {}) => fact("Hydrogen", ship.h2, "%", under(ship.h2, 20, plain ? undefined : 5));
-export const quantum = (ship, { plain } = {}) => fact("Quantum", ship.quantum, "%", under(ship.quantum, 20, plain ? undefined : 5));
-export const decoys = (ship, { plain } = {}) => fact("Decoys", ship.decoys, "", under(ship.decoys, 6, plain ? undefined : 1));
-export const noise = ship => fact("Noise", ship.noise, "", under(ship.noise, 2));
+export const hydrogen = ship => fact("Hydrogen", ship.h2, "%", under(ship.h2, 20, 5));
+export const quantum = ship => fact("Quantum", ship.quantum, "%", under(ship.quantum, 20, 5));
+export const decoys = ship => figures.decoys(ship.decoys);
+export const noise = ship => figures.noise(ship.noise);
 
 /* What can be on, off or on its way: `look` is "", "on" or "moving". */
 const on = value => value ? "on" : "";

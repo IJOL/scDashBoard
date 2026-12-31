@@ -1,4 +1,4 @@
-/* The group on a monitor or a large tablet (.desk), inside the group's page. Everybody in a list, a line each; and of the squad that one
+/* The group on a monitor or a tablet lying down (.desk), inside the group's page. Everybody in a list, a line each; and of the squad that one
    chooses, a card each with all that is known. PVE tells what each one is at, and PVP how they are holding up, as on the overlay, and with
    the same switch; Technical is of this page alone: on which server each one is, what they are doing and when they were heard. Oneself is
    apart, with what the page of a phone says, and never among the others. Under the group, the map with what room is left; and what is said
@@ -16,7 +16,7 @@ import { tell } from "../lib/pc.js";
 import { SCREEN } from "../lib/screen.js";
 import { inWords } from "../lib/words.js";
 import { standing } from "../parts/body.js";
-import { dials, lit } from "../parts/dials.js";
+import { dials, lit, sign } from "../parts/dials.js";
 import { maskOf, shipMask } from "../parts/drawings.js";
 import { icon } from "../parts/icon.js";
 import { map } from "../parts/map.js";
@@ -117,7 +117,7 @@ function card(one, at) {
   const looks = [one.trouble, mode, (value == null || !here) && mode !== "tech" && "away", one.aimed && "aimed", picked.has(one.name) && "picked", !flies && "on-foot", value == null && "nobody"];
   const words = !here ? "Another server" : breath || (aimed ? "Targeted" : flying && one.mode ? one.mode : group.doing(one));
   const bad = alarming(one) || group.breathing(one) === "bad", careful = aimed || group.breathing(one) === "careful";
-  const lights = [...one.crimes ? [[`Wanted, ${one.crimes}`, false]] : [], ...one.lights.map(([light, red]) => [LIGHTS[light] || light, red])];
+  const crimes = pilot.crimes(one), lights = [...one.crimes ? [[crimes.text, crimes.look === "critical"]] : [], ...one.lights.map(([light, red]) => [LIGHTS[light] || light, red])];
   return html`<div class="slot" style=${`${colour(one.wing)};${at}`} @click=${() => pick(one.name)}><div class=${`card ${looks.filter(Boolean).join(" ")}`}>
     <div class="card-top"><b class="given">${one.name}</b><i class=${`${bad ? "bad" : ""}${careful ? " careful" : ""}`}>${words}</i></div>
     <div class="card-mid"><div class="card-drawing">${flies ? rings.get(one.name).el : standing(one.health)}</div><div class="card-side"><div class=${`card-figure ${left(one)}`}><strong>${value ?? ""}</strong><small>${value == null ? "" : flies ? "% Hull" : "% Health"}</small></div>
@@ -193,14 +193,15 @@ export function draw(next, which) {
 /* ---- oneself, apart from the others: what the first page of a phone says, with the hull before all ---- */
 const myRing = ring(), on = value => value ? "on" : "";
 function ofShip(next) {
-  const one = next.ship, second = ship.height(one), jump = one.jump, sign = { on: "on", moving: "minor" };
+  const one = next.ship, second = ship.height(one), jump = one.jump, going = { on: "on", moving: "minor" };
   myRing.tell(ship.faces(next), shipMask(), one.hull);
   return { left: ship.hull(one), drawing: myRing.el, second, under: jump ? jump.to || "" : second.under, given: jump, name: one.name || "Ship",
-    lit: [["SCM", ship.scm(one).look], ["NAV", sign[ship.nav(one).look] || ""], ["Lights", ship.lights(one).look], ["Gear", sign[ship.gear(one).look] || ""]], dials: [ship.hydrogen(one), ship.quantum(one), ship.decoys(one), ship.noise(one)] };
+    lit: [["SCM", ship.scm(one).look], ["NAV", going[ship.nav(one).look] || ""], ["Lights", ship.lights(one).look], ["Gear", going[ship.gear(one).look] || ""]], dials: [ship.hydrogen(one), ship.quantum(one), ship.decoys(one), ship.noise(one)] };
 }
 function ofPilot({ foot }) {
+  const air = pilot.air(foot, foot.helmet), crimes = pilot.crimes(foot);
   return { left: pilot.health(foot), drawing: standing(foot.health), second: pilot.oxygen(foot), under: pilot.ceiling(foot), name: pilot.stance(foot),
-    lit: [[foot.breathable === false ? "No air" : "Breathable", foot.breathable === false ? "minor" : on(foot.breathable)], [foot.armistice ? "Armistice" : "Not safe", on(foot.armistice)], [foot.crimes ? pilot.crimes(foot).text : "No crimes", foot.crimes ? "major" : ""], ["Helmet", on(foot.helmet && foot.helmet.on)]],
+    lit: [[foot.breathable == null ? "Breathable" : air.text, sign(air) || on(foot.breathable)], [foot.armistice ? "Armistice" : "Not safe", on(foot.armistice)], [crimes.alone, sign(crimes)], ["Helmet", on(foot.helmet && foot.helmet.on)]],
     dials: [pilot.food(foot), pilot.drink(foot), pilot.heart(foot), pilot.outside(foot)] };
 }
 const ofServer = one => [fact("Ping", one && one.ping, "ms", over(one && one.ping, 160)), fact("Server FPS", one && one.server_fps, "", under(one && one.server_fps, 20, 10)), fact("FPS", one && one.fps, "", under(one && one.fps, 40, 25)), fact("Frame", one && one.frame, "ms")];

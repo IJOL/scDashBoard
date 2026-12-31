@@ -19,8 +19,7 @@
     incoming: "en camino", "No objective in sight": "Sin objetivo a la vista", "Time left ": "Quedan ", " (optional)": " (opcional)", "No mission": "Sin misi\u00f3n",
     "Track a contract in the mobiGlas and it shows here.": "Sigue un contrato en el mobiGlas y saldr\u00e1 aqu\u00ed.", Completed: "Completada", Failed: "Fallida",
     "Waiting for the game": "Esperando al juego", "Its telemetry is not there yet": "Todav\u00eda no hay telemetr\u00eda", "Connected, and nothing comes yet": "Conectado, sin datos todav\u00eda",
-    "The game asks for its passphrase": "El juego pide su contrase\u00f1a", "scDashBoard has another one: open its STATUS tab": "scDashBoard tiene otra: abre su pesta\u00f1a STATUS",
-    "Nobody is flying nor walking: a menu, or it is loading": "No est\u00e1s en partida: un men\u00fa, o est\u00e1 cargando", "Cannot reach the PC": "No llego al PC",
+    "The game asks for its passphrase": "El juego pide su contrase\u00f1a", "scDashBoard has another one: open its STATUS tab": "scDashBoard tiene otra: abre su pesta\u00f1a STATUS", "Cannot reach the PC": "No llego al PC",
     "It comes back by itself: see that scDashBoard is open": "Vuelve solo: mira que scDashBoard siga abierto", "A capture is playing": "Se est\u00e1 viendo una grabaci\u00f3n",
     "Buttons are off in SETTINGS": "Los botones est\u00e1n apagados en SETTINGS", "Hold it to switch off": "Mant\u00e9n pulsado para apagar", REPLAY: "GRABACI\u00d3N",
     "Blocked by the game": "Bloqueado por el juego", "Too soon": "Demasiado seguido", "Not available now": "Ahora no se puede", "Not allowed": "No permitido",
@@ -99,7 +98,7 @@
     [/^(about )?([\d.,]+) (k?m) from (.+)$/, (_, about, n, unit, name) => `a ${about ? "unos " : ""}${number(n)} ${unit} de ${name}`], [/^near (.+)$/, "cerca de $1"],
     [/^Arriving at (.+) in$/, "Llegas a $1 en"], [/^Aligning with (.+)$/, "Alineando con $1"], [/^the destination$/, "el destino"],
     [/^(\S+) (Gm|km) left$/, (_, n, unit) => `Faltan ${number(n)} ${unit}`], [/^Down (\S+) m\/s$/, (_, n) => `Baja ${number(n)} m/s`], [/^Up (\S+) m\/s$/, (_, n) => `Sube ${number(n)} m/s`],
-    [/^Hull (.+)$/, "Casco $1"], [/^Boost (.+)$/, "Impulso $1"], [/^Contract (.+)$/, "Contrato, a $1"], [/^(\w+), spooling$/, "$1, cargando"], [/^Health (.+)$/, "Salud $1"], [/^Oxygen (.+)$/, "Ox\u00edgeno $1"], [/^Max (.+)$/, "M\u00e1x. $1"], [/^Wanted, (\d+)$/, "Buscado, $1"],
+    [/^Hull (.+)$/, "Casco $1"], [/^Boost (.+)$/, "Impulso $1"], [/^Contract (.+)$/, "Contrato, a $1"], [/^(\w+), spooling$/, "$1, cargando"], [/^Health (.+)$/, "Salud $1"], [/^Oxygen (.+)$/, "Ox\u00edgeno $1"], [/^Max health (.+)$/, "Salud m\u00e1x. $1"], [/^Wanted, (\d+)$/, "Buscado, $1"],
     [/^(\d+) of (\d+) on your server$/, "$1 de $2 en tu servidor"], [/^Squad (\d)$/, "Grupo $1"], [/^(\d+) pilots$/, "$1 pilotos"], [/^1 pilot$/, "1 piloto"], [/^(\d+) of (\d+)$/, "$1 de $2"], [/^(\d+) accepted$/, "$1 aceptadas"],
     [/^([^:]{1,14}): (.+)$/, (all, what, why) => SAYS[what] && SAYS[why] ? `${SAYS[what]}: ${SAYS[why]}` : all],
   ];

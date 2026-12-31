@@ -1,4 +1,5 @@
 /* What is said of the group and of each pilot in it (helpers.web.group). */
+import * as figures from "./figures.js";
 import { fact, under } from "./figures.js";
 import { ceiling } from "./pilot.js";
 
@@ -36,9 +37,9 @@ export const body = pilot => !isAfoot(pilot) ? [] : [...pilot.oxygen == null ? [
 export const faces = pilot => ["NAV", "QT"].includes(pilot.mode) && !pilot.shields.some(Boolean) ? [] : pilot.shields;
 export const mean = values => values.length ? Math.round(values.reduce((sum, one) => sum + one, 0) / values.length) : null;
 
-/* The figures of a ship. `plain`: only amber, and never red. */
+/* The figures of a ship. */
 export const speed = pilot => fact("Speed", pilot.speed);
 export const boost = pilot => fact("Boost", pilot.boost, "%", under(pilot.boost, 35));
-export const decoys = (pilot, { plain } = {}) => fact("Decoys", pilot.decoys, "", under(pilot.decoys, 9, plain ? undefined : 1));
-export const noise = pilot => fact("Noise", pilot.noise, "", under(pilot.noise, 2));
-export const health = (pilot, { plain } = {}) => fact("Health", pilot.health, "%", under(pilot.health, 50, plain ? undefined : 25));
+export const decoys = pilot => figures.decoys(pilot.decoys);
+export const noise = pilot => figures.noise(pilot.noise);
+export const health = pilot => fact("Health", pilot.health, "%", under(pilot.health, 50, 25));
