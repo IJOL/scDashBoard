@@ -348,7 +348,7 @@ BUSES = []
 LIVE_FOLDER = tempfile.mkdtemp(prefix="scdash-live-")
 
 
-def make(values=None, running=("overlay",), version="1.2.3"):
+def make(values=None, running=("overlay",), version="1.2.3", **more):
     config_values = copy.deepcopy(TEMPLATE)
     config_values["game"]["installs"] = {"LIVE": LIVE_FOLDER, "PTU": "", "EPTU": "", "TECH-PREVIEW": "",
                                          "HOTFIX": ""}
@@ -364,7 +364,7 @@ def make(values=None, running=("overlay",), version="1.2.3"):
     config = FakeConfig(config_values)
     services = FakeServices(config, running)
     captures = FakeCaptures()
-    window = MainWindow(bus, config, services, captures, version)
+    window = MainWindow(bus, config, services, captures, version, **more)
     WINDOWS.append(window)
     return types.SimpleNamespace(window=window, bus=bus, config=config, services=services, captures=captures)
 
@@ -600,6 +600,11 @@ def tray_checks():
         check("About: the app, its version, who made it and what it is not", title == "About scDashBoard" and all(
             words in message for words in ("v1.2.3", "gutiforall", "not affiliated with")), message)
         check("... closed, it opens nothing", opened == [] and more.get("cancel") == "CLOSE", more)
+        check("... with no changes known, it says nothing of them", more.get("details") is None, more)
+        other = make(changes=["77aa048: What the review of LOCATIONS found", "1d9a3aa: LOCATIONS: a page of the web panel", "The spots: without a hash"])
+        item(other.window.menu_items(), "About").callback()
+        check("... what has changed since the version before: the words of each commit, without its number (user, 2026-12-31)", asked[-1][2].get("details")
+              == ("Recent changes", ["What the review of LOCATIONS found", "LOCATIONS: a page of the web panel", "The spots: without a hash"]), asked[-1][2])
         answer[0] = True
         item(window.menu_items(), "About").callback()
         check("... and GITHUB opens its page", opened == ["https://github.com/IJOL/scDashBoard"], opened)
@@ -720,6 +725,7 @@ def app_checks():
     gui = (ROOT / "src" / "gui.py").read_text(encoding="utf-8")
     check("gui.py builds the MainWindow", "MainWindow(" in gui and "MainFrame" not in gui)
     check("gui.py has no --hud switch", "--hud" not in gui)
+    check("... and gives it what this version has changed", re.search(r"MainWindow\([^\n]*changes=COMMIT_MESSAGES\)", gui) is not None)
     body = gui[gui.find("def main("):]
     check("gui.py builds the window before it starts the parts (it hears their first messages)",
           0 <= body.find("MainWindow(") < body.find("start_configured()"),

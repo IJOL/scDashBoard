@@ -267,7 +267,7 @@ use. Do not share it, nor a `USER.cfg` that has it.
 | Show the window | Click the tray icon |
 | Bring back a window that is not in sight | Tray icon menu › Reset window position |
 | Look for a newer version | Tray icon menu › Check for updates (the packaged exe only; it also looks when it starts) |
-| See which version it is | Tray icon menu › About |
+| See which version it is, and what is new in it | Tray icon menu › About |
 | Quit | Tray icon menu › Quit |
 
 ## How it works

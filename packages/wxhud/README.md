@@ -88,6 +88,7 @@ packages/wxhud/
 - `ConfirmDialog` — the modal confirm: a message, Cancel and OK; `confirm()` builds one, shows it and returns the answer.
   `cancel=None` makes it a notice: OK alone, at the right and focused (also when danger). A message line wider
   than 480 px is cut in as many Labels as it needs (`Painter.wrap`); one that fits stays as it was written.
+  `details=(title, things)` puts a list under the message, a point for each thing, that scrolls when it is long.
 - `TrayIcon` — the tray icon: a tooltip, a menu built fresh from items, a left click, balloons. `destroy()` is final: call it once before exit.
 - `MenuItem` — one tray-menu entry: label, callback, check state, enabled.
 

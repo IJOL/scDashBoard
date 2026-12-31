@@ -10,6 +10,8 @@ position into the fraction the bar shows, fraction_seconds turns the
 fraction back into seconds.
 """
 
+import re
+
 
 def version_label(version: str) -> str:
     """The version with exactly one leading v: version.VERSION already has one
@@ -18,6 +20,12 @@ def version_label(version: str) -> str:
     if bare[:1] in ("v", "V"):
         bare = bare[1:]
     return f"v{bare}" if bare else ""
+
+
+def change_text(commit: str) -> str:
+    """What a commit says, of "77aa048: What the review found" (version.COMMIT_MESSAGES): without its number."""
+    number, _, words = commit.partition(": ")
+    return words if words and re.fullmatch(r"[0-9a-f]{7,40}", number) else commit
 
 
 # Where the player finds the switch when the app could not turn it on.

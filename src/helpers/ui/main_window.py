@@ -44,7 +44,7 @@ from .captures_page import CapturesPage
 from .groups_page import GroupsPage
 from .settings_page import SettingsPage
 from .status_page import StatusPage
-from .view_text import setup_balloon, version_label
+from .view_text import change_text, setup_balloon, version_label
 
 log = logging.getLogger(__name__)
 
@@ -78,14 +78,16 @@ def _app_icon():
 
 class MainWindow:
     """The window and the tray. `tray_factory(tooltip, items, on_activate)`
-    builds the tray icon (default: wxhud's TrayIcon)."""
+    builds the tray icon (default: wxhud's TrayIcon). `changes` are the commits
+    since the version before (version.COMMIT_MESSAGES), for the About."""
 
-    def __init__(self, bus, config, services, captures, version: str, tray_factory=None, desktop=None, browse=webbrowser.open):
+    def __init__(self, bus, config, services, captures, version: str, tray_factory=None, desktop=None, browse=webbrowser.open, changes=()):
         self._bus = bus
         self._config = config
         self._services = services
         self._captures = captures
         self._version = version
+        self._changes = [change_text(commit) for commit in changes]
         self._environment = GameEnvironment(config)
         self._balloon_shown = False
         self._quitted = False
@@ -310,7 +312,8 @@ class MainWindow:
             self.tray.balloon(title, text)
 
     def _about(self):
-        if hud_confirm(self.frame, "About scDashBoard", ABOUT.format(version=version_label(self._version)), ok="GITHUB", cancel="CLOSE"):
+        if hud_confirm(self.frame, "About scDashBoard", ABOUT.format(version=version_label(self._version)), ok="GITHUB", cancel="CLOSE",
+                       details=("Recent changes", self._changes) if self._changes else None):
             webbrowser.open(PAGE)
 
     def _switch_web(self, on):

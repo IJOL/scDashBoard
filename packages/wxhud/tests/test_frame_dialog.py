@@ -466,9 +466,9 @@ def interfaces():
                                 ("min_size", (480, 360)), ("geometry", None), ("on_geometry", None),
                                 ("on_close", None), ("theme", T), ("renderer", "auto")]),
         ("ConfirmDialog", ConfirmDialog, [("parent", EMPTY), ("title", EMPTY), ("message", EMPTY), ("ok", "OK"),
-                                          ("cancel", "Cancel"), ("danger", False)]),
+                                          ("cancel", "Cancel"), ("danger", False), ("details", None)]),
         ("confirm", confirm, [("parent", EMPTY), ("title", EMPTY), ("message", EMPTY), ("ok", "OK"),
-                              ("cancel", "Cancel"), ("danger", False)]),
+                              ("cancel", "Cancel"), ("danger", False), ("details", None)]),
     )
     for name, obj, expected in expectations:
         got = parameters(obj) if obj is not None else None

@@ -21,6 +21,13 @@ itself centred on its parent's screen rect (or on the target display
 without one), fully inside a display's client area. The first focus is
 set when the dialog is built: Cancel when danger, else OK.
 
+details=(title, things) puts a list between the message and the buttons:
+its small upper-case title and, for each thing, a point and its words,
+cut as a line of the message is. It is as tall as it needs, up to
+DETAILS_H, and from there it scrolls with the wheel or its thumb. With no
+things there is none of it, and on a display with no room for all it is
+the list that gives way, and not the message.
+
 OK answers True; Cancel, Escape and the close icon answer False — Escape
 wherever the focus is, through the surface's unhandled-key hook; each
 answer ends the modal loop when it runs (IsModal()), otherwise only sets
@@ -36,7 +43,9 @@ import math
 import wx
 
 from . import chrome
+from .layout import Column, Row
 from .painter import measuring_painter
+from .scroll import ScrollView
 from .theme import DEFAULT_THEME
 from .widgets import _Themed, Button, Label
 from .window import SurfaceWindow, client_areas, fill_with
@@ -45,6 +54,7 @@ MARGIN = 8.0     # the body's top and side margins
 BOTTOM = 12.0    # the body's bottom margin
 GAP = 8.0        # the spacing between the message and the buttons
 WRAP_AT = 480.0  # a message line wider than this is cut in as many as it needs
+DETAILS_H = 154.0  # the list under the message is as tall as it needs, up to this
 
 
 def _display_for(parent, displays):
@@ -83,6 +93,8 @@ class _Body(_Themed):
         self._lines = [Label(line) for line in lines]
         self._cancel = cancel  # None: OK alone, at the right
         self._ok = ok
+        self._details = ()     # the list's title and its scroll view, when there is one
+        self._list_h = 0.0
         self.on_escape = None
         self.add(*self._lines)
         if cancel is not None:
@@ -104,6 +116,10 @@ class _Body(_Themed):
         for line in self._lines:
             line.layout(x + MARGIN, cy, w - 2 * MARGIN, line_h)
             cy += line_h
+        if self._details:
+            title, view = self._details
+            title.layout(x + MARGIN, cy + GAP, w - 2 * MARGIN, line_h)
+            view.layout(x + MARGIN, cy + GAP + line_h, w - 2 * MARGIN, self._list_h)
         # the buttons right-aligned at the bottom, Cancel left of OK — or
         # OK alone at the right when there is no Cancel
         mp = measuring_painter(theme)
@@ -114,6 +130,11 @@ class _Body(_Themed):
         if self._cancel is not None:
             cancel_w = math.ceil(self._cancel.measure(mp, 1e9)[0])
             self._cancel.layout(ok_x - GAP - cancel_w, by, cancel_w, line_h)
+
+    def set_details(self, title, view, height):
+        """The list between the message and the buttons, so tall."""
+        self._details, self._list_h = (title, view), height
+        self.add(title, view)
 
     def set_lines(self, lines):
         """Replace the message lines: a display's height caps them (item
@@ -143,11 +164,18 @@ class _Body(_Themed):
                 surface._widget_state_changed(child)
 
 
+def _listed(painter, theme, things):
+    """A point and its words for each thing, the lines of one under its first letter."""
+    return Column(*(Row(Label("\u2022"), Column(*(Label(line) for line in painter.wrap(thing, theme.size_body, WRAP_AT))), gap=6, align="start")
+                    for thing in things))
+
+
 class ConfirmDialog(wx.Dialog):
     """The drawn confirm dialog: a message and its buttons — two, or one
-    (a notice) when cancel is None."""
+    (a notice) when cancel is None — and a list under the message, when
+    there are `details`."""
 
-    def __init__(self, parent, title, message, ok="OK", cancel="Cancel", danger=False):
+    def __init__(self, parent, title, message, ok="OK", cancel="Cancel", danger=False, details=None):
         super().__init__(parent, style=wx.BORDER_NONE, title=title)
         # the taskbar and Alt+Tab say the title (above); the icons are the
         # app's top window's when that one is another window and has any —
@@ -202,6 +230,18 @@ class ConfirmDialog(wx.Dialog):
         line_w = max((mp.text_width(line, theme.size_body, 400) for line in lines),
                      default=0.0)
         line_w = math.ceil(line_w) + 2
+        details_h = 0.0  # of the list under the message, with its title
+        if details is not None and details[1]:
+            things = _listed(mp, theme, details[1])
+            natural_w, list_h = things.measure(mp, 1e9)
+            list_h = min(list_h, DETAILS_H)
+            if displays:  # the message goes before it
+                list_h = min(list_h, area[3] / scale - fixed - len(lines) * theme.row_h - GAP - theme.row_h)
+            if list_h >= theme.row_h:
+                list_h = float(math.floor(list_h))
+                details_h = GAP + theme.row_h + list_h
+                body.set_details(Label(details[0], size=theme.size_label, color=theme.dim, weight=700, upper=True), ScrollView(things), list_h)
+                line_w = max(line_w, natural_w + ScrollView.THUMB_W + GAP)  # the thumb is over nothing
         ok_w = math.ceil(ok_button.measure(mp, 1e9)[0])
         # the button row's room: Cancel and OK side by side, or OK alone
         # when there is nothing to choose
@@ -218,7 +258,7 @@ class ConfirmDialog(wx.Dialog):
             # a long message never makes the dialog wider than the display
             # it is placed on (item 217); nor taller than it (item 218)
             width = min(width, area[2] / scale)
-        height = (chrome.ROW + 1 + MARGIN + len(lines) * theme.row_h + GAP
+        height = (chrome.ROW + 1 + MARGIN + len(lines) * theme.row_h + details_h + GAP
                   + theme.row_h + BOTTOM + 1)
         if displays:
             height = min(height, area[3] / scale)
@@ -308,10 +348,10 @@ class ConfirmDialog(wx.Dialog):
         return self.result is True
 
 
-def confirm(parent, title, message, ok="OK", cancel="Cancel", danger=False):
+def confirm(parent, title, message, ok="OK", cancel="Cancel", danger=False, details=None):
     """One confirm dialog with these values, shown modally: True on OK,
     False otherwise."""
-    dlg = ConfirmDialog(parent, title, message, ok, cancel, danger)
+    dlg = ConfirmDialog(parent, title, message, ok, cancel, danger, details)
     try:
         return dlg.show_modal()
     finally:

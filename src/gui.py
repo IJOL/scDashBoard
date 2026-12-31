@@ -335,7 +335,7 @@ def main():
     from helpers.services.telemetry_service import TelemetryService
     from helpers.ui.main_window import MainWindow
     from helpers.web.touch_screen import remove_browser_folder
-    from version import VERSION
+    from version import COMMIT_MESSAGES, VERSION
 
     _set_dpi_awareness()
     set_app_id()  # before any window: the taskbar button is the app's, not pythonw.exe's
@@ -368,7 +368,7 @@ def main():
     # The window drawn with wxhud, and its tray icon (plan 4), built before the
     # parts start: it hears their first messages (the group's state, the
     # Game.log's mission), which some of them send only once.
-    window = MainWindow(bus, config, services, captures, VERSION)
+    window = MainWindow(bus, config, services, captures, VERSION, changes=COMMIT_MESSAGES)
     # Zero setup (2026-12-25, user): finds the game and switches its telemetry on
     # in its USER.cfg. Started before the parts, so an exe kept in the game's
     # folder starts them knowing the install.

@@ -162,6 +162,9 @@ else:
     labels = [version_label(text) for text in ("v0.1.2-a70692e-quartz", "1.2.3", "V1.2.3", "")]
     check("the version with exactly one leading v, an empty one stays empty",
           labels == ["v0.1.2-a70692e-quartz", "v1.2.3", "v1.2.3", ""], labels)
+    from helpers.ui.view_text import change_text
+    said = [change_text(text) for text in ("77aa048: What the review found", "1d9a3aa: LOCATIONS: a page", "The spots: without a number", "77aa048: ", "")]
+    check("what a commit says, without its number", said == ["What the review found", "LOCATIONS: a page", "The spots: without a number", "77aa048: ", ""], said)
 
 # Zero setup (2026-12-25): the app turns the game's telemetry on by itself and says so
 # in a tray balloon ("sola, avisando").

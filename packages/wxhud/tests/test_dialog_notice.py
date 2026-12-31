@@ -12,6 +12,11 @@ the first dialog that appears with no window behind it.
   the app's top window when that one has any; with no such window, or one without icons, it
   is built all the same. It still has no native caption.
 
+- details=(title, lines) puts a list under the message (2026-12-31, the About's changes): its title, and a line
+  for each thing, cut at its words with what follows under its first letter. It is as tall as it needs, up to
+  DETAILS_H; from there it scrolls with the wheel. With no lines there is nothing of it. On a display with little
+  room it is the list that gives way.
+
 Nothing here shows a window: Show and ShowModal are recorders for the whole run.
 
 Run from the project root:  .venv\Scripts\python.exe -B packages\wxhud\tests\test_dialog_notice.py
@@ -52,7 +57,8 @@ from wxhud import Button, IconButton, Label, confirm  # noqa: E402
 from wxhud import dialog as dialog_module  # noqa: E402
 from wxhud.dialog import ConfirmDialog  # noqa: E402
 from wxhud.painter import measuring_painter  # noqa: E402
-from wxhud.testing import click, press  # noqa: E402
+from wxhud.scroll import ScrollView  # noqa: E402
+from wxhud.testing import click, press, wheel  # noqa: E402
 from wxhud.theme import DEFAULT_THEME as T  # noqa: E402
 
 MP = measuring_painter()
@@ -213,7 +219,83 @@ def long_lines():
 section("long lines", long_lines)
 
 
-# 3. What Windows says of it ------------------------------------------------------------------------
+# 3. A list under the message -----------------------------------------------------------------------
+
+def details():
+    few, many = ["The first change", "Another one"], [f"Change number {n}" for n in range(30)]
+    plain = build(None, "About", "One\nTwo", ok="GITHUB", cancel="CLOSE")
+    dlg = build(None, "About", "One\nTwo", ok="GITHUB", cancel="CLOSE", details=("Recent changes", few))
+    words = [w.text for w in lines(dlg, "About")]
+    check("the message, the list's title and each thing in it, in order", [one for one in words if one != "\u2022"] == ["One", "Two", "Recent changes", *few] and words.count("\u2022") == 2, words)
+    views = widgets(dlg, ScrollView)
+    check("a short list needs no scroll, and makes it as tall as it needs", len(views) == 1 and views[0].max_offset() <= 0 and size(plain)[1] < size(dlg)[1] < size(plain)[1] + dialog_module.DETAILS_H, (size(plain), size(dlg)))
+    buttons = widgets(dlg, Button)
+    check("... with the buttons under it, inside the window", views[0].rect[1] + views[0].rect[3] <= buttons[0].rect[1] + 0.5 and buttons[-1].rect[1] + buttons[-1].rect[3] <= size(dlg)[1], (views[0].rect, buttons[0].rect, size(dlg)))
+    check("nothing to tell: as with no list at all", size(build(None, "About", "One\nTwo", ok="GITHUB", cancel="CLOSE", details=("Recent changes", []))) == size(plain) and not widgets(plain, ScrollView))
+
+    dlg = build(None, "About", "One\nTwo", details=("Recent changes", many))
+    view = widgets(dlg, ScrollView)[0]
+    x, y, w, h = view.rect
+    check("a long one scrolls, and is no taller than DETAILS_H", abs(h - dialog_module.DETAILS_H) < 1 and view.max_offset() > 0, (view.rect, view.max_offset()))
+    wheel(dlg.window.surface, x + w / 2, y + h / 2, -3)
+    check("... with the wheel", view.offset > 0, view.offset)
+    press(dlg.window.surface, "enter")
+    check("... and the buttons answer as ever", dlg.result is True, dlg.result)
+
+    dlg = build(None, "About", "One", details=("Recent changes", [REASON, "last"]))
+    view = widgets(dlg, ScrollView)[0]
+    pieces = [w for w in widgets(dlg, Label) if w.text not in ("About", "One", "Recent changes", "\u2022", "last")]
+    check("a long thing is cut at its words, nothing lost, and what follows goes under its first letter", len(pieces) > 1 and " ".join(w.text for w in pieces) == REASON and len({w.rect[0] for w in pieces}) == 1, [(w.text, w.rect) for w in pieces])
+    check("... each piece whole, and clear of the thumb", all(MP.text_width(w.text, T.size_body, 400) <= w.rect[2] + 0.5 and w.rect[0] + MP.text_width(w.text, T.size_body, 400) <= view.rect[0] + view.rect[2] - ScrollView.THUMB_W for w in pieces), [w.rect for w in pieces])
+    check("the dialog is as wide as a line of a message may be, and a little more for the point and the thumb", size(dlg)[0] <= WIDEST + 60, size(dlg))
+
+    class Display:
+        area = (900, 1000)
+
+        def __init__(self, _index=0):
+            pass
+
+        @staticmethod
+        def GetCount():  # noqa: N802 - as wx has it
+            return 1
+
+        def GetClientArea(self):  # noqa: N802
+            return wx.Rect(0, 0, *self.area)
+
+        def IsPrimary(self):  # noqa: N802
+            return True
+
+    real, dialog_module.wx.Display = wx.Display, Display
+    try:
+        for area, there in (((900, 1000), True), ((900, 230), True), ((900, 170), False)):
+            Display.area = area
+            dlg = ConfirmDialog(None, "About", "One\nTwo", details=("Recent changes", many))
+            BUILT.append(dlg)
+            views, buttons = widgets(dlg, ScrollView), widgets(dlg, Button)
+            ends = max((view.rect[1] + view.rect[3] for view in views), default=0)
+            check(f"on a display {area[1]} px high it is {'shorter' if there else 'left out'}, and the message and the buttons are whole", bool(views) is there and dlg.GetSize()[1] <= area[1]
+                  and ends <= buttons[0].rect[1] + 0.5 and {"One", "Two"} <= {w.text for w in lines(dlg, "About")}, (tuple(dlg.GetSize()), [view.rect for view in views], buttons[0].rect))
+    finally:
+        dialog_module.wx.Display = real
+
+    real, seen = ConfirmDialog.ShowModal, []
+
+    def shown(self):
+        seen.append(len(widgets(self, ScrollView)))
+        return wx.ID_CANCEL
+
+    ConfirmDialog.ShowModal = shown
+    try:
+        confirm(None, "T", "msg", details=("Changes", few))
+    finally:
+        ConfirmDialog.ShowModal = real
+    check("confirm() takes it too", seen == [1], seen)
+
+
+section("a list under the message", details)
+
+
+# 4. What Windows says of it ------------------------------------------------------------------------
 
 user32 = ctypes.WinDLL("user32")
 user32.GetWindowLongW.argtypes = [ctypes.c_void_p, ctypes.c_int]
