@@ -566,13 +566,13 @@ def gone_checks():
 
 def spot_checks():
     import math
-    from helpers.atlas.turn import Turn, Turns
+    from helpers.atlas.calibration import Calibration, Measure
     centre = (1.0e9, 2.0e9, 0.0)
     atlas = Finder(Atlas({"version": VERSION, "archive": {"size": 1, "modified": 2, "build": "9", "language": "english"},
                           "bodies": [["Nyx1", "Nyx I", "nyx", 1000.0, 2.48, None, "", list(centre)]], "places": [["", "Padre's Storage", "Site", "", "Nyx1", -600.0, 0.0, -800.0, ""]]}))
     now = time.time()
-    turns = Turns()
-    turns.learn("Nyx1", Turn(0.0, now))
+    turns = Calibration()
+    turns.learn(Measure("Nyx1", "a", 0.0, now, 0.1, True, "9"))
     made, _config, mouse = overlay_fakes.overlay(places=lambda: atlas, maps=flat, turns=turns, overlay_map=True)
     made._on_frame(overlay_fakes.fresh(FRAME))
     made._whereabouts.heard({"at": now, "point": (centre[0] + 0.0, centre[1] - 1.0e6, 0.0)})
@@ -665,7 +665,7 @@ def spot_checks():
     turns.learn, wx.CallAfter = learn, later
 
     # a planet whose turn nobody knows
-    unknown = Turns()
+    unknown = Calibration()
     unknown._learnt, known = {}, None
     data = Finder(Atlas({"version": VERSION, "archive": {"size": 1, "modified": 2, "build": "9", "language": "english"},
                          "bodies": [["Pyro9", "Pyro IX", "elsewhere", 1000.0, 2.48, None, "", list(centre)]], "places": [["", "Padre's Storage", "Site", "", "Pyro9", -600.0, 0.0, -800.0, ""]]}))
@@ -704,7 +704,7 @@ def spot_checks():
     made._on_frame(overlay_fakes.fresh(there))
     made._on_tick()
     me = next(row.mark for row in made._state.map.rows if row.mark.kind == "me")
-    check("... and one press teaches it for good", unknown.of("Pyro9") is not None and me.name == "Padre's Storage" and made._state.map.hint == "", (me, made._state.map.hint))
+    check("... and one press teaches it for good", unknown.of("Pyro9") is not None and me.name == "Padre's Storage" and made._state.map.hint == "Now it is known how Pyro IX turns, from Padre's Storage", (me, made._state.map.hint))
 
 
 def saved_checks():

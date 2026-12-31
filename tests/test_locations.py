@@ -22,7 +22,8 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from helpers.atlas.atlas import VERSION, Atlas  # noqa: E402
 from helpers.atlas.spots import Finder  # noqa: E402
-from helpers.atlas.turn import Turn, Turns  # noqa: E402
+from helpers.atlas.calibration import Calibration  # noqa: E402
+from helpers.atlas.turn import Turn  # noqa: E402
 from helpers.core.channels import POINT_CHANNEL  # noqa: E402
 from helpers.services.saved_spots import SavedSpots  # noqa: E402
 from helpers.services.locations import Locations  # noqa: E402
@@ -102,7 +103,7 @@ class Pc:
         self.config = Config(self.config)
         self.listeners = []
         bus = types.SimpleNamespace(subscribe=lambda channel, call: self.listeners.append((channel, call)) or call, unsubscribe=lambda _one: None)
-        turns = Turns()
+        turns = Calibration()
         turns.of = lambda body: Turn(122.70731, 1798385313.959)
         self.spots = SavedSpots(bus, {}, lambda: Finder(ATLAS), turns, lambda **how: (self.reading(game), "")[1], clock=lambda: AT)
         self.spots.start()

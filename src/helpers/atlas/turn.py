@@ -8,7 +8,7 @@ in metres from the star of the system. The ground turns under it (at 700 m a sec
 equator of Nyx I), and the places of the atlas turn with the ground: so the turn has to come
 off, and that takes how far the planet had turned at some known moment. The game's files say
 how long its day is and not that. Each planet's has to be measured once, with a reading at a
-place that is known; from then on it holds, for the planets go on turning by the clock, with
+place that is known (helpers.atlas.calibration); from then on it holds, for the planets go on turning by the clock, with
 the game closed too. It is as good as that place is small: a reading made five kilometres from
 the middle of a landing zone puts the later ones up to eight away.
 
@@ -17,18 +17,12 @@ Tried with the user on 2026-12-27 (the maps' design, section 6): two readings wi
 without saying where, on the landing pad where it was.
 """
 
-import json
-import logging
 import math
-import os
 import re
 import struct
-from pathlib import Path
 from typing import NamedTuple
 
 from .spots import far
-
-log = logging.getLogger(__name__)
 
 POINT = re.compile(r"\s*Coordinates:\s*x:\s*(-?\d+(?:\.\d+)?)\s+y:\s*(-?\d+(?:\.\d+)?)\s+z:\s*(-?\d+(?:\.\d+)?)\s*", re.IGNORECASE)
 LONGEST = 200          # letters: no reading is longer, and the clipboard may hold a book
@@ -46,22 +40,13 @@ class Turn(NamedTuple):
     rough: bool = False
 
 
-# The ones that have been measured, by the atlas's name of each body.
-KNOWN = {
-    "Nyx1": Turn(122.70731, 1798385313.959),  # on a ship on a landing pad: within 50 m
-    "Pyro6": Turn(19.588, 1798659558.493),  # Terminus, from two readings at Ruin Station: within 300 m
-    "Pyro4": Turn(224.174164, 1798668216.7715647),  # Pyro IV, landed at Goner's Deal: about as near as its middle, some tens of metres
-    "Pyro5e": Turn(274.770066252, 1798654409.486),  # Fuego, that does not turn: as much as its system (atlas.TURNED)
-}
-
-
 def read_point(text) -> "tuple | None":
     """(x, y, z) in metres of a `/showlocation`, or None for any other text."""
     found = POINT.fullmatch(text) if isinstance(text, str) and len(text) <= LONGEST else None
     return tuple(map(float, found.groups())) if found else None
 
 
-def _hours(body) -> float:
+def day_of(body) -> float:
     """The length of the day as the game has it: a number of 32 bits, of which its file
     writes the first digits."""
     return struct.unpack("<f", struct.pack("<f", body.day))[0]
@@ -86,7 +71,7 @@ def on_body(body, turn, point, at) -> "tuple | None":
     if turn is None:
         return None
     # A body with no day stays still: two readings on Fuego, 16 seconds apart, were the same to the millimetre.
-    angle = math.radians(turn.degrees + (360 * (at - turn.at) / (_hours(body) * 3600) if body.day else 0.0))
+    angle = math.radians(turn.degrees + (360 * (at - turn.at) / (day_of(body) * 3600) if body.day else 0.0))
     x, y, z = _from_centre(body, point)
     return x * math.cos(angle) + y * math.sin(angle), y * math.cos(angle) - x * math.sin(angle), z
 
@@ -108,40 +93,3 @@ def measure(body, point, at, km) -> Turn:
     if min(math.hypot(x, y), math.hypot(*km[:2])) < 0.05 * body.radius:
         raise ValueError(f"Too near a pole to tell how {body.name} turns")
     return Turn(math.degrees(math.atan2(y, x) - math.atan2(km[1], km[0])) % 360, at)
-
-
-class Turns:
-    """The turns that are known: the ones that the app brings, and the ones learnt on this PC,
-    which are kept in a file and go before them, but for the rough ones."""
-
-    def __init__(self, file=None):
-        self._file = Path(file) if file is not None else None
-        self._learnt = {}
-        try:
-            saved = json.loads(self._file.read_text(encoding="utf-8")) if self._file is not None else {}
-            self._learnt = {str(body): Turn(float(degrees), float(at), any(rough)) for body, (degrees, at, *rough) in saved.items() if math.isfinite(degrees) and math.isfinite(at)}
-        except FileNotFoundError:
-            pass
-        except (OSError, ValueError, TypeError, AttributeError) as exc:
-            log.warning("the turns of the planets that were learnt here could not be read: %s", type(exc).__name__)
-
-    def of(self, body) -> "Turn | None":
-        learnt = self._learnt.get(body)
-        return KNOWN.get(body) if learnt is None or (learnt.rough and body in KNOWN) else learnt
-
-    def ours(self, body) -> bool:
-        """Whether that one was learnt on this PC: it may be wrong, and can be learnt again."""
-        return body in self._learnt and self.of(body) is self._learnt[body]
-
-    def learn(self, body, turn):
-        """Until it is learnt again: a planet goes on turning by the clock."""
-        self._learnt[body] = turn
-        if self._file is None:
-            return
-        try:
-            self._file.parent.mkdir(parents=True, exist_ok=True)
-            new = self._file.with_name(f"{self._file.name}.new")
-            new.write_text(json.dumps(self._learnt), encoding="utf-8")
-            os.replace(new, self._file)
-        except OSError as exc:
-            log.warning("the turn of a planet could not be saved: %s", exc.strerror)

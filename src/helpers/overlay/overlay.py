@@ -91,7 +91,7 @@ from time import time as unix_time  # the PC's clock, whatever the overlay's own
 
 import wx
 
-from ..atlas.turn import Turns
+from ..atlas.calibration import Calibration
 from ..core.channels import ATLAS_CHANNEL, FRAME_CHANNEL, PLAYBACK_CHANNEL, POINT_CHANNEL, STATUS_CHANNEL
 from ..core.config_utils import ConfigManager
 from ..core.game_env import GameEnvironment
@@ -208,7 +208,7 @@ class Overlay:
         self._shared = shared         # who shares them with the others (Locations), or None
         self._spots = spots           # the spots that the player saved (SavedSpots), or None
         self._meeting = meeting       # my own place to meet, or None: no group part
-        self._turns = turns if turns is not None else Turns()
+        self._turns = turns if turns is not None else Calibration()
         self._whereabouts = Whereabouts(self._turns)
         self._compact = bool(self._config.get("overlay.compact", False))
         self._grabbing = False
@@ -745,6 +745,7 @@ class Overlay:
             state.space_saved = self._spots.in_space(state.system)
             state.sharing = self._shared is not None
         told = self._shared.said if self._shared is not None else ""  # what came of the last SHARE, for a moment
+        told = told or ("" if state.replay else self._whereabouts.said)  # ... or what the last reading taught
         if self._space_map(state):
             if not isinstance(was, SystemShown):
                 self._maps.close()

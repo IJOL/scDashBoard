@@ -148,7 +148,7 @@ def _theirs(row) -> "Saved | None":
 
 class SavedSpots:
     """`places` gives the finder of the game's places, or None; `turns` are the planets'
-    (helpers.atlas.turn.Turns); `locate` writes the words in the game's chat and says "" or
+    (helpers.atlas.calibration.Calibration); `locate` writes the words in the game's chat and says "" or
     why not. The window's thread calls it, the bus's brings the readings and one of its own waits
     for the game."""
 
@@ -440,6 +440,8 @@ class SavedSpots:
     def _place(self, at, point):
         """Where that reading is, for the ship to go on from there."""
         finder = self._places()
+        if finder is not None:
+            self._turns.atlas(finder.atlas)
         body = body_at(finder.atlas, point) if finder is not None else None
         self._body, self._flown = body.id if body is not None else "", 0.0
         self._turn = self._turns.of(body.id) if body is not None else None
@@ -611,6 +613,7 @@ class SavedSpots:
 
     def marks(self, atlas) -> tuple:
         """((spot, where it is), ...), the newest first: of the planets whose turn is known."""
+        self._turns.atlas(atlas)
         out = []
         for spot in self.all:
             body = atlas.bodies.get(spot.body)

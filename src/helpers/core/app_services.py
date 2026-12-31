@@ -23,7 +23,7 @@ import logging
 
 import wx
 
-from ..atlas.turn import Turns
+from ..atlas.calibration import Calibration
 from ..realtime.groups import owned_token
 from ..realtime.wings import Wings
 from ..services.capture import REPLAY_KEY
@@ -72,7 +72,7 @@ class AppServices:
         self._channel_override = channel_override
         self._places = places  # gives the finder of the game's places that there is, or None
         self._maps = maps      # (body, width) -> a planet's flat map, or None
-        self._turns = turns    # how the planets turn (helpers.atlas.turn.Turns)
+        self._turns = turns    # how the planets turn (helpers.atlas.calibration.Calibration)
         self._keeper = keeper  # who has the game's drawings, for the web panel (AtlasKeeper), or None
         self._factories = self._default_factories()
         if factories:
@@ -87,7 +87,7 @@ class AppServices:
         self.meeting = Meeting()
         self.locator = Locator()
         # The spots that the player saves (2026-12-30): as the desk, they have no switch.
-        self.spots = SavedSpots(bus, config, places, turns if turns is not None else Turns(), self.locator.ask, file=spots_file)
+        self.spots = SavedSpots(bus, config, places, turns if turns is not None else Calibration(), self.locator.ask, file=spots_file)
         self.shared = Locations(config, self.spots, self._handle)
         self.hotkeys = Hotkeys(config, lambda call: wx.CallAfter(call))  # what each one opens, gui.py says
         self.rooms = GroupAdmin(config, self, lambda call: wx.CallAfter(call))

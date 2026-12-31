@@ -323,7 +323,7 @@ def main():
 
     import wx
 
-    from helpers.atlas.turn import Turns
+    from helpers.atlas.calibration import Calibration
     from helpers.core.app_services import AppServices
     from helpers.core.config_utils import ConfigManager
     from helpers.core.message_bus import MessageBus
@@ -360,7 +360,7 @@ def main():
     # the switches in the config decide what runs now.
     services = AppServices(bus, config, service, captures,
                            channel_override=realtime_channel_override(sys.argv),
-                           places=lambda: atlas.finder, maps=atlas.picture, turns=Turns(app_dir() / "atlas" / "turns.json"), keeper=atlas, spots_file=app_dir() / "atlas" / "spots.json")
+                           places=lambda: atlas.finder, maps=atlas.picture, turns=Calibration(app_dir() / "atlas" / "calibration.json", old=app_dir() / "atlas" / "turns.json"), keeper=atlas, spots_file=app_dir() / "atlas" / "spots.json")
     captures.hears(services.live_log)  # a recording keeps what only the Game.log says (2026-12-30)
     # Exactly where the player is, when they ask the game with /showlocation (2026-12-27).
     points = PointWatcher(bus, config)

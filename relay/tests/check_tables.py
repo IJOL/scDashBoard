@@ -115,7 +115,7 @@ def rows(server):
 
     for name in ("id", "updated_at"):
         check(f"{name} is the server's", refused(add(server, "two", {"n": 1, name: 5}, ADMIN), "reserved"))
-    for name in ("Turns", "_x", "sqlite_a", "a" * 49, "a-b", "a%22b", "config", "groups", "members", "rpc"):
+    for name in ("Calibration", "_x", "sqlite_a", "a" * 49, "a-b", "a%22b", "config", "groups", "members", "rpc"):
         said = add(server, name, {"n": 1}, ADMIN)
         check(f"no table is called {name[:12]}", refused(said, "bad_name"), said)
     for name in ("groups", "members", "_cf_KV"):
@@ -377,7 +377,7 @@ def locations(server):
     import tables as maker
     from helpers.atlas.atlas import VERSION, Atlas
     from helpers.atlas.spots import Finder
-    from helpers.atlas.turn import Turns
+    from helpers.atlas.calibration import Calibration
     from helpers.core.channels import POINT_CHANNEL
     from helpers.realtime.groups import GroupsApi
     from helpers.services.saved_spots import SavedSpots
@@ -394,7 +394,7 @@ def locations(server):
         def __init__(self, name, group=None):
             self.config, heard = Config({"realtime.server_url": server.url, "realtime.server_key": KEY}), []
             bus = types.SimpleNamespace(subscribe=lambda channel, one: heard.append(one) if channel == POINT_CHANNEL else None, unsubscribe=lambda _one: None)
-            self.spots = SavedSpots(bus, {}, lambda: Finder(atlas), Turns(), lambda **_how: "")
+            self.spots = SavedSpots(bus, {}, lambda: Finder(atlas), Calibration(), lambda **_how: "")
             self.spots.start()
             self.spots.save()
             heard[0](types.SimpleNamespace(content=reading))
