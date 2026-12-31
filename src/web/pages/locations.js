@@ -124,6 +124,7 @@ function exploring() {
 }
 
 /* ---- the page ---- */
+const NOTHING = { note: "", busy: false, way: null, list: [], ask: null, on: "" };
 function inList(one) {
   const fresh = stamp !== drawn;
   drawn = stamp;
@@ -134,8 +135,7 @@ function inList(one) {
   return !fresh ? noChange : doing.what === "search" ? searching() : exploring();  // there may be very many, and no state changes them
 }
 export function draw(next) {
-  if (!next.spots) return;
-  spots = next.spots;
+  spots = next.spots || NOTHING;
   const one = doing && spots.list.find(spot => spot.id === doing.id);
   if (doing && (doing.what === "where" && !spots.ask || ["one", "write"].includes(doing.what) && !one)) doing = null;
   const page = $("spots"), is = what => !!doing && what.includes(doing.what);

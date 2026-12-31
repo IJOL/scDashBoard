@@ -79,6 +79,19 @@ check("with the buttons at the left, the wait is beside them", re.search(r"\.wid
 # --- the ship is one's own, or none
 check("no other ship stands in for one that has no drawing", "<img" not in html and not re.search(r"<img\b|\bcraft\b", js) and "craft" not in css and not list(WEB.glob("*.webp")))
 
+# --- the styles
+rules = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+named_colours = re.findall(r"(--[\w-]+):(#[0-9a-f]{3,8});", re.search(r":root \{(.*?)\}", rules, re.S)[1])
+body_of = re.sub(r":root \{.*?\}", "", rules, count=1, flags=re.S)
+again = {code for code in re.findall(r"(?<![\w-])#(?:[0-9a-f]{3}){1,2}\b", body_of) if body_of.count(code) > 2} - {"#fff", "#000"}
+check("a colour that is used here and there has a name", not again, again)
+check("... and is written nowhere else", not [code for name, code in named_colours if name not in ("--accent", "--ground", "--off-text", "--piece") and re.search(rf"{code}\b", body_of)])
+check("each name of the styles is one that there is", set(re.findall(r"var\((--[\w-]+)", rules)) <= set(re.findall(r"(--[\w-]+):", rules)) | {"--sign", "--squad", "--n"}, set(re.findall(r"var\((--[\w-]+)", rules)) - set(re.findall(r"(--[\w-]+):", rules)))
+said_by_the_app = {"failed", "passed", "is-contract", "is-meet", "is-saved", "is-me", "is-pilot"}  # an objective's state, and what a mark of the map is
+styled = {name for selector in re.findall(r"([^{}]+)\{", rules) if not selector.strip().startswith("@") for name in re.findall(r"[.#]([a-zA-Z][\w-]*)", selector)}
+unused = {name for name in styled - said_by_the_app if not re.search(rf"(?<![\w-]){re.escape(name)}(?![\w-])", html + js)}
+check("nothing is styled that is not in the page", not unused, unused)
+
 # --- one's own shields, on every shape of the page
 check("the first page has them round the ship", 'ring("around")' in scripts["pages/first.js"] and all(f".{one} #around {{" in css for one in ("bar", "wide", "tall")))
 check("a layout kept with the drawing alone has them too", 'kind === "ship" ? "shields" : kind' in scripts["pages/layouts.js"] and not re.search(r"^  ship: ", scripts["parts/pieces.js"], re.M))
