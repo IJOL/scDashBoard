@@ -31,6 +31,11 @@ class PlanetMap:
         self._places, self._here = places, None
         self.shown = None
 
+    @property
+    def here(self):
+        """Where the player is (helpers.atlas.spots.Spot), or None."""
+        return self._here
+
     def pilots(self, rows):
         self._tracker.set_participants(rows if isinstance(rows, list) else [])
 

@@ -92,6 +92,7 @@ const PIECES = {
   everybody: ["The whole group", "", 4, 4, list("all", false)],
   squad: ["My squad", "", 4, 2, list("mine", false)],
   squadmore: ["My squad, all of it", "", 4, 4, list("mine", true)],
+  way: ["The way back", "", 3, 2, box => { const inside = make("div", "", "way-bit"), tell = wayOf(inside); box.append(inside); return next => { if (next.spots) tell(next.spots); }; }],
   mission: ["Mission", "", 3, 2, box => {
     const label = make("div", "", "bit-label"), text = make("div", "", "bit-text"), count = make("div", "", "bit-label");
     box.append(label, text, count);

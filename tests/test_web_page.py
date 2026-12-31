@@ -111,7 +111,7 @@ for words in ("TARGETED", "somebody has selected you", "LOCKED", "a missile is l
 # --- its files
 named = {name.removeprefix("files/") for name in re.findall(r'(?:src|href)="([^"]+)"', html) if not name.startswith("data:")}
 named |= set(re.findall(r'url\("([^"]+)"\)', css))
-check("every file that it names is there", len(named) == 11 and all((WEB / name).is_file() for name in named), sorted(named))
+check("every file that it names is there", len(named) == 12 and all((WEB / name).is_file() for name in named), sorted(named))
 check("the typeface's licence goes with it", (WEB / "fonts" / "OFL.txt").is_file())
 
 print()

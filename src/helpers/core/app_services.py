@@ -117,7 +117,7 @@ class AppServices:
         def make_web(bus, config):
             from ..web.panel import WebPanel
             return WebPanel(bus, config, self.trigger_action, keeper=self._keeper, log=self._log_says, group=self._group_said, wings=self.wings, rooms=self.rooms.do,
-                            places=self._places, meeting=self.meeting, turns=self._turns, say=self.say, locate=self.locator.ask)
+                            places=self._places, meeting=self.meeting, turns=self._turns, say=self.say, locate=self.locator.ask, spots=self.spots)
 
         return {"realtime": make_realtime, "gamelog": make_gamelog, "overlay": make_overlay, "web": make_web}
 

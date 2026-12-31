@@ -36,10 +36,11 @@ body.alarm #menu { background:#0000004d }
 .bar #menu [data-page=main] { display:none }
 .tall .page { bottom:52px }
 .wide .page { left:84px }
+.tall[data-page=spots] #spots,.wide[data-page=spots] #spots,.bar[data-page=spots] #spots { display:block }
 .tall[data-page=main] #main,.wide[data-page=main] #main,.tall[data-page=actions] #actions,.wide[data-page=actions] #actions,.tall[data-page=mission] #mission,.wide[data-page=mission] #mission,.tall[data-page=group] #group,.wide[data-page=group] #group,body[data-page=own] #own { display:block }
 .bar[data-page=own] #main { display:none!important }
 .bar #main { display:block; right:auto; width:572px }
-.bar #actions,.bar #mission,.bar #group { left:572px; right:84px }
+.bar #actions,.bar #mission,.bar #group,.bar #spots { left:572px; right:84px }
 .bar[data-page=main] #actions,.bar[data-page=actions] #actions,.bar[data-page=mission] #mission,.bar[data-page=group] #group { display:block }
 #second-name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-bottom:3px; margin-bottom:-3px }
 #climb { white-space:nowrap }
@@ -352,6 +353,7 @@ body:not(.alarm) .lights .red { color:#ff3b30 }
 .hint { padding:14px 6px; font-size:22px }
 .typed { display:flex; gap:10px; height:46px; margin-bottom:9px }
 .typed b,.typed input { flex:1; min-width:0; background:var(--piece); border:0; outline:0; padding:0 14px; font-size:26px!important; font-weight:700; line-height:46px }
+.typed input { color:inherit; font-family:inherit }
 .typed .empty-name { opacity:.45 }
 .typed button { flex:none; padding:0 22px; background:var(--on); color:var(--on-text)!important; font-weight:700; font-size:22px!important; transform:skewX(-7deg) }
 .keys>div { display:flex; gap:5px; margin-bottom:5px }
@@ -400,9 +402,9 @@ body:not(.alarm) .lights .red { color:#ff3b30 }
 body.nothing #waiting { display:block }
 .wide #waiting { left:84px }  /* beside the buttons, not under them */
 /* the group is there with the game closed too */
-body.nothing[data-page=group]:not(.lost):not(.bar) #waiting { display:none }
+body.nothing:is([data-page=group],[data-page=spots]):not(.lost):not(.bar) #waiting { display:none }
 body.nothing[data-page=own]:not(.lost) #waiting { display:none }
-body.nothing.bar[data-page=group]:not(.lost) #waiting { right:auto; width:572px }
+body.nothing.bar:is([data-page=group],[data-page=spots]):not(.lost) #waiting { right:auto; width:572px }
 body.nothing #menu { z-index:9 }  /* the pages and the mouse's button can be reached while it waits */
 #waiting .big { font-size:150px }
 #waiting p { font-weight:700; font-size:28px; line-height:1.15; margin-top:26px; max-width:560px }
@@ -851,3 +853,115 @@ body:not(.alarm) .card-lights .red { color:#ff3b30 }
 .desk.alarm #main .num { font-size:250px!important; margin-top:20px }
 .desk.alarm #main #flown { left:auto; right:80px; top:90px; width:460px; height:calc(100% - 180px); transform:none }
 .desk.alarm #main #plates,.desk.alarm #main #figures,.desk.alarm #main #quick,.desk.alarm #main #ceiling { display:none!important }
+
+/* ---- LOCATIONS: the saved spots, and the way back to one ---- */
+#menu [data-page=spots] { font-size:15.5px; letter-spacing:-.01em }
+#spots .head { position:absolute; left:16px; right:16px; top:14px; height:32px; font-weight:700; font-size:29px }
+#spots .wedge { left:0; top:0; width:176px; height:52px; clip-path:polygon(0 0,100% 0,88% 100%,0 100%) }
+#spots .head { color:var(--on-text) }
+.spot-says { position:absolute; left:14px; right:14px; top:8px; min-height:38px; padding:8px 14px; background:var(--text); color:var(--back); font-size:21px; font-weight:700; z-index:2; display:none }
+.speaks .spot-says { display:block }
+#way,.way-bit { display:flex; align-items:center; gap:16px }
+#way { position:absolute; left:16px; right:16px; top:64px; height:176px }
+.dial { position:relative; flex:none; width:160px; aspect-ratio:1 }
+.dial svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible }
+.dial .rim { fill:var(--piece); stroke:var(--off); stroke-width:3 }
+.dial .ahead { stroke:var(--accent); stroke-width:4; fill:none }
+.dial .arrow { fill:var(--accent); transition:transform .25s linear }
+.dial.straight .arrow { fill:var(--text) }
+.dial.straight .rim { stroke:var(--text) }
+.dial.blind .arrow,.none .dial .ahead { display:none }
+.dial .inside { position:absolute; inset:0; display:grid; place-items:center; font-size:52px; font-weight:800; opacity:.8 }
+.waits .dial .inside,.none .dial .inside { opacity:.35 }
+.lost .way-far { opacity:.35 }
+.lost .way-says { opacity:1; font-weight:700 }
+.arrives .rim { fill:var(--on); stroke:var(--on) }
+.arrives .inside { color:var(--on-text); opacity:1!important }
+.way-words { min-width:0; flex:1 }
+.way-name { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:24px; font-weight:700; line-height:1.05 }
+.way-far { font-size:76px; font-weight:800; line-height:.8; margin:12px 0 10px; letter-spacing:-.02em; white-space:nowrap }
+.way-far:empty { display:none }
+.way-says { display:block; font-size:20px; line-height:1.15; opacity:.85 }
+#spot-list { position:absolute; left:14px; right:14px; top:254px; bottom:80px; overflow:hidden auto; scrollbar-width:none }
+.spot { display:flex; align-items:stretch; background:var(--piece); margin-bottom:6px; height:54px }
+.spot.chosen { box-shadow:inset 5px 0 0 var(--text) }
+.spot-words { flex:1; min-width:0; padding:0 0 0 16px; display:flex; flex-direction:column; justify-content:center }
+.spot-words b,.spot-words span { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.spot-words b { font-size:22px; font-weight:700; line-height:1.1 }
+.spot-words span { font-size:16px; opacity:.7; line-height:1.15 }
+.spot-words i { font-style:normal }
+.spot-far { font-style:normal; font-weight:800; font-size:23px; align-self:center; padding:0 6px 0 10px; white-space:nowrap }
+.spot-more { width:52px; text-align:center; font-size:26px; font-weight:800; opacity:.8 }
+.spot-hint { display:block; width:100%; height:44px; margin-bottom:6px; padding:0 16px; background:var(--off); color:var(--off-text); font-size:20px; font-weight:700 }
+#spot-acts { position:absolute; left:18px; right:18px; bottom:14px; height:56px; display:grid; grid-template-columns:3fr 2fr; gap:8px }
+#spot-acts button,.spot-buttons button { transform:skewX(-7deg); text-align:center; background:var(--off); color:var(--off-text); font-size:22px; font-weight:700 }
+#spot-acts .main-one,.spot-buttons .main-one { background:var(--on); color:var(--on-text); font-weight:800 }
+#spot-acts .busy { opacity:.45 }
+.spot-one>b { display:block; font-size:26px; font-weight:800; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.spot-one>span { font-size:18px; opacity:.7 }
+.spot-buttons { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:12px 5px 0 }
+.spot-buttons button { height:56px }
+.spot-buttons .sure { background:#d30d14; color:#fff }
+.spot-ask p { font-size:19px; line-height:1.15; margin-bottom:8px }
+.spot-ask button { display:block; width:100%; height:46px; margin-bottom:5px; padding:0 14px; background:var(--piece); font-size:21px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.spot-ask .quiet { background:var(--off); color:var(--off-text) }
+.place-open { display:grid; grid-template-columns:3fr 2fr; gap:6px; margin-bottom:6px }
+.place-open button,.place-head button { height:50px; background:var(--off); color:var(--off-text); font-size:21px; font-weight:700; text-align:center }
+.place-head { display:flex; gap:6px; position:sticky; top:0; padding-bottom:6px; background:var(--back); z-index:1 }
+.place-head button { flex:none; padding:0 18px }
+.place-head .main-one { background:var(--on); color:var(--on-text) }
+.place-path { flex:1; min-width:0; display:flex; flex-direction:column; justify-content:center; padding:0 8px; line-height:1.05 }
+.place-path b,.place-path span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.place-path b { font-size:23px; font-weight:800 }
+.place-path span { font-size:15px; opacity:.7 }
+.place-tiles { display:grid; grid-template-columns:1fr 1fr; gap:6px }
+.place-tile { height:62px; background:var(--piece); padding:0 14px; display:flex; flex-direction:column; justify-content:center; min-width:0 }
+.place-tile b { font-size:23px; font-weight:700; line-height:1.1 }
+.place-tile span { font-size:16px; opacity:.7 }
+.route { background:var(--piece); padding:8px 14px 9px; margin-bottom:8px; font-size:19px; line-height:1.2 }
+.route p+p { margin-top:5px }
+.route b { display:inline-block; width:22px; height:22px; margin-right:8px; background:var(--on); color:var(--on-text); text-align:center; line-height:22px; font-size:17px }
+.route .spot-far { font-size:inherit; padding:0 }
+.spot-title { padding:2px 2px 4px; font-size:17px; line-height:1; opacity:.75 }
+.spot-none { padding:10px 4px; font-size:19px; opacity:.8 }
+.looking #spot-acts { display:none }
+#spots.looking #spot-list { bottom:12px }
+.tall #spots.looking #way,.tall #spots.looking .head,.tall #spots.looking .wedge { display:none }
+.tall #spots.looking #spot-list { top:14px }
+.finds .spot { height:50px }
+.bar .finds.short,.wide .finds.short { display:grid; grid-template-columns:1fr 1fr; gap:5px; max-height:104px; overflow:hidden; margin-bottom:6px }
+.bar .finds.short .spot,.wide .finds.short .spot { margin:0; min-width:0 }
+.bar #spots .wedge,.bar #spots .head { display:none }
+.bar #way { left:26px; right:auto; width:236px; top:14px; height:262px; flex-direction:column; gap:12px; text-align:center }
+.bar #way .dial { width:132px }
+.bar #way .way-words { width:100% }
+.bar #way .way-name { font-size:21px; -webkit-line-clamp:1 }
+.bar #way .way-far { font-size:64px; margin:8px 0 7px; justify-content:center }
+.bar #way .way-says { font-size:18px }
+.bar #spot-list { left:280px; right:14px; top:14px; bottom:82px }
+.bar .spot-says { left:280px; top:auto; bottom:80px }
+.bar .spot { height:50px }
+.wide #way { right:auto; width:300px; top:58px; bottom:14px; height:auto; flex-direction:column; gap:10px; text-align:center }
+.wide #way .dial { width:150px }
+.wide #way .way-words { width:100% }
+.wide #way .way-far { font-size:62px; margin:8px 0; justify-content:center }
+.wide #spot-list { left:330px; top:14px; bottom:82px }
+.wide .spot-says { left:330px; top:auto; bottom:80px }
+.wide #spot-acts { left:334px }
+.writing #way,.writing #spot-acts,.writing>.head,.writing>.wedge { display:none }
+#spots.writing #spot-list { left:22px; right:16px; top:14px; bottom:10px }
+.tall #spots.writing #spot-list { top:14px }
+.desk #way { width:420px; top:90px; bottom:auto; height:auto; gap:24px }
+.desk #way .dial { width:300px }
+.desk #way .way-name { font-size:32px }
+.desk #way .way-far { font-size:110px; margin:16px 0 }
+.desk #way .way-says { font-size:24px }
+.desk #spot-list { left:470px }
+.desk .spot-says { left:470px }
+.desk #spot-acts { left:474px }
+.way-bit { height:100%; padding:8px; container-type:size }
+.way-bit .dial { width:min(42cqw,86cqh) }
+.way-bit .way-name { font-size:min(20px,12cqw); -webkit-line-clamp:1 }
+.way-bit .way-far { font-size:min(18cqw,34cqh); margin:6px 0 }
+.way-bit .way-says { font-size:min(17px,9cqw); max-height:2.3em; overflow:hidden }
+.way-bit .inside { font-size:30px }

@@ -47,6 +47,8 @@ MAP = {"body": "Stanton1", "title": "Hurston", "frame": [130.0, 5.0, 2.2], "else
 def _state(**changes):
     state = {"link": "live", "replay": False, "buttons": True, "where": "ship", "place": "Everus Harbor", "ship": _ship(), "foot": None, "more": MORE, "map": MAP,
              "warning": {"name": "", "full": False}, "mission": None, "others": [], "ended": None, "art": None, "mode": "pve", "meet": "",
+             "spots": {"note": "", "busy": False, "ask": None, "way": {"id": 2, "name": "Good cave", "planet": "Daymar", "tone": "way", "turn": 24, "far": "~12 km", "since": "", "heading": "", "old": False, "lost": False, "elsewhere": False},
+                       "list": [{"id": 2, "name": "Good cave", "planet": "Daymar", "far": "12 km", "chosen": True}, {"id": 1, "name": "2.3 km from Nam's Hub", "planet": "Nyx I", "far": "", "chosen": False}]},
              "talk": [{"at": 1798540000, "who": "Mirlo", "text": "Two contacts to the north", "own": False, "lost": False}, {"at": 1798540060, "who": "Kestrel", "text": "On my way", "own": True, "lost": False}],
              "group": {"state": "off", "name": "", "me": "", "wing": 0, "leads": False, "demo": False, "shard": "euw1b-230", "wings": [], "pilots": []}}
     state.update(changes)

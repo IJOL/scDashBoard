@@ -30,9 +30,11 @@ from ..overlay.state import MENU_SHARD
 from ..services.capture import REPLAY_KEY
 from .door import Door, new_code, new_secret
 from .demo import Demo
+from .directory import Directory
 from .group import Group
 from .instruments import more
 from .layouts import layouts
+from . import locations
 from .planet import PlanetMap
 from .server import WebServer
 from .state import PageState
@@ -86,7 +88,7 @@ class WebPanel:
 
     def __init__(self, bus, config, press, folder=None, clock=time.monotonic, keeper=None,
                  log=lambda: None, group=dict, wings=None, rooms=lambda data: {"why": ""},
-                 places=lambda: None, meeting=None, turns=None, say=None, locate=None):
+                 places=lambda: None, meeting=None, turns=None, say=None, locate=None, spots=None):
         self._bus = bus
         self._config = config
         self._press_game = press
@@ -110,6 +112,8 @@ class WebPanel:
         self._meeting = meeting  # where one says to meet (services.meeting), or None
         self._talk = Talk(say)   # what is said in the group
         self._locate, self._pointed = locate, threading.Event()  # asks the game where one is (services.locate), and whether it has said it
+        self._spots = spots  # the saved spots (services.saved_spots), or None
+        self._directory = Directory(places, spots)  # the places that one looks for in LOCATIONS
         self._demo = None  # the made-up group, while it is on
         self._group_said = group  # gives what the group last told (AppServices)
         self._shard = ""  # the server where the player is, to tell who is in another
@@ -158,11 +162,12 @@ class WebPanel:
         if demo is None:
             meet = self._meeting.meet if self._meeting is not None else None
             group = self._group.shown(bool(self._config.get("realtime.enabled")), self._shard, self._planet.far)
-            return json.dumps({**state, "group": self._drawn(group), "talk": self._talk.shown, "meet": meet.spot.name if meet is not None else "", "mode": self._mode()})
+            return json.dumps({**state, "group": self._drawn(group), "talk": self._talk.shown, "meet": meet.spot.name if meet is not None else "", "mode": self._mode(),
+                               "spots": locations.told(self._spots, self._planet.here if state["where"] else None) if self._spots is not None else locations.NOTHING})
         if not state["where"]:  # nobody in the game: never over a real ship and its warnings
             state = demo.state()
             state["art"] = self._state.art(state["ship"])
-        return json.dumps({**state, "group": self._drawn(demo.group()), "talk": demo.talk.shown, "meet": demo.meet, "mode": demo.mode})
+        return json.dumps({**state, "group": self._drawn(demo.group()), "talk": demo.talk.shown, "meet": demo.meet, "mode": demo.mode, "spots": demo.spots.told()})
 
     def _mode(self) -> str:
         """PVE, with everybody's missions, or PVP, with how they are holding up: the overlay's own switch."""
@@ -207,7 +212,7 @@ class WebPanel:
         port = port if isinstance(port, int) and not isinstance(port, bool) and 0 <= port <= 65535 else 8765
         self._server = WebServer(self._folder, port, self._door, self.look, self._press,
                                  names=(socket.gethostname(),), on_mouse=self.screen.toggle_mouse,
-                                 on_wing=self._wing, on_say=self._say, on_meet=self._meet, on_mode=self._set_mode, on_locate=self._where_am_i, on_groups=self._rooms, on_layout=lambda data: layouts(self._config, data),
+                                 on_wing=self._wing, on_say=self._say, on_meet=self._meet, on_mode=self._set_mode, on_locate=self._where_am_i, on_spots=self._spot, on_groups=self._rooms, on_places=self._directory.asked, on_layout=lambda data: layouts(self._config, data),
                                  **({"art": self._keeper.drawing} if self._keeper is not None else {}))
         self._server.start()  # raises OSError when another program has the port
         self._subs = [
@@ -326,6 +331,14 @@ class WebPanel:
             return POINT_OFF
         self._pointed.clear()
         return self._locate() or ("" if self._pointed.wait(ANSWER_S) else NO_ANSWER)
+
+    def _spot(self, data) -> str:
+        """A touch on LOCATIONS: "" when it was taken, or why not. What the game answers comes with the state."""
+        if self._demo is not None:
+            return self._demo.spots.do(data)
+        if self._spots is None:
+            return NOT_PLAYING
+        return locations.do(self._spots, data, lambda: NOT_PLAYING if self._replay or not self._state.shown(False)["where"] else "")
 
     def _press(self, name):
         """The server's press: None when the buttons are off (403); the game's

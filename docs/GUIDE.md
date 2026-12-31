@@ -613,7 +613,7 @@ beside it, large, and apart from the others, under your name and your server.
 - **Touch one or more pilots** and a row at the bottom says what you can do: move them to a squad, if you created the
   group; meet where one is; write to them.
 - **The map** of the planet takes the room that is left, with each pilot in the colour of their squad. **Locate me** asks the
-  game for your exact spot: it writes `/showlocation` in the game's chat for you, once, with the game in front.
+  game for your exact spot: it writes `/showlocation` in the game's chat for you, once, with the game in front. If it was not, the touch brings it there, and the next one asks.
 - **What is said** in the group is under your hull, with a line to answer.
 
 **My panel**, the other page there, has all the rest at once: the shields, the flight, the warning lights, the systems, the
@@ -641,6 +641,19 @@ device out until it has the new one. Five wrong codes stop everybody who is not 
 for 30 seconds. The panel is not encrypted: use it on your network at home, not on a
 public one. If the port is taken, POWER says so; another one is in SETTINGS › WEB PANEL ›
 ADVANCED.
+
+**Locations** has the saved spots (see the map, above) for a finger, on every device: *Save this location* and
+*Update position* write `/showlocation` as the two keys do; a touch on one of the list, and the arrow and the distance
+are its own; `⋯` names it or deletes it; one of the game's own places keeps its name, and only leaves the list. On a planet that nobody has measured there is the distance and no arrow: *Get the
+arrow on this planet* lists the places as far north as your last reading, and you say at which one you were.
+Standing still at a place that the telemetry names, a reading by the middle of it does that by itself, where the turn
+of the planet is not known or is a rough one, and says so; a button lets you put it right if it took one place for another.
+*Explore places* has the ones of the game's files: the system, the planet, its moons, and the places of each, with how far
+they are when you are on it; *Search* finds one by a part of its name. Touch it, and the arrow goes there: on a planet
+whose turn is a rough one it may be some kilometres off. The stations are not there, for they are in orbit.
+While you are far from the spot that you go to, the page says from where to fly: the nearest place with a jump point, by
+what the game's files say of each, and from it how far and with which heading.
+*My panel* has the arrow as a piece. *Simulate*, in Group, shows it without the game.
 
 **My panel** is the page that you arrange: on a touch bar it begins with the ship, the buttons and
 the group together. EDIT, in the menu, and then touch a piece to choose it and touch where it goes;
