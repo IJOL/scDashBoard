@@ -39,7 +39,7 @@ from ..atlas.way import compass, step
 from ..core.channels import FRAME_CHANNEL, POINT_CHANNEL
 from ..core.hotkeys import words
 from ..overlay.state import figure, system_of
-from ..overlay.whereabouts import GROUND_KM, ROUGH_KM, STATION_KM, STOPPED_MS, name_of
+from ..overlay.whereabouts import AT_KM, GROUND_KM, ROUGH_KM, STATION_KM, STOPPED_MS, name_of
 from ..realtime.payload import unpiled
 from .capture import REPLAY_KEY
 from .locate import BROUGHT, NOT_IN_FRONT
@@ -205,7 +205,7 @@ class SavedSpots:
         self._heard = threading.Event()
         self._subscriptions = []
         self._asked = None, None         # what `untold` was asked, and what it said: the web panel asks ten times a second
-        self._named = None, frozenset()  # the names of the places of the atlas, by their planet
+        self._named = None, {}           # the places of the atlas whose name is theirs alone, by their planet and it
         self._routed = None, None        # what `route` was asked, and what it said
         self.busy = False                # the game is being asked
         self.answer_s = ANSWER_S
@@ -352,13 +352,18 @@ class SavedSpots:
                 self._changed()
 
     def of_the_game(self, spot) -> bool:
-        """Whether that spot is one of the game's own places: the player keeps it at hand, and it is not theirs to name."""
+        """Whether that spot is one of the game's own places: the player keeps it at hand, and it is not theirs to name.
+        It has the name of one and is at it: "Cave" may be anybody's word for a spot, and a camp is one of hundreds."""
         finder = self._places()
         if finder is None:
             return False
         if self._named[0] is not finder:
-            self._named = finder, {(place.body, place.name) for place in finder.atlas.places}
-        return (spot.body, spot.name) in self._named[1]
+            times = Counter((place.body, place.name) for place in finder.atlas.places)
+            self._named = finder, {(place.body, place.name): place for place in finder.atlas.places if times[place.body, place.name] == 1}
+        place, body = self._named[1].get((spot.body, spot.name)), finder.atlas.bodies.get(spot.body)
+        km = on_body(body, self._turns.of(spot.body), spot.point, self._moment(spot)) if place is not None and body is not None and body.centre else None
+        gap = surface_km(finder.atlas, Spot(spot.body, "", km), place) if km is not None else None
+        return gap is not None and gap <= (STATION_KM if place.kind == "Station" else AT_KM)
 
     def rename(self, ident, name):
         name = " ".join(str(name).split())[:NAME_MAX]

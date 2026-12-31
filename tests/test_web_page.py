@@ -95,6 +95,9 @@ check("one's own ship is full of its hull wherever it is", instruments_js.count(
 # --- what it says, and to whom
 everything = html + css + js + icons
 check("nothing from elsewhere", not re.search(r"https?://|//cdn|@import", everything))
+locations_js = (WEB / "locations.js").read_text(encoding="utf-8")
+check("LOCATIONS asks whether one is sure for one spot, and not for the next", "sure === one.id" in locations_js and "sure ?" not in locations_js)
+check("what the sharing and the turns say is in Spanish too", all(words in es_js for words in ("The others see its old name: ", "The others still see it: ", "Not there: you typed ", "Too near a pole to tell how ", "Let go of Alt and Shift", "Windows did not let it", "the server does not take this key: copy the new connection")))
 check("the browser offers no translation over it", all('translate="no"' in page and 'content="notranslate"' in page for page in (html, (WEB / "enter.html").read_text(encoding="utf-8"))))
 sign = re.search(r'<button id="mouse-sign">(.*?)</button>', html)
 check("the locked mouse says how it is let in, outside the stage that is scaled", sign is not None and "Alt+Shift+B" in sign.group(1) and html.index("mouse-sign") > html.index('id="waiting"') and "body.mouse-out #mouse-sign" in css)

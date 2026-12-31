@@ -321,6 +321,23 @@ with tempfile.TemporaryDirectory() as folder:
     again.halt()
     same("... unless one stopped", SavedSpots(bus, {}, lambda: Finder(ATLAS), turns, lambda **how: "", file=where).chosen, None)
 
+# --- one's own name for a spot is not the game's, though some place has it (the review, 2026-12-31)
+CAVES = Atlas({"version": VERSION, "archive": {"size": 1, "modified": 2, "build": "9", "language": "english"}, "bodies": [["Nyx1", "Nyx I", "nyx", 1000.0, 2.48000002, None, "", list(NYX)]],
+               "places": [["a", "Nam's Hub", "Outpost", "", "Nyx1", *AT_HUB, ""], ["c", "Cave", "Cave", "", "Nyx1", *SOUTH, ""], *(["", "Campsite", "Camp", "", "Nyx1", AT_MARTUCCI[0] + n / 10, *AT_MARTUCCI[1:], ""] for n in range(3))]})
+bus = Bus()
+spots = SavedSpots(bus, {}, lambda: Finder(CAVES), Calibration(), lambda **how: "", clock=Clock())
+spots.start()
+for reading, name in ((HUB, None), (HUB, "Cave"), (MARTUCCI, "Campsite")):
+    spots.save()
+    until(lambda: spots.busy)
+    bus.say(reading)
+    until(lambda: not spots.busy)
+    if name:
+        spots.rename(spots.all[0].ident, name)
+rows = {one["name"]: one["game"] for one in told(spots)["list"]}
+same("at a place of the game it is the game's; one called as a place that is elsewhere, or as hundreds are, is one's own", rows, {"Nam's Hub": True, "Cave": False, "Campsite": False})
+same("... and can be given another name", [do(spots, {"do": "rename", "id": one["id"], "name": "Mine"}, playing) for one in told(spots)["list"] if not one["game"]], ["", ""])
+
 # --- the made-up ones
 now = [100.0]
 up = MadeUp(lambda: now[0])

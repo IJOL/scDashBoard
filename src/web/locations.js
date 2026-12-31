@@ -52,9 +52,9 @@ const ask = touch(make("button", "Update position"), () => post({ do: "ask" }));
 const says = make("div", "", "spot-says");
 acts.append(save, ask);
 $("spots").append(says);
-let last = null, doing = null, was = "", sure = false, fars = {};  // doing: null, or {what: "one" | "write" | "where" | "explore" | "search", id}
+let last = null, doing = null, was = "", sure = null, fars = {};  // doing: null, or {what: "one" | "write" | "where" | "explore" | "search", id}
 const again = () => { was = ""; if (last) showSpots(last); };
-const back = () => { doing = null; sure = false; again(); };
+const back = () => { doing = null; sure = null; again(); };
 
 /* Whose it is, and whether the others have it: the name of a pilot is not translated. */
 const whose = one => one.by ? [make("i", "Shared by"), " ", make("i", one.by, "given")] : [make("i", one.group != null ? one.group ? "Shared with your group" : "Shared with everybody" : one.game ? "At hand" : "Saved by you")];
@@ -64,7 +64,7 @@ function row(one) {
   under.append(make("i", one.planet, "given"), " \u00b7 ", ...whose(one));
   words.append(make("b", one.name, own(one.name)), under);
   touch(words, () => post(one.chosen ? { do: "stop" } : { do: "go", id: one.id }));
-  line.append(words, fars[one.id] = make("em", one.far, "spot-far"), touch(make("button", "\u22ef", "spot-more"), () => { doing = { what: "one", id: one.id }; again(); }));
+  line.append(words, fars[one.id] = make("em", one.far, "spot-far"), touch(make("button", "\u22ef", "spot-more"), () => { doing = { what: "one", id: one.id }; sure = null; again(); }));
   return line;
 }
 function details(one) {
@@ -73,7 +73,7 @@ function details(one) {
     touch(make("button", one.chosen ? "Stop following" : "Take me there", "main-one"), () => { post(one.chosen ? { do: "stop" } : { do: "go", id: one.id }); back(); }),
     ...one.by ? [] : [touch(make("button", one.group == null ? "Share" : "Stop sharing"), () => { post({ do: "share", id: one.id }); back(); })],
     ...one.game || one.by ? [] : [touch(make("button", "Rename"), () => { doing = { what: "write", id: one.id, entry: { title: "Name", value: "", most: 40, secret: false, does: "Save", small: false, seen: true } }; again(); })],
-    touch(make("button", sure ? "Sure?" : one.by ? "Hide" : one.game ? "Off my list" : "Delete", sure ? "sure" : ""), () => { if (sure) { post({ do: "forget", id: one.id }); back(); } else { sure = true; again(); } }),
+    touch(make("button", sure === one.id ? "Sure?" : one.by ? "Hide" : one.game ? "Off my list" : "Delete", sure === one.id ? "sure" : ""), () => { if (sure === one.id) { post({ do: "forget", id: one.id }); back(); } else { sure = one.id; again(); } }),
     touch(make("button", "Back"), back));
   box.append(make("b", one.name, own(one.name)), make("span", one.planet, "given"), buttons);
   return box;
@@ -235,7 +235,7 @@ function showSpots(next) {
       box.append(jump, ...route.direct ? [] : [fly]);
       goes.push(box);
     }
-    list.replaceChildren(opening(), ...goes, ...spots.list.length ? [make("p", "Your saved locations", "spot-title")] : [], ...spots.ask ? [touch(make("button", spots.ask.known === "taught" ? "Not made exact at the right place?" : spots.ask.known ? "Make the arrow exact here" : "Get the arrow on this planet", "spot-hint"), () => { doing = { what: "where" }; again(); })] : [], ...spots.list.map(row));
+    list.replaceChildren(opening(), ...goes, ...spots.list.length ? [make("p", "Saved locations", "spot-title")] : [], ...spots.ask ? [touch(make("button", spots.ask.known === "taught" ? "Not made exact at the right place?" : spots.ask.known ? "Make the arrow exact here" : "Get the arrow on this planet", "spot-hint"), () => { doing = { what: "where" }; again(); })] : [], ...spots.list.map(row));
     list.scrollTop = top;
   }
 }
