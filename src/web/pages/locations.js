@@ -34,7 +34,7 @@ function details(one) {
 const WHERE = { taught: "It was made exact by itself, with the place that the game says. If you had landed at another, touch it.", known: "On this planet the arrow may be up to 3 km off. If you had landed at one of these when you updated, touch it and it will be exact.",
   asks: "Where were you when you saved or updated? Touch it, and there will be an arrow on this planet.", none: "Land at a place with a name, touch Update position, and look here again." };
 const where = asked => html`<div class="spot-ask"><p>${WHERE[asked.known === "taught" ? "taught" : asked.known ? "known" : asked.places.length ? "asks" : "none"]}</p>${
-  asked.places.map(([number, name]) => html`<button class="given" @click=${async () => { if (await post({ do: "here", id: number })) back(); }}>${name}</button>`)}<button class="quiet" @click=${back}>Back</button></div>`;
+  repeat(asked.places, ([number]) => number, ([number, name]) => html`<button class="given" @click=${async () => { if (await post({ do: "here", id: number })) back(); }}>${name}</button>`)}<button class="quiet" @click=${back}>Back</button></div>`;
 
 /* The place of the game where one goes, which is not in the list. */
 function aim(way) {
@@ -94,7 +94,7 @@ function find(text) {
 }
 const none = words => html`<p class="spot-none">${words}</p>`;
 /* The first of them, and how many more there are. */
-const some = (those, most, whole) => html`${those.slice(0, most).map(one => placeRow(one, whole))}${those.length > most && most === MOST ? none(`${those.length - most} more: write a part of the name`) : nothing}`;
+const some = (those, most, whole) => html`${repeat(those.slice(0, most), one => one.spot != null ? `spot ${one.spot}` : one.number, one => placeRow(one, whole))}${those.length > most && most === MOST ? none(`${those.length - most} more: write a part of the name`) : nothing}`;
 function searching() {
   const { entry } = doing, text = entry.value, typing = SCREEN && !entry.met, those = find(text);  // the keys leave their room to what was found, until the name is touched
   const found = html`<div class=${typing ? "finds short" : "finds"}>${those.length ? some(those, typing ? 4 : MOST, true) : none(!places ? "Reading the places\u2026" : text.trim() ? "No place with that name" : "Jumptown, Shubin, 056\u2026")}</div>`;

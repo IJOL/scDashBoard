@@ -41,6 +41,12 @@ with panels(at_once=6) as desk:
         one.open(state)
         return one
 
+    def turn(one, width, height):
+        """The window is another size, and the page has seen it."""
+        one._tab.resize(width, height)
+        one.run("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
+        one.settle()
+
     # --- what they read of a state is there, in every one, on every page
     def reads(what):
         shape, page = what
@@ -93,6 +99,63 @@ with panels(at_once=6) as desk:
     one.settle()
     same("... and not again when it is let go", [what for what in one.run("still.facts().sent") if what[0] == "press"], [])
 
+    # --- a list that changes under the finger: what it was on, or nothing, and never another (the review of 2026-12-31)
+    def under(shape, page, first, steps, words, change, kind):
+        """What is sent when `words` is pressed and `change(panel)` comes before the finger is up."""
+        one = panel(shape, page, first)
+        for step in steps:
+            one.step(step)
+        at = one._found(words)
+        one.run("still.facts() && 1")
+        one._finger("down", *at)
+        change(one)
+        one.settle()
+        one._finger("up", *at)
+        one.settle()
+        return [what for where, what in one.run("still.facts().sent.filter(([where]) => where !== 'vibrate' && where !== 'layout').map(one => one.slice(0, 2))") if where == kind and what.get("do") != "list"], one
+
+    HOLD = "(() => { const real = window.fetch; window.fetch = (where, what) => %s ? new Promise(done => { window.release = () => done(real(where, what)); }) : real(where, what); return 1; })()"
+    for shape in ("phone", "edge"):
+        one = panel(shape, "spots", "spots-many")
+        one.run(HOLD % "what.body.includes('\"body\"')")  # how far each place is takes its time
+        for step in ("Explore places", "Stanton", "Crusader", "Daymar"):
+            one.step(step)
+        at = one._found("Bountiful Harvest Hydroponics")
+        one.run("still.facts() && 1")
+        one._finger("down", *at)
+        one.run("release()")
+        one.settle()
+        moved = one._found("Bountiful Harvest Hydroponics") != at
+        one._finger("up", *at)
+        one.settle()
+        same(f"the places of a planet are put in order while one is pressed, {shape}", (moved, [what.get("id") for where, what in one.run("still.facts().sent.map(one => one.slice(0, 2))") if where == "spots" and what.get("id") != 161]), (True, []))
+
+        turned = json.loads(json.dumps(STATES["spots-many"]))
+        turned["spots"]["ask"]["places"].reverse()
+        sent, _one = under(shape, "spots", "spots-many", ["Get the arrow on this planet"], "Shubin Mining Facility SCD-1", lambda one: one.run(f"still.state({json.dumps(turned)})"), "spots")
+        same(f"... where one was when it was saved, {shape}", [what for what in sent if what.get("id") != 12], [])
+
+        def another(one):
+            one.run("""(() => { const real = window.fetch; window.fetch = async (where, what) => { const answer = await real(where, what); if (where !== 'groups') return answer; const said = await answer.json();
+              if (said.groups) said.groups.splice(1, 0, { id: 'n', name: 'Aardvarks', private: false, everyone: false, pilots: 2, orders: false, mine: false, owned: false }); return { ...answer, json: async () => said }; }; })()""")
+            one.run("still.pass(31000)")
+            one.give("group")
+
+        sent, one = under(shape, "group", "group", ["Groups"], "Join|1", another, "groups")
+        same(f"... the groups, {shape}", ("Aardvarks" in one.run("document.getElementById('pilots').innerText"), [what for what in sent if what.get("id") != "b"]), (True, []))
+    fewer = json.loads(json.dumps(STATES["fleet"]))
+    fewer["group"]["pilots"] = [one for one in fewer["group"]["pilots"] if one["wing"] != 1]
+    fewer["group"]["wing"] = 2
+    one = panel("phone", "group", "fleet")
+    one.run(f"still.state({json.dumps(fewer)})")
+    one.settle()
+    at = one._found("FPS")
+    one._finger("down", *at)
+    one.give("fleet")
+    one._finger("up", *at)
+    one.settle()
+    same("... the squads at the top", one.run("document.querySelector('.chip.chosen span').innerText") in ("All", "FPS"), True)
+
     # --- a button answers wherever it is touched
     def deaf(shape, page, state):
         """The buttons that a finger touches in the middle, or near a corner, and something else takes it: [its words, what takes it]."""
@@ -121,6 +184,15 @@ with panels(at_once=6) as desk:
     one.run("document.querySelector('.talk-lines').scrollTop = 0")
     one.give("talked")
     same("... unless one is reading what was said before", one.run("document.querySelector('.talk-lines').scrollTop"), 0)
+    little = "(() => { const el = document.querySelector('.talk-lines'); el.scrollTop = el.scrollHeight - el.clientHeight - 4; return el.scrollTop; })()"
+    was = one.run(little)
+    hurt = json.loads(json.dumps(STATES["talked"]))
+    hurt["ship"]["hull"] = 51
+    one.run(f"still.state({json.dumps(hurt)})")
+    same("... and it can be moved little by little while states come, for nobody has said anything new", one.run("document.querySelector('.talk-lines').scrollTop"), was)
+    hurt["talk"].append({"at": 1798540100, "who": "Mirlo", "text": "And this is new", "own": False, "lost": False})
+    one.run(f"still.state({json.dumps(hurt)})")
+    same("... and what is new is seen by who was at the end", one.run(ends), [True, True])
 
     # --- what is being written, and where the cursor is
     CURSOR = "(() => { const el = document.activeElement; return [el.tagName, el.value, el.selectionStart]; })()"
@@ -139,6 +211,21 @@ with panels(at_once=6) as desk:
         one.step(step)
     one.give("fleet-later")
     same("... with the keys of the page", one.run("document.querySelector('.typed b').textContent"), "AB")
+
+    one = panel("monitor", "group", "fleet")
+    one.step(":1")
+    one.step("=hello there")
+    turn(one, 746, 1180)  # an iPad that is turned upright, and back
+    gone = one.run("document.querySelectorAll('.talk-form').length")
+    turn(one, 1920, 1080)
+    same("a line to the group stays when the window is turned and comes back", (gone, one.run("document.querySelector('.talk-form input').value")), (0, "hello there"))
+    one.step(":1")
+    one.step("Send")
+    same("... and goes away once it is sent", one.run("[document.querySelector('.talk-form input').value, still.facts().sent.filter(([where]) => where === 'say').map(([, what]) => what.text)]"), ["", ["hello there"]])
+    one = panel("phone", "group", "fleet")
+    for step in ("Organize", "Names", "Casa Pepe", "Locations", "Search", "=jump"):
+        one.step(step)
+    same("a name half written on another page does not take the letters of this one", one.run("[document.activeElement.offsetParent !== null, document.querySelector('#spots .typed input').value]"), [True, "jump"])
 
     # --- the PC goes and comes back, on every page
     for page in ("main", "actions", "mission", "group", "spots", "own"):
@@ -180,6 +267,38 @@ with panels(at_once=6) as desk:
     one.settle()
     same("another version of the game: its own drawings, and a plain mark for a ship with none", one.run("[document.querySelector('#around').className, getComputedStyle(document.querySelector('.key .icon') || document.querySelector('.icon')).maskImage.includes('5.1.0')]"), ["ring plain", True])
 
+    one = panel("phone", "main", "foot")
+    one.run("(() => { const real = window.Image; window.waits = []; window.Image = function () { const one = new real(); let to = ''; Object.defineProperty(one, 'src', { set(address) { window.waits.push(() => { one.setAttribute('src', address); }); } }); return one; }; })()")
+    other = json.loads(json.dumps(STATES["foot"]))
+    states = []
+    for build in ("5.2.0", None, "5.2.0"):  # the game closes and opens before its drawings have come
+        other["art"] = build and {"build": build, "ship": ""}
+        states.append(json.dumps(other))
+    one.run(f"({', '.join(f'still.state({state})' for state in states)}, waits.forEach(ask => ask()), 1)")
+    one.settle()
+    same("the pilot's body is whole though its drawings were asked for twice", one.run("document.querySelectorAll('#alive i').length"), 6)
+
+    # --- MY PANEL while it is being arranged
+    slow = panel("monitor", "main", "ship")
+    slow.run(HOLD % "where === 'layout' && !window.release")
+    for step in ("My panel", "Edit", "@.13,.06", "Take away"):
+        slow.step(step)
+    gone = slow.run("document.querySelectorAll('#own .shields').length")
+    slow.run("release()")
+    slow.settle()
+    same("a slow answer about the layout does not bring back what was taken away", (gone, slow.run("document.querySelectorAll('#own .shields').length")), (0, 0))
+    one = panel("monitor", "own", "ship")
+    for step in ("Edit", "@.13,.06", "Take away", "@.13,.06"):
+        one.step(step)
+    turn(one, 390, 750)
+    same("what can be put there goes away when the window is turned: that place is of the other shape", one.run("[document.querySelectorAll('.catalogue').length, document.querySelectorAll('.cell').length]"), [0, 32])
+    one = panel("phone", "actions", "ship")
+    at = one._found("Power")
+    one._finger("down", *at)
+    one.step("cut")
+    one.run("still.pass(700)")
+    same("the PC goes while a button is held: nothing is sent, and nothing breaks", ([what for what in one.run("still.facts().sent") if what[0] == "press"], one._tab.faults), ([], []))
+
     # --- names are not translated, though they are words of ours
     one = panel("phone", "group", "fleet", "es")
     said = one.run("[...document.querySelectorAll('.line b')].map(el => el.innerText)")
@@ -201,11 +320,14 @@ with panels(at_once=6) as desk:
     one.step("Groups")
     one.run(asked)
     one.run("still.pass(31000)")
+    alone = one.run(asked)
+    one.give("group")
     looking = one.run(asked)
     one.step("Mission")
     one.run(asked)
     one.run("still.pass(65000)")
-    same("the list of the groups is asked for again only while one looks at it: each time is one of the server's calls of the day", (looking, one.run(asked)), (1, 0))
+    one.give("fleet")
+    same("the list of the groups is asked for again only when something comes and one looks at it: each time is one of the server's calls of the day", (alone, looking, one.run(asked)), (0, 1, 0))
     one = panel("phone", "own", "ship", mood="off")
     one.run(asked)
     one.give("broken")

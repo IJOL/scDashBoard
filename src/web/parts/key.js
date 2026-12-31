@@ -54,7 +54,7 @@ function isOn({ of }, { ship, foot }) {
 }
 
 async function send(el, one) {
-  const action = one.does[isOn(one, now.state) ? 0 : 1];
+  const action = now.state && one.does[isOn(one, now.state) ? 0 : 1];  // none: the PC was lost while it was held
   if (!action || el.classList.contains("busy")) return;
   el.classList.add("busy");
   navigator.vibrate?.(25);

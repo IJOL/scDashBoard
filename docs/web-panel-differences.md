@@ -24,6 +24,12 @@ were**. Each one is a decision to take: which of the two is right. In the code t
 
 - On a phone, on foot, two thirds of the HELMET button did not answer.
 - MY PANEL asked the PC for its layout without rest when the PC refused it.
-- The clock of the contract on MY PANEL stood still until something else changed.
+- The clock of the contract on MY PANEL stood still until something else changed, and the pilot's drawing there was one state behind.
 - On a phone, the row of squads jumped back when one of them was touched.
+- On a monitor, oneself and what is said stood still while one organized the squads or looked at the groups; and the names in what is
+  said kept the colour of the squad where each one had been.
+- What LOCATIONS says took a state to show, and "Max 62 %" could stay in English after a jump.
+- When the PC was lost while a button was held to switch something off, letting go of it could switch it on.
 - The button that lets the mouse in says so when the PC does not take it. It said nothing.
+
+It opens a little later than before, for it is 46 small files and not 12: a tenth of a second on a home network.

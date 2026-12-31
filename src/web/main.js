@@ -37,7 +37,8 @@ function open(page) {
 
 for (const tab of frame.tabs) tab.addEventListener("click", () => open(tab.dataset.page));
 addEventListener("resize", () => { frame.fit(); draw(); });
-setInterval(() => { frame.tellTime(); draw(); }, 1000);
+// The time that is left of a contract goes by with no state; the other pages have nothing that does.
+setInterval(() => { frame.tellTime(); if (now.state?.mission?.ends != null && ["mission", "own"].includes(frame.page())) draw(); }, 1000);
 
 if (SCREEN) {
   document.body.classList.add("screen");

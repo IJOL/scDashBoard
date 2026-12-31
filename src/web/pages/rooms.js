@@ -1,5 +1,5 @@
 /* The groups themselves (services/group_admin), inside the group's page: the list, and to join, create, leave and delete. */
-import { html, nothing } from "../lib/dom.js";
+import { html, nothing, repeat } from "../lib/dom.js";
 import { hush, note } from "../lib/note.js";
 import { LOST, ask } from "../lib/pc.js";
 import { SCREEN } from "../lib/screen.js";
@@ -55,7 +55,7 @@ export function rooms({ draw, write, inside }) {
     look, calm() { sure = false; }, forget() { known = null; looked = Date.now(); }, busy: () => asking,
     /* Only while somebody is looking at it: each time is one of the server's calls of the day, which are everybody's. */
     keepUp() { if (!document.hidden && Date.now() - looked > LOOK_MS) { looked = Date.now(); setTimeout(look, 0); } },
-    list: () => !known ? html`<div class="hint">Looking for the groups</div>` : html`${known.why ? html`<div class="hint">${known.why}</div>` : nothing}${known.groups.map(row)}`,
+    list: () => !known ? html`<div class="hint">Looking for the groups</div>` : html`${known.why ? html`<div class="hint">${known.why}</div>` : nothing}${repeat(known.groups, one => one.id, row)}`,
     create: () => html`<div class="new-room">${field("Name", "name", NAME, false)}<div class="field"><span>Who gets in</span><div class="pair">${kind(true)}${kind(false)}</div></div>${fresh.private ? field("Password", "password", PASSWORD, true) : nothing}<p>${
       fresh.private ? "Give the name and the password to your people: they join from their own Groups. Six characters at least." : "Anybody with the connection sees it and gets in."}</p><button class="big-one" @click=${create}>Create the group</button></div>`,
   };

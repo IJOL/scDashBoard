@@ -24,19 +24,19 @@ export const grid = () => GRID[shape()];
 
 const fresh = "d" + Math.random().toString(36).slice(2, 12);
 const device = SCREEN ? "touch" : kept("device") || (keep("device", fresh) ? fresh : "other");  // in a private window it is any other
-let layouts = {};
+let layouts = {}, sent = 0, answered = 0;
 async function told(what) {
-  const answer = await ask("layout", { device, ...what });
-  if (answer) layouts = answer.layouts || {};
+  const mine = ++sent, answer = await ask("layout", { device, ...what });
+  if (answer && mine > answered) { answered = mine; layouts = answer.layouts || {}; }  // one that comes late, after a newer one, is old
   return !!answer;
 }
 /* Whether the PC has given the ones of this device; it is asked again after a while, when it has not. */
 const AGAIN_MS = 2000;
-let known = false, asked = -AGAIN_MS;
+let known = false, asking = false, asked = -AGAIN_MS;
 export function learn(done) {
-  if (known || performance.now() - asked < AGAIN_MS) return;
-  asked = performance.now();
-  told({}).then(ok => { known = ok; if (ok) done(); });
+  if (known || asking || performance.now() - asked < AGAIN_MS) return;
+  asking = true;
+  told({}).then(ok => { known = ok; asking = false; asked = performance.now(); if (ok) done(); });
 }
 
 const placeOf = side => `${shape()}-${side}`;

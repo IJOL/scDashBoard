@@ -73,6 +73,7 @@ export function draw(next) {
   if (!editing && next.where) side = next.where;
   const wanted = editing && shown ? shown : nameOf(side, next);  // nothing changes its place while it is being arranged
   if (shown !== wanted || editing && !isOf(shown, side)) {
+    if (shown) [picked, adding] = [-1, null];  // the window has been turned: what was being touched is of the other shape
     shown = nameOf(side, next);
     pieces = read(side, shown);
   }

@@ -215,32 +215,34 @@ function mine(next) {
 }
 
 /* ---- what is said in the group, and a line to answer ---- */
-const hour = at => new Date(at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const HOUR = new Intl.DateTimeFormat([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });  // one for all: making it is what takes time
 function spoken(one) {
   if ("group" in one) return html`<div class="talk-group">${one.group || "Out of the group"}</div>`;
   const wing = one.own ? said.wing : group.wingOf(said, one.who);
-  return html`<div class=${one.lost ? "lost" : one.own ? "own" : ""}><i>${hour(one.at)}</i><b class="given" style=${wing ? `color:${group.COLOURS[wing]}` : ""}>${one.who || "You"}</b>${one.lost ? html`<em>Not sent:</em>` : nothing}<span class="given">${one.text}</span></div>`;
+  return html`<div class=${one.lost ? "lost" : one.own ? "own" : ""}><i>${HOUR.format(one.at * 1000)}</i><b class="given" style=${wing ? `color:${group.COLOURS[wing]}` : ""}>${one.who || "You"}</b>${one.lost ? html`<em>Not sent:</em>` : nothing}<span class="given">${one.text}</span></div>`;
 }
-const field = () => document.querySelector(".talk-form input"), speak = text => tell("say", { text, group: said.name });
+let draft = "";  // what is written and not sent: the field goes when the window is turned, and has it again when it comes back
+const field = () => document.querySelector(".talk-form input"), fill = text => { field().value = draft = text; }, speak = text => tell("say", { text, group: said.name });
 function answer(text = "") {
   if (SCREEN) return write("Write to the group", 200, { value: text, does: "Send" }, words => { if (words) speak(words); });  // the keyboard is the game's
-  field().value = text;
+  fill(text);
   field().focus();
 }
 async function sendIt() {
   const text = field().value.trim();
-  if (text && await speak(text)) field().value = "";
+  if (text && await speak(text)) fill("");
 }
 const typed = event => { if (event.key === "Enter") sendIt(); event.stopPropagation(); };
-let atEnd = true;
+let spokenLast = "", follows = false;
 export function beside(next) {
   hear(next);
-  const lines = document.querySelector(".talk-lines"), talk = next.talk || [];
-  atEnd = !lines || lines.scrollTop + lines.clientHeight >= lines.scrollHeight - 30;
-  return html`<aside id="beside">${mine(next)}<div id="talk" class=${said.state === "connected" ? "" : "off"}><div class="talk-lines">${talk.length ? talk.map(spoken) : html`<div class="hint">Nobody has said anything yet</div>`}</div><div class="talk-form"><input maxlength="200" placeholder=${inWords("Write to the group")} ?readonly=${!!SCREEN} @click=${() => { if (SCREEN) answer(); }} @keydown=${typed}><button @click=${() => SCREEN ? answer() : sendIt()}>Send</button></div></div></aside>`;
+  const lines = document.querySelector(".talk-lines"), talk = next.talk || [], last = JSON.stringify([talk.length, talk.at(-1), talk[0]]);
+  follows = !lines || last !== spokenLast && lines.scrollTop + lines.clientHeight >= lines.scrollHeight - 30;
+  spokenLast = last;
+  return html`<aside id="beside">${mine(next)}<div id="talk" class=${said.state === "connected" ? "" : "off"}><div class="talk-lines">${talk.length ? talk.map(spoken) : html`<div class="hint">Nobody has said anything yet</div>`}</div><div class="talk-form"><input maxlength="200" placeholder=${inWords("Write to the group")} .value=${draft} ?readonly=${!!SCREEN} @input=${event => { draft = event.currentTarget.value; }} @click=${() => { if (SCREEN) answer(); }} @keydown=${typed}><button @click=${() => SCREEN ? answer() : sendIt()}>Send</button></div></div></aside>`;
 }
-/* Once it is drawn: the last thing that was said is seen, for whoever was at the end. */
+/* Once it is drawn: something new that was said is seen, by whoever was at the end. */
 export function drawn() {
   const lines = document.querySelector(".talk-lines");
-  if (atEnd && lines) lines.scrollTop = lines.scrollHeight;
+  if (follows && lines) lines.scrollTop = lines.scrollHeight;
 }

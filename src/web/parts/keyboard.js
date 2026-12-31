@@ -15,7 +15,7 @@ export function keyboard(entry, { done, leave, changed, ready = [], found = noth
   const buttons = html`<button class="quiet" @click=${leave}>Back</button><button @click=${ends}>${entry.does}</button>`;
   const words = !ready.length ? nothing : html`<div class="ready-names">${ready.map(name => html`<button @click=${event => done(event.currentTarget.textContent)}>${name}</button>`)}</div>`;  // as it reads, so in Spanish too
   if (!SCREEN) {
-    if (!entry.met) setTimeout(() => document.querySelector(".namer input")?.focus(), 0);
+    if (!entry.met) setTimeout(() => [...document.querySelectorAll(".namer input")].find(el => el.offsetParent)?.focus(), 0);  // there may be another in a page that is shut
     entry.met = true;
     return html`<div class="namer"><p>${entry.title}</p><div class="typed"><input type=${entry.secret ? "password" : "text"} maxlength=${entry.most} .value=${entry.value}
       @input=${event => set({ value: event.currentTarget.value })} @keydown=${event => { if (event.key === "Enter") ends(); }}>${buttons}</div>${found}${words}</div>`;

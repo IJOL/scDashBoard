@@ -49,8 +49,8 @@ function chips(all, others) {
     const bad = others ? those.filter(one => called(one) || one.trouble === "critical" && group.isHere(one)).length : 0;
     return html`<button class=${`chip${chosen === which ? " chosen" : ""}${those.some(called) ? " calls" : ""}${some && which === said.wing ? " mine" : ""}`} @click=${() => choose(which)}><span class=${given}>${name}</span><small>${those.length}</small>${bad ? html`<em>${bad}</em>` : nothing}</button>`;
   };
-  return html`${chip(ALL, "All", all, "")}${group.SQUADS.map(wing => [wing, all.filter(one => one.wing === wing)]).filter(([wing, those]) => those.length || chosen === wing)
-    .map(([wing, those]) => chip(wing, others && !some ? "In detail" : group.squad(said, wing), those, group.given(said, wing)))}`;  // with no squads, all of them are in none
+  return html`${chip(ALL, "All", all, "")}${repeat(group.SQUADS.map(wing => [wing, all.filter(one => one.wing === wing)]).filter(([wing, those]) => those.length || chosen === wing),
+    ([wing]) => wing, ([wing, those]) => chip(wing, others && !some ? "In detail" : group.squad(said, wing), those, group.given(said, wing)))}`;  // with no squads, all of them are in none
 }
 
 function inside(all, left, alone) {
