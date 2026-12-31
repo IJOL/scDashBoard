@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from helpers.atlas.atlas import VERSION, Atlas  # noqa: E402
 from helpers.atlas.spots import Finder  # noqa: E402
-from helpers.atlas.calibration import Calibration, KNOWN  # noqa: E402
+from known_turns import KNOWN, calibrated  # noqa: E402
 from helpers.atlas.turn import Turn, on_body  # noqa: E402
 from helpers.atlas.way import compass, heading, step  # noqa: E402
 from helpers.core.channels import FRAME_CHANNEL, POINT_CHANNEL  # noqa: E402
@@ -70,7 +70,7 @@ class Clock:
 
 
 def turns_of(degrees=None):
-    turns = Calibration()
+    turns = calibrated()
     turns.of = lambda body: Turn(degrees, 1798385313.959) if degrees is not None else None
     return turns
 
@@ -341,7 +341,7 @@ same("a step by the compass goes where the compass says", [round(compass(begin, 
 
 
 def over_fuego():
-    case = Case(turns=Calibration())
+    case = Case(turns=calibrated())
     case.clock.now = LEG[0][0]
     case.save({"at": LEG[0][0], "point": LEG[0][1]})
     case.spots._note = ""  # it is told for five seconds, over the way

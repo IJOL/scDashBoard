@@ -17,7 +17,8 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from helpers.atlas.atlas import VERSION, Atlas  # noqa: E402
 from helpers.atlas.spots import Finder, Spot  # noqa: E402
-from helpers.atlas.calibration import KNOWN, POOR, Calibration, Measure  # noqa: E402
+from helpers.atlas.calibration import POOR, Calibration, Measure  # noqa: E402
+from known_turns import KNOWN, calibrated  # noqa: E402
 from helpers.atlas.turn import day_of, on_body  # noqa: E402
 from helpers.core.channels import POINT_CHANNEL  # noqa: E402
 from helpers.overlay.whereabouts import Whereabouts  # noqa: E402
@@ -80,7 +81,7 @@ RATE = 360 / (day_of(BODY) * 3600)
 
 def Unknown():  # noqa: N802
     """Nobody has measured this planet, but for what is learnt here."""
-    return Calibration(built_in=())
+    return Calibration()
 
 
 def know(turns, off=0.0, rough=False):
@@ -108,7 +109,7 @@ def until(true):
 playing = lambda: ""  # noqa: E731
 
 # --- saving with a finger, and going back
-spots, bus, asked, clock = made(Calibration())
+spots, bus, asked, clock = made(calibrated())
 same("with nothing saved there is nothing", told(spots), {"note": "", "busy": False, "way": None, "list": [], "ask": None, "on": ""})
 same("in a menu the game is not asked", (do(spots, {"do": "save"}, lambda: "not playing"), asked), ("not playing", []))
 same("a touch on Save is taken", do(spots, {"do": "save"}, playing), "")
@@ -234,7 +235,7 @@ class Shared:
         return lambda what: self.done.append((name, getattr(what, "name", what)))
 
 
-spots, bus, asked, clock = made(Calibration())
+spots, bus, asked, clock = made(calibrated())
 bus.say(HUB)
 do(spots, {"do": "save"}, playing)
 until(lambda: not spots.busy)
@@ -325,7 +326,7 @@ with tempfile.TemporaryDirectory() as folder:
 CAVES = Atlas({"version": VERSION, "archive": {"size": 1, "modified": 2, "build": "9", "language": "english"}, "bodies": [["Nyx1", "Nyx I", "nyx", 1000.0, 2.48000002, None, "", list(NYX)]],
                "places": [["a", "Nam's Hub", "Outpost", "", "Nyx1", *AT_HUB, ""], ["c", "Cave", "Cave", "", "Nyx1", *SOUTH, ""], *(["", "Campsite", "Camp", "", "Nyx1", AT_MARTUCCI[0] + n / 10, *AT_MARTUCCI[1:], ""] for n in range(3))]})
 bus = Bus()
-spots = SavedSpots(bus, {}, lambda: Finder(CAVES), Calibration(), lambda **how: "", clock=Clock())
+spots = SavedSpots(bus, {}, lambda: Finder(CAVES), calibrated(), lambda **how: "", clock=Clock())
 spots.start()
 for reading, name in ((HUB, None), (HUB, "Cave"), (MARTUCCI, "Campsite")):
     spots.save()

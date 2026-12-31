@@ -39,7 +39,7 @@ def section(name, body):
 
 
 from helpers.atlas.atlas import TURNED, VERSION, Atlas, Body, turned  # noqa: E402
-from helpers.atlas.calibration import KNOWN  # noqa: E402
+from known_turns import KNOWN, calibrated  # noqa: E402
 from helpers.atlas.turn import Turn, body_at, measure, on_body, read_point  # noqa: E402
 
 NYX = (6469339219.763, -3794425469.167, 0.0)

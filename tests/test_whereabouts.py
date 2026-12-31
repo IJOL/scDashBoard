@@ -44,7 +44,8 @@ def section(name, body):
 
 from helpers.atlas.atlas import VERSION, Atlas  # noqa: E402
 from helpers.atlas.spots import Finder, Spot  # noqa: E402
-from helpers.atlas.calibration import Calibration, KNOWN, Measure  # noqa: E402
+from helpers.atlas.calibration import Calibration, Measure  # noqa: E402
+from known_turns import KNOWN, calibrated  # noqa: E402
 from helpers.atlas.turn import Turn  # noqa: E402
 from helpers.overlay.state import Tracker  # noqa: E402
 from helpers.overlay.whereabouts import Here, Whereabouts, name_of  # noqa: E402
@@ -88,7 +89,7 @@ class Player:
     """The tracker and the whereabouts, as the overlay has them."""
 
     def __init__(self, turns=None, places=lambda: FINDER):
-        self.turns = turns if turns is not None else Calibration()
+        self.turns = turns if turns is not None else calibrated()
         self.tracker, self.where, self.t = Tracker(places=places), Whereabouts(self.turns), 0.0
 
     def frame(self, *args, **more):
@@ -120,7 +121,7 @@ def spot_checks():
         check(f"{what} ends it", two.frame(at).exact is None and two.frame().exact is None)
     space = Player()
     space.where.heard({"at": NOW, "point": (5.0e10, 0.0, 0.0)})
-    late = Player(turns=Calibration())
+    late = Player(turns=calibrated())
     late.where.heard({"at": NOW - 60.0, "point": (5.0e10, 0.0, 0.0), "heard": NOW, "game": True})
     late.where._places, late.where._told = None, None
     check("how long ago it was is by this PC's clock, that of the screen", late.frame().point[0] == NOW, late.where._reading)
@@ -194,15 +195,15 @@ def learn_checks():
           named.frame(ON_DAYMAR).here)
     named.where.heard(reading((-100.0, 200.0, 190.0), truth, NOW + 2000.0, DAYMAR))
     check("... to the metre", math.dist(named.frame(ON_DAYMAR).here.km, (-100.0, 200.0, 190.0)) < 0.01 and not named.frame(ON_DAYMAR).here.name.startswith("about"), named.frame(ON_DAYMAR).here)
-    town = Player(Calibration())
+    town = Player(calibrated())
     town.where.heard(reading((3.0, -294.98, 0.0), truth, centre=DAYMAR))
     town.frame(ON_DAYMAR)
     check("said at a landing zone, which is kilometres wide, it is more or less too", town.where.i_am_at(FINDER, (0.0, -295.0, 0.0)) == "" and town.frame(ON_DAYMAR).here.name == "near Daymar Town", town.frame(ON_DAYMAR).here)
-    station = Player(Calibration())
+    station = Player(calibrated())
     station.where.heard(reading((380.0, 0.0, 0.0), truth, centre=DAYMAR))
     S = station.frame([*ON_DAYMAR, {"id": "RR_DAY_LEO", "display_name": "Daymar Station"}])
     check("a station in orbit teaches nothing by itself: who knows whether it goes with the ground", S.exact.known is False, S.exact)
-    near = Player(Calibration())
+    near = Player(calibrated())
     near.frame(at=ON_DAYMAR[:1], to={"id": "Stanton2b_Shubin", "display_name": "Shubin"})
     going = frame(at=ON_DAYMAR[:1], to={"id": "Stanton2b_Shubin", "display_name": "Shubin"})
     going["vehicle"]["state"]["quantum_travel"]["remaining_distance_m"] = 10.0
@@ -219,14 +220,14 @@ def learn_checks():
         player.where.heard(reading((off, 236.0, 177.0), truth, at, DAYMAR))
         S = player.frame([*ON_DAYMAR, {"id": "Kudre", "display_name": "Kudre Ore"}])
         return S, player.where.said
-    turns = Calibration()
+    turns = calibrated()
     turns.learn(of_daymar("", truth, hand=True))
     sure = Player(turns)
     sure.where.heard(reading((294.985, 3.0, 0.0), truth, centre=DAYMAR))
     check("some km from the middle of a place, one that is known well stays as it is", sure.frame(SHUBIN).here.name == "3.0 km from Shubin SCD-1" and turns.of("Stanton2b") == truth and sure.where.said == "", (sure.frame(SHUBIN).here, turns.of("Stanton2b"), sure.where.said))
 
     # each reading at a place with a name is a measurement (the calibration's design, 2026-12-31)
-    two = Player(Calibration())
+    two = Player(calibrated())
     two.where.heard({**reading((295.0, 0.0, 0.0), truth, centre=DAYMAR), "game": True})
     S = two.frame(SHUBIN)
     check("the first one teaches it, more or less, and it is said", (S.here.name, two.where.said) == ("near Shubin SCD-1", "Now it is known, more or less, how Daymar turns, from Shubin SCD-1"), (S.here.name, two.where.said))
@@ -238,7 +239,7 @@ def learn_checks():
     S, said = at_kudre(two, at=NOW + 1000.0)
     check("... and from then on there is nothing to say", (S.here.name, said) == ("Kudre Ore", ""), (S.here.name, said))
     other = Turn(truth.degrees + 60.0, truth.at)
-    moved = Calibration()
+    moved = calibrated()
     moved.others([{**of_daymar(name, other)._asdict(), "key": f"Stanton2b:{name}"} for name in ("a", "b")], NOW)
     lost = Player(moved)
     lost.where.heard(reading((295.0, 0.0, 0.0), truth, centre=DAYMAR))
@@ -246,17 +247,17 @@ def learn_checks():
     check("where the game says one is does not fit with what is known: it is said, and one is where the game says", (S.here.name, lost.where.said) == ("near Shubin SCD-1", "How Daymar turns does not fit any more: make another Locate me at a small place"), (S.here.name, lost.where.said))
     check("... until another place of here agrees", (lambda found: (found[0].here.name, lost.turns.doubtful("Stanton2b")))(at_kudre(lost)) == ("Kudre Ore", False), lost.frame(ON_DAYMAR).here)
     for height, off_km in ((100.0, 14.0), (1.5, 14.0)):
-        high = Player(Calibration())
+        high = Player(calibrated())
         high.turns.learn(of_daymar("", truth, hand=True))
         high.where.heard(reading((295.0 + height, off_km, 0.0), truth, centre=DAYMAR))
         high.frame(SHUBIN)
         check(f"flying {height} km over a place that the game names already, {off_km} km from it, teaches nothing and gives no alarm", high.where.said == "" and high.turns.of("Stanton2b") == truth and len(high.turns._mine) == 1, (high.where.said, high.turns._mine))
-    out = Player(Calibration())
+    out = Player(calibrated())
     out.where.heard({"at": NOW, "point": (9.0e9, 9.0e9, 0.0)})
     out.frame(SHUBIN)
     check("a reading that is nowhere near the planet that the game names: the map of the system does not fit", out.where.said == "The map of the Stanton system does not fit the game's" and out.turns._mine == {}, out.where.said)
     from helpers.overlay.whereabouts import Known
-    played = Player(Known(Calibration()))
+    played = Player(Known(calibrated()))
     played.where.heard(reading((295.0, 0.0, 0.0), truth, centre=DAYMAR))
     check("a capture that plays teaches nothing", played.frame(SHUBIN).exact.known is False and played.where.said == "", played.where.said)
     blocked = Path(FOLDER.name) / "a file"

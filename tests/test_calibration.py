@@ -15,7 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from helpers.atlas.atlas import VERSION, Atlas  # noqa: E402
-from helpers.atlas.calibration import BUILT_IN, KNOWN, POOR, Calibration, Measure, believed, error_of  # noqa: E402
+from helpers.atlas.calibration import POOR, Calibration, Measure, believed, error_of  # noqa: E402
+from known_turns import KNOWN, ROWS  # noqa: E402
 from helpers.atlas.turn import Turn  # noqa: E402
 
 failures = []
@@ -107,7 +108,10 @@ for name, point, km in (("11 km off", at(295.0, 0.0, 11.0), PLACE), ("11 km up",
 with tempfile.TemporaryDirectory() as folder:
     file, old = Path(folder) / "deep" / "calibration.json", Path(folder) / "turns.json"
     one = Calibration(file, old)
-    same("what comes with the app is there with no atlas yet", (one.of("Nyx1"), one.of("Stanton2b"), one.ours("Nyx1")), (KNOWN["Nyx1"], None, False))
+    same("the app has none of its own", [one.of(body) for body in ("Nyx1", "Pyro4", "Stanton2b")], [None, None, None])
+    one.others(ROWS, NOW)
+    same("what the table has is there with no atlas yet", (one.of("Nyx1"), one.of("Stanton2b"), one.ours("Nyx1")), (KNOWN["Nyx1"], None, False))
+    same("... and is kept, for when the server is not reached", Calibration(file, old).of("Nyx1"), KNOWN["Nyx1"])
     one.atlas(ATLAS)
     same("... and with it", (one.of("Nyx1"), one.of("Stanton2b"), one.of("Lost1")), (KNOWN["Nyx1"], None, None))
     one.learn(m("a", 0.0, mine=True))
@@ -171,7 +175,8 @@ with tempfile.TemporaryDirectory() as folder:
     before = old.read_bytes()
     kept = Calibration(Path(folder) / "other.json", old)
     kept.atlas(ATLAS)
-    same("an old turns.json is read: what it has is more or less, for it had this PC's time, and does not go before the app's", (kept.of("Stanton2b"), kept.of("Nyx1")), (Turn(77.0, NOW, True), KNOWN["Nyx1"]))
+    kept.others(ROWS, NOW)
+    same("an old turns.json is read: what it has is more or less, for it had this PC's time, and does not go before the table's", (kept.of("Stanton2b"), kept.of("Nyx1")), (Turn(77.0, NOW, True), KNOWN["Nyx1"]))
     kept.learn(m("b", 0.05, mine=True))
     same("... and is not written, nor sent", (old.read_bytes(), [one.place for one in kept.to_send([], NOW)]), (before, ["b"]))
     logging.disable(logging.CRITICAL)
@@ -181,7 +186,7 @@ with tempfile.TemporaryDirectory() as folder:
             which.write_text(text, encoding="utf-8")
             broken = Calibration(file, old)
             broken.atlas(ATLAS)
-            same(f"a {which.name} that is {text[:14] or 'empty'!r} is as none", (broken.of("Nyx1"), broken.of("Stanton2b")), (KNOWN["Nyx1"], None))
+            same(f"a {which.name} that is {text[:14] or 'empty'!r} is as none", (broken.of("Nyx1"), broken.of("Stanton2b")), (None, None))
     (Path(folder) / "a file").write_text("x", encoding="utf-8")
     held = Calibration(Path(folder) / "a file" / "calibration.json")
     held.learn(m("a", 0.0, hand=True, mine=True))
@@ -207,7 +212,9 @@ for name, rows, wanted in (("the same one is not sent again", row(), 0), ("nor o
 nobody = Calibration()
 nobody.learn(m("good", 0.0, mine=True))
 same("with no atlas nobody knows the version, and nothing is sent", nobody.to_send([], NOW), [])
-same("the ones that come with the app are of bodies that are there, and good", (sorted(one.body for one in BUILT_IN), max(one.error for one in BUILT_IN) < POOR), (["Nyx1", "Pyro4", "Pyro5e", "Pyro6", "Stanton3b"], True))
+table = Calibration()
+table.others(ROWS, NOW)
+same("the ones that players have measured are taken from the table whole, and are not more or less", {body: table.of(body) for body in KNOWN}, KNOWN)
 
 print()
 print(f"FAILURES: {len(failures)}: " + ", ".join(failures) if failures else "FAILURES: none")

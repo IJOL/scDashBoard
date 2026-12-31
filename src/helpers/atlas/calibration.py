@@ -3,8 +3,8 @@
 The design is docs/superpowers/specs/2026-12-31-calibration-design.md. The game's files say how long
 the day of a planet is, and not how far it had turned at some moment: that is measured with a
 `/showlocation` at a place that is known (helpers.atlas.turn). Each one is kept with the place, how
-far off it may be and the version of the game: the app's own, this PC's and those that others share
-(helpers.services.calibration_sync). The turns are the same in every shard (the user, 2026-12-31).
+far off it may be and the version of the game: this PC's, and those that others share, which are rows of
+a table of the group's server (helpers.services.calibration_sync). The app has none of its own. The turns are the same in every shard (the user, 2026-12-31).
 
 They are not averaged but counted: the ones that agree with most others are believed, so a wrong one
 is left alone. A reading some kilometres east or west of its place looks perfect, for only what is off to
@@ -58,17 +58,6 @@ class Measure(NamedTuple):
     def key(self) -> str:
         """One for each place, and another for what was said by hand there: neither takes the place of the other."""
         return f"{self.body}:{self.place}{':hand' if self.hand else ''}"
-
-
-# The ones that come with the app.
-BUILT_IN = (
-    Measure("Stanton3b", "built in", 107.394426, 1798718434.179, 0.1, True, "5.0.205.51942"),  # Wala, landed at ArcCorp Mining Area 056: Paradise Cove, 198 km from there, was within 100 m
-    Measure("Nyx1", "built in", 122.70731, 1798385313.959, 0.1, True, "5.0.205.51942"),  # on a ship on a landing pad: within 50 m
-    Measure("Pyro6", "built in", 19.588, 1798659558.493, 0.3, True, "5.0.205.51942"),  # Terminus, from two readings at Ruin Station
-    Measure("Pyro4", "built in", 224.174164, 1798668216.7715647, 0.1, True, "5.0.205.51942"),  # Pyro IV, landed at Goner's Deal
-    Measure("Pyro5e", "built in", 274.770066252, 1798654409.486, 0.1, True, "5.0.205.51942"),  # Fuego, that does not turn: as much as its system (atlas.TURNED)
-)
-KNOWN = {one.body: Turn(one.degrees, one.at) for one in BUILT_IN}
 
 
 def error_of(body, point, km, wide) -> float:
@@ -162,8 +151,7 @@ class Calibration:
     """`file` keeps what is learnt here and what others shared; `old` is the one of v0.2.10 and before,
     which is only read. Several threads ask and tell."""
 
-    def __init__(self, file=None, old=None, built_in=BUILT_IN):
-        self._built_in = built_in
+    def __init__(self, file=None, old=None):
         self._file = Path(file) if file is not None else None
         self._lock = threading.RLock()
         self._atlas = None
@@ -192,7 +180,7 @@ class Calibration:
         if found is None:
             with self._lock:
                 theirs = [one for one in self._theirs if one.body == body][:EACH]
-                there = [one for one in (*self._built_in, *self._before, *self._mine.values()) if one.body == body] + theirs
+                there = [one for one in (*self._before, *self._mine.values()) if one.body == body] + theirs
                 known = self._atlas.bodies.get(body) if self._atlas is not None else None
                 if known is not None and known.radius:
                     found = believed(known, there, self._atlas.build)
@@ -223,7 +211,7 @@ class Calibration:
         is, unless it does not agree with it: then the planet is not as it was."""
         with self._lock:
             before, body = self._mine.get(one.key), self._body(one.body)
-            others = [other for other in (*self._built_in, *self._mine.values(), *self._theirs) if other.body == one.body]
+            others = [other for other in (*self._mine.values(), *self._theirs) if other.body == one.body]
             if before is not None and body is not None and _better(body, one, before, others) is False:
                 return
             self._mine[one.key], self._found = one._replace(mine=True), {}
@@ -266,7 +254,7 @@ class Calibration:
             body = self._body(one.body)
             if row is None or body is None:
                 return True
-            said = _better(body, one, row, [other for other in (*self._built_in, *there.values(), *mine) if other is not None and other.body == one.body])
+            said = _better(body, one, row, [other for other in (*there.values(), *mine) if other is not None and other.body == one.body])
             if said is None:  # the planet is not as it was, or this one is a mistake: another place has to say so too
                 return any(other.place != one.place and other.build == build and agree(body, one, other) for other in mine + [row for row in there.values() if row is not None] if other.body == one.body and other.error < POOR)
             return said

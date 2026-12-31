@@ -2,6 +2,9 @@
 
 Date: 2026-12-31. Size: small, in the app, on the branch of the shared spots: both go in one version.
 
+**Changed the same day, by the user, after v0.2.12:** the app has no calibrations of its own any more. The five that came with it are rows of
+the table, so that they are in one place and are put right with no new version. Who never connects to the server has only what this PC measures.
+
 **Why:** *Locate me*, the arrow to a saved spot and the map need how far a planet has turned. Today it is
 known for four of the 29 bodies, that come with the app; the rest is learnt in each PC and stays there. The
 user asked for a shared table of these calibrations, and says that the turns are the same in every shard.

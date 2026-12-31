@@ -225,8 +225,9 @@ until you jump, or the game names another place. SETTINGS › OVERLAY › Find m
   those of a `/showlocation`. Nothing of it is logged or sent, and it is kept only in a capture, if
   you are recording one: the group sees that spot only if you make it a meeting.
 - **A planet turns**, and `/showlocation` does not turn with it, so it has to be known how far each one
-  has turned. The app brings it for Nyx I, Pyro IV, Terminus and Fuego, and the rest is learnt by whoever
-  gets there first: **what one player measures, all know**, half an hour later at most.
+  has turned. It is learnt by whoever gets there first: **what one player measures, all know**, half an hour later at
+  most. Wala, Nyx I, Pyro IV, Terminus and Fuego are measured already. The app brings none of its own: it takes them from the
+  group's server the first time that it connects, and keeps them. With no connection ever, each planet has to be measured on your PC.
 - **By itself:** a *Locate me* at a place that the telemetry names teaches how that planet turns, more or
   less, for you may be at one side of the place. The map says so, and until then it says "near Lorville" or
   "about 40 km from". Once somebody does it at another place of that planet, and both agree, it is
