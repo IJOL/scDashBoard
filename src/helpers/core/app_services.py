@@ -32,7 +32,7 @@ from ..services.locate import Locator
 from ..services.meeting import Meeting
 from ..services.orders_desk import OrdersDesk
 from ..services.saved_spots import SavedSpots
-from ..services.shared_spots import SharedSpots
+from ..services.locations import Locations
 from .channels import CHAT_CHANNEL, GAMELOG_CHANNEL, PARTICIPANTS_CHANNEL
 from .hotkeys import Hotkeys
 
@@ -88,7 +88,7 @@ class AppServices:
         self.locator = Locator()
         # The spots that the player saves (2026-12-30): as the desk, they have no switch.
         self.spots = SavedSpots(bus, config, places, turns if turns is not None else Turns(), self.locator.ask, file=spots_file)
-        self.shared = SharedSpots(config, self.spots, self._handle)
+        self.shared = Locations(config, self.spots, self._handle)
         self.hotkeys = Hotkeys(config, lambda call: wx.CallAfter(call))  # what each one opens, gui.py says
         self.rooms = GroupAdmin(config, self, lambda call: wx.CallAfter(call))
         self.wings = Wings(config, lambda group: bool(owned_token(config, group)))

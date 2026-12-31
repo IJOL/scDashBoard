@@ -16,7 +16,7 @@ one's ship: 3.89 km for the 3.88 of a leg that the user flew over Fuego. So ther
 much to turn, and the distance goes down; the wind and a drift add up, and another reading takes them off.
 
 They are the player's own, and nothing of them goes to the log. One goes to the group, or to everybody,
-only when it is shared (helpers.services.shared_spots), and those that others share are here beside
+only when it is shared (helpers.services.locations), and those that others share are here beside
 one's own (the shared spots' design, 2026-12-31).
 """
 

@@ -1,6 +1,6 @@
 """Sharing a saved spot with one's group, or with everybody, and hearing what others share.
 
-The design is docs/superpowers/specs/2026-12-31-shared-spots-design.md. They are rows of a table of
+The design is docs/superpowers/specs/2026-12-31-locations-design.md. They are rows of a table of
 the group's server (relay/src/tables.js) that its owner has made: this only reads and writes them.
 Who is in no group shares with everybody; who is in one, with that group, and when the group goes so
 do its spots. Who shared one is the only one that changes it, and it is this that looks at that: the
@@ -27,7 +27,7 @@ from ..realtime.groups import GroupsApi, GroupsError, current_group, member_id, 
 
 log = logging.getLogger(__name__)
 
-PATH = "/rest/v1/shared_spots"
+PATH = "/rest/v1/locations"
 EVERY_S = 120.0
 SAID_S = 5.0       # how long what happened is told
 ROWS = 400         # of an answer, the newest first
@@ -49,7 +49,7 @@ class NotDone(Exception):
     """The server did not do it; the text says why."""
 
 
-class SharedSpots:
+class Locations:
     """`spots` is the SavedSpots, `handle` gives this player's name. The window's thread and the
     membership's call it, and neither waits."""
 
@@ -122,7 +122,7 @@ class SharedSpots:
     def start(self):
         if self._thread is None:
             self._ending.clear()
-            self._thread = threading.Thread(target=self._run, name="shared-spots", daemon=True)
+            self._thread = threading.Thread(target=self._run, name="locations", daemon=True)
             self._thread.start()
 
     def stop(self):

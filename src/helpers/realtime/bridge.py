@@ -189,7 +189,7 @@ class RealtimeBridge:
         self._desk = None        # who does the orders (attach)
         self._meeting = meeting  # who holds the meeting (the window's thread), or None
         self._wings = wings      # who knows of the group's wings (helpers.realtime.wings), or None
-        self._shared = shared    # who shares the saved spots (helpers.services.shared_spots), or None
+        self._shared = shared    # who shares the saved spots (helpers.services.locations), or None
         self._desk_lock = threading.Lock()  # a group is not told after stop(); the desk never needs it
         self._orders = deque()   # what the desk gives, until the next pass; under _chat_lock
         self._load_settings()

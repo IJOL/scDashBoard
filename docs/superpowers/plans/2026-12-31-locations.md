@@ -4,15 +4,15 @@
 
 **Goal:** a saved spot can be shared with one's group, or with everybody, and the others follow it as their own.
 
-**Architecture:** `SavedSpots` goes on being the only one that the map, the way back and STATUS ask; it learns to hold the spots of others beside one's own. A new part, `SharedSpots`, talks with the server's table from a thread of its own and hands them over. Readings are dated with the game's clock in `PointWatcher`, so all that comes after has it.
+**Architecture:** `SavedSpots` goes on being the only one that the map, the way back and STATUS ask; it learns to hold the spots of others beside one's own. A new part, `Locations`, talks with the server's table from a thread of its own and hands them over. Readings are dated with the game's clock in `PointWatcher`, so all that comes after has it.
 
 **Tech stack:** Python 3.12, urllib, wxPython, the GDI+ overlay; tests as scripts that end `FAILURES: none`.
 
-**Spec:** `docs/superpowers/specs/2026-12-31-shared-spots-design.md`
+**Spec:** `docs/superpowers/specs/2026-12-31-locations-design.md`
 
 ## Global constraints
 
-- The table is `shared_spots`, with the columns `key body planet name at point group_id owner handle`; `group_id` is `""` for everybody.
+- The table is `locations`, with the columns `key body planet name at point group_id owner handle`; `group_id` is `""` for everybody.
 - It is asked for every 120 s, and at once on changing group and after sharing, renaming or taking away.
 - 200 spots of others at most; names of 60 characters (`NAME_MAX`).
 - `owner` is the first 32 hex digits of the SHA-256 of `"spots:" + member_id`. The member id itself never leaves in a spot.
@@ -83,16 +83,16 @@ check("STOP ends it", again.chosen is None and SavedSpots(bus, config, places, t
 ### Task 3: Sharing, and hearing what others share
 
 **Files:**
-- Create: `src/helpers/services/shared_spots.py`, `tests/test_shared_spots.py`
+- Create: `src/helpers/services/locations.py`, `tests/test_locations.py`
 - Modify: `src/helpers/realtime/bridge.py` (`_entered` tells it, and `stop` too), `src/helpers/core/app_services.py`, `relay/tests/check_tables.py`
 
 **Interfaces:**
 - Consumes: Task 2; `server(config)`, `member_id(config)`, `current_group(config)`, `GroupsApi.list()`.
-- Produces: `class SharedSpots(config, spots, handle, opener=urlopen, clock=time.monotonic)` with `start()`, `stop()`, `entered(group)` (`""` Everyone, None none), `toggle(ident)` (shares, or takes away), `renamed(ident)`, `forgotten(saved)`, and `said`, the last thing to tell, or `""`.
+- Produces: `class Locations(config, spots, handle, opener=urlopen, clock=time.monotonic)` with `start()`, `stop()`, `entered(group)` (`""` Everyone, None none), `toggle(ident)` (shares, or takes away), `renamed(ident)`, `forgotten(saved)`, and `said`, the last thing to tell, or `""`.
 - Produces: `RealtimeBridge(…, shared=None)`; `AppServices.shared`.
 
 - [ ] **Step 1: Write the failing tests,** with an `opener` of a made-up table:
-  - `toggle` sends one `POST /rest/v1/shared_spots?on_conflict=key` with the columns of the constraints, and `spots.find(ident).group` is the group; again, one `DELETE ?key=eq.<key>&owner=eq.<owner>`
+  - `toggle` sends one `POST /rest/v1/locations?on_conflict=key` with the columns of the constraints, and `spots.find(ident).group` is the group; again, one `DELETE ?key=eq.<key>&owner=eq.<owner>`
   - in a group, the `GET` asks for `group_id=in.("",<id>)`; in Everyone, `group_id=eq.`; one's own rows (by `owner`) are not given to `others`
   - each line of the Review Focus that is of this task: with a stored group and `entered("")`, `toggle` sends nothing and says `Not shared: your group is not reached yet`; an answer that was asked for in the group of before is thrown away
   - a spot whose reading has not the game's clock: `Not shared: saved with no telemetry. Save it again`
@@ -102,7 +102,7 @@ check("STOP ends it", again.chosen is None and SavedSpots(bus, config, places, t
   - `renamed` and `forgotten` do nothing with a spot that is not shared
   - the member id is in no request; nothing of a spot is in the log
 - [ ] **Step 2: Run them.** Expected: FAIL, for there is no such module.
-- [ ] **Step 3: Write it.** One thread with a queue of what is to be done, that wakes for it or after 120 s. Then, in `check_tables.py`, a section "shared spots": the table made by `tables.py`, and two `SharedSpots` against the relay on this PC, as the first line of the spec's "Done when".
+- [ ] **Step 3: Write it.** One thread with a queue of what is to be done, that wakes for it or after 120 s. Then, in `check_tables.py`, a section "shared spots": the table made by `tables.py`, and two `Locations` against the relay on this PC, as the first line of the spec's "Done when".
 - [ ] **Step 4: Run them, and** `test_app_services`, `test_orders_bridge`, `relay/tests/check_tables.py`. Expected: `FAILURES: none`.
 - [ ] **Step 5: Commit:** `Share a saved spot with the group, or with everybody`
 
@@ -114,7 +114,7 @@ check("STOP ends it", again.chosen is None and SavedSpots(bus, config, places, t
 - Test: `tests/test_map_hand.py`, `test_system_view.py`, `test_overlay_map.py`, `test_status_page.py`
 
 **Interfaces:**
-- Consumes: `Saved.by`, `Saved.group`, `SharedSpots.toggle`, `renamed`, `forgotten`, `said`.
+- Consumes: `Saved.by`, `Saved.group`, `Locations.toggle`, `renamed`, `forgotten`, `said`.
 - Produces: `spot_buttons(saved, back, sharing) -> tuple[Button]` in `map_hand.py`, that both maps use.
 
 - [ ] **Step 1: Write the failing tests:**

@@ -1,8 +1,8 @@
-r"""Sharing a saved spot, and hearing what others share (helpers.services.shared_spots; the design is
-docs/superpowers/specs/2026-12-31-shared-spots-design.md). The server is a made-up one, that does what
+r"""Sharing a saved spot, and hearing what others share (helpers.services.locations; the design is
+docs/superpowers/specs/2026-12-31-locations-design.md). The server is a made-up one, that does what
 relay/src/tables.js does with these calls; relay/tests/check_tables.py has them against the real one.
 
-Run from the project root:  .venv\Scripts\python.exe -B tests\test_shared_spots.py
+Run from the project root:  .venv\Scripts\python.exe -B tests\test_locations.py
 """
 
 import io
@@ -25,7 +25,7 @@ from helpers.atlas.spots import Finder  # noqa: E402
 from helpers.atlas.turn import Turn, Turns  # noqa: E402
 from helpers.core.channels import POINT_CHANNEL  # noqa: E402
 from helpers.services.saved_spots import SavedSpots  # noqa: E402
-from helpers.services.shared_spots import SharedSpots  # noqa: E402
+from helpers.services.locations import Locations  # noqa: E402
 
 failures = []
 
@@ -62,7 +62,7 @@ class Table:
             if self.no_list:
                 raise urllib.error.URLError("no way there")
             return io.BytesIO(json.dumps([{"id": one, "name": one[:3], "private": False, "permanent": False, "pilots": 1, "orders": False} for one in self.groups]).encode())
-        assert address.path == "/rest/v1/shared_spots", address.path
+        assert address.path == "/rest/v1/locations", address.path
         if self.missing:
             if method == "GET":
                 return io.BytesIO(b"[]")
@@ -91,7 +91,7 @@ class Table:
         return value in [one.strip('"') for one in re.fullmatch(r"in\.\((.*)\)", how)[1].split(",")]
 
     def of(self, method):
-        return [call for call in self.calls if call[0] == method and "shared_spots" in call[1]]
+        return [call for call in self.calls if call[0] == method and "locations" in call[1]]
 
 
 class Pc:
@@ -106,7 +106,7 @@ class Pc:
         turns.of = lambda body: Turn(122.70731, 1798385313.959)
         self.spots = SavedSpots(bus, {}, lambda: Finder(ATLAS), turns, lambda **how: (self.reading(game), "")[1], clock=lambda: AT)
         self.spots.start()
-        self.shared = SharedSpots(self.config, self.spots, handle=lambda: name, opener=table)
+        self.shared = Locations(self.config, self.spots, handle=lambda: name, opener=table)
         if group:
             self.config["realtime.group"] = {"id": group, "name": "Alfa", "private": False}
         if entered:
@@ -155,12 +155,12 @@ table = Table()
 ana, bob, eve = Pc(table, "Ana", ALFA), Pc(table, "Bob", ALFA), Pc(table, "Eve")
 one = ana.share()
 (_method, address, sent), = table.of("POST")
-same("sharing sends one row", (address, sorted(sent)), ("/rest/v1/shared_spots?on_conflict=key", ["at", "body", "group_id", "handle", "key", "name", "owner", "planet", "point"]))
+same("sharing sends one row", (address, sorted(sent)), ("/rest/v1/locations?on_conflict=key", ["at", "body", "group_id", "handle", "key", "name", "owner", "planet", "point"]))
 same("... with what is of the spot", (sent["name"], sent["body"], sent["planet"], sent["at"], sent["point"], sent["group_id"], sent["handle"]), ("Water", "Nyx1", "Nyx I", AT, list(POINT), ALFA, "Ana"))
 same("... and one's own spot knows it", (ana.spots.find(one).group, ana.spots.find(one).key, ana.shared.said), (ALFA, sent["key"], "Shared with your group"))
 bob.shared.refresh(), eve.shared.refresh()
 same("who is in the group sees it, and who is not does not", (bob.sees(), eve.sees()), ([("Water", "Ana")], []))
-same("each asks for what it may see", (table.of("GET")[-2][1].split("&")[0], table.of("GET")[-1][1].split("&")[0]), (f'/rest/v1/shared_spots?group_id=in.("",{ALFA})', "/rest/v1/shared_spots?group_id=eq."))
+same("each asks for what it may see", (table.of("GET")[-2][1].split("&")[0], table.of("GET")[-1][1].split("&")[0]), (f'/rest/v1/locations?group_id=in.("",{ALFA})', "/rest/v1/locations?group_id=eq."))
 ana.shared.refresh()
 same("one's own is not another's", ana.sees(), [])
 eve.share("Cave")
@@ -299,7 +299,7 @@ same("shared in a group and out of it before it went: nothing goes to everybody"
 
 
 def leaves(method, address):
-    if method == "POST" and "shared_spots" in address.path:
+    if method == "POST" and "locations" in address.path:
         table.before = lambda method, address: None
         during()
 
@@ -357,7 +357,7 @@ class Lost(Table):
 
     def __call__(self, request, timeout=None):
         answer = super().__call__(request, timeout)
-        if request.get_method() == "POST" and "shared_spots" in request.full_url and not getattr(self, "lost", False):
+        if request.get_method() == "POST" and "locations" in request.full_url and not getattr(self, "lost", False):
             self.lost = True
             raise urllib.error.URLError("the answer did not arrive")
         return answer
@@ -435,7 +435,7 @@ ana.spots.forget(last), ana.shared.forgotten(saved), ana.shared.stop()
 same("what was forgotten just before closing goes too", (saved.group, table.rows), (ALFA, []))
 for pc in (ana, bob):
     pc.shared.stop(), pc.shared.stop()
-same("stopped, there is no thread", [thread.name for thread in threading.enumerate() if thread.name == "shared-spots"], [])
+same("stopped, there is no thread", [thread.name for thread in threading.enumerate() if thread.name == "locations"], [])
 logging.getLogger().removeHandler(handler)
 said = " ".join(lines)
 same("the log has no name, key, group nor point", [word for word in ("Secret", "the-key", ALFA, "6469915591", "Ana") if word in said], [])

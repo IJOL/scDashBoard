@@ -4,20 +4,20 @@
 
 **Goal:** a planet that one player has measured is known to all, it gets better by itself, and the app says when it does not fit.
 
-**Architecture:** `turn.py` gets the measurements and the rule that chooses among them, with no network and no window. `Whereabouts` makes them from readings, as it does today. A small part, `SharedTurns`, sends and brings them in the thread that `SharedSpots` has already, and both use one client of the server's tables.
+**Architecture:** a new `helpers/atlas/calibration.py` has the measurements and the rule that chooses among them, with no network and no window; its class `Calibration` takes the place of `Turns`, and `turn.py` stays with the geometry. `Whereabouts` makes the measurements from readings, as it does today. A small part, `CalibrationSync`, sends and brings them in the thread that `Locations` has already, and both use one client of the server's tables.
 
 **Tech stack:** Python 3.12; tests as scripts that end `FAILURES: none`; the relay's tables, as they are.
 
-**Spec:** `docs/superpowers/specs/2026-12-31-shared-turns-design.md`. Branch: `shared-spots`.
+**Spec:** `docs/superpowers/specs/2026-12-31-calibration-design.md`. Branch: `shared-spots`.
 
 ## Global constraints
 
-- The table is `shared_turns`, with the columns `key body place degrees at error hand build`; `key` is `"<body>:<place id, or its name when it has none>"`.
+- The table is `calibration`, with the columns `key body place degrees at error hand build`; `key` is `"<body>:<place id, or its name when it has none>"`.
 - Errors in km: 0.1 at least; 10 for a poor one. Good is under 300 m off to the north or south and in height, and not in a city. Over 10 km off, or near a pole, it is none.
 - Two agree when they are nearer than the sum of their errors, and 20 m more for each day between them.
 - Asked for on connecting and every 1,800 s; 1,000 rows at most. A row is sent again after 7 days.
 - No name nor id of a player in a measurement; no point nor place in the log.
-- What is learnt goes in `atlas/measures.json`; `atlas/turns.json` is only read.
+- What is learnt goes in `atlas/calibration.json`; `atlas/turns.json` is only read.
 - UI text, comments and commits in English.
 
 ## Review focus
@@ -33,14 +33,15 @@
 ### Task 1: Measurements, and which one is believed
 
 **Files:**
-- Modify: `src/helpers/atlas/turn.py`
+- Create: `src/helpers/atlas/calibration.py`, `tests/test_calibration.py`
+- Modify: `src/helpers/atlas/turn.py` (`Turns` and `KNOWN` go to the new file), and who imports them
 - Test: `tests/test_turn.py`, `tests/test_whereabouts.py` (the checks of `Turns`)
 
 **Interfaces:**
 - Produces: `class Measure(NamedTuple)`: `body: str, place: str, degrees: float, at: float, error: float, hand: bool, build: str, mine: bool = False, game: bool = True`.
 - Produces: `error_of(body, point, km, wide) -> float`, that raises `ValueError` as `measure` does.
 - Produces: `believed(body, measures, build) -> tuple[Turn | None, bool]`: the turn, and whether this PC's own does not fit with the others.
-- Produces: `KNOWN_MEASURES: tuple[Measure]`, of which `KNOWN` is made; `Turns(file=None, old=None)` with `of(body) -> Turn | None`, `ours(body)`, `learn(measure)`, `others(rows)`, `doubtful(body) -> bool`, `to_send(rows, now) -> list[Measure]`, `atlas(atlas)`, that tells it the bodies and the build.
+- Produces: `BUILT_IN: tuple[Measure]`, the four that come with the app, in the place of `KNOWN`; `Calibration(file=None, old=None)` with `of(body) -> Turn | None`, `ours(body)`, `learn(measure)`, `others(rows)`, `doubtful(body) -> bool`, `to_send(rows, now) -> list[Measure]`, `atlas(atlas)`, that tells it the bodies and the build.
 
 - [ ] **Step 1: Write the failing tests:**
 
@@ -68,7 +69,7 @@ for name, measures, wanted in (
 
 - [ ] **Step 2: Run them.** Expected: FAIL, for there is no `Measure`.
 - [ ] **Step 3: Write it.** Every measurement goes to the moment of the newest one by the body's day. The checks of today that say that what is learnt goes before all else change with the spec.
-- [ ] **Step 4: Run** `test_turn`, `test_whereabouts`. Expected: `FAILURES: none`.
+- [ ] **Step 4: Run** `test_calibration`, `test_turn`, `test_whereabouts`. Expected: `FAILURES: none`.
 - [ ] **Step 5: Commit:** `The turn of a planet, from all the measurements that there are`
 
 ### Task 2: Each Locate me at a place with a name is a measurement
@@ -79,7 +80,7 @@ for name, measures, wanted in (
 
 **Interfaces:**
 - Consumes: Task 1.
-- Produces: `Whereabouts.said -> str`, what a reading taught or that it does not fit, for 8 s; the overlay puts it at the foot of both maps, after what `SharedSpots.said` has.
+- Produces: `Whereabouts.said -> str`, what a reading taught or that it does not fit, for 8 s; the overlay puts it at the foot of both maps, after what `Locations.said` has.
 
 - [ ] **Step 1: Write the failing tests:** a reading at a place that the game names is learnt also when the turn is known; the second place makes it exact, "near" goes from the name, and it is said `Now it is known how Daymar turns, from Kudre Ore`; a reading 30 km from where what is known puts the place says `How Daymar turns does not fit any more: make another Locate me at a small place`; a reading that is not near the planet that the game names says `The map of the Stanton system does not fit the game's`; a station in orbit still teaches nothing; the last two lines of the Review Focus that are of this task.
 - [ ] **Step 2: Run them.** Expected: FAIL.
@@ -90,26 +91,26 @@ for name, measures, wanted in (
 ### Task 3: Shared through the server
 
 **Files:**
-- Create: `src/helpers/services/server_tables.py` (the `_call` of `shared_spots.py`, as `class ServerTables(config, opener)` with `call(method, table, query, body=None)` and `NotDone`), `src/helpers/services/shared_turns.py`, `tests/test_shared_turns.py`
-- Modify: `src/helpers/services/shared_spots.py`, `src/helpers/core/app_services.py`, `relay/tests/check_tables.py`
+- Create: `src/helpers/services/server_tables.py` (the `_call` of `services/locations.py`, as `class ServerTables(config, opener)` with `call(method, table, query, body=None)` and `NotDone`), `src/helpers/services/calibration_sync.py`, `tests/test_calibration_sync.py`
+- Modify: `src/helpers/services/locations.py`, `src/helpers/core/app_services.py`, `relay/tests/check_tables.py`
 
 **Interfaces:**
-- Consumes: `Turns.others`, `Turns.to_send`.
-- Produces: `class SharedTurns(turns, tables, clock=time.time)` with `step()`; `SharedSpots(…, beside=())`, whose thread calls `step()` of each after its own while there is a group part.
+- Consumes: `Calibration.others`, `Calibration.to_send`.
+- Produces: `class CalibrationSync(calibration, tables, clock=time.time)` with `step()`; `Locations(…, beside=())`, whose thread calls `step()` of each after its own while there is a group part.
 
-- [ ] **Step 1: Write the failing tests:** what one app measures the other knows; what is sent has the columns of the constraints and no name of a player; a poor one, one with no game clock, one of an older version of the game, and one no better than the row of its place are not sent; a row of 8 days is sent again; with no table or no server nothing changes, and what was brought before stays, also after starting again; a failure here does not stop the shared spots, nor the other way round.
+- [ ] **Step 1: Write the failing tests:** what one app measures the other knows; what is sent has the columns of the constraints and no name of a player; a poor one, one with no game clock, one of an older version of the game, and one no better than the row of its place are not sent; a row of 8 days is sent again; with no table or no server nothing changes, and what was brought before stays, also after starting again; a failure here does not stop the shared locations, nor the other way round.
 - [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Write it,** and the section "shared turns" of `check_tables.py`, against the relay on this PC.
-- [ ] **Step 4: Run them, `test_shared_spots.py` and the whole suite.** Expected: `FAILURES: none`.
+- [ ] **Step 3: Write it,** and the section "calibration" of `check_tables.py`, against the relay on this PC.
+- [ ] **Step 4: Run them, `test_locations.py` and the whole suite.** Expected: `FAILURES: none`.
 - [ ] **Step 5: Commit:** `What one player measures of a planet, all know`
 
 ### Task 4: What is written about it
 
 **Files:** `docs/GUIDE.md`, `docs/TODO.md`, `docs/live-session.md`, `README.md`
 
-- [ ] **Step 1:** the guide says what is learnt, what is shared and what the three messages mean; `live-session.md` gets a planet that nobody has measured, and Stanton. Commit: `The guide of the shared turns`
+- [ ] **Step 1:** the guide says what is learnt, what is shared and what the three messages mean; `live-session.md` gets a planet that nobody has measured, and Stanton. Commit: `The guide of the calibration`
 
 ### After the last task
 
 - One fresh review of these tasks, with the Review Focus; its serious findings are mended with a test that failed first.
-- **Ask the user** to make the table on the published server, and to merge and publish v0.2.11 with the shared spots.
+- **Ask the user** to make the table on the published server, and to merge and publish v0.2.11 with the shared locations.

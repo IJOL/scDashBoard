@@ -41,7 +41,7 @@ user asked for a shared table of these calibrations, and says that the turns are
 
 ## A measurement
 
-`tables.py shared_turns key:text! body:text place:text degrees:number at:number error:number hand:bool build:text`
+`tables.py calibration key:text! body:text place:text degrees:number at:number error:number hand:bool build:text`
 
 - **`key`** is the body and the place, so there is one row for each place, the last one. No player's name
   nor id: whoever measured does not matter.
@@ -86,7 +86,7 @@ the thread that the shared spots have already.
 Finding out by itself how a whole system is turned; a page with the list of all that is measured; planets
 with no named place in the telemetry (Nyx I has none, and is known already); other people's old
 `turns.json`, that are read and used on their PC, and are not sent: they do not say where they were made. What
-is learnt from now on goes in `atlas\measures.json`, for v0.2.10 could not read the other with more in it.
+is learnt from now on goes in `atlas\calibration.json`, for v0.2.10 could not read the other with more in it.
 
 ## Done when
 

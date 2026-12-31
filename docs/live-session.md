@@ -92,7 +92,7 @@ After it: push main and publish the release (the user's decision of 2026-12-25).
 
 ## 14. A saved spot that is shared (2026-12-31)
 
-Before: the table is made on the server, once (`relay/tools/tables.py shared_spots key:text! name:text
+Before: the table is made on the server, once (`relay/tools/tables.py locations key:text! name:text
 body:text planet:text at:number point:json group_id:text owner:text handle:text`).
 
 1. With somebody else in your group: save a spot on a planet (Alt+Shift+End), pick it on the map, `SHARE`.

@@ -37,7 +37,7 @@ group if there is one".
 
 ## The table
 
-`tables.py shared_spots key:text! name:text body:text planet:text at:number point:json group_id:text owner:text handle:text`
+`tables.py locations key:text! name:text body:text planet:text at:number point:json group_id:text owner:text handle:text`
 
 - **`key`** is made by the app when sharing, and stays with the spot in `spots.json`.
 - **`group_id`** is the group's id, or empty for everybody. Ids are never used twice, so nobody can come

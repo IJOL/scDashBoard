@@ -205,7 +205,7 @@ class Overlay:
         self._in_space = None         # which of the two was asked for; None: by where one is
         self._was_on = None           # the planet, or the system, that the telemetry said last
         self._map_held = None         # where the mouse holds the map, in screen pixels
-        self._shared = shared         # who shares them with the others (SharedSpots), or None
+        self._shared = shared         # who shares them with the others (Locations), or None
         self._spots = spots           # the spots that the player saved (SavedSpots), or None
         self._meeting = meeting       # my own place to meet, or None: no group part
         self._turns = turns if turns is not None else Turns()
