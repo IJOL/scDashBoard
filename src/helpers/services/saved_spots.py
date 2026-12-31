@@ -15,7 +15,9 @@ Between two readings it goes on by itself, with the heading and the speed that t
 one's ship: 3.89 km for the 3.88 of a leg that the user flew over Fuego. So there is an arrow with how
 much to turn, and the distance goes down; the wind and a drift add up, and another reading takes them off.
 
-They are the player's own: nothing of them goes to the group nor to the log.
+They are the player's own, and nothing of them goes to the log. One goes to the group, or to everybody,
+only when it is shared (helpers.services.shared_spots), and those that others share are here beside
+one's own (the shared spots' design, 2026-12-31).
 """
 
 import json
@@ -36,6 +38,7 @@ from ..core.channels import FRAME_CHANNEL, POINT_CHANNEL
 from ..core.hotkeys import words
 from ..overlay.state import figure, system_of
 from ..overlay.whereabouts import STATION_KM, name_of
+from ..realtime.payload import unpiled
 from .capture import REPLAY_KEY
 from .locate import NOT_IN_FRONT
 
@@ -54,6 +57,10 @@ GAP_S = 0.5        # longer without a frame is not flown: nobody knows what it w
 AWAY_S = 60.0      # so long without a frame of one's own ship, one may be anywhere
 STILL_KM = 0.05    # flown so little, one is where the reading says
 NAME_MAX = 60
+OTHERS_MAX = 200   # spots of others
+HIDDEN_MAX = 500   # ... that this player does not want to see
+KEY_MAX = 64
+FAR_M = 1e13       # farther from its star than this there is nothing
 LET_GO_S = 10.0    # what the overlay's button gives to let go of the keys that hold it
 SOME_TURN = Turn(0.0, 0.0)  # for two readings of a planet whose angle nobody knows
 
@@ -69,7 +76,10 @@ NO_ATLAS = "Not saved: the game's places are not read yet"
 
 class Saved(NamedTuple):
     """A spot: its number and name, the planet by the atlas's id and as it is called (in space, the
-    system, "nyx" and "Nyx system"), and the reading: unix seconds, and metres from the star."""
+    system, "nyx" and "Nyx system"), and the reading: unix seconds, and metres from the star.
+    `game`: those seconds are of the game's clock, the same for everybody. `key` is its name in the
+    server's table, once it has been shared; `group`, where it is shared now: a group's id, "" for
+    everybody, None for nowhere; `by`, whose it is, "" one's own. The others' have an `ident` under 0."""
 
     ident: int
     name: str
@@ -77,6 +87,10 @@ class Saved(NamedTuple):
     planet: str
     at: float
     point: tuple
+    key: str = ""
+    group: str | None = None
+    by: str = ""
+    game: bool = False
 
 
 class Line(NamedTuple):
@@ -105,8 +119,29 @@ def _read(one) -> "Saved | None":
         at, point = float(one["at"]), tuple(float(metres) for metres in one["point"])
         if len(point) != 3 or not all(map(math.isfinite, (at, *point))) or not all(isinstance(one[key], str) and one[key] for key in ("name", "body", "planet")):
             return None
-        return Saved(int(one["ident"]), one["name"][:NAME_MAX], one["body"], one["planet"], at, point)
+        key, group, by = one.get("key"), one.get("group"), one.get("by")
+        return Saved(int(one["ident"]), one["name"][:NAME_MAX], one["body"], one["planet"], at, point, key if isinstance(key, str) else "",
+                     group if isinstance(group, str) else None, by if isinstance(by, str) else "", one.get("game") is True)
     except (KeyError, TypeError, ValueError, OverflowError):
+        return None
+
+
+def _words(value) -> str:
+    """Somebody else's text, as one line that can be drawn."""
+    return unpiled(" ".join("".join(ch if ch.isprintable() else " " for ch in value[:4 * NAME_MAX]).split()))[:NAME_MAX].strip() if isinstance(value, str) else ""
+
+
+def _theirs(row) -> "Saved | None":
+    """A row of the server's table, with no number yet, or None when it is not a whole one."""
+    try:
+        key, name, body, at, point = (row[column] for column in ("key", "name", "body", "at", "point"))
+        figures = [at, *point]
+        if any(isinstance(one, bool) or not isinstance(one, (int, float)) for one in figures) or len(figures) != 4 or not all(math.isfinite(one) for one in figures):
+            return None
+        if not isinstance(key, str) or not 0 < len(key) <= KEY_MAX or not isinstance(body, str) or not _words(name) or not 0 < at < 1e11 or max(map(abs, point)) > FAR_M:
+            return None
+        return Saved(0, _words(name), body, "", float(at), tuple(map(float, point)), key, None, _words(row.get("handle")) or "Unknown", True)
+    except (KeyError, TypeError, ValueError, OverflowError, AttributeError):
         return None
 
 
@@ -122,7 +157,12 @@ class SavedSpots:
         self._never_kept = file is None  # nobody asked for a file: the tests
         self._lock = threading.RLock()
         self._spots, self._chosen = [], None
+        self._rows, self._theirs = [], (None, [])  # what others share: as it came, and (the atlas it was looked at with, those that are somewhere in it)
+        self._numbers = {}               # the number of each of them, by its key
+        self._followed = None            # the one of them that is the way back, which stays when it is taken away
+        self._hidden = {}                # the keys of those that the player does not want to see, the last one the newest
         self._last = None                # (unix seconds, point) of the last reading
+        self._last_by = 0.0, False       # ... its moment by this PC's clock, and whether those seconds are the game's
         self._body, self._km = "", None  # where one is by now: the planet, and the km on it while its turn is known
         self._turn = None                # the turn of the planet that this was worked out with
         self._flown = 0.0                # how much of it has gone by itself
@@ -171,6 +211,12 @@ class SavedSpots:
         self._spots = sorted(spots.values(), key=lambda spot: spot.ident)
         chosen = data.get("chosen")
         self._chosen = chosen if type(chosen) is int and chosen in spots else None
+        hidden, followed = data.get("hidden"), data.get("followed")
+        self._hidden = dict.fromkeys(key for key in hidden if isinstance(key, str)) if isinstance(hidden, list) else {}
+        followed = _read(followed) if isinstance(followed, dict) else None
+        if followed is not None and followed.key and followed.by:
+            self._chosen = self._number(followed.key)
+            self._followed = followed._replace(ident=self._chosen)
         if len(spots) < len(data["spots"]):
             log.warning("some of the saved spots could not be read: the file as it was is kept aside")
             try:
@@ -185,7 +231,9 @@ class SavedSpots:
         try:
             self._file.parent.mkdir(parents=True, exist_ok=True)
             new = self._file.with_name(f"{self._file.name}.new")
-            new.write_text(json.dumps({"chosen": self._chosen, "spots": [spot._asdict() for spot in self._spots]}), encoding="utf-8")
+            theirs = self._followed is not None  # an older version knows nothing of them, nor finds their number
+            new.write_text(json.dumps({"chosen": None if theirs else self._chosen, "spots": [spot._asdict() for spot in self._spots],
+                                       "followed": self._followed._asdict() if theirs else None, "hidden": list(self._hidden)}), encoding="utf-8")
             os.replace(new, self._file)
         except OSError as exc:
             log.warning("the saved spots could not be written: %s", exc.strerror)
@@ -196,30 +244,41 @@ class SavedSpots:
 
     @property
     def all(self) -> list:
-        """The spots, the newest first."""
+        """The spots, the newest first, and after one's own those of others."""
         with self._lock:
-            return self._spots[::-1]
+            return self._spots[::-1] + self._others()
+
+    @property
+    def hidden(self) -> set:
+        """The keys of those of others that are not to be seen."""
+        with self._lock:
+            return set(self._hidden)
+
+    def find(self, ident) -> "Saved | None":
+        """The one with that number, or None."""
+        return next((spot for spot in self.all if spot.ident == ident), None)
 
     @property
     def chosen(self) -> "Saved | None":
         """The one to go back to, or None."""
         with self._lock:
-            return next((spot for spot in self._spots if spot.ident == self._chosen), None)
+            return self._followed or next((spot for spot in self._spots if spot.ident == self._chosen), None)
 
     def go(self, ident):
         """Back to that one."""
         with self._lock:
-            if any(spot.ident == ident for spot in self._spots):
+            spot = self.find(ident)
+            if spot is not None:
                 self._tell("")  # the way, at once
                 if ident != self._chosen:
-                    self._chosen = ident
+                    self._chosen, self._followed = ident, spot if spot.by else None
                     self._changed()
 
     def halt(self):
         """To none."""
         with self._lock:
             if self._chosen is not None:
-                self._chosen = None
+                self._chosen = self._followed = None
                 self._changed()
 
     def rename(self, ident, name):
@@ -230,8 +289,63 @@ class SavedSpots:
                     self._spots[number] = spot._replace(name=name)
                     self._changed()
 
-    def forget(self, ident):
+    # -- what is shared ----------------------------------------------------------------------
+
+    def _number(self, key) -> int:
+        """The same one for the same spot while the app runs."""
+        return self._numbers.setdefault(key, -1 - len(self._numbers))
+
+    def _others(self) -> list:
+        finder = self._places()
+        if finder is None:
+            return []
+        atlas = finder.atlas
+        if self._theirs[0] is not atlas:
+            systems, found = {body.system for body in atlas.bodies.values()}, []
+            for spot in self._rows:
+                body = atlas.bodies.get(spot.body)
+                if spot.key not in self._hidden and (body is not None or spot.body in systems):
+                    found.append(spot._replace(ident=self._number(spot.key), planet=body.name if body is not None else f"{spot.body.capitalize()} system"))
+            self._theirs = atlas, found
+        return list(self._theirs[1])
+
+    def others(self, rows):
+        """What others share by now: the rows of the server's table, as they come."""
+        whole = {spot.key: spot for spot in map(_theirs, rows if isinstance(rows, list) else ()) if spot is not None}
         with self._lock:
+            self._rows, self._theirs = list(whole.values())[:OTHERS_MAX], (None, [])
+            if self._followed is not None:  # it may have another name
+                now = next((spot for spot in self._others() if spot.key == self._followed.key), None)
+                if now is not None and now != self._followed:
+                    self._followed = now
+                    self._changed()
+
+    def shared(self, ident, key, group):
+        """One's own is in the server's table, for that group ("" everybody)."""
+        self._note_shared(ident, key=key, group=group)
+
+    def unshared(self, ident):
+        self._note_shared(ident, group=None)
+
+    def _note_shared(self, ident, **what):
+        with self._lock:
+            for number, spot in enumerate(self._spots):
+                if spot.ident == ident and spot._replace(**what) != spot:
+                    self._spots[number] = spot._replace(**what)
+                    self._changed()
+
+    def forget(self, ident):
+        """One's own goes; another's is not seen on this PC any more."""
+        with self._lock:
+            theirs = next((spot for spot in self._others() if spot.ident == ident), None)
+            if theirs is not None:
+                self._hidden[theirs.key] = None
+                self._hidden = dict.fromkeys(list(self._hidden)[-HIDDEN_MAX:])
+                self._theirs = None, []
+                if self._chosen == ident:
+                    self._chosen = self._followed = None
+                self._changed()
+                return
             left = [spot for spot in self._spots if spot.ident != ident]
             if len(left) == len(self._spots):
                 return
@@ -294,6 +408,7 @@ class SavedSpots:
             return
         with self._lock:
             self._last = reading["at"], tuple(reading["point"])
+            self._last_by = reading.get("heard", reading["at"]), reading.get("game") is True
             self._place(*self._last)
             self._fresh = self._clock() > self._until
             if self._clock() <= self._until:
@@ -408,8 +523,8 @@ class SavedSpots:
         return self._add(Saved(ident, name, body.id, body.name, at, point))
 
     def _add(self, spot) -> str:
-        self._spots.append(spot)
-        self._chosen = spot.ident  # who saves a spot means to come back to it
+        self._spots.append(spot._replace(game=self._last_by[1]))
+        self._chosen, self._followed = spot.ident, None  # who saves a spot means to come back to it
         kept = self._changed() or self._never_kept
         return f"Saved, you go back to it: {spot.name}" if kept else f"Saved until the app closes: {spot.name}"
 
@@ -451,7 +566,7 @@ class SavedSpots:
                     return Line(spot.name, f"{abs(off)}\u00b0" if off else "", f"{'~' * (flown > STILL_KM)}{far(km)}{ask}", "way", off)
                 if km is not None:
                     by_compass = f"HEADING {round(compass(here, back)) % 360:03d}\u00b0" if known is not None and sure and km >= NEAR_KM else ""
-                    return Line(spot.name, by_compass, f"{'~' * (by_now is not None and flown > STILL_KM)}{far(km)} \u00b7 {_since(now - last[0])}", "way")
+                    return Line(spot.name, by_compass, f"{'~' * (by_now is not None and flown > STILL_KM)}{far(km)} \u00b7 {_since(now - self._last_by[0])}", "way")
         key = words(self._config.get("keys.locate", ""))
         return Line(f"{spot.name}, {spot.planet}", "", f"press {key}" if key else "type /showlocation", "wait")
 
@@ -465,7 +580,7 @@ class SavedSpots:
         km = math.dist(last[1], spot.point) / 1000
         if km < HERE_KM and sure and self._flown <= STILL_KM:
             return Line(spot.name, "", "HERE", "here")
-        return Line(spot.name, "", f"{far(km)} \u00b7 {_since(now - last[0])}", "way")
+        return Line(spot.name, "", f"{far(km)} \u00b7 {_since(now - self._last_by[0])}", "way")
 
     def in_space(self, system) -> tuple:
         """((spot, metres from the star), ...) of a system, the newest first."""

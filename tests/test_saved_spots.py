@@ -488,6 +488,94 @@ with tempfile.TemporaryDirectory() as folder:
     kept.save(STATION)
     same("... and they are there the next time", [spot.body for spot in Case(places=SPACE, file=Path(folder) / "spots.json").spots.all], ["nyx"])
 
+# 10. The spots of others, beside one's own (the shared spots' design, 2026-12-31)
+WATER = {"key": "k1", "name": "Water", "body": "Nyx1", "planet": "Nyx I", "at": MARTUCCI["at"], "point": list(MARTUCCI["point"]), "handle": "Ana"}
+with tempfile.TemporaryDirectory() as folder:
+    file = Path(folder) / "spots.json"
+    case = Case(file=file, turns=turns_of(122.70731))
+    case.save(HUB)
+    case.spots.others([WATER])
+    own, other = case.spots.all
+    same("the spot of another comes after one's own", (own.ident, own.by, other.name, other.by, other.key, other.ident < 0), (1, "", "Water", "Ana", "k1", True))
+    same("... and is on the map", [saved.ident for saved, _where in case.spots.marks(ATLAS)], [1, other.ident])
+    same("it is found by its number", (case.spots.find(other.ident), case.spots.find(1), case.spots.find(99)), (other, own, None))
+    case.at(HUB).spots.go(other.ident)
+    case.clock.now += 6
+    same("one goes back to it as to one's own", (case.spots.chosen, case.line()[0], case.line()[2].startswith("154 km")), (other, "Water", True))
+    old = json.loads(file.read_text(encoding="utf-8"))
+    same("v0.2.10 finds one's own in the file, and no chosen that it has not", ([spot["ident"] for spot in old["spots"]], old["chosen"]), ([1], None))
+    case.spots.others([{**WATER, "name": "Water 2"}])
+    same("a new name is seen, with the same number", (case.spots.all[-1].name, case.spots.all[-1].ident, case.spots.chosen.name), ("Water 2", other.ident, "Water 2"))
+    case.spots.others([])
+    same("taken away meanwhile, it goes from the list and not from the line", (len(case.spots.all), case.spots.chosen.name), (1, "Water 2"))
+    again = Case(file=file, turns=turns_of(122.70731))
+    same("... nor after starting again", (again.spots.chosen.name, again.spots.chosen.by, len(again.spots.all)), ("Water 2", "Ana", 1))
+    again.spots.others([WATER])
+    same("... and it is the same one when it is there", again.spots.chosen, again.spots.all[-1])
+    again.spots.go(1)
+    same("another one takes its place", (again.spots.chosen.ident, json.loads(file.read_text(encoding="utf-8"))["followed"]), (1, None))
+    again.spots.go(again.spots.all[-1].ident)
+    again.spots.halt()
+    same("STOP ends it", (again.spots.chosen, Case(file=file).spots.chosen), (None, None))
+    number = again.spots.all[-1].ident
+    again.spots.rename(number, "Mine")
+    same("another's is not renamed", again.spots.all[-1].name, "Water")
+    again.spots.go(number)
+    again.spots.forget(number)
+    same("FORGET hides it, and ends the way to it", (len(again.spots.all), again.spots.chosen), (1, None))
+    again.spots.others([WATER, {**WATER, "key": "k2"}])
+    same("... for good", [spot.key for spot in again.spots.all[1:]], ["k2"])
+    again = Case(file=file)
+    again.spots.others([WATER])
+    same("... and after starting again", len(again.spots.all), 1)
+
+    again.spots.shared(1, "mine", "g1")
+    same("one's own that is shared knows where", (again.spots.find(1).key, again.spots.find(1).group), ("mine", "g1"))
+    same("... and after starting again", (Case(file=file).spots.find(1).key, Case(file=file).spots.find(1).group), ("mine", "g1"))
+    again.spots.unshared(1)
+    same("... and no more, with its key for another time", (again.spots.find(1).key, again.spots.find(1).group), ("mine", None))
+    file.write_text(json.dumps({"chosen": 1, "spots": [{"ident": 1, "name": "Old", "body": "Nyx1", "planet": "Nyx I", "at": 5.0, "point": [1.0, 2.0, 3.0]}]}), encoding="utf-8")
+    same("a file of v0.2.10 is read whole", [(spot.name, spot.group, spot.by, spot.game) for spot in Case(file=file).spots.all] + [Case(file=file).spots.chosen.ident], [("Old", None, "", False), 1])
+    for odd in ({"followed": 7}, {"followed": {"name": "x"}}, {"hidden": 7}, {"hidden": [7, None, "k"]}):
+        file.write_text(json.dumps({"chosen": 1, "spots": [], **odd}), encoding="utf-8")
+        same(f"an odd {list(odd)[0]} in the file breaks nothing", (Case(file=file).spots.all, Case(file=file).spots.chosen), ([], None))
+
+case = Case(turns=turns_of(122.70731))
+good = {**WATER, "key": "good"}
+for wrong in ({"at": "x"}, {"at": None}, {"at": float("nan")}, {"at": True}, {"point": [1, 2]}, {"point": "abc"}, {"point": [1, 2, float("inf")]}, {"point": [1e30, 0, 0]}, {"point": None}, {"body": "Mars"}, {"body": 7},
+              {"key": ""}, {"key": 7}, {"key": "x" * 100}, {"name": 7}, {"name": " "}, {"at": 10 ** 400}):
+    case.spots.others([{**WATER, **wrong}, good])
+    same(f"a row with {str(wrong)[:30]} is left out, and the next is not", [spot.key for spot in case.spots.all], ["good"])
+for rows in (None, 7, {"a": 1}, [None, 7, "x", good]):
+    case.spots.others(rows)
+    same(f"of {str(rows)[:20]} it takes what there is", len(case.spots.all), 1 if isinstance(rows, list) else 0)
+case.spots.others([{**WATER, "name": "a\nb\t c\u202e" + "x" * 10000, "handle": "A\nna" + "y" * 500, "planet": "Fake" * 900}])
+spot = case.spots.all[0]
+same("long and odd words are cut to one line", (len(spot.name) <= 60, spot.name.startswith("a b c"), "\n" in spot.by, len(spot.by) <= 60, spot.planet), (True, True, False, True, "Nyx I"))
+case.spots.others([{**WATER, "handle": None}])
+same("with no name of who it says so", case.spots.all[0].by, "Unknown")
+case.spots.others([{**WATER, "key": f"k{n}"} for n in range(300)] + [WATER])
+same("200 at most", len(case.spots.all), 200)
+case.spots.others([WATER, WATER])
+same("one that comes twice is one", len(case.spots.all), 1)
+for n in range(600):
+    case.spots.others([{**WATER, "key": f"h{n}"}])
+    case.spots.forget(case.spots.all[0].ident)
+same("what is hidden is not kept for ever", len(case.spots.hidden) <= 500, True)
+case.spots.others([{**WATER, "key": "h599"}])
+same("... the last of them are", case.spots.all, [])
+case.clock.now = HUB["at"]
+case.save({**HUB, "game": True})
+same("a spot knows that its time is the game's", (case.spots.all[0].game, Case().save(HUB).all[0].game), (True, False))
+case = in_system(Case(places=SPACE))
+case.spots.others([{**WATER, "body": "nyx", "planet": "Nyx system", "point": [3.0e10, 1.0e10, 0.0]}, {**WATER, "key": "k2", "body": "sol", "planet": "Sol system"}])
+same("another's in space is for the map of its system", [spot.by for spot, _at in case.spots.in_space("nyx")] + [len(case.spots.all)], ["Ana", 1])
+case = Case(places=None)
+case.spots.others([WATER])
+same("before the game's places are read, they wait", len(case.spots.all), 0)
+case.spots._places = lambda: Finder(ATLAS)
+same("... and are there when they are", len(case.spots.all), 1)
+
 print()
 print(f"FAILURES: {len(failures)}: " + ", ".join(failures) if failures else "FAILURES: none")
 sys.exit(1 if failures else 0)
