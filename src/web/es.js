@@ -4,7 +4,7 @@
 (() => {
   if (!/^es\b/i.test(navigator.language || "") || new URLSearchParams(location.search).get("lang") === "en") return;
   const SAYS = {
-    Ship: "Nave", Pilot: "Piloto", Actions: "Mandos", Mission: "Misi\u00f3n", Mouse: "Rat\u00f3n", Hull: "Casco", Altitude: "Altura", Landed: "En tierra",
+    Ship: "Nave", Pilot: "Piloto", Actions: "Mandos", Mission: "Misi\u00f3n", Mouse: "Rat\u00f3n", Hull: "Casco", Altitude: "Altura", "Over the sea": "Sobre el mar", Landed: "En tierra",
     Health: "Salud", Oxygen: "Ox\u00edgeno", Combat: "Combate", Travel: "Viaje", Spooling: "Cargando", Moving: "Moviendo", Lights: "Luces", Gear: "Tren",
     On: "Activo", Off: "Apagado", Down: "Abajo", Up: "Arriba", Hydrogen: "Hidr\u00f3geno", Quantum: "Cu\u00e1ntico", Decoys: "Se\u00f1uelos", Decoy: "Se\u00f1uelos", Noise: "Ruido",
     Power: "Energ\u00eda", Engines: "Motores", Shields: "Escudos", Weapons: "Armas", "Under way": "En marcha", Engage: "Iniciar", "Ask to land": "Pedir aterrizar",
