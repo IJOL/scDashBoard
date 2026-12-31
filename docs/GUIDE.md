@@ -705,7 +705,34 @@ silhouette of 186 of its 250 ships. Those of the newer ones come with the app, i
 none of the game's. The ship is full of its hull, as of a liquid that falls with it and goes from
 steel to amber and to red.
 
-`tools/dev/web_panel.py` serves it with invented figures, without the game.
+#### How the page is written
+
+`src/web/panel.html` has the frame and loads `main.js`; everything else are modules of the browser, that say what they take
+from the others. Nothing is built, nothing comes from the internet and nothing is shared through `window`.
+
+| Folder | What is there |
+| --- | --- |
+| `lib/` | what has no screen: talking to the PC, what the browser remembers, the stream, the fingers of the touch screen |
+| `facts/` | what is said of a ship, a pilot, the group and a contract: the words, the unit, and when it is amber or red |
+| `parts/` | what several pages draw: the ring of shields, the body, the contract, the map, the keyboard, the game's buttons, the pieces of MY PANEL |
+| `pages/` | a file for each page, with `draw(state)` |
+| `vendor/lit/` | [lit-html](https://lit.dev) 3.3.3 as it was published, with its licence (BSD) |
+
+- A page is a template that is drawn again whole with each state; lit-html touches only what is not as before, so what is under a finger
+  stays the same element. Only the page that is open is drawn.
+- **A phrase goes whole in one `${}`**: `` <b>${`Hull ${n} %`}</b> `` and not `<b>Hull ${n} %</b>`. The Spanish (`es.js`) is put over whole
+  texts, and a phrase in pieces would stay in English. `tests/test_web_page.py` looks for it. What a player wrote has the class `given`, and is not translated.
+- What comes from the game or from others is only ever text.
+- A limit, a unit or a colour's reason goes in `facts/`, once. Where two pages do not say the same, it has a name, and a line in
+  [web-panel-differences.md](web-panel-differences.md).
+- A new piece for MY PANEL is one line in `parts/pieces.js`: it shows by itself in the list of what can be put there.
+
+`tools/dev/web_panel.py` serves it with invented figures, without the game. `tools/dev/web_shots.py` takes some forty screenshots of it in the
+Edge that Windows brings, with no window, on a phone, a touch bar, a monitor and an iPad, and says what is not as in the ones of before:
+
+    .venv\Scripts\python.exe tools\dev\web_shots.py take before
+    .venv\Scripts\python.exe tools\dev\web_shots.py take after
+    .venv\Scripts\python.exe tools\dev\web_shots.py compare before after
 
 ### Orders
 
@@ -868,7 +895,7 @@ src/helpers/realtime/         the group: its server, payload shaping and
 src/helpers/gamelog/          Game.log residual patterns and tailing service
 src/helpers/atlas/            the game's planets, places and maps, read from its Data.p4k
 src/helpers/web/              the web panel: what it shows, who may come in, its server
-src/web/                      its page, by gutiforall
+src/web/                      its page, by gutiforall: lib, facts, parts and pages
 src/helpers/ui/               main window: STATUS, GROUPS, ACTIONS, SETTINGS and CAPTURES
                               pages, the settings model and schema
 packages/wxhud/               the drawn toolkit (put on the path, never installed)
