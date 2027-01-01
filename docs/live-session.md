@@ -84,9 +84,11 @@ Before: stop qwen4 (port 8088; ask if I did not start it) and tell the user that
 
 12. **The way back to a saved spot** (2026-12-30), over a planet: Alt+Shift+End on the ground, fly some 20 km, Alt+Shift+Home and
     follow the arrow. Does it end at the spot, on a planet that turns too (Fuego does not)? And one saved the day before?
+    Tried by the user 2026-12-30 (TODO item 40): Pyro IV, the planet that turns too. Left: a reading in Stanton, to know whether it is turned as Pyro is.
 
 13. **The map of the system** (2026-12-30): in space, Alt+Shift+Home: are you where you should be, in Pyro, Nyx and above all Stanton,
     where only Wala has been measured? In a jump, does the mark go along the line? Near a station, the names and the distances?
+    Tried by the user 2026-12-30 (TODO item 41). Left: the reading in Stanton, above all (only Wala has been measured).
 
 After it: push main and publish the release (the user's decision of 2026-12-25).
 
