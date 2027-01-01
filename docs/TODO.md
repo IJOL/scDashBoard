@@ -1,4 +1,4 @@
-# Everything that is left (2026-12-27)
+# Everything that is left (2027-01-01)
 
 One list for all of it. The steps of the session with the game are in `live-session.md`. Questions go through AskUserQuestion.
 
@@ -26,6 +26,9 @@ One list for all of it. The steps of the session with the game are in `live-sess
       test, and the atlas of the real game, the same as from the source), and the published one after it. The user's v0.1.5 in LIVE offered it at its next
       start, changed itself, and made the atlas of their game in 4.1 s.
 - [x] 8d. `tools/atlas/read_game.py`, the proof of the atlas, deleted on 2026-12-27 ("Sí, bórralo"): all that it did is in `src/helpers/atlas`.
+- [x] 8e. From v0.1.7 to v0.3.1 (2026-12-28 to 2026-12-31): the web panel and its templates, the shared spots
+      and the calibrations, the tables in the server (published on the server 2026-12-31), the map of the system
+      and the shared locations. Checked on GitHub 2027-01-01: v0.3.1 is the Latest release.
 
 ## Mine, needs nobody
 
