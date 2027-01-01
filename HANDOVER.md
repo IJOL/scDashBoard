@@ -1,7 +1,7 @@
 # scDashBoard — responsibilities handover
 
 - **For:** the coding agent (deepseek-harness with the local model qwen4-35b-a3b), and anybody who takes over the day-to-day work.
-- **Up to date on:** 2026-12-26. Whoever changes something this document tells puts it right here in the same change.
+- **Up to date on:** 2027-01-01. Whoever changes something this document tells puts it right here in the same change.
 - **Repository:** `C:\Users\nacho\git\scDashBoard`, branch `main`, remote `origin` = https://github.com/IJOL/scDashBoard (public). **Never push or tag without being asked.** Releases: `docs/GUIDE.md`, "Releases".
 - **Reading order:** this document, then `REVIEW-PROTOCOL.md`, then the sections of `docs/GUIDE.md` about what you are going to touch. `revision.md` is the review log: search it, do not read it whole.
 
@@ -13,7 +13,8 @@ scDashBoard is a Windows desktop companion for Star Citizen, the successor of
 the user's own SCLogAnalyzer (`C:\Users\nacho\git\SCLogAnalyzer`). It reads the
 game's local gRPC telemetry (about 20 frames a second), the few things only
 `Game.log` tells, and the state of the other players of a group, and shows them on
-an overlay over the game and in a window of its own. It also asks the game for
+an overlay over the game and in a window of its own — and, in the group, on the web
+panel of a phone, a tablet or a touch screen. It also asks the game for
 actions: one press of the player, one action, except in a group made for orders,
 where its creator's press is done in the game of everybody who has accepted it.
 
@@ -111,6 +112,14 @@ break, and what another player's app sends is never trusted.
 - **Orders groups** (user, 2026-12-25): one press of the group's creator is done in
   the game of every member who accepted it on joining. Nothing else presses for a
   player: no orders in Everyone, nothing fired by the telemetry.
+- **The web panel** (user, 2026-12-28: a panel for a phone, a tablet or a touch screen;
+  gutiforall built it, in this project as `src/web/`; served by the app itself on the
+  home network, lit-html templates, one colour and one figure per thing on every page,
+  off until switched on in SETTINGS › WEB PANEL or the tray).
+- **The tables in the server** (user, 2026-12-31, gutiforall): the group's server keeps
+  rows in tables the owner makes for itself, with a little SQL for the owner's tools, so
+  things like the calibrations of the planets live in one place and are shared by every
+  app; published on the server on 2026-12-31, with an admin key.
 - **Text is Spanish and English only**, and a player's name has no spaces nor
   emoji: no work for other scripts.
 - **Game.log patterns were written new for 5.0**: none of SCLogAnalyzer's match
@@ -130,8 +139,10 @@ src/helpers/realtime/payload.py   what goes to the group, and the check of what 
 src/helpers/realtime/bridge.py    the channel's session, on its own thread
 src/helpers/services/orders_desk.py  what this PC does in a group made for orders
 src/helpers/ui/main_window.py     the window and its tray icon; one module for each tab
+src/helpers/web/                   the web panel's data, door, buttons and server
+src/web/                           the web panel's pages and templates (lit-html)
 packages/wxhud/                   the drawn toolkit, with its own tests; put on the path, never installed
-relay/                            the group's server, a Cloudflare Worker: src/index.js the door and the channels, src/groups.js the groups
+relay/                            the group's server, a Cloudflare Worker: src/index.js the door and the channels, src/groups.js the groups, src/tables.js the tables
 tools/                            recorder, replay server, invented pilots, build and release
 docs/superpowers/                 designs (specs/) and plans (plans/) of each piece: why something is as it is
 ```
@@ -141,15 +152,17 @@ come on the bus's thread and hop to wx with `wx.CallAfter`; no network nor wait 
 the game on the wx thread; no singletons beyond `ConfigManager.get_instance()`; no
 `__getattr__` magic.
 
-## 5. Current state (2026-12-27)
+## 5. Current state (2027-01-01)
 
-- **Released:** v0.1.6 (2026-12-27), with the map of the planet, the pilot on foot, the
-  jump, `/showlocation` and the meetings. From v0.1.5 on the app knows only the server of
+- **Released:** v0.3.1 (2026-12-31), with the web panel and its templates, the tables in the
+  server, the shared spots, the calibrations of the planets, the map of the system and the
+  shared locations. From v0.1.5 on the app knows only the server of
   our own; up to v0.1.4 it talked to a Supabase project. Nobody but the user has the app yet.
 - **Tried in the game** by the user: telemetry, the overlay and dragging it, the zero
-  setup, one action, a whole flight, the packaged exe in the game's folder. **Not yet:** a
-  fight (`LOCK`), writing in the chat from the game, a held action, the orders, and all that
-  v0.1.6 brings (`docs/live-session.md`).
+  setup, one action, a whole flight, the packaged exe in the game's folder, the saved spots
+  and the way back, and the map of the system (2026-12-30). **Not yet:** a fight (`LOCK`),
+  writing in the chat from the game, a held action, the orders with a friend, the web panel
+  in the game, and the rest of `docs/live-session.md`.
 - **Review:** nothing open. `revision.md` holds what was found and how it was fixed.
 
 ## 6. How to run
@@ -285,7 +298,8 @@ merge when the item says so.
 ## 10. What is left (the user decides the order)
 
 1. **A session with the game:** a recorded fight, the chat's line, a held action, the
-   packaged exe in the game's folder, the orders with a friend.
+   web panel in the game, the orders with a friend — the full list is
+   `docs/live-session.md`.
 2. **Voice commands** for the actions: a piece of its own, not designed yet.
 3. **The rest of SCLogAnalyzer's tools** (§8).
 
